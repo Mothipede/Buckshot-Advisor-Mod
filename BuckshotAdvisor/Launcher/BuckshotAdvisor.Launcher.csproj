@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    What the game (and the desktop shortcut) start: a windowless exe that starts BuckshotAdvisor.exe
+    with no console window and exits. Built next to the advisor's own exe so the two travel together.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>BuckshotAdvisor.Launcher</AssemblyName>
+    <RootNamespace>BuckshotAdvisor.Launcher</RootNamespace>
+    <OutDir>$(MSBuildThisFileDirectory)..\bin\$(Configuration)\$(TargetFramework)\</OutDir>
+  </PropertyGroup>
+
+</Project>

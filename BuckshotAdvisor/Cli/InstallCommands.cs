@@ -51,15 +51,21 @@ public static class InstallCommands
         return 0;
     }
 
+    /// <summary>The windowless exe built beside ours that starts us without a console window.</summary>
+    public const string LauncherExeName = "BuckshotAdvisor.Launcher.exe";
+
     /// <summary>
-    /// This app's own exe, for the game to start. Null when running through "dotnet x.dll" (then
+    /// What the game should start: the windowless launcher beside this app's exe (so no console
+    /// window ever opens), or else this exe itself. Null when running through "dotnet x.dll" (then
     /// there is no exe of ours the game could start; use `live` by hand instead).
     /// </summary>
     public static string? AdvisorExe()
     {
         string? exe = Environment.ProcessPath;
         if (exe == null || !OperatingSystem.IsWindows()) return null;
-        return Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase) ? null : exe;
+        if (Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) return null;
+        string launcher = Path.Combine(Path.GetDirectoryName(exe)!, LauncherExeName);
+        return File.Exists(launcher) ? launcher : exe;
     }
 
     internal static BridgeInstaller? Locate(string? gamePath)

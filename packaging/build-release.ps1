@@ -12,10 +12,12 @@ $out = Join-Path $root "artifacts"
 $app = Join-Path $out "app"
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
 
-# Overlay first, then the advisor, so the advisor's own runtimeconfig/deps files are the ones kept.
+# Overlay and launcher first, then the advisor, so the advisor's own runtimeconfig/deps files are the ones kept.
 $common = @("-c", "Release", "-r", "win-x64", "--self-contained", "-o", $app, "-p:DebugType=none", "-p:Version=$($Version -replace '-.*$','')")
 dotnet publish (Join-Path $root "BuckshotAdvisor/Overlay/BuckshotAdvisor.Overlay.csproj") @common
 if ($LASTEXITCODE) { throw "publishing the overlay failed" }
+dotnet publish (Join-Path $root "BuckshotAdvisor/Launcher/BuckshotAdvisor.Launcher.csproj") @common
+if ($LASTEXITCODE) { throw "publishing the launcher failed" }
 dotnet publish (Join-Path $root "BuckshotAdvisor/BuckshotAdvisor.csproj") @common
 if ($LASTEXITCODE) { throw "publishing the advisor failed" }
 

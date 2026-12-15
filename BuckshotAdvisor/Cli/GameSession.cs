@@ -11,7 +11,7 @@ namespace BuckshotAdvisor.Cli;
 /// the advisor is installed with autostart. It is live mode without a console: the advice goes to
 /// the overlay, and the session ends by itself when
 ///   - the game closes (its process exits), or
-///   - the player closes the overlay (Ctrl+Alt+Q), or
+///   - the player quits with Ctrl+Alt+Q on the overlay (a crashed overlay is reopened instead), or
 ///   - Ctrl+C, if it does have a visible console.
 /// Only one session runs at a time; a second one (or one while `live` runs) quits straight away.
 /// Status lines go to %LocalAppData%\BuckshotAdvisor\session.log instead of the hidden console.
@@ -42,9 +42,8 @@ public static class GameSession
 
         var live = new LiveMode(sink);
         await using var listener = new BridgeListener(port);
-        listener.Connected += () => sink.ShowStatus("Game connected.");
-        listener.Disconnected += () => sink.ShowStatus("Game disconnected. Waiting for it...");
-        listener.BadLine += (_, error) => console.ShowStatus($"Skipped a message I couldn't read ({error}).");
+        listener.Disconnected += () => sink.ShowStatus(LiveMode.WaitingForGame);
+        listener.BadLine += (_, error) => console.ShowStatus($"Skipped an unreadable game message ({error}).");
         listener.MessageReceived += live.OnMessage;
 
         try { listener.Start(); }
@@ -53,17 +52,16 @@ public static class GameSession
             console.ShowStatus($"Can't listen on 127.0.0.1:{port} ({e.Message}). Is `BuckshotAdvisor live` already running?");
             return 1;
         }
-        sink.ShowStatus("Waiting for the game...");
+        sink.ShowStatus(LiveMode.WaitingForGame);
 
         var quit = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.TrySetResult("Ctrl+C"); };
         if (game != null)
             _ = game.WaitForExitAsync().ContinueWith(_ => quit.TrySetResult("the game closed"));
-        bool hadOverlay = window.Available;
-        using var poll = new Timer(_ =>
-        {
-            if (hadOverlay && !window.Available) quit.TrySetResult("the overlay was closed");
-        }, null, 500, 500);
+        // Ctrl+Alt+Q on the overlay quits everything; an overlay that closed any other way is
+        // reopened with the next update (see OverlayProcessSink).
+        window.QuitByUser += () => quit.TrySetResult("Ctrl+Alt+Q");
+        if (window.WasQuitByUser) quit.TrySetResult("Ctrl+Alt+Q");
 
         string why = await quit.Task;
         console.ShowStatus($"Session over: {why}.");
