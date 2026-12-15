@@ -66,8 +66,9 @@ public sealed class BridgeListener : IAsyncDisposable
             catch (SocketException) { continue; } // a client gave up mid-handshake; keep listening
             catch (ObjectDisposedException) { break; }
 
-            // Newest connection wins: drop the previous one, if any.
-            _current?.Stop.Cancel();
+            // Newest connection wins: drop the previous one, if any. Switch first, then cancel, so
+            // the old reader never sees itself as current and reports a disconnect.
+            var previous = _current;
             var current = new Client(
                 CancellationTokenSource.CreateLinkedTokenSource(stop),
                 Channel.CreateBounded<string>(new BoundedChannelOptions(MaxQueuedLines)
@@ -76,6 +77,7 @@ public sealed class BridgeListener : IAsyncDisposable
                     SingleReader = true,
                 }));
             _current = current;
+            previous?.Stop.Cancel();
             _ = ReadClient(client, current);
         }
     }
