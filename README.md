@@ -128,13 +128,19 @@ Steam does not remove `override.cfg`.
 The hidden shell order, and anything the dealer learns from his own magnifier or phone. A shot's
 result is read from the health counter, a beer's from the ejected shell's colour, and your burner
 phone result from the text on screen. Multiplayer isn't supported: there the bridge stays quiet.
+
 ## The overlay
 
 A small see-through panel in a corner of the screen, on top of the game: the move to make, your
-chance of winning, the chance the next shell is live and what you know about each shell. It can't
-be clicked (clicks go to the game) and never takes focus. It only redraws when the advice changes,
+chance of winning, the chance the next shell is live and what you know about each shell. It never
+takes focus from the game. It only redraws when the advice changes,
 so it costs nothing while you think.
 
+- **Buttons:** **i** explains what the percentages mean; **+** expands the panel to show the
+  charges, shell counts and what your win chance would be with the other moves ("If you do this
+  instead"). Clicking them doesn't take focus from the game; the rest of the panel just sits there.
+- **Shells:** red = live, blue = blank, "?" = unknown. A shell counts as known when you saw it
+  (magnifier, phone) or when the counts settle it (e.g. 0 live left means every shell is blue).
 - **Hotkeys:** Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit the
   advisor (the overlay and live mode both stop; start `live` again to bring it back).
 - **Try it without the game:** set `BuckshotAdvisor.Overlay` as the startup project and run it; it
