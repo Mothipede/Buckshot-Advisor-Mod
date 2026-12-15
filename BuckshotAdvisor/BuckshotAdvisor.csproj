@@ -15,4 +15,9 @@
     <Content Remove="Tests/**" />
   </ItemGroup>
 
+  <!-- The in-game bridge script ships inside the exe; `BuckshotAdvisor install` writes it out. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../bridge/advisor_bridge.gd" LogicalName="advisor_bridge.gd" />
+  </ItemGroup>
+
 </Project>

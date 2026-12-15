@@ -1,0 +1,124 @@
+using BuckshotAdvisor.Installer;
+
+namespace BuckshotAdvisor.Tests;
+
+/// <summary>Installs into a fake game folder in %TEMP%; never touches the real game.</summary>
+public sealed class BridgeInstallerTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("advisor-installer-").FullName;
+    private readonly string _game;
+
+    public BridgeInstallerTests()
+    {
+        _game = Path.Combine(_root, "steamapps", "common", "Buckshot Roulette", "Buckshot Roulette_windows");
+        Directory.CreateDirectory(_game);
+        File.WriteAllText(Path.Combine(_game, BridgeInstaller.ExeName), "not really an exe");
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private string Override => Path.Combine(_game, "override.cfg");
+
+    private string[] GameFiles() =>
+        Directory.GetFiles(_game).Select(Path.GetFileName).Order().ToArray()!;
+
+    [Fact]
+    public void InstallWritesScriptAndAutoload()
+    {
+        var installer = new BridgeInstaller(_game);
+        installer.Install("extends Node");
+
+        Assert.Equal("extends Node", File.ReadAllText(installer.ScriptPath));
+        string cfg = File.ReadAllText(Override);
+        Assert.Contains("[autoload]", cfg);
+        Assert.Contains($"AdvisorBridge=\"*{_game.Replace('\\', '/')}/advisor_bridge.gd\"", cfg);
+        Assert.True(installer.IsInstalled);
+    }
+
+    [Fact]
+    public void UninstallWithoutAnOriginalLeavesNothingBehind()
+    {
+        string[] before = GameFiles();
+        var installer = new BridgeInstaller(_game);
+
+        installer.Install("v1");
+        installer.Install("v2"); // twice is fine
+        Assert.Equal("v2", File.ReadAllText(installer.ScriptPath));
+        installer.Uninstall();
+        installer.Uninstall(); // twice is fine too
+
+        Assert.Equal(before, GameFiles());
+        Assert.False(installer.IsInstalled);
+    }
+
+    [Fact]
+    public void ExistingOverrideIsMergedAndRestoredExactly()
+    {
+        // Unusual line endings and spacing must survive the round trip byte for byte.
+        byte[] original = "[display]\r\nwindow/size/mode=3\r\n\r\n[autoload]\r\nOtherMod=\"*res://other.gd\"\r\n"u8.ToArray();
+        File.WriteAllBytes(Override, original);
+        var installer = new BridgeInstaller(_game);
+
+        installer.Install("x");
+        installer.Install("x");
+        string merged = File.ReadAllText(Override);
+        Assert.Contains("window/size/mode=3", merged);
+        Assert.Contains("OtherMod=\"*res://other.gd\"", merged);
+        Assert.Single(merged.Split('\n'), l => l.StartsWith("AdvisorBridge="));
+
+        installer.Uninstall();
+        Assert.Equal(original, File.ReadAllBytes(Override));
+        Assert.Equal(new[] { BridgeInstaller.ExeName, "override.cfg" }, GameFiles());
+    }
+
+    [Fact]
+    public void RefusesAFolderWithoutTheGame() =>
+        Assert.Throws<DirectoryNotFoundException>(() => new BridgeInstaller(_root));
+
+    [Fact]
+    public void FindsTheGameThroughLibraryFolders()
+    {
+        string steam = Path.Combine(_root, "Steam");
+        Directory.CreateDirectory(Path.Combine(steam, "steamapps"));
+        // libraryfolders.vdf escapes backslashes.
+        File.WriteAllText(Path.Combine(steam, "steamapps", "libraryfolders.vdf"), $$"""
+            "libraryfolders"
+            {
+                "0" { "path"  "{{steam.Replace("\\", "\\\\")}}" }
+                "1" { "path"  "{{_root.Replace("\\", "\\\\")}}" "apps" { "2835570" "1" } }
+            }
+            """);
+
+        Assert.Equal(_game, BridgeInstaller.FindGameFolder(hint: null, steamRoot: steam));
+    }
+
+    [Fact]
+    public void AcceptsTheSteamFolderOrTheExeFolderAsAHint()
+    {
+        Assert.Equal(_game, BridgeInstaller.FindGameFolder(Path.GetDirectoryName(_game)));
+        Assert.Equal(_game, BridgeInstaller.FindGameFolder(_game));
+        Assert.Null(BridgeInstaller.FindGameFolder(_root));
+    }
+}
+
+public class OverrideCfgTests
+{
+    [Fact]
+    public void AddsASectionToAnEmptyFile() =>
+        Assert.Equal("[autoload]\n\nA=\"*x\"\n", OverrideCfg.SetAutoload("", "A", "A=\"*x\""));
+
+    [Fact]
+    public void ReplacesTheKeyOnlyInsideAutoload()
+    {
+        string cfg = "[other]\nA=1\n\n[autoload]\nA=\"*old\"\nB=\"*b\"\n\n[later]\nC=2\n";
+        string result = OverrideCfg.SetAutoload(cfg, "A", "A=\"*new\"");
+        Assert.Equal("[other]\nA=1\n\n[autoload]\nA=\"*new\"\nB=\"*b\"\n\n[later]\nC=2\n", result);
+    }
+
+    [Fact]
+    public void AppendsToTheEndOfAnExistingSection()
+    {
+        string cfg = "[autoload]\nB=\"*b\"\n\n[later]\nC=2\n";
+        Assert.Equal("[autoload]\nB=\"*b\"\nA=\"*a\"\n\n[later]\nC=2\n", OverrideCfg.SetAutoload(cfg, "A", "A=\"*a\""));
+    }
+}
