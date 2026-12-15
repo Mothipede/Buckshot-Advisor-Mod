@@ -1,0 +1,33 @@
+# Builds what players download, into artifacts/:
+#   artifacts/BuckshotAdvisorSetup.exe       the installer (needs Inno Setup 6's iscc.exe)
+#   artifacts/BuckshotAdvisor-portable.zip   the same app as a zip: unzip, double-click BuckshotAdvisor.exe
+# Both are self-contained: players don't need .NET installed.
+#
+# Usage (Windows, from the repository root):  pwsh packaging/build-release.ps1 [-Version 1.2.3]
+param([string]$Version = "0.0.0-dev")
+$ErrorActionPreference = "Stop"
+
+$root = Split-Path $PSScriptRoot -Parent
+$out = Join-Path $root "artifacts"
+$app = Join-Path $out "app"
+Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
+
+# Overlay first, then the advisor, so the advisor's own runtimeconfig/deps files are the ones kept.
+$common = @("-c", "Release", "-r", "win-x64", "--self-contained", "-o", $app, "-p:DebugType=none", "-p:Version=$($Version -replace '-.*$','')")
+dotnet publish (Join-Path $root "BuckshotAdvisor/Overlay/BuckshotAdvisor.Overlay.csproj") @common
+if ($LASTEXITCODE) { throw "publishing the overlay failed" }
+dotnet publish (Join-Path $root "BuckshotAdvisor/BuckshotAdvisor.csproj") @common
+if ($LASTEXITCODE) { throw "publishing the advisor failed" }
+
+Compress-Archive -Path (Join-Path $app "*") -DestinationPath (Join-Path $out "BuckshotAdvisor-portable.zip")
+
+$iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
+if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+if (-not (Test-Path $iscc)) { $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" }
+if (Test-Path $iscc) {
+    & $iscc "/DAppVersion=$Version" (Join-Path $PSScriptRoot "BuckshotAdvisor.iss")
+    if ($LASTEXITCODE) { throw "building the installer failed" }
+} else {
+    Write-Warning "Inno Setup 6 isn't installed, so only the portable zip was built (winget install JRSoftware.InnoSetup)."
+}
+Get-ChildItem $out -File | Format-Table Name, Length
