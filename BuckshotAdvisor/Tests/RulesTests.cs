@@ -1,0 +1,144 @@
+using BuckshotAdvisor.Core;
+
+namespace BuckshotAdvisor.Tests;
+
+public class RulesTests
+{
+    private static GameState State(int live, int blank, int php = 2, int dhp = 2, int max = 4) =>
+        StateDto.Parse($$"""{ "live": {{live}}, "blank": {{blank}}, "playerHp": {{php}}, "dealerHp": {{dhp}}, "maxHp": {{max}} }""");
+
+    [Fact]
+    public void ChanceUsesKnownShells()
+    {
+        var s = State(2, 2);
+        Assert.Equal(0.5, s.ChanceCurrentLive(), 6);
+        s.Known[3] = ShellKnowledge.Blank; // phone told us the last one is blank
+        Assert.Equal(2.0 / 3, s.ChanceCurrentLive(), 6);
+    }
+
+    [Fact]
+    public void InverterOnUnknownFlipsChance()
+    {
+        var s = State(3, 1);
+        s.PlayerItems[(int)Item.Inverter] = 1;
+        var (p, n) = Assert.Single(Rules.Apply(s, new Move(MoveKind.UseItem, Item.Inverter)));
+        Assert.Equal(1, p);
+        Assert.Equal(0.25, n.ChanceCurrentLive(), 6);
+    }
+
+    [Fact]
+    public void InvertedShellUpdatesCountsWhenFired()
+    {
+        var s = State(1, 1);
+        s.CurrentInverted = true; // chambered shell: 50% originally live, now flipped
+        var outcomes = Rules.Apply(s, new Move(MoveKind.ShootOpponent));
+        Assert.Equal(1.0, outcomes.Sum(o => o.P), 6);
+        // Whatever fired, exactly one shell is left and the counts stay consistent.
+        Assert.All(outcomes, o => Assert.Equal(1, o.S.Remaining));
+        // If it fired live it was originally blank, so the remaining shell must be live.
+        var firedLive = outcomes.Single(o => o.S.DealerHp == 1).S;
+        Assert.Equal(1, firedLive.Live);
+    }
+
+    [Fact]
+    public void BlankOnSelfKeepsTurn()
+    {
+        var s = State(1, 1);
+        s.Known[0] = ShellKnowledge.Blank;
+        var (_, n) = Assert.Single(Rules.Apply(s, new Move(MoveKind.ShootSelf)));
+        Assert.Equal(Side.Player, n.Turn);
+        Assert.Equal(2, n.PlayerHp);
+    }
+
+    [Fact]
+    public void CuffedDealerSkipsTurn()
+    {
+        var s = State(1, 2);
+        s.DealerCuffed = true;
+        s.Known[0] = ShellKnowledge.Blank;
+        var (_, n) = Assert.Single(Rules.Apply(s, new Move(MoveKind.ShootOpponent)));
+        Assert.Equal(Side.Player, n.Turn);
+        Assert.False(n.DealerCuffed);
+    }
+
+    [Fact]
+    public void SawDoublesDamage()
+    {
+        var s = State(1, 0, dhp: 3);
+        s.SawActive = true;
+        var (_, n) = Assert.Single(Rules.Apply(s, new Move(MoveKind.ShootOpponent)));
+        Assert.Equal(1, n.DealerHp);
+        Assert.False(n.SawActive);
+    }
+
+    [Fact]
+    public void AdrenalineStealsAndUses()
+    {
+        var s = State(1, 1);
+        s.PlayerItems[(int)Item.Adrenaline] = 1;
+        s.DealerItems[(int)Item.MagnifyingGlass] = 1;
+        var outcomes = Rules.Apply(s, new Move(MoveKind.UseItem, Item.Adrenaline, Item.MagnifyingGlass));
+        Assert.Equal(2, outcomes.Count);
+        Assert.All(outcomes, o =>
+        {
+            Assert.Equal(0, o.S.DealerItems[(int)Item.MagnifyingGlass]);
+            Assert.Equal(0, o.S.PlayerItems[(int)Item.Adrenaline]);
+            Assert.NotEqual(ShellKnowledge.Unknown, o.S.Known[0]);
+        });
+    }
+
+    [Fact]
+    public void OutcomeProbabilitiesSumToOne()
+    {
+        var s = State(3, 2);
+        for (int i = 0; i < GameState.ItemKinds; i++) { s.PlayerItems[i] = 1; s.DealerItems[i] = 1; }
+        s.PlayerHp = 2;
+        foreach (var m in Solver.LegalMoves(s))
+            Assert.Equal(1.0, Rules.Apply(s, m).Sum(o => o.P), 9);
+    }
+}
+
+public class SolverTests
+{
+    [Fact]
+    public void SawsAKnownLiveToFinishTheDealer()
+    {
+        var s = StateDto.Parse("""{ "live": 1, "blank": 1, "known": ["Live"], "playerHp": 1, "dealerHp": 2, "maxHp": 2, "playerItems": { "Handsaw": 1 } }""");
+        var best = new Solver().Analyze(s)[0];
+        Assert.Equal(new Move(MoveKind.ShootOpponent, WithSaw: true), best.Move);
+        Assert.Equal(1.0, best.WinChance, 6);
+    }
+
+    [Fact]
+    public void ShootsDealerWithKnownLiveForTheWin()
+    {
+        var s = StateDto.Parse("""{ "live": 1, "blank": 1, "known": ["Live"], "playerHp": 1, "dealerHp": 1, "maxHp": 2 }""");
+        var best = new Solver().Analyze(s)[0];
+        Assert.Equal(MoveKind.ShootOpponent, best.Move.Kind);
+        Assert.Equal(1.0, best.WinChance, 6);
+    }
+
+    [Fact]
+    public void ShootsSelfWithKnownBlank()
+    {
+        var s = StateDto.Parse("""{ "live": 1, "blank": 1, "known": ["Blank"], "playerHp": 1, "dealerHp": 1, "maxHp": 2 }""");
+        var best = new Solver().Analyze(s)[0];
+        // Blank on self keeps the turn, and the last shell is then a known live for the dealer.
+        Assert.Equal(MoveKind.ShootSelf, best.Move.Kind);
+        Assert.Equal(1.0, best.WinChance, 6);
+    }
+
+    [Fact]
+    public void FullLoadWithManyItemsFinishesQuickly()
+    {
+        var s = StateDto.Parse("""
+        { "live": 4, "blank": 4, "playerHp": 4, "dealerHp": 4, "maxHp": 4,
+          "playerItems": { "MagnifyingGlass": 1, "Beer": 1, "Handsaw": 1, "Handcuffs": 1, "BurnerPhone": 1, "Inverter": 1, "Cigarettes": 1, "Adrenaline": 1 },
+          "dealerItems": { "MagnifyingGlass": 1, "Beer": 1, "Handsaw": 1, "Handcuffs": 1, "BurnerPhone": 1, "Inverter": 1, "ExpiredMedicine": 1, "Adrenaline": 1 } }
+        """);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var moves = new Solver().Analyze(s);
+        Assert.NotEmpty(moves);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"took {sw.Elapsed}");
+    }
+}

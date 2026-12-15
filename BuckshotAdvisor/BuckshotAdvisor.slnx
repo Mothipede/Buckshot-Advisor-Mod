@@ -1,3 +1,6 @@
-﻿<Solution>
+<Solution>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/BuckshotAdvisor.Tests.csproj" />
+  </Folder>
   <Project Path="BuckshotAdvisor.csproj" />
 </Solution>
