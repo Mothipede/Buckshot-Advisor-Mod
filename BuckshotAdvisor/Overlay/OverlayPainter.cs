@@ -12,12 +12,19 @@ namespace BuckshotAdvisor.Overlay;
 /// Reads only an <see cref="AdviceCard"/> (the words and numbers) and an <see cref="OverlayTheme"/>
 /// (the look). All sizes are in 96-DPI pixels and multiplied by <c>scale</c>.
 ///
-/// Layout, top to bottom: charges (you / dealer), the move, the win chance with a meter, the shells,
-/// the next-shell odds, then the runner-up moves.
+/// Layout, top to bottom: a title bar with the info and expand buttons, then the move, the win
+/// chance with a meter, the shells and the next-shell odds. Expanded, it adds the charges (you /
+/// dealer), the shell counts and the runner-up moves. The info view shows what the numbers mean.
 /// </summary>
+/// <summary>What the panel is showing: compact or expanded advice, or the info text.</summary>
+internal readonly record struct PanelView(bool Expanded = false, bool Info = false);
+
+/// <summary>The panel's clickable buttons.</summary>
+internal enum PanelButton { Info, Expand }
+
 internal static class OverlayPainter
 {
-    private const float PanelWidth = 320, FrameInset = 12, Padding = 12;
+    private const float PanelWidth = 320, InfoWidth = 360, FrameInset = 12, Padding = 12, TitleHeight = 20, ButtonSize = 16;
 
     /// <summary>The theme used when none is passed. Set once at start-up.</summary>
     public static OverlayTheme Theme { get; set; } = OverlayTheme.Roulette;
@@ -29,19 +36,21 @@ internal static class OverlayPainter
     /// <summary>A horizontal strip of the screen: its height, and how to draw it into its rectangle.</summary>
     private readonly record struct Row(float Height, Action<Graphics, RectangleF> Draw);
 
-    public static Bitmap PaintAdvice(Advice a, float scale) => PaintCard(AdviceCard.From(a), Theme, scale);
+    public static Bitmap PaintAdvice(Advice a, PanelView view, float scale) => PaintCard(AdviceCard.From(a), view, Theme, scale);
 
-    public static Bitmap PaintStatus(string status, float scale) => PaintStatus(status, Theme, scale);
+    public static Bitmap PaintStatus(string status, PanelView view, float scale) => PaintStatus(status, view, Theme, scale);
 
-    public static Bitmap PaintCard(AdviceCard c, OverlayTheme t, float scale)
+    public static Bitmap PaintCard(AdviceCard c, PanelView view, OverlayTheme t, float scale)
     {
+        if (view.Info) return PaintInfo(view, t, scale);
         using var fonts = new Fonts(t, scale);
-        float inner = InnerWidth(t, scale);
+        float inner = InnerWidth(PanelWidth, t, scale);
         var rows = new List<Row>();
 
-        if (c.MaxHp > 0) { rows.Add(ChargeRow(c, t, fonts, scale)); rows.Add(Divider(t, scale)); }
+        if (view.Expanded && c.MaxHp > 0) { rows.Add(ChargeRow(c, t, fonts, scale)); rows.Add(Divider(t, scale)); }
 
-        // On the dealer's turn the headline already says "Dealer's best: ..."; the colour marks it as theirs.
+        // The move is the one bold thing on the panel. On the dealer's turn the colour marks it as theirs.
+        rows.Add(TextRow(Caps(t, c.HeadlineLabel), fonts.Small, c.DealersTurn ? t.DealerAccent : t.Dim));
         rows.Add(HeadlineRow(Caps(t, c.Headline), fonts.Head, c.DealersTurn ? t.DealerAccent : t.Text, t, inner, scale));
 
         if (c.WinChance is { } win)
@@ -52,23 +61,79 @@ internal static class OverlayPainter
 
         if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, t, fonts, scale));
         rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
-        rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim));
+        if (!view.Expanded) return Compose(rows, view, PanelWidth, t, scale);
 
-        if (c.Alternatives.Count > 0) rows.Add(Spacer(4 * scale));
-        rows.AddRange(c.Alternatives.Select(alt => TextRow("> " + alt, fonts.Small, t.Dim)));
-        return Compose(rows, t, scale);
+        rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim));
+        if (c.Alternatives.Count > 0)
+        {
+            rows.Add(Divider(t, scale));
+            rows.Add(TextRow(Caps(t, c.AlternativesHeading) + ":", fonts.Small, t.Dim));
+            rows.AddRange(c.Alternatives.Select(alt => SplitRow(alt.Move, alt.WinPercent + " win", fonts.Body, t.Dim, t.Text)));
+        }
+        return Compose(rows, view, PanelWidth, t, scale);
     }
 
-    public static Bitmap PaintStatus(string status, OverlayTheme t, float scale)
+    public static Bitmap PaintStatus(string status, PanelView view, OverlayTheme t, float scale)
     {
+        if (view.Info) return PaintInfo(view, t, scale);
         using var fonts = new Fonts(t, scale);
         string text = t.Capitals ? "> " + status.ToUpperInvariant() + " _" : status;
-        return Compose([TextRow(text, fonts.Body, t.Text)], t, scale);
+        return Compose([TextRow(text, fonts.Body, t.Text)], view, PanelWidth, t, scale);
+    }
+
+    /// <summary>What the numbers mean (<see cref="AdviceText.HowItWorks"/>), one wrapped paragraph each.</summary>
+    public static Bitmap PaintInfo(PanelView view, OverlayTheme t, float scale)
+    {
+        using var fonts = new Fonts(t, scale);
+        float inner = InnerWidth(InfoWidth, t, scale);
+        var rows = new List<Row> { TextRow(Caps(t, "How the numbers work"), fonts.Body, t.Text), Spacer(2 * scale) };
+        foreach (var paragraph in AdviceText.HowItWorks)
+        {
+            rows.Add(Paragraph(paragraph, fonts.Small, t.Dim, inner));
+            rows.Add(Spacer(5 * scale));
+        }
+        rows.Add(TextRow(Caps(t, "Press i again to go back"), fonts.Small, t.Text));
+        return Compose(rows, view, InfoWidth, t, scale);
+    }
+
+    /// <summary>
+    /// Where a button sits on a bitmap of <paramref name="bitmapWidth"/> pixels, so the window can
+    /// tell what was clicked. Same numbers <see cref="Compose"/> draws with.
+    /// </summary>
+    public static RectangleF ButtonRect(PanelButton button, int bitmapWidth, OverlayTheme t, float scale)
+    {
+        float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale, size = ButtonSize * scale;
+        float right = bitmapWidth - inset - pad, top = inset + pad;
+        int fromRight = button == PanelButton.Expand ? 0 : 1;
+        return new RectangleF(right - size - fromRight * (size + 6 * scale), top, size, size);
     }
 
     // ---- rows ----
 
     private static Row Spacer(float height) => new(height, (_, _) => { });
+
+    /// <summary>Text on the left and on the right of one line, e.g. a move and its win chance.</summary>
+    private static Row SplitRow(string left, string right, Font font, Color leftColor, Color rightColor) =>
+        new(font.GetHeight(96f), (g, r) =>
+        {
+            using var lb = new SolidBrush(leftColor);
+            using var rb = new SolidBrush(rightColor);
+            float rw = g.MeasureString(right, font).Width;
+            g.DrawString(right, font, rb, r, RightLine);
+            g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, r.Width - rw - 4, r.Height), OneLine);
+        });
+
+    /// <summary>A wrapped paragraph, as tall as it needs.</summary>
+    private static Row Paragraph(string text, Font font, Color color, float width)
+    {
+        using var measure = Measurer();
+        float h = measure.MeasureString(text, font, (int)width, Wrapped).Height;
+        return new(h, (g, r) =>
+        {
+            using var brush = new SolidBrush(color);
+            g.DrawString(text, font, brush, r, Wrapped);
+        });
+    }
 
     private static Row TextRow(string text, Font font, Color color) =>
         new(font.GetHeight(96f), (g, r) =>
@@ -83,7 +148,7 @@ internal static class OverlayPainter
         float line = font.GetHeight(96f);
         using var measure = Measurer();
         float h = Math.Min(2 * line, measure.MeasureString(text, font, (int)width, Wrapped).Height);
-        return new(Math.Max(line, h) + 2 * scale, (g, r) => GlowText(g, text, font, color, r, Wrapped, t, scale));
+        return new(Math.Max(line, h) + 2 * scale, (g, r) => GlowText(g, text, font, color, r, Wrapped, t, scale, bold: true));
     }
 
     /// <summary>"YOU ϟϟϟ" on the left, "DEALER ϟϟ" on the right: charges as lightning bolts, lit up to HP.</summary>
@@ -221,11 +286,11 @@ internal static class OverlayPainter
     // ---- panel ----
 
     /// <summary>Puts the rows on the screen, inside the frame if the theme has one. The bitmap is exactly the panel's size.</summary>
-    private static Bitmap Compose(IReadOnlyList<Row> rows, OverlayTheme t, float scale)
+    private static Bitmap Compose(IReadOnlyList<Row> rows, PanelView view, float panelWidth, OverlayTheme t, float scale)
     {
-        float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale;
-        int width = (int)Math.Ceiling(PanelWidth * scale);
-        int height = (int)Math.Ceiling(2 * (inset + pad) + rows.Sum(r => r.Height));
+        float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale, title = TitleHeight * scale;
+        int width = (int)Math.Ceiling(panelWidth * scale);
+        int height = (int)Math.Ceiling(2 * (inset + pad) + title + rows.Sum(r => r.Height));
 
         var bmp = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
         using var g = Graphics.FromImage(bmp);
@@ -238,13 +303,35 @@ internal static class OverlayPainter
         if (t.HasFrame) DrawFrame(g, new RectangleF(0, 0, width, height), t, scale);
         DrawScreen(g, screen, t, scale);
 
-        float y = screen.Y + pad;
+        DrawTitleBar(g, view, width, screen.X + pad, screen.Y + pad, t, scale);
+        float y = screen.Y + pad + title;
         foreach (var row in rows)
         {
             row.Draw(g, new RectangleF(screen.X + pad, y, screen.Width - 2 * pad, row.Height));
             y += row.Height;
         }
         return bmp;
+    }
+
+    /// <summary>"BUCKSHOT ADVISOR" on the left, the [i] and [+]/[-] buttons on the right.</summary>
+    private static void DrawTitleBar(Graphics g, PanelView view, int width, float x, float y, OverlayTheme t, float scale)
+    {
+        using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var dim = new SolidBrush(t.Dim);
+        g.DrawString(Caps(t, "Buckshot advisor"), font, dim, x, y);
+
+        using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        foreach (var (button, label, on) in new[] { (PanelButton.Info, "i", view.Info), (PanelButton.Expand, view.Expanded ? "-" : "+", view.Expanded) })
+        {
+            var r = ButtonRect(button, width, t, scale);
+            using var path = Rounded(r, 3 * scale);
+            using var fill = new SolidBrush(on ? t.Text : t.ChargeOff);
+            using var edge = new Pen(t.Dim, 1 * scale);
+            using var text = new SolidBrush(on ? t.Screen : t.Text);
+            g.FillPath(fill, path);
+            g.DrawPath(edge, path);
+            g.DrawString(label, font, text, r, center);
+        }
     }
 
     /// <summary>A scuffed gun-metal box with a screw in each corner.</summary>
@@ -285,31 +372,37 @@ internal static class OverlayPainter
     // ---- helpers ----
 
     /// <summary>Text with a soft halo around it, like phosphor bleeding on an old screen.</summary>
-    private static void GlowText(Graphics g, string text, Font font, Color color, RectangleF r, StringFormat format, OverlayTheme t, float scale)
+    /// <summary>
+    /// Text with a soft halo around it, like phosphor bleeding on an old screen. <paramref name="bold"/>
+    /// thickens the letters with an outline in the same colour (VT323 has no bold face).
+    /// </summary>
+    private static void GlowText(Graphics g, string text, Font font, Color color, RectangleF r, StringFormat format, OverlayTheme t, float scale, bool bold = false)
     {
-        if (t.GlowAlpha <= 0)
-        {
-            using var brush = new SolidBrush(color);
-            g.DrawString(text, font, brush, r, format);
-            return;
-        }
         using var path = new GraphicsPath();
         path.AddString(text, font.FontFamily, (int)font.Style, font.Size, r, format);
-        foreach (float width in new[] { 6f, 3f })
+        if (t.GlowAlpha > 0)
         {
-            using var halo = new Pen(Color.FromArgb(t.GlowAlpha / 2, color), width * scale) { LineJoin = LineJoin.Round };
-            g.DrawPath(halo, path);
+            foreach (float width in new[] { 6f, 3f })
+            {
+                using var halo = new Pen(Color.FromArgb(t.GlowAlpha / 2, color), width * scale) { LineJoin = LineJoin.Round };
+                g.DrawPath(halo, path);
+            }
         }
         using var fill = new SolidBrush(color);
         g.FillPath(fill, path);
+        if (bold)
+        {
+            using var thick = new Pen(color, 1.2f * scale) { LineJoin = LineJoin.Round };
+            g.DrawPath(thick, path);
+        }
     }
 
     private static Color ColorOf(Outlook o, OverlayTheme t) => o switch { Outlook.Good => t.Good, Outlook.Bad => t.Bad, _ => t.Even };
 
     private static string Caps(OverlayTheme t, string s) => t.Capitals ? s.ToUpperInvariant() : s;
 
-    private static float InnerWidth(OverlayTheme t, float scale) =>
-        (PanelWidth - 2 * (t.HasFrame ? FrameInset : 0) - 2 * Padding) * scale;
+    private static float InnerWidth(float panelWidth, OverlayTheme t, float scale) =>
+        (panelWidth - 2 * (t.HasFrame ? FrameInset : 0) - 2 * Padding) * scale;
 
     private static Graphics Measurer()
     {
