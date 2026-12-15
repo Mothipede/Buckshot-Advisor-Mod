@@ -12,6 +12,12 @@
     <RootNamespace>BuckshotAdvisor.Overlay</RootNamespace>
   </PropertyGroup>
 
+  <!-- VT323 (SIL Open Font License, see Fonts/VT323-OFL.txt) is built into the exe, so nothing to install. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Fonts/VT323-Regular.ttf" LogicalName="VT323-Regular.ttf" />
+    <None Include="Fonts/VT323-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\BuckshotAdvisor.csproj" />
   </ItemGroup>

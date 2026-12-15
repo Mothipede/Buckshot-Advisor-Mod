@@ -95,4 +95,71 @@ public class OverlayTests
         sink.ShowStatus("hello"); // must not throw
         sink.ShowAdvice(new Advice());
     }
+
+    [Fact]
+    public void CardHoldsEverythingADisplayDraws()
+    {
+        var a = new Advice
+        {
+            Turn = Side.Player,
+            Options = [new("Shoot the dealer", 0.734), new("Shoot yourself", 0.41), new("Use Beer", 0.30), new("x", 0.1)],
+            ChanceLive = 0.5, Live = 1, Blank = 1,
+            Shells = [ShellKnowledge.Unknown, ShellKnowledge.Live],
+            PlayerHp = 2, DealerHp = 3, MaxHp = 4, Exact = true,
+        };
+        var c = AdviceCard.From(a);
+        Assert.False(c.DealersTurn);
+        Assert.Equal("Shoot the dealer", c.Headline);
+        Assert.Equal(("73%", "exact", Outlook.Good), (c.WinPercent, c.Certainty, c.Outlook));
+        Assert.Equal(0.734, c.WinChance);
+        Assert.Equal("Next shell: 50% live", c.ShellLine);
+        Assert.Equal((2, 3, 4), (c.PlayerHp, c.DealerHp, c.MaxHp));
+        Assert.Equal([new AdviceAlternative("Shoot yourself", "41%"), new AdviceAlternative("Use Beer", "30%")], c.Alternatives);
+        Assert.Equal("If you do this instead", c.AlternativesHeading);
+        Assert.Equal("Best move", c.HeadlineLabel);
+        Assert.Equal(a.Shells, c.Shells);
+    }
+
+    [Fact]
+    public void CardForNoMoveHasNoWinChance()
+    {
+        var c = AdviceCard.From(new Advice());
+        Assert.Null(c.WinChance);
+        Assert.Equal("", c.WinPercent);
+        Assert.Empty(c.Alternatives);
+    }
+
+    private static GameState Load(int live, int blank, string known = "[]", bool inverted = false) =>
+        StateDto.Parse($$"""{ "live": {{live}}, "blank": {{blank}}, "known": {{known}}, "currentInverted": {{(inverted ? "true" : "false")}}, "playerHp": 2, "dealerHp": 2, "maxHp": 4 }""");
+
+    [Fact]
+    public void ShellsTheCountsSettleAreShownKnown()
+    {
+        const ShellKnowledge L = ShellKnowledge.Live, B = ShellKnowledge.Blank, U = ShellKnowledge.Unknown;
+        Assert.Equal([B], Advice.ShellsAsShown(Load(0, 1)));
+        Assert.Equal([L, L], Advice.ShellsAsShown(Load(2, 0)));
+        Assert.Equal([U, U, U], Advice.ShellsAsShown(Load(1, 2)));
+        // One live seen (phone), so the rest must be blank.
+        Assert.Equal([B, L, B], Advice.ShellsAsShown(Load(1, 2, """["Unknown", "Live", "Unknown"]""")));
+        // Inverted chambered shell: all originally blank, so it now fires live.
+        Assert.Equal([L, B], Advice.ShellsAsShown(Load(0, 2, inverted: true)));
+        // Inverted with the rest unknown: the chambered shell stays unknown.
+        Assert.Equal([U, U], Advice.ShellsAsShown(Load(1, 1, inverted: true)));
+    }
+
+    [Fact]
+    public void KnownBlankTieRecommendsShootingYourself()
+    {
+        var s = Load(0, 1);
+        var moves = new List<MoveValue> { new(new Move(MoveKind.ShootOpponent), 0.67), new(new Move(MoveKind.ShootSelf), 0.67) };
+        Assert.Equal(MoveKind.ShootSelf, Recommender.Rank(s, moves)[0].Move.Kind);
+
+        var live = Load(1, 0);
+        var flipped = new List<MoveValue> { new(new Move(MoveKind.ShootSelf), 0.5), new(new Move(MoveKind.ShootOpponent), 0.5) };
+        Assert.Equal(MoveKind.ShootOpponent, Recommender.Rank(live, flipped)[0].Move.Kind);
+
+        // Not a tie: the solver's order stands.
+        var clear = new List<MoveValue> { new(new Move(MoveKind.ShootOpponent), 0.7), new(new Move(MoveKind.ShootSelf), 0.6) };
+        Assert.Equal(MoveKind.ShootOpponent, Recommender.Rank(s, clear)[0].Move.Kind);
+    }
 }

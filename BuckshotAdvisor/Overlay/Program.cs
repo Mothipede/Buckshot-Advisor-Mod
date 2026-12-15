@@ -8,6 +8,7 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --stdin        advice as JSON lines on standard input (how the advisor runs it)
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
 //   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
+//   add --theme plain to any of these for the original flat look
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
 internal static class Program
 {
@@ -18,6 +19,14 @@ internal static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
+        // "--theme plain" (anywhere) switches back to the original flat panel.
+        int themeAt = Array.IndexOf(args, "--theme");
+        if (themeAt >= 0)
+        {
+            OverlayPainter.Theme = OverlayTheme.Named(themeAt + 1 < args.Length ? args[themeAt + 1] : null);
+            args = args.Where((_, i) => i != themeAt && i != themeAt + 1).ToArray();
+        }
+
         using var form = new OverlayForm();
         IDisposable? source = null;
         string mode = args.Length > 0 ? args[0] : "--demo";
@@ -27,7 +36,7 @@ internal static class Program
             case "--demo": form.Shown += (_, _) => StartDemo(form); break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --file state.json]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
                 return 1;
         }
         using (source) Application.Run(form);

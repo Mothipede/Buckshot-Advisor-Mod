@@ -21,7 +21,11 @@ public sealed record Advice
     public double ChanceLive { get; init; }
     public int Live { get; init; }
     public int Blank { get; init; }
-    /// <summary>One entry per shell still in the gun, chambered shell first.</summary>
+    /// <summary>
+    /// One entry per shell still in the gun, chambered shell first: Live or Blank when you know it,
+    /// either because you saw it (magnifier, burner phone) or because the counts leave no doubt.
+    /// The chambered shell is shown as it will fire, after any inverter.
+    /// </summary>
     public IReadOnlyList<ShellKnowledge> Shells { get; init; } = [];
     public bool CurrentInverted { get; init; }
     public bool SawActive { get; init; }
@@ -50,7 +54,7 @@ public sealed record Advice
             ChanceLive = state.ChanceCurrentLive(),
             Live = state.Live,
             Blank = state.Blank,
-            Shells = state.Known.ToArray(),
+            Shells = ShellsAsShown(state),
             CurrentInverted = state.CurrentInverted,
             SawActive = state.SawActive,
             PlayerHp = state.PlayerHp,
@@ -59,6 +63,28 @@ public sealed record Advice
             Depth = depth,
             Exact = exact,
         };
+    }
+
+    /// <summary>What each shell is as far as you can tell. See <see cref="Shells"/>.</summary>
+    public static ShellKnowledge[] ShellsAsShown(GameState state)
+    {
+        var shells = state.Known.ToArray();
+        int unknown = shells.Count(k => k == ShellKnowledge.Unknown);
+        int unknownLive = state.Live - state.KnownLiveCount();
+        // Counts are of the shells' original types, so this holds for an inverted chambered shell too;
+        // that one is fixed up just below.
+        if (unknown > 0 && (unknownLive == 0 || unknownLive == unknown))
+        {
+            var all = unknownLive == 0 ? ShellKnowledge.Blank : ShellKnowledge.Live;
+            for (int i = 0; i < shells.Length; i++)
+                if (shells[i] == ShellKnowledge.Unknown) shells[i] = all;
+        }
+        if (shells.Length > 0 && state.Known[0] == ShellKnowledge.Unknown)
+        {
+            double p = state.ChanceCurrentLive();
+            shells[0] = p >= 1 ? ShellKnowledge.Live : p <= 0 ? ShellKnowledge.Blank : ShellKnowledge.Unknown;
+        }
+        return shells;
     }
 
     /// <summary>Same as the other overload, taking depth and exactness from the solver that produced <paramref name="moves"/>.</summary>

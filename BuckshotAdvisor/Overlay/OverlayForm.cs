@@ -9,10 +9,11 @@ namespace BuckshotAdvisor.Overlay;
 internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 
 /// <summary>
-/// The overlay window: borderless, topmost, click-through, never focused, not in the taskbar or
+/// The overlay window: borderless, topmost, never focused, not in the taskbar or
 /// Alt+Tab. It is a layered window whose pixels come from <see cref="OverlayPainter"/> through
 /// UpdateLayeredWindow, so it only redraws when new content arrives and costs nothing when idle.
-/// Controlled with global hotkeys since it can't be clicked. <see cref="ShowAdvice"/>,
+/// Its two buttons (info, expand) can be clicked without taking focus from the game; everything
+/// else is on global hotkeys. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
 internal sealed class OverlayForm : Form, IAdviceSink
@@ -23,6 +24,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private Advice? _advice;
     private string _status = "Waiting for the game to start...";
     private Corner _corner = Corner.TopRight;
+    private PanelView _view;
+    private int _paintedWidth;
 
     public OverlayForm()
     {
@@ -38,7 +41,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         get
         {
             var cp = base.CreateParams;
-            cp.ExStyle |= WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+            cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
             return cp;
         }
     }
@@ -83,7 +86,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private void Render()
     {
         if (!IsHandleCreated || !Visible) return; // redrawn when shown again
-        using var bmp = _advice != null ? OverlayPainter.PaintAdvice(_advice, DpiScale) : OverlayPainter.PaintStatus(_status, DpiScale);
+        using var bmp = _advice != null ? OverlayPainter.PaintAdvice(_advice, _view, DpiScale) : OverlayPainter.PaintStatus(_status, _view, DpiScale);
+        _paintedWidth = bmp.Width;
         Present(bmp, CornerPosition(bmp.Size));
     }
 
@@ -152,6 +156,36 @@ internal sealed class OverlayForm : Form, IAdviceSink
         e.Cancel = true; // don't let WinForms resize us; we repaint at the new scale instead
         base.OnDpiChanged(e);
         Render();
+    }
+
+    // ---- buttons ----
+
+    private PanelButton? ButtonAt(Point p)
+    {
+        foreach (var b in Enum.GetValues<PanelButton>())
+        {
+            var r = OverlayPainter.ButtonRect(b, _paintedWidth, OverlayPainter.Theme, DpiScale);
+            r.Inflate(3 * DpiScale, 3 * DpiScale); // a little slack around small targets
+            if (r.Contains(p)) return b;
+        }
+        return null;
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.Button != MouseButtons.Left) return;
+        switch (ButtonAt(e.Location))
+        {
+            case PanelButton.Info: _view = _view with { Info = !_view.Info }; Render(); break;
+            case PanelButton.Expand: _view = new PanelView(Expanded: !_view.Expanded); Render(); break;
+        }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        Cursor = ButtonAt(e.Location) != null ? Cursors.Hand : Cursors.Default;
     }
 
     // ---- hotkeys and window messages ----
