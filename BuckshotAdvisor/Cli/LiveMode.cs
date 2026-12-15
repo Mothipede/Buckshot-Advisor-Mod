@@ -16,6 +16,7 @@ public sealed class LiveMode(IAdviceSink sink)
     private readonly object _gate = new();
     private readonly KnowledgeTracker _tracker = new();
     private string? _lastProblem;
+    private UInt128? _lastAdvised;
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
@@ -80,6 +81,10 @@ public sealed class LiveMode(IAdviceSink sink)
                 break;
             case LoadMessage load:
                 sink.ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
+                // The player always acts first after a load, so advise now rather than relying on
+                // the turn signal alone; the turn signal that follows won't repeat the same advice.
+                _lastAdvised = null;
+                ShowAdvice();
                 break;
             case TurnMessage { Side: Side.Player }:
                 ShowAdvice();
@@ -101,9 +106,14 @@ public sealed class LiveMode(IAdviceSink sink)
     {
         // Before the first load (the game is starting, or it was already mid-load) there are no
         // shell counts to work from: keep waiting quietly for the next load.
-        if (!_tracker.IsReady || _tracker.State.Remaining == 0) return;
+        if (!_tracker.IsReady || _tracker.State.Remaining == 0 || _tracker.State.Turn != Side.Player) return;
 
         var state = _tracker.State.Clone();
+        state.Normalize();
+        var key = state.Key();
+        if (key == _lastAdvised) return; // same position as the advice already on screen
+        _lastAdvised = key;
+
         var solver = new Solver();
         var moves = solver.Analyze(state, SolveBudgetMs);
         sink.ShowAdvice(Advice.From(state, moves, solver));
