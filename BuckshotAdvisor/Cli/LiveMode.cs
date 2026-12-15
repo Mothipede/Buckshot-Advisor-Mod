@@ -65,30 +65,19 @@ public sealed class LiveMode(IAdviceSink sink)
     private static bool EndsTheMatch(string phase) => phase is "Died" or "Lost" or "Ending";
 
     /// <param name="overlay">Show advice in the separate overlay window.</param>
-    /// <param name="inGame">Send advice back to the bridge, which draws it inside the game.</param>
-    public static async Task<int> RunAsync(int port, bool overlay, bool inGame = true)
+    public static async Task<int> RunAsync(int port, bool overlay)
     {
         var console = new ConsoleAdviceSink();
         using var window = overlay ? OverlayProcessSink.Start() : null;
         if (window?.Problem is { } problem)
             console.ShowStatus($"No overlay window ({problem}).");
         await using var listener = new BridgeListener(port);
-        var game = inGame ? new InGameAdviceSink(listener.TrySend) : null;
 
-        var sinks = new List<IAdviceSink> { console };
-        if (window != null) sinks.Add(window);
-        if (game != null) sinks.Add(game);
-        IAdviceSink sink = sinks.Count == 1 ? console : new MultiAdviceSink([.. sinks]);
+        IAdviceSink sink = window != null ? new MultiAdviceSink(console, window) : console;
 
         var live = new LiveMode(sink);
-        listener.Disconnected += () =>
-        {
-            game?.Reset();
-            sink.ShowStatus(WaitingForGame);
-        };
+        listener.Disconnected += () => sink.ShowStatus(WaitingForGame);
         listener.BadLine += (_, error) => console.ShowStatus($"Skipped an unreadable game message ({error}).");
-        // The in-game sink must see the bridge's hello before live mode answers it.
-        if (game != null) listener.MessageReceived += game.Observe;
         listener.MessageReceived += live.OnMessage;
 
         try { listener.Start(); }

@@ -92,8 +92,10 @@ public sealed record StateMessage(
 /// <summary>Reads and writes bridge messages as single JSON lines.</summary>
 public static class BridgeJson
 {
-    /// <summary>The bridge's version. 2 also reads advice cards back and draws them in game.</summary>
-    public const int ProtocolVersion = 2;
+    /// <summary>
+    /// The bridge's version. 3: phases carry the round; the bridge only sends (no in-game panel).
+    /// </summary>
+    public const int ProtocolVersion = 3;
 
     public static readonly JsonSerializerOptions Options = new()
     {

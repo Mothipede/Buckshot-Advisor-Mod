@@ -11,8 +11,8 @@ using BuckshotAdvisor.Core.Bridge;
 //                                            -> puts the bridge into the game; the game then starts
 //                                               the advisor itself (unless --no-autostart)
 //   BuckshotAdvisor uninstall [gameFolder]   -> takes it out again
-//   BuckshotAdvisor live [--port N] [--no-overlay] [--no-in-game]
-//                                            -> advice while you play (console, overlay window, in game)
+//   BuckshotAdvisor live [--port N] [--no-overlay]
+//                                            -> advice while you play (console and overlay window)
 //   BuckshotAdvisor session [--game-pid N]   -> what the game starts: overlay only, ends with the game
 //   BuckshotAdvisor simulate script.jsonl [--port N] [--delay ms]
 //                                            -> plays a recorded game into `live` (no game needed)
@@ -42,7 +42,7 @@ switch (args.FirstOrDefault())
     case "session":
         return await GameSession.RunAsync(int.TryParse(Option("--game-pid"), out int pid) ? pid : null, port);
     case "uninstall": return InstallCommands.Uninstall(positional.FirstOrDefault());
-    case "live": return await LiveMode.RunAsync(port, overlay: !flags.Contains("--no-overlay"), inGame: !flags.Contains("--no-in-game"));
+    case "live": return await LiveMode.RunAsync(port, overlay: !flags.Contains("--no-overlay"));
     case "simulate":
         if (positional.FirstOrDefault() is not { } script)
         {
