@@ -6,16 +6,20 @@ using BuckshotAdvisor.Core.Bridge;
 //   BuckshotAdvisor                          -> runs a built-in example
 //   BuckshotAdvisor state.json               -> rates the moves for that state
 //   type state.json | BuckshotAdvisor -      -> reads the state from standard input
-//   BuckshotAdvisor install [gameFolder]     -> puts the bridge script into the game
+//   (double-clicked, no command)             -> setup: install / update / uninstall, with prompts
+//   BuckshotAdvisor install [gameFolder] [--no-autostart]
+//                                            -> puts the bridge into the game; the game then starts
+//                                               the advisor itself (unless --no-autostart)
 //   BuckshotAdvisor uninstall [gameFolder]   -> takes it out again
 //   BuckshotAdvisor live [--port N] [--no-overlay]
 //                                            -> advice while you play (console + overlay window)
+//   BuckshotAdvisor session [--game-pid N]   -> what the game starts: overlay only, ends with the game
 //   BuckshotAdvisor simulate script.jsonl [--port N] [--delay ms]
 //                                            -> plays a recorded game into `live` (no game needed)
 
 // After the command: "--port 123" / "--delay 50" options, "--no-overlay" style flags, and
 // everything else in order.
-string[] valueOptions = ["--port", "--delay"];
+string[] valueOptions = ["--port", "--delay", "--game-pid"];
 var options = new Dictionary<string, string>();
 var flags = new HashSet<string>();
 var positional = new List<string>();
@@ -28,9 +32,14 @@ for (int i = 1; i < args.Length; i++)
 string? Option(string name) => options.GetValueOrDefault(name);
 int port = int.TryParse(Option("--port"), out int p) ? p : BridgeListener.DefaultPort;
 
+// Double-clicked in Explorer: nobody can type a command, so run the setup instead of the example.
+if (args.Length == 0 && Native.OwnsConsoleAlone()) return SetupCommand.Run();
+
 switch (args.FirstOrDefault())
 {
-    case "install": return InstallCommands.Install(positional.FirstOrDefault());
+    case "install": return InstallCommands.Install(positional.FirstOrDefault(), autostart: !flags.Contains("--no-autostart"));
+    case "session":
+        return await GameSession.RunAsync(int.TryParse(Option("--game-pid"), out int pid) ? pid : null, port);
     case "uninstall": return InstallCommands.Uninstall(positional.FirstOrDefault());
     case "live": return await LiveMode.RunAsync(port, overlay: !flags.Contains("--no-overlay"));
     case "simulate":
