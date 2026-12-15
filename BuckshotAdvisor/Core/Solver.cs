@@ -194,18 +194,26 @@ public sealed class Solver
 
         bool canSaw = mine[(int)Item.Handsaw] > 0 && !s.SawActive;
         bool canCuff = mine[(int)Item.Handcuffs] > 0 && !s.IsCuffed(Rules.Other(s.Turn));
+        // MoveFilter drops shots and item uses that some kept move always matches or beats.
         foreach (bool cuff in canCuff ? new[] { false, true } : [false])
         {
-            yield return new Move(MoveKind.ShootOpponent, WithCuffs: cuff);
-            if (canSaw) yield return new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: cuff);
-            yield return new Move(MoveKind.ShootSelf, WithCuffs: cuff);
+            foreach (var shot in new[]
+            {
+                new Move(MoveKind.ShootOpponent, WithCuffs: cuff),
+                new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: cuff),
+                new Move(MoveKind.ShootSelf, WithCuffs: cuff),
+            })
+            {
+                if (shot.WithSaw && !canSaw) continue;
+                if (!MoveFilter.IsDominated(s, shot)) yield return shot;
+            }
         }
 
         for (int i = 0; i < GameState.ItemKinds; i++)
         {
             var item = (Item)i;
             if (item is Item.Adrenaline or Item.Handsaw or Item.Handcuffs) continue;
-            if (mine[i] > 0 && Rules.IsUseful(s, item))
+            if (mine[i] > 0 && Rules.IsUseful(s, item) && !MoveFilter.IsDominated(s, new Move(MoveKind.UseItem, item)))
                 yield return new Move(MoveKind.UseItem, item);
         }
         if (mine[(int)Item.Adrenaline] > 0)

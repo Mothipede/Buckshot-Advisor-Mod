@@ -1,0 +1,66 @@
+namespace BuckshotAdvisor.Core;
+
+/// <summary>
+/// Drops moves that can never do better than another move the solver still offers, so the search visits
+/// fewer positions. Every rule here keeps the solver's answers exactly the same: it only removes a move
+/// when some kept move is at least as good for the mover in every line of play (heuristic leaves included).
+///
+/// Two facts the rules lean on:
+/// <list type="bullet">
+/// <item>After the last shell the load ends and the position is scored by <see cref="Solver.Heuristic"/>,
+/// which only sees health and item counts: a spent item is pure loss there, and nobody moves again.</item>
+/// <item>While the opponent has no Adrenaline left (opponents never gain items within a load), an extra item
+/// or an extra point of health never hurts the mover: the opponent's options don't depend on them, and the
+/// mover can always just ignore the item. With Adrenaline the opponent could steal it, so these rules don't
+/// apply then.</item>
+/// </list>
+/// </summary>
+public static class MoveFilter
+{
+    /// <summary>True when <paramref name="m"/> (a move by the side to play) is never better than a move that is kept.</summary>
+    public static bool IsDominated(GameState s, Move m)
+    {
+        if (m.Kind == MoveKind.UseItem)
+        {
+            // Racking the last shell just spends the beer: shooting it is at least as good
+            // (the last shell's type is always settled by the counts, see LastShell below).
+            return m.Item == Item.Beer && s.Remaining == 1;
+        }
+
+        double pLive = s.ChanceCurrentLive();
+        var me = s.Turn;
+        var them = Rules.Other(me);
+        bool atSelf = m.Kind == MoveKind.ShootSelf;
+        bool lastShell = s.Remaining == 1;
+
+        if (lastShell)
+        {
+            // One shell left means its type is known from the counts (pLive is 0 or 1), the gun is empty after
+            // this shot, and nobody moves again. Shoot a live at the opponent, a blank at yourself, and spend
+            // nothing extra.
+            if (m.WithCuffs || (m.WithSaw && pLive == 0)) return true;
+            if (pLive == 1 && atSelf) return true;
+            if (pLive == 0 && !atSelf) return true;
+        }
+
+        // A blank at yourself keeps your turn, so cuffs now do nothing that cuffs on your next shot can't do.
+        if (m.WithCuffs && atSelf && pLive == 0) return true;
+
+        if (pLive == 1 && !atSelf)
+        {
+            int dmg = s.SawActive || m.WithSaw ? 2 : 1;
+            // A sure kill: nothing used alongside it matters.
+            if (s.HpOf(them) <= 1 && m.WithSaw) return true;
+            if (s.HpOf(them) <= dmg && m.WithCuffs) return true;
+        }
+
+        // (The solver never offers a saw on a shot at yourself.) A saw only helps a live shot at the opponent
+        // that wouldn't kill anyway. On a sure blank, or an opponent on 1 HP, it's just a spent item, which is
+        // safe to call worse only while the opponent can't steal it.
+        if (m.WithSaw && s.ItemsOf(them)[(int)Item.Adrenaline] == 0)
+        {
+            if (pLive == 0 || s.HpOf(them) <= 1) return true;
+        }
+        return false;
+    }
+}
