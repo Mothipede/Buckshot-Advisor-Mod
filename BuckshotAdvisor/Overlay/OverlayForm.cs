@@ -21,7 +21,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private const float Margin96 = 16;
 
     private Advice? _advice;
-    private string _status = "Waiting for the advisor...";
+    private string _status = "Waiting for the game to start...";
     private Corner _corner = Corner.TopRight;
 
     public OverlayForm()

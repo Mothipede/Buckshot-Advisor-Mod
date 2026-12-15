@@ -110,7 +110,7 @@ public sealed class KnowledgeTracker
 
         var known = State.Known[0];
         if (known != ShellKnowledge.Unknown && known != ToKnowledge(seen))
-            Desync($"{what} was {seen} but we knew it was {known}");
+            Desync($"{what} was {seen} but was already known to be {known}");
 
         // Live/Blank count a still-unknown inverted shell by its original type (see GameState).
         bool countedAsLive = known == ShellKnowledge.Unknown && State.CurrentInverted
@@ -136,7 +136,7 @@ public sealed class KnowledgeTracker
         var known = State.Known[m.Position];
         if (known != ShellKnowledge.Unknown)
         {
-            if (known != seen) Desync($"shell {m.Position + 1} showed {m.Shell} but we knew it was {known}");
+            if (known != seen) Desync($"shell {m.Position + 1} showed {m.Shell} but was already known to be {known}");
             return;
         }
 

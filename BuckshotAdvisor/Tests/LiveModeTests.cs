@@ -30,16 +30,40 @@ public class LiveModeTests
         // After the magnifier showed a blank, the chambered shell is known.
         Assert.Equal(0.0, sink.Advice[1].ChanceLive, 6);
         Assert.Contains(sink.Status, s => s.StartsWith("New load: 3 live"));
-        Assert.DoesNotContain(sink.Status, s => s.StartsWith("Lost track"));
+        Assert.DoesNotContain(sink.Status, s => s.StartsWith("Shells don't add up"));
+    }
+
+    private static LoadMessage Load(int live, int blank) => new(live, blank, 2, 2, 4,
+        new() { [Item.MagnifyingGlass] = 1 }, new());
+
+    [Fact]
+    public void WaitsQuietlyWhenTheGameIsAlreadyMidLoad()
+    {
+        var sink = new RecordingSink();
+        var live = new LiveMode(sink);
+        live.OnMessage(new HelloMessage(1, "singleplayer"));
+        live.OnMessage(new TurnMessage(Side.Player));
+
+        Assert.Empty(sink.Advice);
+        Assert.Empty(sink.Status);
     }
 
     [Fact]
-    public void SaysSoWhenItJoinedMidLoad()
+    public void StatusLinesSoundLikeTheGameNotABot()
     {
         var sink = new RecordingSink();
-        new LiveMode(sink).OnMessage(new TurnMessage(Side.Player));
+        var live = new LiveMode(sink);
+        live.OnMessage(new HelloMessage(1, "multiplayer"));
+        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(Load(1, 1));
+        live.OnMessage(new RevealMessage(0, Shell.Live, Item.MagnifyingGlass));
+        live.OnMessage(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0)); // contradicts the reveal
 
-        Assert.Empty(sink.Advice);
-        Assert.Contains(sink.Status, s => s.Contains("next load"));
+        Assert.NotEmpty(sink.Status);
+        Assert.All(sink.Status, s =>
+        {
+            Assert.DoesNotMatch(@"\b(I|I'm|I've|we|joined|connected)\b", s);
+            Assert.Equal(s.Trim(), s);
+        });
     }
 }

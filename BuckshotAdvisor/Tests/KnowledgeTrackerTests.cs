@@ -160,7 +160,7 @@ public class KnowledgeTrackerTests
             new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0));
 
         Assert.False(t.IsReady);
-        Assert.Contains("we knew it was Live", t.OutOfSyncReason);
+        Assert.Contains("already known to be Live", t.OutOfSyncReason);
 
         t.Apply(Load(2, 1));
         Assert.True(t.IsReady);

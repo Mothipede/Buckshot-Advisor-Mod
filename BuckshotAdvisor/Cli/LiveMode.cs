@@ -17,30 +17,31 @@ public sealed class LiveMode(IAdviceSink sink)
     private readonly KnowledgeTracker _tracker = new();
     private string? _lastProblem;
 
+    public const string WaitingForGame = "Waiting for the game to start...";
+
     public static async Task<int> RunAsync(int port, bool overlay)
     {
         var console = new ConsoleAdviceSink();
         using var window = overlay ? OverlayProcessSink.Start() : null;
         if (window?.Problem is { } problem)
-            console.ShowStatus($"No overlay: {problem} Advice is printed here only.");
+            console.ShowStatus($"No overlay ({problem}). Advice shows here only.");
         IAdviceSink sink = window != null ? new MultiAdviceSink(console, window) : console;
 
         var live = new LiveMode(sink);
         await using var listener = new BridgeListener(port);
-        listener.Connected += () => sink.ShowStatus("Game connected.");
-        listener.Disconnected += () => sink.ShowStatus("Game disconnected. Waiting for it...");
-        listener.BadLine += (_, error) => console.ShowStatus($"Skipped a message I couldn't read ({error}).");
+        listener.Disconnected += () => sink.ShowStatus(WaitingForGame);
+        listener.BadLine += (_, error) => console.ShowStatus($"Skipped an unreadable game message ({error}).");
         listener.MessageReceived += live.OnMessage;
 
         try { listener.Start(); }
         catch (SocketException e)
         {
-            Console.Error.WriteLine($"Can't listen on 127.0.0.1:{port} ({e.Message}). Is another advisor already running?");
+            Console.Error.WriteLine($"Port {port} is busy ({e.Message}). Is Buckshot Advisor already open?");
             return 1;
         }
 
-        console.ShowStatus($"Live mode: listening on 127.0.0.1:{listener.Port}. Ctrl+C to quit.");
-        sink.ShowStatus("Waiting for the game...");
+        console.ShowStatus("Buckshot Advisor is running. Ctrl+C to quit.");
+        sink.ShowStatus(WaitingForGame);
 
         var quit = new TaskCompletionSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.TrySetResult(); };
@@ -61,7 +62,7 @@ public sealed class LiveMode(IAdviceSink sink)
             catch (Exception e)
             {
                 // A bug in here must not take the listener down with it.
-                sink.ShowStatus($"Something went wrong handling {message.GetType().Name}: {e.Message}");
+                sink.ShowStatus($"Error reading the game ({message.GetType().Name}: {e.Message}).");
             }
         }
     }
@@ -73,10 +74,9 @@ public sealed class LiveMode(IAdviceSink sink)
         switch (message)
         {
             case HelloMessage { Mode: "singleplayer" }:
-                sink.ShowStatus("Singleplayer match. Waiting for the shotgun to be loaded...");
-                break;
+                break; // already showing "Waiting for the game to start..."
             case HelloMessage:
-                sink.ShowStatus("Connected. Advice starts in a singleplayer match.");
+                sink.ShowStatus("Advice works in singleplayer only.");
                 break;
             case LoadMessage load:
                 sink.ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
@@ -93,17 +93,14 @@ public sealed class LiveMode(IAdviceSink sink)
         {
             _lastProblem = _tracker.OutOfSyncReason;
             if (_lastProblem != null)
-                sink.ShowStatus($"Lost track of the shells ({_lastProblem}). Advice resumes at the next load.");
+                sink.ShowStatus($"Shells don't add up ({_lastProblem}). Advice is back at the next load.");
         }
     }
 
     private void ShowAdvice()
     {
-        if (!_tracker.HasLoad)
-        {
-            sink.ShowStatus("Your turn, but I joined mid-load. Advice starts at the next load.");
-            return;
-        }
+        // Before the first load (the game is starting, or it was already mid-load) there are no
+        // shell counts to work from: keep waiting quietly for the next load.
         if (!_tracker.IsReady || _tracker.State.Remaining == 0) return;
 
         var state = _tracker.State.Clone();
