@@ -24,7 +24,7 @@ internal enum PanelButton { Info, Expand, Minimize }
 
 internal static class OverlayPainter
 {
-    private const float PanelWidth = 320, InfoWidth = 360, FrameInset = 12, Padding = 12, TitleHeight = 20, ButtonSize = 16;
+    private const float PanelWidth = 320, InfoWidth = 400, FrameInset = 12, Padding = 12, TitleHeight = 20, ButtonSize = 16;
 
     /// <summary>The theme used when none is passed. Set once at start-up.</summary>
     public static OverlayTheme Theme { get; set; } = OverlayTheme.Roulette;
@@ -36,7 +36,8 @@ internal static class OverlayPainter
     /// <summary>A horizontal strip of the screen: its height, and how to draw it into its rectangle.</summary>
     private readonly record struct Row(float Height, Action<Graphics, RectangleF> Draw);
 
-    public static Bitmap PaintAdvice(Advice a, PanelView view, float scale) => PaintCard(AdviceCard.From(a), view, Theme, scale);
+    public static Bitmap PaintAdvice(Advice a, IReadOnlyList<MoveExplanation> why, PanelView view, float scale) =>
+        view.Info && !view.Minimized ? PaintInfo(view, Theme, scale, why) : PaintCard(AdviceCard.From(a), view, Theme, scale);
 
     public static Bitmap PaintStatus(string status, PanelView view, float scale) => PaintStatus(status, view, Theme, scale);
 
@@ -83,12 +84,29 @@ internal static class OverlayPainter
         return Compose([TextRow(text, fonts.Body, t.Text)], view, PanelWidth, t, scale);
     }
 
-    /// <summary>What the numbers mean (<see cref="AdviceText.HowItWorks"/>), one wrapped paragraph each.</summary>
-    public static Bitmap PaintInfo(PanelView view, OverlayTheme t, float scale)
+    /// <summary>
+    /// The info view: why each move of the current advice gets its win chance (when the explanations
+    /// have arrived), then what the numbers mean in general (<see cref="AdviceText.HowItWorks"/>).
+    /// </summary>
+    public static Bitmap PaintInfo(PanelView view, OverlayTheme t, float scale, IReadOnlyList<MoveExplanation>? why = null)
     {
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(InfoWidth, t, scale);
-        var rows = new List<Row> { TextRow(Caps(t, "How the numbers work"), fonts.Body, t.Text), Spacer(2 * scale) };
+        var rows = new List<Row>();
+        if (why is { Count: > 0 })
+        {
+            rows.Add(TextRow(Caps(t, "Why these numbers"), fonts.Body, t.Text));
+            rows.Add(Spacer(2 * scale));
+            foreach (var e in why)
+            {
+                rows.Add(SplitRow(Caps(t, e.Move), e.WinPercent + " win", fonts.Small, t.Text, t.Text));
+                foreach (var line in e.Lines) rows.Add(Paragraph(line, fonts.Small, t.Dim, inner));
+                rows.Add(Spacer(5 * scale));
+            }
+            rows.Add(Divider(t, scale));
+        }
+        rows.Add(TextRow(Caps(t, "How the numbers work"), fonts.Body, t.Text));
+        rows.Add(Spacer(2 * scale));
         foreach (var paragraph in AdviceText.HowItWorks)
         {
             rows.Add(Paragraph(paragraph, fonts.Small, t.Dim, inner));

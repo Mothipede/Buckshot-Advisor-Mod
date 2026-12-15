@@ -25,6 +25,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private string _status = "Waiting for the game to start...";
     private Corner _corner = Corner.TopRight;
     private PanelView _view;
+    private IReadOnlyList<MoveExplanation> _explanations = [];
     private int _paintedWidth;
 
     public OverlayForm()
@@ -50,9 +51,17 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     // ---- content, callable from any thread ----
 
-    public void ShowAdvice(Advice advice) => OnUi(() => { _advice = advice; Render(); });
+    public void ShowAdvice(Advice advice) => OnUi(() => { _advice = advice; _explanations = []; Render(); });
 
-    public void ShowStatus(string message) => OnUi(() => { _advice = null; _status = message; Render(); });
+    /// <summary>Keeps the explanations if they are for the advice on screen (they arrive a moment later).</summary>
+    public void ShowExplanations(IReadOnlyList<MoveExplanation> explanations) => OnUi(() =>
+    {
+        if (_advice?.Best is not { } best || explanations.Count == 0 || explanations[0].Move != best.Move) return;
+        _explanations = explanations;
+        if (_view.Info) Render();
+    });
+
+    public void ShowStatus(string message) => OnUi(() => { _advice = null; _explanations = []; _status = message; Render(); });
 
     /// <summary>Acts on one message from the advisor.</summary>
     public void Post(OverlayMessage m)
@@ -61,6 +70,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         {
             case OverlayMessage.AdviceType when m.Advice != null: ShowAdvice(m.Advice); break;
             case OverlayMessage.StatusType: ShowStatus(m.Status ?? ""); break;
+            case OverlayMessage.ExplainType when m.Explanations != null: ShowExplanations(m.Explanations); break;
             case OverlayMessage.QuitType: CloseSoon(); break;
         }
     }
@@ -86,7 +96,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private void Render()
     {
         if (!IsHandleCreated || !Visible) return; // redrawn when shown again
-        using var bmp = _advice != null ? OverlayPainter.PaintAdvice(_advice, _view, DpiScale) : OverlayPainter.PaintStatus(_status, _view, DpiScale);
+        using var bmp = _advice != null ? OverlayPainter.PaintAdvice(_advice, _explanations, _view, DpiScale) : OverlayPainter.PaintStatus(_status, _view, DpiScale);
         _paintedWidth = bmp.Width;
         Present(bmp, CornerPosition(bmp.Size));
     }
