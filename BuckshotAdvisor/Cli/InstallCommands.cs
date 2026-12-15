@@ -2,16 +2,18 @@ using BuckshotAdvisor.Installer;
 
 namespace BuckshotAdvisor.Cli;
 
-/// <summary>`BuckshotAdvisor install [gamePath]` and `BuckshotAdvisor uninstall [gamePath]`.</summary>
+/// <summary>`BuckshotAdvisor install [gamePath] [--no-autostart]` and `BuckshotAdvisor uninstall [gamePath]`.</summary>
 public static class InstallCommands
 {
-    public static int Install(string? gamePath)
+    public static int Install(string? gamePath, bool autostart = true)
     {
         var installer = Locate(gamePath);
         if (installer == null) return 1;
+        string? exe = autostart ? AdvisorExe() : null;
         try
         {
-            installer.Install(ReadBridgeScript());
+            installer.Install(ReadBridgeScript(), exe);
+            GameFolderMemory.Save(installer.GameFolder);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -21,7 +23,13 @@ public static class InstallCommands
         Console.WriteLine($"Installed the bridge into {installer.GameFolder}");
         Console.WriteLine($"  {installer.ScriptPath}");
         Console.WriteLine($"  override.cfg: {installer.AutoloadLine}");
-        Console.WriteLine("Next: run `BuckshotAdvisor live`, then start the game from Steam.");
+        if (exe != null)
+        {
+            Console.WriteLine($"  override.cfg: {installer.LauncherAutoloadLine}");
+            Console.WriteLine("Next: start Buckshot Roulette from Steam. The advisor starts with it and closes with it.");
+        }
+        else
+            Console.WriteLine("Next: run `BuckshotAdvisor live`, then start the game from Steam.");
         return 0;
     }
 
@@ -38,13 +46,27 @@ public static class InstallCommands
             Console.Error.WriteLine($"Couldn't uninstall: {e.Message}");
             return 1;
         }
+        GameFolderMemory.Forget();
         Console.WriteLine($"Removed the bridge from {installer.GameFolder}; the game's files are as they were.");
         return 0;
     }
 
-    private static BridgeInstaller? Locate(string? gamePath)
+    /// <summary>
+    /// This app's own exe, for the game to start. Null when running through "dotnet x.dll" (then
+    /// there is no exe of ours the game could start; use `live` by hand instead).
+    /// </summary>
+    public static string? AdvisorExe()
     {
-        string? folder = BridgeInstaller.FindGameFolder(gamePath);
+        string? exe = Environment.ProcessPath;
+        if (exe == null || !OperatingSystem.IsWindows()) return null;
+        return Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase) ? null : exe;
+    }
+
+    internal static BridgeInstaller? Locate(string? gamePath)
+    {
+        // A folder given earlier (e.g. picked in the setup wizard) beats searching Steam again.
+        string? folder = BridgeInstaller.FindGameFolder(gamePath ?? GameFolderMemory.Load());
+        if (folder == null && gamePath == null) folder = BridgeInstaller.FindGameFolder(null);
         if (folder == null)
         {
             Console.Error.WriteLine(gamePath == null

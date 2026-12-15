@@ -22,6 +22,8 @@ public sealed class BridgeInstaller
     public const string ExeName = "Buckshot Roulette.exe";
     public const string ScriptFileName = "advisor_bridge.gd";
     public const string AutoloadName = "AdvisorBridge";
+    public const string LauncherFileName = "advisor_launcher.gd";
+    public const string LauncherAutoloadName = "AdvisorLauncher";
     private const string OverrideFileName = "override.cfg";
     private const string BackupFileName = "override.cfg.advisor-backup";
     private const string RecordFileName = "advisor_bridge_install.json";
@@ -40,16 +42,28 @@ public sealed class BridgeInstaller
     private string BackupPath => Path.Combine(GameFolder, BackupFileName);
     private string RecordPath => Path.Combine(GameFolder, RecordFileName);
     public string ScriptPath => Path.Combine(GameFolder, ScriptFileName);
+    public string LauncherPath => Path.Combine(GameFolder, LauncherFileName);
 
     /// <summary>The override.cfg line that makes Godot load the bridge ("*" = add it as a node).</summary>
     public string AutoloadLine => $"{AutoloadName}=\"*{ScriptPath.Replace('\\', '/')}\"";
 
+    /// <summary>The override.cfg line that makes Godot load the launcher.</summary>
+    public string LauncherAutoloadLine => $"{LauncherAutoloadName}=\"*{LauncherPath.Replace('\\', '/')}\"";
+
     public bool IsInstalled => File.Exists(RecordPath);
+
+    /// <summary>True when the game will start the advisor by itself (see <see cref="LauncherScript"/>).</summary>
+    public bool StartsAdvisor => File.Exists(LauncherPath);
 
     /// <summary>Remembers what install changed, so uninstall can undo exactly that.</summary>
     private sealed record InstallRecord(bool OverrideExisted);
 
-    public void Install(string scriptSource)
+    /// <summary>
+    /// Installs the bridge. With <paramref name="advisorExe"/>, also installs a second, tiny autoload
+    /// that starts that exe ("session" mode) whenever the game starts; without it, removes that
+    /// launcher if an earlier install added one.
+    /// </summary>
+    public void Install(string scriptSource, string? advisorExe = null)
     {
         // Only the first install decides what "before" looked like; later ones just refresh.
         if (!IsInstalled)
@@ -61,7 +75,43 @@ public sealed class BridgeInstaller
 
         File.WriteAllText(ScriptPath, scriptSource);
         string current = File.Exists(OverridePath) ? File.ReadAllText(OverridePath) : "";
-        File.WriteAllText(OverridePath, OverrideCfg.SetAutoload(current, AutoloadName, AutoloadLine));
+        current = OverrideCfg.SetAutoload(current, AutoloadName, AutoloadLine);
+        if (advisorExe != null)
+        {
+            File.WriteAllText(LauncherPath, LauncherScript(advisorExe));
+            current = OverrideCfg.SetAutoload(current, LauncherAutoloadName, LauncherAutoloadLine);
+        }
+        else
+        {
+            File.Delete(LauncherPath);
+            current = OverrideCfg.RemoveAutoload(current, LauncherAutoloadName);
+        }
+        File.WriteAllText(OverridePath, current);
+    }
+
+    /// <summary>
+    /// The launcher autoload: on game start it runs "advisor session --game-pid &lt;game&gt;", which
+    /// shows the overlay and exits by itself when the game closes. If the advisor's exe is gone
+    /// (deleted without uninstalling), it does nothing and the game runs as normal.
+    /// OS.create_process doesn't wait and never stops the game from starting.
+    /// </summary>
+    public static string LauncherScript(string advisorExe)
+    {
+        string exe = advisorExe.Replace('\\', '/').Replace("\"", "");
+        return $$"""
+            # advisor_launcher.gd - starts Buckshot Advisor together with the game.
+            # Written by the advisor's installer; removed again by its uninstaller. Loaded through
+            # override.cfg ([autoload] AdvisorLauncher). It only starts the advisor's own exe.
+            extends Node
+
+            const ADVISOR_EXE := "{{exe}}"
+
+            func _ready() -> void:
+            	if OS.get_name() != "Windows" or not FileAccess.file_exists(ADVISOR_EXE):
+            		return
+            	OS.create_process(ADVISOR_EXE, PackedStringArray(["session", "--game-pid", str(OS.get_process_id())]), false)
+
+            """;
     }
 
     public void Uninstall()
@@ -77,6 +127,7 @@ public sealed class BridgeInstaller
             File.Delete(RecordPath);
         }
         File.Delete(ScriptPath); // no error if it's already gone
+        File.Delete(LauncherPath);
     }
 
     // ---- finding the game ----
@@ -180,6 +231,21 @@ public static class OverrideCfg
             lines.Insert(at, line);
         }
         return string.Join("\n", lines) + "\n";
+    }
+
+    /// <summary>Returns <paramref name="cfg"/> without "<paramref name="key"/>=..." in [autoload].</summary>
+    public static string RemoveAutoload(string cfg, string key)
+    {
+        if (cfg.Length == 0) return cfg;
+        var lines = cfg.Replace("\r\n", "\n").Split('\n').ToList();
+        int section = lines.FindIndex(l => l.Trim() == "[autoload]");
+        if (section < 0) return cfg;
+        int end = lines.FindIndex(section + 1, l => l.TrimStart().StartsWith('['));
+        if (end < 0) end = lines.Count;
+        int existing = lines.FindIndex(section + 1, end - section - 1, l => IsKey(l, key));
+        if (existing < 0) return cfg;
+        lines.RemoveAt(existing);
+        return string.Join("\n", lines);
     }
 
     private static bool IsKey(string line, string key)
