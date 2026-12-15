@@ -87,14 +87,18 @@ not replaced.
 
 ### Play
 
-1. Start the advisor first: `dotnet run -- live`. It says it's waiting for the game.
-2. Start Buckshot Roulette from Steam and begin a singleplayer game. The advisor prints
-   "Game connected". The bridge retries every 2 seconds, so the order doesn't really matter.
-3. When the dealer loads the shotgun the advisor prints the counts, and on each of your turns (and
-   after each item you use) it prints the best moves.
+1. Start the advisor first: `dotnet run -- live`. It shows "Waiting for the game to start...".
+2. Start Buckshot Roulette from Steam and begin a singleplayer game. The bridge retries every 2
+   seconds, so the order doesn't really matter.
+3. As soon as the dealer loads the shotgun the advisor prints the counts and your best first move,
+   and again on each of your turns (and after each item you use).
+
+When moves are within one point of each other and you hold a magnifying glass or burner phone that
+would tell you something, the advice is to look first ("Use Magnifying Glass, then decide"). Looking
+costs nothing and is worth no more later.
 
 If the advisor starts after a load has begun, the bridge re-sends everything since that load, so it
-catches up. If it ever loses track (it prints why), advice resumes at the next load.
+catches up. If the shells ever stop adding up (it prints why), advice is back at the next load.
 
 ### Try it without the game
 
