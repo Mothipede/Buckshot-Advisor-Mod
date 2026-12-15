@@ -11,10 +11,11 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// <summary>
 /// The overlay window: borderless, topmost, never focused, not in the taskbar or
 /// Alt+Tab. It is a layered window whose pixels come from <see cref="OverlayPainter"/> through
-/// UpdateLayeredWindow. It redraws when new content arrives, plus a short animation after each
-/// change (the box glides to its new size, the text prints in, the charges flare on expand). The
-/// only steady animation is the hopping dots of a "Waiting..." message, at a low frame rate.
-/// Otherwise no timer runs, so it costs nothing while idle.
+/// UpdateLayeredWindow. After each change the box glides to its new size and the text prints in.
+/// While the panel is up, a ~14 fps timer keeps the charges breathing (the last one flickers), the
+/// text wavering slightly and a faint scan bar rolling, like an old screen. Only the frame is
+/// recomposed for that: the text is painted once per change and the frame/screen once per size.
+/// Minimized to its tab or hidden, the timer stops.
 /// Its buttons (info, expand, minimize to a small tab) can be clicked without taking focus from the game; everything
 /// else is on global hotkeys. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus"/> and <see cref="Post"/> may be called from any thread.
@@ -33,7 +34,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     // ---- animation state ----
     private const int GlideMs = 170, RevealMs = 260, BloomStartMs = 120, BloomMs = 650;
-    private const int FastFrameMs = 15, DotsFrameMs = 90;
+    /// <summary>Frame times: smooth during a transition, slow for the steady glow and flicker.</summary>
+    private const int FastFrameMs = 15, IdleFrameMs = 70;
+    private const double PulseSeconds = 2.6, ScanBarSeconds = 7;
+    private Bitmap? _chrome; // frame and screen for the current size, drawn once per size
+    private (Size Size, bool Tab) _chromeKey;
+    private bool _lastChargeOn = true;
+    private float _flicker = 1f;
     private readonly System.Windows.Forms.Timer _timer = new();
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private long _animStart = -1_000_000;
@@ -150,65 +157,98 @@ internal sealed class OverlayForm : Form, IAdviceSink
         Tick();
     }
 
-    private void Repaint(float bloom = 0)
+    private void Repaint()
     {
         _panel?.Dispose();
-        _panel = OverlayPainter.Paint(_advice, _status, _explanations, _view, DpiScale, new Effects(bloom, _clock.Elapsed.TotalSeconds));
+        _panel = OverlayPainter.Paint(_advice, _status, _explanations, _view, DpiScale, new Effects(_clock.Elapsed.TotalSeconds));
     }
 
-    /// <summary>One animation frame; also schedules the next one, or stops the timer when nothing moves.</summary>
+    /// <summary>
+    /// One animation frame; also schedules the next one. While the panel is shown (not minimized
+    /// or hidden) it keeps running at a low frame rate for the glow and flicker; only the frame is
+    /// recomposed then, the text is not repainted. Minimized or hidden, the timer stops.
+    /// </summary>
     private void Tick()
     {
         if (_panel == null || !Visible) { _timer.Stop(); return; }
         long t = _clock.ElapsedMilliseconds - _animStart;
+        double seconds = _clock.Elapsed.TotalSeconds;
 
-        bool blooming = _bloom && t < BloomStartMs + BloomMs;
         bool dots = _advice == null && !_view.Minimized && !_view.Info && OverlayPainter.HasWaitingDots(_status);
-        if (blooming && t >= BloomStartMs)
-            Repaint((float)Math.Sin(Math.PI * (t - BloomStartMs) / BloomMs));
-        else if (_bloom && !blooming) { _bloom = false; Repaint(); }
-        else if (dots && t > RevealMs) Repaint();
+        if (dots && t > RevealMs) Repaint();
+
+        // Charges: a slow breathe all the time, plus a flare right after expanding.
+        float breathe = 0.35f * (float)(0.5 + 0.5 * Math.Sin(2 * Math.PI * seconds / PulseSeconds));
+        float flare = _bloom && t >= BloomStartMs && t < BloomStartMs + BloomMs ? (float)Math.Sin(Math.PI * (t - BloomStartMs) / BloomMs) : 0;
+        if (_bloom && t >= BloomStartMs + BloomMs) _bloom = false;
+        float bloom = Math.Max(breathe, flare);
+
+        // A last charge stutters like a failing bulb: mostly on, dropping out now and then.
+        _lastChargeOn = Random.Shared.NextDouble() > (_lastChargeOn ? 0.18 : 0.55);
+        // Old-screen flicker: the text brightness wavers a little, with the odd dip.
+        _flicker = OverlayPainter.Theme.ScanlineAlpha <= 0 ? 1f // the plain theme stays steady
+            : Random.Shared.NextDouble() < 0.03 ? 0.78f : 0.94f + 0.06f * Random.Shared.NextSingle();
 
         float glide = EaseOut(t / (float)GlideMs);
         _shownSize = new SizeF(Lerp(_fromSize.Width, _panel.Size.Width, glide), Lerp(_fromSize.Height, _panel.Size.Height, glide));
         float reveal = EaseOut(t / (float)RevealMs);
+        float scanBar = (float)(seconds / ScanBarSeconds % 1.0);
 
-        using (var frame = ComposeFrame(Size.Round(_shownSize), reveal))
+        using (var frame = ComposeFrame(Size.Round(_shownSize), reveal, bloom, scanBar))
             Present(frame, CornerPosition(frame.Size));
 
-        bool moving = t < Math.Max(GlideMs, RevealMs) || blooming;
-        if (moving || dots)
+        bool moving = t < Math.Max(GlideMs, RevealMs) || _bloom;
+        bool alive = !_panel.Tab;
+        if (moving || alive || dots)
         {
-            _timer.Interval = moving ? FastFrameMs : DotsFrameMs;
+            _timer.Interval = moving ? FastFrameMs : IdleFrameMs;
             _timer.Start();
         }
         else _timer.Stop();
     }
 
-    /// <summary>The frame and screen at <paramref name="size"/>, with the content printed in up to <paramref name="reveal"/>.</summary>
-    private Bitmap ComposeFrame(Size size, float reveal)
+    /// <summary>
+    /// The frame and screen at <paramref name="size"/>, the content printed in up to
+    /// <paramref name="reveal"/> and flickering slightly, then the glowing charges and the scan bar.
+    /// </summary>
+    private Bitmap ComposeFrame(Size size, float reveal, float bloom, float scanBar)
     {
-        var frame = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), PixelFormat.Format32bppPArgb);
+        size = new Size(Math.Max(1, size.Width), Math.Max(1, size.Height));
+        var frame = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
         using var g = Graphics.FromImage(frame);
         g.Clear(Color.Transparent);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        OverlayPainter.DrawChrome(g, frame.Size, _panel!.Tab, DpiScale);
+        g.DrawImageUnscaled(Chrome(size, _panel!.Tab), 0, 0);
+        if (_panel.Tab) { g.DrawImageUnscaled(_panel.Content, 0, 0); return frame; }
 
-        var screen = OverlayPainter.ScreenRect(frame.Size, _panel.Tab, DpiScale);
+        var screen = OverlayPainter.ScreenRect(size, false, DpiScale);
         if (reveal < 1) screen.Height = Math.Clamp(_panel.Size.Height * reveal - screen.Y, 0, screen.Height); // prints in, top to bottom
         g.SetClip(screen);
-        if (reveal >= 1)
+        using (var fade = new ImageAttributes())
         {
-            g.DrawImageUnscaled(_panel.Content, 0, 0);
-        }
-        else
-        {
-            using var fade = new ImageAttributes();
-            fade.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Clamp(reveal * 1.5f, 0, 1) });
+            fade.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Clamp(reveal * 1.5f, 0, 1) * _flicker });
             var all = new Rectangle(Point.Empty, _panel.Size);
             g.DrawImage(_panel.Content, all, 0, 0, all.Width, all.Height, GraphicsUnit.Pixel, fade);
         }
+        OverlayPainter.DrawBolts(g, _panel.Bolts, bloom, _lastChargeOn, DpiScale);
+        OverlayPainter.DrawScanBar(g, screen, scanBar, DpiScale);
         return frame;
+    }
+
+    /// <summary>The frame and screen for a size, kept until the size changes (only during a glide).</summary>
+    private Bitmap Chrome(Size size, bool tab)
+    {
+        if (_chrome != null && _chromeKey == (size, tab)) return _chrome;
+        _chrome?.Dispose();
+        _chrome = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(_chrome))
+        {
+            g.Clear(Color.Transparent);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            OverlayPainter.DrawChrome(g, size, tab, DpiScale);
+        }
+        _chromeKey = (size, tab);
+        return _chrome;
     }
 
     private static float EaseOut(float p) { p = Math.Clamp(p, 0, 1); return 1 - (1 - p) * (1 - p) * (1 - p); }
@@ -278,6 +318,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         e.Cancel = true; // don't let WinForms resize us; we repaint at the new scale instead
         base.OnDpiChanged(e);
+        _chrome?.Dispose();
+        _chrome = null;
         Render();
     }
 
@@ -331,6 +373,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
     protected override void OnHandleDestroyed(EventArgs e)
     {
         _timer.Stop();
+        _chrome?.Dispose();
+        _chrome = null;
         UnregisterHotKey(Handle, HotkeyToggle);
         UnregisterHotKey(Handle, HotkeyCorner);
         UnregisterHotKey(Handle, HotkeyQuit);
