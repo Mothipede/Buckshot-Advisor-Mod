@@ -1,0 +1,130 @@
+using System.Drawing.Text;
+using System.Runtime.InteropServices;
+
+namespace BuckshotAdvisor.Overlay;
+
+/// <summary>
+/// The look of the panel: colours, font and a few style switches. The painter draws the same
+/// layout for every theme, so a theme is just data.
+///
+/// <see cref="Roulette"/> (the default) is styled after the game's mood: a scuffed gun-metal box
+/// with a green phosphor screen like the defibrillator display, scanlines, charges as lightning
+/// bolts and shells drawn as shotgun shells. Everything is drawn here; no game assets are used.
+/// <see cref="Plain"/> is the original flat dark panel, kept for anyone who prefers it.
+/// </summary>
+internal sealed record OverlayTheme
+{
+    public required string Name { get; init; }
+    public required FontFamily Font { get; init; }
+    /// <summary>Font sizes are multiplied by this (pixel fonts like VT323 read small).</summary>
+    public float FontScale { get; init; } = 1f;
+    /// <summary>Show the headline and labels in capitals.</summary>
+    public bool Capitals { get; init; }
+
+    public Color Frame { get; init; }
+    public Color FrameEdge { get; init; }
+    /// <summary>Transparent = no frame, the screen fills the panel.</summary>
+    public bool HasFrame { get; init; }
+    public Color Screen { get; init; }
+    public Color ScreenTop { get; init; }
+    /// <summary>Alpha of the dark scanlines over the screen; 0 = none.</summary>
+    public int ScanlineAlpha { get; init; }
+    /// <summary>Alpha of the soft halo drawn behind bright text; 0 = none.</summary>
+    public int GlowAlpha { get; init; }
+
+    public Color Text { get; init; }
+    public Color Dim { get; init; }
+    public Color Good { get; init; }
+    public Color Even { get; init; }
+    public Color Bad { get; init; }
+    public Color DealerAccent { get; init; }
+
+    public Color LiveShell { get; init; }
+    public Color BlankShell { get; init; }
+    public Color UnknownShell { get; init; }
+    public Color Brass { get; init; }
+    public Color Charge { get; init; }
+    public Color ChargeOff { get; init; }
+
+    public static OverlayTheme Roulette { get; } = new()
+    {
+        Name = "roulette",
+        Font = EmbeddedFonts.Vt323 ?? new FontFamily(GenericFontFamilies.Monospace),
+        FontScale = EmbeddedFonts.Vt323 != null ? 1.3f : 1f,
+        Capitals = true,
+        HasFrame = true,
+        Frame = Color.FromArgb(235, 38, 36, 33),
+        FrameEdge = Color.FromArgb(255, 78, 74, 66),
+        Screen = Color.FromArgb(235, 6, 14, 8),
+        ScreenTop = Color.FromArgb(235, 14, 30, 17),
+        ScanlineAlpha = 70,
+        GlowAlpha = 45,
+        Text = Color.FromArgb(160, 255, 140),
+        Dim = Color.FromArgb(70, 140, 70),
+        Good = Color.FromArgb(150, 255, 110),
+        Even = Color.FromArgb(255, 200, 70),
+        Bad = Color.FromArgb(255, 70, 55),
+        DealerAccent = Color.FromArgb(255, 90, 70),
+        LiveShell = Color.FromArgb(185, 28, 24),
+        BlankShell = Color.FromArgb(70, 100, 150),
+        UnknownShell = Color.FromArgb(55, 60, 55),
+        Brass = Color.FromArgb(200, 160, 75),
+        Charge = Color.FromArgb(160, 255, 140),
+        ChargeOff = Color.FromArgb(30, 60, 32),
+    };
+
+    public static OverlayTheme Plain { get; } = new()
+    {
+        Name = "plain",
+        Font = new FontFamily("Segoe UI"),
+        HasFrame = false,
+        Screen = Color.FromArgb(200, 14, 14, 16),
+        ScreenTop = Color.FromArgb(200, 14, 14, 16),
+        Text = Color.FromArgb(240, 240, 240),
+        Dim = Color.FromArgb(160, 160, 165),
+        Good = Color.FromArgb(110, 220, 120),
+        Even = Color.FromArgb(240, 190, 70),
+        Bad = Color.FromArgb(240, 90, 80),
+        DealerAccent = Color.FromArgb(240, 90, 80),
+        LiveShell = Color.FromArgb(215, 55, 50),
+        BlankShell = Color.FromArgb(80, 120, 190),
+        UnknownShell = Color.FromArgb(60, 60, 65),
+        Brass = Color.FromArgb(190, 160, 90),
+        Charge = Color.FromArgb(240, 240, 240),
+        ChargeOff = Color.FromArgb(70, 70, 75),
+    };
+
+    /// <summary>"roulette" or "plain"; anything else gets the default.</summary>
+    public static OverlayTheme Named(string? name) =>
+        string.Equals(name, Plain.Name, StringComparison.OrdinalIgnoreCase) ? Plain : Roulette;
+}
+
+/// <summary>Loads fonts built into the exe. Null if loading fails, so callers fall back to a system font.</summary>
+internal static class EmbeddedFonts
+{
+    // The collection must outlive every Font made from it, and GDI+ reads the font memory lazily,
+    // so both are kept for the life of the process.
+    private static readonly PrivateFontCollection Collection = new();
+    private static IntPtr _memory;
+
+    public static FontFamily? Vt323 { get; } = Load("VT323-Regular.ttf");
+
+    private static FontFamily? Load(string resource)
+    {
+        try
+        {
+            using var stream = typeof(EmbeddedFonts).Assembly.GetManifestResourceStream(resource);
+            if (stream == null) return null;
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            _memory = Marshal.AllocCoTaskMem(bytes.Length);
+            Marshal.Copy(bytes, 0, _memory, bytes.Length);
+            Collection.AddMemoryFont(_memory, bytes.Length);
+            return Collection.Families.FirstOrDefault();
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or ExternalException)
+        {
+            return null;
+        }
+    }
+}
