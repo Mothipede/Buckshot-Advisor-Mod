@@ -115,14 +115,22 @@ public sealed class Solver
 
     /// <summary>
     /// Rough win chance for a position we don't search further: mostly health, with a little
-    /// credit for items still in hand.
+    /// credit for items still in hand. The magnifying glass and burner phone get no credit: their
+    /// whole worth is what they show inside a load, which the search already counts, so crediting
+    /// them here made keeping one look better than using it when it matters.
     /// </summary>
     public static double Heuristic(GameState s)
     {
-        const double itemWeight = 0.15;
-        double p = s.PlayerHp + itemWeight * s.PlayerItems.Sum();
-        double d = s.DealerHp + itemWeight * s.DealerItems.Sum();
+        double p = Strength(s.PlayerHp, s.PlayerItems);
+        double d = Strength(s.DealerHp, s.DealerItems);
         return p / (p + d);
+
+        static double Strength(int hp, int[] items)
+        {
+            const double itemWeight = 0.15;
+            int carried = items.Sum() - items[(int)Item.MagnifyingGlass] - items[(int)Item.BurnerPhone];
+            return hp + itemWeight * carried;
+        }
     }
 
     private double ExpectedValue(GameState s, Move m, int shotsLeft)
