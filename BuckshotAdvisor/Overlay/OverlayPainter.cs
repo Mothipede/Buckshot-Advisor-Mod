@@ -107,14 +107,17 @@ internal static class OverlayPainter
         return Compose(rows, view, PanelWidth, t, scale, bolts);
     }
 
-    /// <summary>A one-line message. A trailing "..." becomes three dots that hop in turn.</summary>
+    /// <summary>
+    /// A message, wrapped onto as many lines as it needs. A short one ending in "..." gets three
+    /// dots that hop in turn instead.
+    /// </summary>
     public static PanelImage PaintStatus(string status, PanelView view, OverlayTheme t, float scale, Effects fx = default)
     {
         using var fonts = new Fonts(t, scale);
-        bool dots = HasWaitingDots(status);
-        string text = dots ? status[..^3] : status;
-        text = t.Capitals ? "> " + text.ToUpperInvariant() : text;
-        if (!dots) return Compose([TextRow(text, fonts.Body, t.Text)], view, PanelWidth, t, scale);
+        float inner = InnerWidth(PanelWidth, t, scale);
+        bool dots = HasWaitingDots(status) && FitsOnOneLine(Shout(t, status[..^3] + "..."), fonts.Body, inner);
+        string text = Shout(t, dots ? status[..^3] : status);
+        if (!dots) return Compose([Paragraph(text, fonts.Body, t.Text, inner)], view, PanelWidth, t, scale);
 
         var font = fonts.Body;
         var row = new Row(font.GetHeight(96f), (g, r) =>
@@ -132,6 +135,14 @@ internal static class OverlayPainter
             }
         });
         return Compose([row], view, PanelWidth, t, scale);
+    }
+
+    private static string Shout(OverlayTheme t, string text) => t.Capitals ? "> " + text.ToUpperInvariant() : text;
+
+    private static bool FitsOnOneLine(string text, Font font, float width)
+    {
+        using var measure = Measurer();
+        return measure.MeasureString(text, font).Width <= width;
     }
 
     /// <summary>True when a status ends in "..." and so gets the animated dots.</summary>
