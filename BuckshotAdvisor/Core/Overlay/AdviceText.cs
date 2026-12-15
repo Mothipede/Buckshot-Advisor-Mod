@@ -9,7 +9,7 @@ public enum Outlook { Bad, Even, Good }
 /// </summary>
 public static class AdviceText
 {
-    public static string Percent(double p) => $"{Math.Round(p * 100):0}%";
+    public static string Percent(double p) => Odds.Percent(p);
 
     public static Outlook OutlookOf(double winChance) =>
         winChance >= 0.6 ? Outlook.Good : winChance <= 0.4 ? Outlook.Bad : Outlook.Even;

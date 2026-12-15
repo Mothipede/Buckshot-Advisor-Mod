@@ -18,7 +18,7 @@ public sealed class ConsoleAdviceSink : IAdviceSink
                               $"Shells: {a.Live} live, {a.Blank} blank [{AdviceText.ShellStrip(a)}]. {AdviceText.ShellLine(a)}");
             Console.WriteLine($"HP: you {a.PlayerHp}, dealer {a.DealerHp} (max {a.MaxHp}).");
             for (int i = 0; i < a.Options.Count; i++)
-                Console.WriteLine($"  {i + 1}. {a.Options[i].WinChance,6:P1} win  {a.Options[i].Move}");
+                Console.WriteLine($"  {i + 1}. {Odds.Percent(a.Options[i].WinChance, 1),6} win  {a.Options[i].Move}");
             Console.WriteLine($"  ({(a.Exact ? "exact" : $"looked {a.Depth} shot(s) ahead")})");
         }
     }

@@ -48,9 +48,25 @@ public static class Explainer
         string summary = $"{MoveName(move, s.Turn)}: {string.Join("; ", parts)}.";
         if (groups.Count > 1) summary += $" Overall you win {Pct(total)}.";
         lines.Add(summary);
+        if (SureLine(s, total) is { } sure) lines.Add(sure);
         if (OpponentItemsLine(s) is { } items) lines.Add(items);
 
         return new Explanation(move, total, branches, lines);
+    }
+
+    /// <summary>
+    /// Why a sure result is sure. A certain win or loss can only come from someone running out of HP
+    /// in this load (the score at the end of a load is never 0 or 1), whatever the shells and the
+    /// dealer's choices turn out to be.
+    /// </summary>
+    private static string? SureLine(GameState s, double total)
+    {
+        string shells = $"{s.Live} of {s.Remaining} shells are live";
+        if (total >= 1 - 1e-9)
+            return $"This can't lose: the dealer is on {s.DealerHp} HP and {shells}, so however the shells and his choices fall, he runs out of HP before you lose your {s.PlayerHp}.";
+        if (total <= 1e-9)
+            return $"Nothing wins here: you're on {s.PlayerHp} HP and {shells}, so however the shells fall, you run out of HP first.";
+        return null;
     }
 
     /// <summary>Explains the first <paramref name="count"/> moves of a ranking.</summary>
@@ -177,6 +193,6 @@ public static class Explainer
 
     private static string Who(Side side) => side == Side.Player ? "you" : "dealer";
     private static string Name(Item item) => Recommender.Name(item);
-    private static string Pct(double p) => $"{Math.Round(p * 100, MidpointRounding.AwayFromZero):0}%";
+    private static string Pct(double p) => Odds.Percent(p);
     private static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 }

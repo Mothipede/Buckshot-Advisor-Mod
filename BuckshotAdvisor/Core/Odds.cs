@@ -1,0 +1,21 @@
+namespace BuckshotAdvisor.Core;
+
+/// <summary>How chances are written for the player.</summary>
+public static class Odds
+{
+    private const double Sure = 1e-9;
+
+    /// <summary>
+    /// "74%". Only a certainty reads 100% or 0%: anything short of it stops at 99.9% / 0.1%, so a
+    /// near-sure shot never looks like it can't miss.
+    /// </summary>
+    public static string Percent(double p, int decimals = 0)
+    {
+        if (p >= 1 - Sure) return "100%";
+        if (p <= Sure) return "0%";
+        double shown = Math.Round(p * 100, decimals, MidpointRounding.AwayFromZero);
+        if (shown >= 100) return "99.9%";
+        if (shown <= 0) return "0.1%";
+        return shown.ToString(decimals == 0 ? "0" : "0." + new string('0', decimals)) + "%";
+    }
+}

@@ -1,0 +1,30 @@
+using BuckshotAdvisor.Core;
+
+namespace BuckshotAdvisor.Tests;
+
+public class OddsTests
+{
+    [Theory]
+    [InlineData(1.0, "100%")]
+    [InlineData(0.0, "0%")]
+    [InlineData(0.9996, "99.9%")]
+    [InlineData(0.0004, "0.1%")]
+    [InlineData(0.7404, "74%")]
+    public void OnlyACertaintyReadsAsOne(double p, string shown) => Assert.Equal(shown, Odds.Percent(p));
+
+    [Fact]
+    public void KeepsDecimalsWhenAsked() => Assert.Equal("74.0%", Odds.Percent(0.7404, 1));
+
+    [Fact]
+    public void SaysWhyASureWinIsSure()
+    {
+        // Dealer on 1 HP, you on 5, four lives in six: a live reaches him before he can take 5 HP.
+        var s = StateDto.Parse("""{ "live": 4, "blank": 2, "playerHp": 5, "dealerHp": 1, "maxHp": 6 }""");
+        var solver = new Solver();
+        var best = solver.Analyze(s.Clone(), 5000).MaxBy(m => m.WinChance)!;
+        Assert.Equal(1, best.WinChance, 9);
+
+        var why = Explainer.Explain(s, solver, best.Move, 5000);
+        Assert.Contains(why.Lines, l => l.StartsWith("This can't lose"));
+    }
+}
