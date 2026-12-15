@@ -12,11 +12,14 @@ internal readonly record struct PanelView(bool Expanded = false, bool Info = fal
 /// <summary>The panel's clickable buttons.</summary>
 internal enum PanelButton { Info, Expand, Minimize }
 
+/// <summary>Moving bits baked into the content: <see cref="Time"/> (seconds) drives the hopping dots of a "Waiting..." message.</summary>
+internal readonly record struct Effects(double Time = 0);
+
 /// <summary>
-/// Moving bits for one frame of an animation. <see cref="Bloom"/> (0 to 1) makes the charge bolts
-/// flare; <see cref="Time"/> (seconds) drives the bouncing dots of a "Waiting..." message.
+/// Where a lit charge bolt sits. Lit bolts are not baked into the content: the window draws them
+/// every frame so they can glow, pulse and (the last one) flicker without repainting the text.
 /// </summary>
-internal readonly record struct Effects(float Bloom = 0, double Time = 0);
+internal readonly record struct BoltSpot(RectangleF Box, bool LastCharge);
 
 /// <summary>
 /// One painted panel: the size it wants and its content (title bar and rows) on a transparent
@@ -24,9 +27,11 @@ internal readonly record struct Effects(float Bloom = 0, double Time = 0);
 /// <see cref="OverlayPainter.DrawChrome"/>, so the window can glide the box between sizes and fade
 /// the content in on top.
 /// </summary>
-internal sealed class PanelImage(Bitmap content, bool tab) : IDisposable
+internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpot>? bolts = null) : IDisposable
 {
     public Bitmap Content { get; } = content;
+    /// <summary>The lit charges, for <see cref="OverlayPainter.DrawBolts"/>.</summary>
+    public IReadOnlyList<BoltSpot> Bolts { get; } = bolts ?? [];
     public Size Size => Content.Size;
     /// <summary>The minimized tab, which has a slimmer frame and no screws.</summary>
     public bool Tab { get; } = tab;
@@ -45,7 +50,7 @@ internal sealed class PanelImage(Bitmap content, bool tab) : IDisposable
 /// </summary>
 internal static class OverlayPainter
 {
-    private const float PanelWidth = 320, InfoWidth = 400, FrameInset = 9, TabInset = 5, Padding = 12, TitleHeight = 20, ButtonSize = 16;
+    private const float PanelWidth = 320, InfoWidth = 400, FrameInset = 10, TabInset = 5, Padding = 12, TitleHeight = 20, ButtonSize = 16;
 
     /// <summary>The theme used when none is passed. Set once at start-up.</summary>
     public static OverlayTheme Theme { get; set; } = OverlayTheme.Roulette;
@@ -74,8 +79,9 @@ internal static class OverlayPainter
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
         var rows = new List<Row>();
+        var bolts = new List<BoltSpot>();
 
-        if (view.Expanded && c.MaxHp > 0) { rows.Add(ChargeRow(c, t, fonts, scale, fx.Bloom)); rows.Add(Divider(t, scale)); }
+        if (c.MaxHp > 0) { rows.Add(ChargeRow(c, t, fonts, scale, bolts)); rows.Add(Divider(t, scale)); }
 
         // The move is the one bold thing on the panel. On the dealer's turn the colour marks it as theirs.
         rows.Add(TextRow(Caps(t, c.HeadlineLabel), fonts.Small, c.DealersTurn ? t.DealerAccent : t.Dim));
@@ -89,7 +95,7 @@ internal static class OverlayPainter
 
         if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, t, fonts, scale));
         rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
-        if (!view.Expanded) return Compose(rows, view, PanelWidth, t, scale);
+        if (!view.Expanded) return Compose(rows, view, PanelWidth, t, scale, bolts);
 
         rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim));
         if (c.Alternatives.Count > 0)
@@ -98,7 +104,7 @@ internal static class OverlayPainter
             rows.Add(TextRow(Caps(t, c.AlternativesHeading) + ":", fonts.Small, t.Dim));
             rows.AddRange(c.Alternatives.Select(alt => SplitRow(alt.Move, alt.WinPercent + " win", fonts.Body, t.Dim, t.Text)));
         }
-        return Compose(rows, view, PanelWidth, t, scale);
+        return Compose(rows, view, PanelWidth, t, scale, bolts);
     }
 
     /// <summary>A one-line message. A trailing "..." becomes three dots that hop in turn.</summary>
@@ -237,7 +243,7 @@ internal static class OverlayPainter
     }
 
     /// <summary>"YOU ϟϟϟ" on the left, "DEALER ϟϟ" on the right: charges as lightning bolts, lit up to HP.</summary>
-    private static Row ChargeRow(AdviceCard c, OverlayTheme t, Fonts f, float scale, float bloom)
+    private static Row ChargeRow(AdviceCard c, OverlayTheme t, Fonts f, float scale, List<BoltSpot> lit)
     {
         float boltW = 9 * scale, boltH = 15 * scale, gap = 3 * scale;
         float h = Math.Max(boltH, f.Small.GetHeight(96f)) + 4 * scale;
@@ -250,31 +256,46 @@ internal static class OverlayPainter
             string you = Caps(t, "You"), dealer = Caps(t, "Dealer");
             float youW = g.MeasureString(you, f.Small).Width;
             g.DrawString(you, f.Small, label, r.X, r.Y + 2 * scale);
-            Bolts(g, r.X + youW + 5 * scale, y, c.PlayerHp, c.MaxHp, boltW, boltH, gap, t, scale, bloom);
+            Bolts(g, r.X + youW + 5 * scale, y, c.PlayerHp, c.MaxHp, boltW, boltH, gap, t, lit);
 
             float right = r.Right - boltsW;
-            Bolts(g, right, y, c.DealerHp, c.MaxHp, boltW, boltH, gap, t, scale, bloom);
+            Bolts(g, right, y, c.DealerHp, c.MaxHp, boltW, boltH, gap, t, lit);
             g.DrawString(dealer, f.Small, label, new RectangleF(r.X, r.Y + 2 * scale, right - r.X - 5 * scale, h), RightLine);
         });
     }
 
-    /// <summary>The charges; <paramref name="bloom"/> (0 to 1) flares the lit ones, like a jolt going through.</summary>
-    private static void Bolts(Graphics g, float x, float y, int lit, int max, float w, float h, float gap, OverlayTheme t, float scale, float bloom = 0)
+    /// <summary>Draws the spent charges and notes where the lit ones go (see <see cref="DrawBolts"/>).</summary>
+    private static void Bolts(Graphics g, float x, float y, int lit, int max, float w, float h, float gap, OverlayTheme t, List<BoltSpot> litSpots)
     {
-        using var on = new SolidBrush(Lighter(t.Charge, 0.6f * bloom));
         using var off = new SolidBrush(t.ChargeOff);
-        int glowAlpha = Math.Min(255, t.GlowAlpha + (int)(110 * bloom));
-        using var glow = new Pen(Color.FromArgb(glowAlpha, t.Charge), (3 + 5 * bloom) * scale) { LineJoin = LineJoin.Round };
-        using var core = new Pen(Color.FromArgb(Math.Min(255, glowAlpha + 40), t.Charge), (1.5f + 2 * bloom) * scale) { LineJoin = LineJoin.Round };
         for (int i = 0; i < max; i++)
         {
-            using var bolt = Bolt(new RectangleF(x + i * (w + gap), y, w, h));
-            if (i < lit && glowAlpha > 0)
-            {
-                g.DrawPath(glow, bolt);
-                if (bloom > 0) g.DrawPath(core, bolt);
-            }
-            g.FillPath(i < lit ? on : off, bolt);
+            var box = new RectangleF(x + i * (w + gap), y, w, h);
+            if (i < lit) { litSpots.Add(new BoltSpot(box, LastCharge: lit == 1)); continue; }
+            using var bolt = Bolt(box);
+            g.FillPath(off, bolt);
+        }
+    }
+
+    /// <summary>
+    /// The lit charges, drawn fresh each frame. <paramref name="bloom"/> (0 to 1) is how hard they
+    /// glow; a side's last charge is left out when <paramref name="lastChargeOn"/> is false (flicker).
+    /// </summary>
+    public static void DrawBolts(Graphics g, IReadOnlyList<BoltSpot> bolts, float bloom, bool lastChargeOn, float scale)
+    {
+        if (bolts.Count == 0) return;
+        var t = Theme;
+        using var on = new SolidBrush(Lighter(t.Charge, 0.5f * bloom));
+        int glowAlpha = Math.Clamp(t.GlowAlpha + (int)(120 * bloom), 0, 255);
+        using var glow = new Pen(Color.FromArgb(glowAlpha / 2, t.Charge), (3 + 6 * bloom) * scale) { LineJoin = LineJoin.Round };
+        using var core = new Pen(Color.FromArgb(glowAlpha, t.Charge), (1.5f + 2 * bloom) * scale) { LineJoin = LineJoin.Round };
+        using var off = new SolidBrush(t.ChargeOff);
+        foreach (var b in bolts)
+        {
+            using var bolt = Bolt(b.Box);
+            if (b.LastCharge && !lastChargeOn) { g.FillPath(off, bolt); continue; }
+            if (glowAlpha > 0) { g.DrawPath(glow, bolt); g.DrawPath(core, bolt); }
+            g.FillPath(on, bolt);
         }
     }
 
@@ -378,7 +399,7 @@ internal static class OverlayPainter
     // ---- panel ----
 
     /// <summary>Lays out the title bar and rows on a transparent bitmap the size of the whole panel.</summary>
-    private static PanelImage Compose(IReadOnlyList<Row> rows, PanelView view, float panelWidth, OverlayTheme t, float scale)
+    private static PanelImage Compose(IReadOnlyList<Row> rows, PanelView view, float panelWidth, OverlayTheme t, float scale, List<BoltSpot>? bolts = null)
     {
         float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale, title = TitleHeight * scale;
         int width = (int)Math.Ceiling(panelWidth * scale);
@@ -395,7 +416,7 @@ internal static class OverlayPainter
                 y += row.Height;
             }
         }
-        return new PanelImage(bmp, tab: false);
+        return new PanelImage(bmp, tab: false, bolts);
     }
 
     private static Bitmap NewCanvas(int width, int height, out Graphics g)
@@ -456,7 +477,7 @@ internal static class OverlayPainter
         g.DrawPath(edge, edgePath);
         if (!screws) return;
 
-        float s = 5 * scale, o = (FrameInset * scale - s) / 2;
+        float s = 6 * scale, o = (FrameInset * scale - s) / 2; // full-size screws, centred in the thinner border
         using var head = new SolidBrush(Lighter(t.Frame, 0.6f));
         using var rim = new Pen(Darker(t.Frame, 0.7f), 0.8f * scale);
         using var slot = new Pen(Darker(t.Frame, 0.4f), 1.1f * scale);
@@ -486,6 +507,29 @@ internal static class OverlayPainter
         g.SetClip(path);
         using var line = new Pen(Color.FromArgb(t.ScanlineAlpha, 0, 0, 0), 1 * scale);
         for (float y = r.Top + 1; y < r.Bottom; y += 3 * scale) g.DrawLine(line, r.Left, y, r.Right, y);
+        g.Clip = clip;
+    }
+
+    /// <summary>
+    /// A faint bright band rolling down the screen, like the refresh bar on an old CRT.
+    /// <paramref name="position"/> runs 0 to 1 from top to bottom.
+    /// </summary>
+    public static void DrawScanBar(Graphics g, RectangleF screen, float position, float scale)
+    {
+        var t = Theme;
+        if (t.ScanlineAlpha <= 0 || screen.Height < 4) return;
+        float h = 26 * scale, y = screen.Top - h + position * (screen.Height + h);
+        var band = new RectangleF(screen.Left, y, screen.Width, h);
+        using var brush = new LinearGradientBrush(new RectangleF(band.X, band.Y - 1, band.Width, band.Height + 2),
+            Color.FromArgb(0, t.Text), Color.FromArgb(0, t.Text), LinearGradientMode.Vertical);
+        brush.InterpolationColors = new ColorBlend
+        {
+            Colors = [Color.FromArgb(0, t.Text), Color.FromArgb(14, t.Text), Color.FromArgb(0, t.Text)],
+            Positions = [0f, 0.6f, 1f],
+        };
+        var clip = g.Clip;
+        g.SetClip(screen, CombineMode.Intersect);
+        g.FillRectangle(brush, band);
         g.Clip = clip;
     }
 
