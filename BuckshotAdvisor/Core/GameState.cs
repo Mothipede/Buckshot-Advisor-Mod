@@ -55,6 +55,12 @@ public sealed class GameState
     public bool PlayerCuffed { get; set; }
     public bool DealerCuffed { get; set; }
 
+    /// <summary>
+    /// The dealer has seen the chambered shell this turn (its own magnifying glass). Only used by the
+    /// realistic dealer model, which decides from what the dealer knows rather than what the player knows.
+    /// </summary>
+    public bool DealerKnowsCurrent { get; set; }
+
     public int Remaining => Live + Blank;
 
     public GameState Clone() => new()
@@ -72,6 +78,7 @@ public sealed class GameState
         SawActive = SawActive,
         PlayerCuffed = PlayerCuffed,
         DealerCuffed = DealerCuffed,
+        DealerKnowsCurrent = DealerKnowsCurrent,
     };
 
     /// <summary>Makes sure Known has one entry per remaining shell.</summary>
@@ -124,22 +131,22 @@ public sealed class GameState
     /// </summary>
     public UInt128 Key()
     {
-        UInt128 k = 0;
-        void Put(int value, int bits) => k = (k << bits) | (UInt128)(uint)value;
-
-        Put(Live, 4);
-        Put(Blank, 4);
-        for (int i = 0; i < 8; i++) Put(i < Known.Length ? (int)Known[i] : 0, 2);
-        Put(PlayerHp, 4);
-        Put(DealerHp, 4);
-        Put(MaxHp, 4);
-        foreach (var n in PlayerItems) Put(n, 4);
-        foreach (var n in DealerItems) Put(n, 4);
-        Put(Turn == Side.Player ? 0 : 1, 1);
-        Put(SawActive ? 1 : 0, 1);
-        Put(PlayerCuffed ? 1 : 0, 1);
-        Put(DealerCuffed ? 1 : 0, 1);
-        Put(CurrentInverted ? 1 : 0, 1);
-        return k; // 4+4+16+12+72+5 = 113 bits
+        // Plain shifts rather than a helper lambda: this runs once per searched position.
+        UInt128 k = (uint)Live;
+        k = (k << 4) | (uint)Blank;
+        for (int i = 0; i < 8; i++) k = (k << 2) | (uint)(i < Known.Length ? (int)Known[i] : 0);
+        k = (k << 4) | (uint)PlayerHp;
+        k = (k << 4) | (uint)DealerHp;
+        k = (k << 4) | (uint)MaxHp;
+        foreach (var n in PlayerItems) k = (k << 4) | (uint)n;
+        foreach (var n in DealerItems) k = (k << 4) | (uint)n;
+        uint flags = (Turn == Side.Player ? 0u : 1u)
+                     | (SawActive ? 2u : 0u)
+                     | (PlayerCuffed ? 4u : 0u)
+                     | (DealerCuffed ? 8u : 0u)
+                     | (CurrentInverted ? 16u : 0u)
+                     | (DealerKnowsCurrent ? 32u : 0u);
+        k = (k << 6) | flags;
+        return k; // 4+4+16+12+72+6 = 114 bits
     }
 }

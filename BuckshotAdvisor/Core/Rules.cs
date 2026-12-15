@@ -8,16 +8,35 @@ public static class Rules
     /// <summary>Filters out moves that can't change anything, so the search stays small.</summary>
     public static bool IsUseful(GameState s, Item item) => item switch
     {
-        Item.MagnifyingGlass => s.Remaining > 0 && s.Known[0] == ShellKnowledge.Unknown,
+        // Pointless when the counts already settle the chambered shell.
+        Item.MagnifyingGlass => s.Remaining > 0 && s.ChanceCurrentLive() is > 0 and < 1,
         Item.Cigarettes => s.HpOf(s.Turn) < s.MaxHp,
-        Item.Beer => s.Remaining > 0,
+        // Racking a known blank on your own turn does what shooting yourself does (pop it, keep the turn)
+        // but costs the beer. Unless a handsaw is primed: the beer keeps it primed, the blank would waste it.
+        Item.Beer => s.Remaining > 0 && (s.Known[0] != ShellKnowledge.Blank || s.SawActive),
         Item.Handsaw => !s.SawActive,
         Item.Handcuffs => !s.IsCuffed(Other(s.Turn)),
-        Item.BurnerPhone => s.Known.Skip(1).Any(k => k == ShellKnowledge.Unknown),
+        Item.BurnerPhone => AnyUnknownAfterCurrent(s) && UnknownShellsAreMixed(s),
         Item.Inverter => s.Remaining > 0,
-        Item.ExpiredMedicine => true,
+        // At full HP the heal does nothing and the 50% chance of losing 1 HP remains: strictly worse than waiting.
+        Item.ExpiredMedicine => s.HpOf(s.Turn) < s.MaxHp,
         _ => false,
     };
+
+    /// <summary>True when the shells the player hasn't identified could still be either type.</summary>
+    private static bool UnknownShellsAreMixed(GameState s)
+    {
+        int unknownLive = s.Live - s.KnownLiveCount();
+        int unknownBlank = s.Blank - s.KnownBlankCount();
+        return unknownLive > 0 && unknownBlank > 0;
+    }
+
+    private static bool AnyUnknownAfterCurrent(GameState s)
+    {
+        for (int i = 1; i < s.Known.Length; i++)
+            if (s.Known[i] == ShellKnowledge.Unknown) return true;
+        return false;
+    }
 
     public static List<(double P, GameState S)> Apply(GameState s, Move m) => m.Kind switch
     {
@@ -63,6 +82,7 @@ public static class Rules
         if (live) n.Live--; else n.Blank--;
         n.Known = n.Known[1..];
         n.CurrentInverted = false;
+        n.DealerKnowsCurrent = false;
         return live;
     }
 
@@ -125,6 +145,7 @@ public static class Rules
         switch (item)
         {
             case Item.MagnifyingGlass:
+                if (n.Turn == Side.Dealer) n.DealerKnowsCurrent = true;
                 return RevealCurrent(n);
 
             case Item.Cigarettes:
