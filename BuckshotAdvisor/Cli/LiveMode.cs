@@ -12,6 +12,13 @@ namespace BuckshotAdvisor.Cli;
 public sealed class LiveMode(IAdviceSink sink)
 {
     private const int SolveBudgetMs = 1000;
+    private const int ExplainBudgetMs = 150; // per outcome; small loads are exact well within it
+
+    /// <summary>
+    /// Runs the "why" for each advice off the listener's thread, so the next game message isn't
+    /// held up. Tests swap in a synchronous runner.
+    /// </summary>
+    public Action<Action> RunInBackground { get; init; } = work => Task.Run(work);
 
     private readonly object _gate = new();
     private KnowledgeTracker _tracker = new();
@@ -173,5 +180,25 @@ public sealed class LiveMode(IAdviceSink sink)
         var moves = solver.Analyze(state, SolveBudgetMs);
         sink.ShowAdvice(Advice.From(state, moves, solver));
         _lastAdvised = key; // only once it's really on screen, so a failure is retried
+        ExplainLater(state, Recommender.Rank(state, moves).Take(Advice.MaxOptions).ToArray(), key);
     }
+
+    /// <summary>Works out why each shown move scores what it does, and shows it if still current.</summary>
+    private void ExplainLater(GameState state, IReadOnlyList<MoveValue> shown, UInt128 key) => RunInBackground(() =>
+    {
+        try
+        {
+            // Its own solver: the advice's one isn't safe to share across threads.
+            var why = MoveExplanation.From(
+                Explainer.ExplainTop(state, new Solver(), shown, shown.Count, ExplainBudgetMs), state.Turn);
+            lock (_gate)
+            {
+                if (_lastAdvised == key) sink.ShowExplanations(why); // otherwise the game has moved on
+            }
+        }
+        catch (Exception)
+        {
+            // The reasons are extra: never let them replace the advice already on screen.
+        }
+    });
 }

@@ -9,6 +9,7 @@ namespace BuckshotAdvisor.Core.Bridge;
 /// Advice goes as the overlay's display-ready <see cref="AdviceCard"/>, so the in-game panel and the
 /// overlay window say exactly the same thing:
 ///   {"type":"card","card":{...AdviceCard...},"howItWorks":["...", ...]}
+///   {"type":"why","why":["..."]}  (why each move scores what it does, a moment after its card)
 ///   {"type":"status","status":"Waiting for the game to start..."}
 ///
 /// Only bridges that say hello with <see cref="MinBridgeVersion"/> or later read what we send, so
@@ -20,8 +21,10 @@ public sealed class InGameAdviceSink(Func<string, bool> send) : IAdviceSink
     public const int MinBridgeVersion = 2;
 
     public const string CardType = "card";
+    public const string WhyType = "why";
 
     private volatile bool _enabled;
+    private volatile bool _cardShown; // reasons only belong under the card they explain
 
     /// <summary>Call for every message from the bridge (before live mode handles it).</summary>
     public void Observe(BridgeMessage message)
@@ -36,16 +39,37 @@ public sealed class InGameAdviceSink(Func<string, bool> send) : IAdviceSink
 
     public void ShowAdvice(Advice advice)
     {
+        _cardShown = true;
         if (_enabled) send(CardLine(advice));
+    }
+
+    public void ShowExplanations(IReadOnlyList<MoveExplanation> explanations)
+    {
+        if (_enabled && _cardShown) send(WhyLine(explanations));
     }
 
     public void ShowStatus(string message)
     {
+        _cardShown = false;
         if (_enabled) send(OverlayMessage.ForStatus(message).ToLine());
     }
 
     /// <summary>The line the bridge reads for <paramref name="advice"/>.</summary>
     public static string CardLine(Advice advice) => JsonSerializer.Serialize(
         new { type = CardType, card = AdviceCard.From(advice), howItWorks = AdviceText.HowItWorks },
+        OverlayMessage.Options);
+
+    /// <summary>
+    /// The line the bridge reads for the reasons: each move's one-line summary, then the opponent's
+    /// items once (every move's explanation repeats them).
+    /// </summary>
+    public static string WhyLine(IReadOnlyList<MoveExplanation> explanations) => JsonSerializer.Serialize(
+        new
+        {
+            type = WhyType,
+            why = explanations.Select(e => e.Lines.FirstOrDefault())
+                .Concat(explanations.SelectMany(e => e.Lines.Skip(1)))
+                .OfType<string>().Distinct().ToArray(),
+        },
         OverlayMessage.Options);
 }

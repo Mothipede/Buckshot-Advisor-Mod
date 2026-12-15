@@ -13,6 +13,8 @@ public class LiveModeTests
         public List<string> Status { get; } = [];
         public void ShowAdvice(Advice advice) => Advice.Add(advice);
         public void ShowStatus(string message) => Status.Add(message);
+        public List<IReadOnlyList<MoveExplanation>> Explained { get; } = [];
+        public void ShowExplanations(IReadOnlyList<MoveExplanation> e) => Explained.Add(e);
     }
 
     [Fact]
@@ -203,5 +205,27 @@ public class LiveModeTests
             Assert.DoesNotMatch(@"\b(I|I'm|I've|we|joined|connected)\b", s);
             Assert.Equal(s.Trim(), s);
         });
+    }
+
+    [Fact]
+    public void ExplainsTheShownMovesAfterTheAdviceButOnlyWhileCurrent()
+    {
+        var sink = new RecordingSink();
+        var later = new List<Action>();
+        var live = new LiveMode(sink) { RunInBackground = later.Add };
+        live.OnMessage(new HelloMessage(1, "singleplayer"));
+        live.OnMessage(Load(1, 2));
+
+        var advice = Assert.Single(sink.Advice);
+        Assert.Empty(sink.Explained); // not before the advice is out
+        later[0]();
+        var why = Assert.Single(sink.Explained);
+        Assert.Equal(advice.Options.Select(o => o.Move), why.Select(e => e.Move));
+
+        // A new load before the reasons are ready: the old ones are dropped.
+        live.OnMessage(Load(2, 2));
+        live.OnMessage(Load(1, 3));
+        later[1]();
+        Assert.Single(sink.Explained);
     }
 }

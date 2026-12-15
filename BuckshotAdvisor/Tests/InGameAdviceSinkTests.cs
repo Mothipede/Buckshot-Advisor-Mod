@@ -80,4 +80,27 @@ public class InGameAdviceSinkTests
         Assert.Equal("Blank", card.GetProperty("shells")[0].GetString());
         Assert.Equal(JsonValueKind.String, doc.RootElement.GetProperty("howItWorks")[0].ValueKind);
     }
+
+    [Fact]
+    public void SendsWhyEachMoveScoresWhatItDoesUnderItsCard()
+    {
+        var sink = Sink();
+        sink.Observe(new HelloMessage(2, "singleplayer"));
+        var state = StateDto.Parse("""{ "live": 1, "blank": 2, "playerHp": 2, "dealerHp": 1, "maxHp": 4, "dealerItems": { "Handcuffs": 1 } }""");
+        var solver = new Solver();
+        var moves = solver.Analyze(state.Clone(), 1000);
+        sink.ShowAdvice(Advice.From(state.Clone(), moves, solver));
+        sink.ShowExplanations(MoveExplanation.From(Explainer.ExplainTop(state, solver, moves), state.Turn));
+
+        Assert.Equal(2, _sent.Count);
+        using var doc = JsonDocument.Parse(_sent[1]);
+        Assert.Equal("why", doc.RootElement.GetProperty("type").GetString());
+        var why = doc.RootElement.GetProperty("why").EnumerateArray().Select(e => e.GetString()!).ToList();
+        Assert.Contains(why, line => line.Contains("Overall you win"));
+        Assert.Single(why, line => line.Contains("Handcuffs")); // the dealer's items once, not per move
+
+        sink.ShowStatus("Dealer's turn...");
+        sink.ShowExplanations([new MoveExplanation("Shoot yourself", "60%", ["late"])]); // too late: dropped
+        Assert.Equal(3, _sent.Count);
+    }
 }

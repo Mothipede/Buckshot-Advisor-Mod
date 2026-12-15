@@ -648,7 +648,7 @@ func _max_hp() -> int:
 
 # =============================================================================================
 # Advice from the advisor, drawn inside the game.
-# Lines are {"type":"card","card":{...},"howItWorks":[...]} (the overlay window's AdviceCard,
+# Lines are {"type":"card","card":{...},"howItWorks":[...]}, {"type":"why","why":[...]} (the overlay window's AdviceCard,
 # see Core/Bridge/InGameAdviceSink.cs) or {"type":"status","status":"..."}. Everything here only
 # builds plain Control nodes on our own CanvasLayer; nothing touches the game's nodes.
 # =============================================================================================
@@ -673,6 +673,8 @@ var _odds_label: Label
 var _shell_row: HBoxContainer
 var _others_label: Label
 var _info_label: Label
+var _why := PackedStringArray()
+var _how_it_works := PackedStringArray()
 var _panel_has_content := false
 var _panel_hidden_by_player := false
 
@@ -718,6 +720,8 @@ func _on_advisor_line(line: String) -> void:
 			var card = data.get("card")
 			if typeof(card) == TYPE_DICTIONARY:
 				_show_card(card, data.get("howItWorks", []))
+		"why":
+			_show_why(data.get("why", []))
 		"status":
 			_show_status(str(data.get("status", "")))
 
@@ -748,17 +752,35 @@ func _show_card(card: Dictionary, how_it_works) -> void:
 	_others_label.text = "\n".join(lines)
 	_others_label.visible = not lines.is_empty()
 
-	if typeof(how_it_works) == TYPE_ARRAY and not how_it_works.is_empty():
-		var paragraphs := PackedStringArray()
+	_how_it_works = PackedStringArray()
+	if typeof(how_it_works) == TYPE_ARRAY:
 		for paragraph in how_it_works:
-			paragraphs.append(str(paragraph))
-		_info_label.text = "\n\n".join(paragraphs)
-	else:
-		_info_label.text = ""
-		_info_label.visible = false
+			_how_it_works.append(str(paragraph))
+	_why = PackedStringArray()  # a new card: the last position's reasons no longer apply
+	_fill_info()
 
 	_fill_shells(card.get("shells", []))
 	_panel_has_content = true
+
+
+# Why each shown move scores what it does; arrives a moment after its card.
+func _show_why(lines) -> void:
+	_why = PackedStringArray()
+	if typeof(lines) == TYPE_ARRAY:
+		for line in lines:
+			_why.append(str(line))
+	if is_instance_valid(_info_label):
+		_fill_info()
+
+
+# F9: the reasons for this position first, then how the numbers work in general.
+func _fill_info() -> void:
+	var paragraphs := PackedStringArray()
+	paragraphs.append_array(_why)
+	paragraphs.append_array(_how_it_works)
+	_info_label.text = "\n\n".join(paragraphs)
+	if paragraphs.is_empty():
+		_info_label.visible = false
 
 
 func _show_status(text: String) -> void:
@@ -850,7 +872,7 @@ func _ensure_panel() -> void:
 	_info_label = _make_label(box, 12, COLOUR_DIM, false)
 	_info_label.visible = false
 	var hint := _make_label(box, 11, COLOUR_DIM, false)
-	hint.text = "F8 hide  |  F9 how the numbers work"
+	hint.text = "F8 hide  |  F9 why these numbers"
 
 
 func _make_label(parent: Control, size: int, colour: Color, bold: bool) -> Label:

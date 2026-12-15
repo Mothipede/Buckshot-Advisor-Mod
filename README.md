@@ -77,7 +77,7 @@ The bridge also draws the advice in the game, in a small panel in the top-right 
 move in bold, your win chance, the next-shell chance, one bar per shell (red live, blue blank, grey
 unknown; a shell turns its colour as soon as the counts leave no doubt), and what your chance would
 be with the other moves. It is the same card the overlay window shows. **F8** hides or shows it,
-**F9** explains how the numbers work. It ignores the mouse, so it never gets in the way of the
+**F9** shows why: for each move, what each outcome (live or blank) leads to and your chance after it, then how the numbers work. It ignores the mouse, so it never gets in the way of the
 table. Live mode sends the card back over the same local connection the bridge already uses.
 
 ### Set it up (once)
