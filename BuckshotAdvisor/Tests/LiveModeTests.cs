@@ -117,12 +117,81 @@ public class LiveModeTests
     }
 
     [Fact]
+    public void WalksThePlayerThroughTheIntroUntilTheFirstLoad()
+    {
+        var sink = new RecordingSink();
+        var live = new LiveMode(sink);
+
+        // The main menu says hello "unsupported"; its phase must still get through.
+        live.OnMessage(new HelloMessage(2, "unsupported"));
+        live.OnMessage(new PhaseMessage("Menu"));
+        Assert.Equal("Start a singleplayer game.", sink.Status[^1]);
+
+        live.OnMessage(new HelloMessage(2, "singleplayer"));
+        foreach (var (phase, status) in new[]
+        {
+            ("Door", "Go through the door."),
+            ("Seat", "Take your seat at the table."),
+            ("Waiver", "Sign the waiver."),
+            ("Loading", "The dealer is loading the shotgun..."),
+            ("Items", "Take your items from the briefcase."),
+            ("Loading", "The dealer is loading the shotgun..."),
+        })
+        {
+            live.OnMessage(new PhaseMessage(phase));
+            Assert.Equal(status, sink.Status[^1]);
+        }
+
+        live.OnMessage(Load(1, 2));
+        int shown = sink.Status.Count;
+        // Once the shells are out the advice takes over: "Table" adds nothing.
+        live.OnMessage(new PhaseMessage("Table"));
+        Assert.Equal(shown, sink.Status.Count);
+        Assert.Single(sink.Advice);
+    }
+
+    [Theory]
+    [InlineData("Table")]
+    [InlineData("Bathtub")]
+    [InlineData("door")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void PhasesWithNothingToSayAreIgnored(string? phase)
+    {
+        var sink = new RecordingSink();
+        var live = new LiveMode(sink);
+        live.OnMessage(new HelloMessage(2, "singleplayer"));
+        live.OnMessage(new PhaseMessage(phase!));
+
+        Assert.Empty(sink.Status);
+        Assert.Null(LiveMode.PhaseStatus(phase));
+    }
+
+    [Fact]
+    public void PhasesDoNotDisturbTheGame()
+    {
+        var sink = new RecordingSink();
+        var live = new LiveMode(sink);
+        live.OnMessage(new HelloMessage(2, "singleplayer"));
+        live.OnMessage(Load(1, 2));
+        live.OnMessage(new PhaseMessage("Table"));
+        live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0));
+        live.OnMessage(new TurnMessage(Side.Player));
+
+        Assert.Equal(2, sink.Advice.Count);
+        Assert.DoesNotContain(sink.Status, s => s.StartsWith("Error") || s.StartsWith("Shells don't add up"));
+    }
+
+    [Fact]
     public void StatusLinesSoundLikeTheGameNotABot()
     {
         var sink = new RecordingSink();
         var live = new LiveMode(sink);
         live.OnMessage(new HelloMessage(1, "unsupported"));
+        live.OnMessage(new PhaseMessage("Menu"));
         live.OnMessage(new HelloMessage(1, "singleplayer"));
+        foreach (var phase in new[] { "Door", "Seat", "Waiver", "Items", "Loading" })
+            live.OnMessage(new PhaseMessage(phase));
         live.OnMessage(new TurnMessage(Side.Player));
         live.OnMessage(Load(1, 1));
         live.OnMessage(new RevealMessage(0, Shell.Live, Item.MagnifyingGlass));

@@ -21,6 +21,21 @@ public sealed class LiveMode(IAdviceSink sink)
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
+    /// <summary>
+    /// What to show for each step of the game's intro (see <see cref="PhaseMessage"/>), or null
+    /// when there is nothing to say: at "Table" the advice takes over, and unknown names are skipped.
+    /// </summary>
+    public static string? PhaseStatus(string? phase) => phase switch
+    {
+        "Menu" => "Start a singleplayer game.",
+        "Door" => "Go through the door.",
+        "Seat" => "Take your seat at the table.",
+        "Waiver" => "Sign the waiver.",
+        "Items" => "Take your items from the briefcase.",
+        "Loading" => "The dealer is loading the shotgun...",
+        _ => null,
+    };
+
     /// <param name="overlay">Show advice in the separate overlay window.</param>
     /// <param name="inGame">Send advice back to the bridge, which draws it inside the game.</param>
     public static async Task<int> RunAsync(int port, bool overlay, bool inGame = true)
@@ -106,6 +121,12 @@ public sealed class LiveMode(IAdviceSink sink)
                 sink.ShowStatus(WaitingForGame);
             }
             _atTable = atTable;
+            return;
+        }
+        if (message is PhaseMessage phase)
+        {
+            // Checked before the "unsupported" gate: the first step happens on the main menu.
+            if (PhaseStatus(phase.Phase) is { } status) sink.ShowStatus(status);
             return;
         }
         if (!_atTable) return;
