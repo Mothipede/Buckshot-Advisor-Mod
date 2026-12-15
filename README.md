@@ -16,9 +16,11 @@ BuckshotAdvisor/                  <- open BuckshotAdvisor.slnx in Visual Studio 
   Core/Solver.cs                  expectimax search with a time budget
   Core/StateJson.cs               the JSON format for a hand-written state
   Core/Bridge/                    live mode: bridge messages, knowledge tracker, localhost listener
+  Core/Overlay/                   what the overlay shows (Advice) and how live mode feeds it (IAdviceSink)
   Installer/                      puts the bridge into the game (override.cfg) and takes it out
   Cli/                            the live, simulate, install and uninstall commands
   Samples/demo-game.jsonl         a recorded game for `simulate`
+  Overlay/                        the in-game overlay window (Windows only)
   Tests/                          xUnit tests (Test Explorer in VS)
 bridge/advisor_bridge.gd          the script that runs inside the game (Godot 4.1)
 ```
@@ -116,6 +118,19 @@ Steam does not remove `override.cfg`.
 The hidden shell order, and anything the dealer learns from his own magnifier or phone. A shot's
 result is read from the health counter, a beer's from the ejected shell's colour, and your burner
 phone result from the text on screen. Multiplayer isn't supported: there the bridge stays quiet.
+## The overlay
+
+A small see-through panel in a corner of the screen, on top of the game: the move to make, your
+chance of winning, the chance the next shell is live and what you know about each shell. It can't
+be clicked (clicks go to the game) and never takes focus. It only redraws when the advice changes,
+so it costs nothing while you think.
+
+- **Hotkeys:** Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q close.
+- **Try it without the game:** set `BuckshotAdvisor.Overlay` as the startup project and run it; it
+  cycles through example positions. `--file state.json` shows a state file and updates every time
+  you save it.
+- **With live mode:** the advisor starts the overlay itself (`OverlayProcessSink`) and sends it one
+  JSON line per update on its standard input. Closing the advisor closes the overlay.
 
 ## Current limits
 

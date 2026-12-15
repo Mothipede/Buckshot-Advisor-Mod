@@ -1,0 +1,44 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BuckshotAdvisor.Core.Overlay;
+
+/// <summary>
+/// The wire format between the advisor and the overlay process: one JSON object per line on the
+/// overlay's standard input.
+///   {"type":"advice","advice":{...}}   show this advice
+///   {"type":"status","status":"..."}  show a one-line message instead
+///   {"type":"quit"}                    close the overlay
+/// </summary>
+public sealed record OverlayMessage
+{
+    public string Type { get; init; } = "";
+    public Advice? Advice { get; init; }
+    public string? Status { get; init; }
+
+    public const string AdviceType = "advice", StatusType = "status", QuitType = "quit";
+
+    public static OverlayMessage ForAdvice(Advice a) => new() { Type = AdviceType, Advice = a };
+    public static OverlayMessage ForStatus(string s) => new() { Type = StatusType, Status = s };
+    public static OverlayMessage Quit() => new() { Type = QuitType };
+
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter() },
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        WriteIndented = false,
+    };
+
+    /// <summary>One line of JSON, no trailing newline.</summary>
+    public string ToLine() => JsonSerializer.Serialize(this, Options);
+
+    /// <summary>Parses one line; returns null for blank or malformed lines instead of throwing.</summary>
+    public static OverlayMessage? TryParse(string? line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return null;
+        try { return JsonSerializer.Deserialize<OverlayMessage>(line, Options); }
+        catch (JsonException) { return null; }
+    }
+}

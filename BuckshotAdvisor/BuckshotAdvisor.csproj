@@ -8,11 +8,14 @@
     <RootNamespace>BuckshotAdvisor</RootNamespace>
   </PropertyGroup>
 
-  <!-- The test project lives in a subfolder; keep its files out of this project. -->
+  <!-- The test and overlay projects live in subfolders; keep their files out of this project. -->
   <ItemGroup>
     <Compile Remove="Tests/**" />
+    <Compile Remove="Overlay/**" />
     <None Remove="Tests/**" />
+    <None Remove="Overlay/**" />
     <Content Remove="Tests/**" />
+    <Content Remove="Overlay/**" />
   </ItemGroup>
 
   <!-- The in-game bridge script ships inside the exe; `BuckshotAdvisor install` writes it out. -->

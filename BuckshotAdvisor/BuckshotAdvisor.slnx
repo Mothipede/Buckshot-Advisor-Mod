@@ -3,4 +3,5 @@
     <Project Path="Tests/BuckshotAdvisor.Tests.csproj" />
   </Folder>
   <Project Path="BuckshotAdvisor.csproj" />
+  <Project Path="Overlay/BuckshotAdvisor.Overlay.csproj" />
 </Solution>
