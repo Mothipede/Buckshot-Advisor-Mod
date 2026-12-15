@@ -90,6 +90,38 @@ public class BridgeListenerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SendsLinesBackToTheGame()
+    {
+        Assert.False(_listener.TrySend("nobody is connected"));
+
+        using var client = await ConnectAsync();
+        Assert.Equal("connected", Next());
+        Assert.True(_listener.TrySend("{\"type\":\"status\",\"status\":\"one\"}"));
+        Assert.True(_listener.TrySend("{\"type\":\"status\",\"status\":\"two\"}"));
+
+        using var reader = new StreamReader(client.GetStream());
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        Assert.Equal("{\"type\":\"status\",\"status\":\"one\"}", await reader.ReadLineAsync(timeout.Token));
+        Assert.Equal("{\"type\":\"status\",\"status\":\"two\"}", await reader.ReadLineAsync(timeout.Token));
+    }
+
+    [Fact]
+    public async Task AGameThatNeverReadsCantBlockSending()
+    {
+        using var client = await ConnectAsync(); // never reads
+        Assert.Equal("connected", Next());
+        string big = new('x', 64 * 1024);
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 200; i++) _listener.TrySend(big); // ~13 MB, far more than socket buffers
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"took {sw.Elapsed}");
+
+        // And reading still works.
+        await SendAsync(client, "{\"type\":\"turn\",\"side\":\"Player\"}\n");
+        Assert.Contains("Player", Next());
+    }
+
+    [Fact]
     public void OnlyListensOnLoopback()
     {
         var other = Dns.GetHostAddresses(Dns.GetHostName())
