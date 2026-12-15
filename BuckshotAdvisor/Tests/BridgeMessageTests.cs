@@ -50,6 +50,7 @@ public class BridgeMessageTests
         new ItemMessage(Side.Dealer, Item.ExpiredMedicine, Medicine: MedicineResult.Hurt),
         new TurnMessage(Side.Player),
         new PhaseMessage("Waiver"),
+        new PhaseMessage("RoundWon", 2),
     };
 
     [Fact]
@@ -57,7 +58,16 @@ public class BridgeMessageTests
     {
         var msg = BridgeJson.Parse("""{"type":"phase","phase":"Door"}""");
         Assert.Equal(new PhaseMessage("Door"), msg);
+        Assert.Null(((PhaseMessage)msg).Round);
         Assert.Equal("""{"type":"phase","phase":"Loading"}""", BridgeJson.Serialize(new PhaseMessage("Loading")));
+    }
+
+    [Fact]
+    public void PhaseCarriesItsRoundOnlyWhenItHasOne()
+    {
+        Assert.Equal(new PhaseMessage("RoundWon", 1), BridgeJson.Parse("""{"type":"phase","phase":"RoundWon","round":1}"""));
+        Assert.Equal(new PhaseMessage("Died", 2), BridgeJson.Parse("""{"round":2,"phase":"Died","type":"phase"}"""));
+        Assert.Equal("""{"type":"phase","phase":"Revived","round":3}""", BridgeJson.Serialize(new PhaseMessage("Revived", 3)));
     }
 
     [Fact]

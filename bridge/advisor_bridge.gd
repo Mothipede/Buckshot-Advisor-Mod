@@ -14,8 +14,9 @@
 # Singleplayer only. Multiplayer uses different scripts (and up to 4 players); there the bridge
 # says hello with mode "unsupported" and stays quiet.
 #
-# Before the first load it also says where the player is in the game's intro
-# ({"type":"phase","phase":"Door"}, see _watch_phase), so the advisor can walk them through it.
+# It also says where the player is in the intro and the match ({"type":"phase","phase":"Door"},
+# {"type":"phase","phase":"RoundWon","round":1}, see _watch_phase), so the advisor can keep them
+# company from the menu to the cash.
 #
 # The advisor answers with advice lines ({"type":"card",...} / {"type":"status",...}, the same
 # card its overlay window shows), which the bridge draws in a small panel in the top-right
@@ -80,15 +81,27 @@ var _adrenaline_by := ""      # side that used adrenaline and may be about to st
 var _adrenaline_wait := 0.0
 var _medicine := {}           # message, hp_before, wait
 
-# ---- intro walkthrough (see _watch_phase) ----
+# ---- walkthrough: the intro, then the match (see _watch_phase) ----
 const PHASE_SECONDS := 0.25   # how often to look
-# The phases at a table, in the order they happen. Loading and Items share a rank: in a game that
+# The intro's phases, in the order they happen. Loading and Items share a rank: in a game that
 # starts with items, the briefcase comes out between "round starting" and the shells.
-const TABLE_PHASES := {"Door": 0, "Seat": 1, "Waiver": 2, "Loading": 3, "Items": 3, "Table": 4}
-var _phase := ""              # last phase sent: "Menu", a TABLE_PHASES name, or "" (nothing known)
+const TABLE_PHASES := {"Door": 0, "Revived": 0, "Seat": 1, "Waiver": 2, "Loading": 3, "Items": 3, "Table": 4}
+const LAST_ROUND := 2         # PlayerData.currentBatchIndex of the third and final round
+# Once the match reaches one of these, only the phases listed may follow it at this table.
+const MATCH_NEXT := {
+	"Won": ["DoubleOrNothing", "CashOut", "Ending"],
+	"DoubleOrNothing": ["Loading", "Items", "Table", "CashOut", "Ending"],
+	"CashOut": ["Ending"],
+	"Ending": [], "Lost": [], "Died": [],
+}
+var _phase := ""              # last phase sent: "Menu", a TABLE_PHASES or match name, or "" (nothing known)
+var _phase_round := 0         # the round (1-3) sent with it, or 0
 var _phase_in := 0.0
 var _intro: Node              # IntroManager: the restroom and the two doors
 var _saw_backroom_door := false
+var _past_intro := false      # the shells have been out at this table
+var _round := 0               # PlayerData.currentBatchIndex of the round being played
+var _saw_cash_lid := false    # the cash briefcase's lid could be opened
 
 
 func _ready() -> void:
@@ -208,7 +221,10 @@ func _update_game_nodes(delta: float) -> void:
 	_rm = rm
 	_intro = _find_by_script(root, "res://scripts/IntroManager.gd")
 	_saw_backroom_door = false
+	_saw_cash_lid = false
+	_past_intro = false
 	_phase = ""          # a new table: the walkthrough starts again (sent by _watch_phase)
+	_phase_round = 0
 	_phase_in = 0.0
 	_spawner = _node(rm.get("shellSpawner"))
 	_items = _node(rm.get("itemManager"))
@@ -307,6 +323,7 @@ func _watch_shells() -> void:
 	# may end the game before it leaves at all, so report it as soon as the HP drops.
 	if not _pending_shot.is_empty() and not _pending_shot["sent"] \
 			and _hp(_pending_shot["target"]) < _pending_shot["hp_before"]:
+		_watch_state()  # the new HP first, so the advisor knows whether anyone is left to take a turn
 		_send_shot(true)
 
 	var count := _sequence_size()
@@ -543,23 +560,43 @@ func _watch_turn() -> void:
 #            (also right after the waiver is signed, since that is what comes next)
 #   Items    while loading, the item briefcase is out (CompartmentManager "show briefcase")
 #   Table    the shells are on the table (ShellSpawner.sequenceArray): the advisor takes over
-# Phases only move forward at one table (a new table starts over), so a step that briefly looks
-# like an earlier one never sends the player back.
+#   Revived  instead of Door after dying in round 1 or 2 (PlayerData.playerEnteringFromDeath, the
+#            same flag IntroManager uses to play the defibrillator revival), with the round number
+# Intro phases only move forward at one table (a new table starts over), so a step that briefly
+# looks like an earlier one never sends the player back.
+#
+# Once the shells have been out, the match (see _match_phase) goes back and forth instead: round 2
+# loads after round 1 is won. "Round" is what the game shows on its round indicator
+# (PlayerData.currentBatchIndex + 1); the game's own "rounds" are our loads.
 
 func _watch_phase(delta: float) -> void:
-	# The backroom door is checked every frame, so even a very quick click is never missed.
+	# The backroom door and the cash lid are checked every frame, so a quick click is never missed.
 	var door_open := _backroom_door_open()
 	if door_open:
 		_saw_backroom_door = true  # only IntroManager.Interaction_BackroomDoor turns it off again
+	if _cash_lid_open():
+		_saw_cash_lid = true       # only BriefcaseMachine.OpenLid turns it off again
 	_phase_in -= delta
 	if _phase_in > 0.0:
 		return
 	_phase_in = PHASE_SECONDS
+	if _past_intro:
+		var phase := _match_phase()
+		var allowed = MATCH_NEXT.get(_phase)
+		if allowed == null or phase in allowed:
+			var number := 0
+			if phase == "RoundWon" or phase == "Died":
+				number = _round + 1
+			_set_phase(phase, number)
+		return
 	var detected := _table_phase(_saw_backroom_door and not door_open)
 	var rank: int = TABLE_PHASES.get(detected, -1)
 	var current: int = TABLE_PHASES.get(_phase, -1)
 	if rank >= current:
-		_set_phase(detected)
+		if detected == "Table":
+			_past_intro = true
+			_round = _batch_index()
+		_set_phase(detected, _batch_index() + 1 if detected == "Revived" else 0)
 
 
 func _table_phase(through_backroom_door: bool) -> String:
@@ -573,7 +610,61 @@ func _table_phase(through_backroom_door: bool) -> String:
 		return "Waiver"
 	if through_backroom_door:
 		return "Seat"
-	return "Door"
+	return "Revived" if _revived() else "Door"
+
+
+# After the intro, checked in this order:
+#   Died / Lost      health_player is 0. Lost when DeathManager.MainDeathRoutine ends the match: the
+#                    player's wire is cut (RoundManager.wireIsCut_player) or in double or nothing
+#   RoundWon / Won   health_opponent is 0; Won in the last round. It stays 0 through everything
+#                    after the last round, so only then look for:
+#     Ending           BriefcaseMachine.intbranch_lid was clickable and no longer is (OpenLid)
+#     CashOut          the cash briefcase's latches or lid are clickable (BriefcaseMachine.MainRoutine)
+#     DoubleOrNothing  RoundManager.intbranch_yes is clickable (BeginScoreLerp until Response)
+#   Table            shells in the gun, both alive: the advice takes over
+#   FinalRound       between loads of the last round, before the defibrillator cutter is set up
+#                    (RoundManager.defibCutterReady), not in double or nothing (RoundManager.endless)
+#   Items / Loading  as in the intro
+func _match_phase() -> String:
+	if _hp("Player") <= 0:
+		return "Lost" if _rm.get("wireIsCut_player") == true or _rm.get("endless") == true else "Died"
+	if _hp("Dealer") <= 0:
+		if _round < LAST_ROUND:
+			return "RoundWon"
+		if _saw_cash_lid and not _cash_lid_open():
+			return "Ending"
+		var brief = _rm.get("brief")
+		if _cash_lid_open() or (is_instance_valid(brief) \
+				and (_allowed(brief.get("intbranch_L")) or _allowed(brief.get("intbranch_R")))):
+			return "CashOut"
+		if _allowed(_rm.get("intbranch_yes")):
+			return "DoubleOrNothing"
+		return "Won"
+	# Only while both are alive: after a win the game moves on to the next round before the new
+	# health is set, and the round just won must keep its number.
+	_round = _batch_index()
+	if _sequence_size() > 0:
+		return "Table"
+	if _round == LAST_ROUND and _rm.get("endless") != true and _rm.get("defibCutterReady") != true:
+		return "FinalRound"
+	return "Items" if _briefcase_out() else "Loading"
+
+
+func _cash_lid_open() -> bool:
+	var brief = _rm.get("brief")
+	return is_instance_valid(brief) and _allowed(brief.get("intbranch_lid"))
+
+
+func _batch_index() -> int:
+	var data = _rm.get("playerData")
+	var index = data.get("currentBatchIndex") if is_instance_valid(data) else null
+	return index if index is int else 0
+
+
+func _revived() -> bool:
+	var data = _rm.get("playerData")
+	return is_instance_valid(data) and data.get("playerEnteringFromDeath") == true \
+		and data.get("enteringFromTrueDeath") != true
 
 
 func _backroom_door_open() -> bool:
@@ -603,18 +694,23 @@ func _briefcase_out() -> bool:
 	return is_instance_valid(anim) and anim is AnimationPlayer and anim.assigned_animation == "show briefcase"
 
 
-func _set_phase(phase: String) -> void:
-	if phase == _phase:
+func _set_phase(phase: String, number: int = 0) -> void:
+	if phase == _phase and number == _phase_round:
 		return
 	_phase = phase
+	_phase_round = number
 	if phase == "Menu":
 		_panel_has_content = false  # back at the menu: the last table's card no longer applies
 	if phase != "" and _was_connected:
 		_queue(_phase_line())  # not part of the load replay: on reconnect only the latest is sent
 
 
+# {"type":"phase","phase":"RoundWon","round":1}; "round" only when the phase has one.
 func _phase_line() -> String:
-	return JSON.stringify({"type": "phase", "phase": _phase})
+	var message := {"type": "phase", "phase": _phase}
+	if _phase_round > 0:
+		message["round"] = _phase_round
+	return JSON.stringify(message)
 
 
 # An InteractionBranch the player can click right now.

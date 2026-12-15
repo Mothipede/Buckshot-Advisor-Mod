@@ -136,7 +136,7 @@ public class LiveModeTests
             ("Seat", "Walking to the table..."),
             ("Waiver", "Sign the waiver."),
             ("Loading", "The dealer is loading the shotgun..."),
-            ("Items", "Take your items from the briefcase."),
+            ("Items", "New items. Take yours from the briefcase."),
             ("Loading", "The dealer is loading the shotgun..."),
         })
         {
@@ -205,6 +205,184 @@ public class LiveModeTests
             Assert.DoesNotMatch(@"\b(I|I'm|I've|we|joined|connected)\b", s);
             Assert.Equal(s.Trim(), s);
         });
+    }
+
+    private static LoadMessage Load(int live, int blank, int playerHp, int dealerHp) =>
+        new(live, blank, playerHp, dealerHp, 4, new(), new());
+
+    // The bridge sends the new health before the shot that changed it.
+    private static StateMessage Health(int playerHp, int dealerHp) =>
+        new(playerHp, dealerHp, 4, new(), new(), false, false, false);
+
+    private static (RecordingSink Sink, LiveMode Live) Play(params BridgeMessage[] script)
+    {
+        var sink = new RecordingSink();
+        var live = new LiveMode(sink) { RunInBackground = _ => { } };
+        foreach (var message in script) live.OnMessage(message);
+        return (sink, live);
+    }
+
+    [Fact]
+    public void WinningARoundNeverSaysItIsTheDealersTurn()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(2, "singleplayer"),
+            Load(3, 0, 2, 2),
+            new PhaseMessage("Table"),
+            Health(2, 1), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
+            Health(1, 1), new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1),
+            new TurnMessage(Side.Player),
+            Health(1, 0), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1), // the dealer is dead
+            new PhaseMessage("RoundWon", 1),
+            new TurnMessage(Side.Player), // stale: nothing to advise
+            new PhaseMessage("Loading"),
+            new PhaseMessage("Items"),
+            new PhaseMessage("Loading"),
+            Load(1, 2, 4, 4),
+            new PhaseMessage("Table"));
+
+        Assert.Equal(
+        new string[]
+        {
+            "New load: 3 live, 0 blank.",
+            "Dealer's turn...",
+            "Round 1 won. On to round 2.",
+            "The dealer is loading the shotgun...",
+            "New items. Take yours from the briefcase.",
+            "The dealer is loading the shotgun...",
+            "New load: 1 live, 2 blank.",
+        }, sink.Status);
+        Assert.Equal(3, sink.Advice.Count); // first turn, the turn after the dealer's shot, round 2
+        Assert.Equal((1, 2), (sink.Advice[^1].Live, sink.Advice[^1].Blank));
+    }
+
+    [Fact]
+    public void NoAdviceOrDealersTurnOnceSomeoneIsAtZeroEvenWithoutAPhase()
+    {
+        // An older bridge that sends no match phases.
+        var (sink, _) = Play(
+            Load(2, 1, 1, 2),
+            Health(0, 2), new ShotMessage(Side.Player, Side.Player, Shell.Live, 1),
+            new TurnMessage(Side.Player));
+
+        Assert.Single(sink.Advice);
+        Assert.DoesNotContain("Dealer's turn...", sink.Status);
+    }
+
+    [Fact]
+    public void DyingInARoundAndComingBack()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(2, "singleplayer"),
+            Load(1, 1, 1, 2),
+            new PhaseMessage("Table"),
+            Health(1, 2), new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
+            new TurnMessage(Side.Player),
+            Health(0, 2), new ShotMessage(Side.Player, Side.Player, Shell.Live, 1),
+            new PhaseMessage("Died", 2),
+            new HelloMessage(2, "unsupported"), // the death scene: no table for a moment
+            new HelloMessage(2, "singleplayer"),
+            new PhaseMessage("Revived", 2),
+            new PhaseMessage("Seat"),
+            new PhaseMessage("Loading"),
+            Load(2, 2, 4, 4));
+
+        Assert.Equal(
+        new string[]
+        {
+            "New load: 1 live, 1 blank.",
+            "Shot down in round 2. The defibrillator will bring you back.",
+            "The defibrillator brought you back. Through the door for another go at round 2.",
+            "Walking to the table...",
+            "The dealer is loading the shotgun...",
+            "New load: 2 live, 2 blank.",
+        }, sink.Status);
+        Assert.Equal(3, sink.Advice.Count);
+    }
+
+    [Fact]
+    public void LosingTheMatchStaysOnScreenUntilTheMenu()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(2, "singleplayer"),
+            Load(1, 0, 1, 1),
+            Health(0, 1), new ShotMessage(Side.Player, Side.Player, Shell.Live, 1),
+            new PhaseMessage("Lost"),
+            new HelloMessage(2, "unsupported")); // the game moves on to its last scene
+
+        Assert.Equal("The dealer got you this time.", sink.Status[^1]);
+        Assert.DoesNotContain(LiveMode.WaitingForGame, sink.Status);
+    }
+
+    [Fact]
+    public void FromTheFinalRoundToTheCashAndBackToTheMenu()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(2, "singleplayer"),
+            new PhaseMessage("FinalRound"),
+            new PhaseMessage("Items"),
+            Load(1, 0, 4, 1),
+            new PhaseMessage("Table"),
+            Health(4, 0), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
+            new PhaseMessage("Won"),
+            new TurnMessage(Side.Player),
+            new PhaseMessage("DoubleOrNothing"),
+            new PhaseMessage("CashOut"),
+            new PhaseMessage("Ending"),
+            new HelloMessage(2, "unsupported"),
+            new PhaseMessage("Menu"));
+
+        Assert.Equal(
+        new string[]
+        {
+            "Final round. At 2 health or less the defibrillator is cut: no more healing.",
+            "New items. Take yours from the briefcase.",
+            "New load: 1 live, 0 blank.",
+            "You beat the dealer. Nice.",
+            "Double or nothing? Your call.",
+            "Open the briefcase to take the cash.",
+            "You made it out with the cash. Well played.",
+            "Start a singleplayer game.",
+        }, sink.Status);
+        Assert.Single(sink.Advice);
+    }
+
+    [Fact]
+    public void ReasonsForAdviceThatAPhaseReplacedAreDropped()
+    {
+        var sink = new RecordingSink();
+        var later = new List<Action>();
+        var live = new LiveMode(sink) { RunInBackground = later.Add };
+        live.OnMessage(Load(1, 2));
+        live.OnMessage(new PhaseMessage("Won"));
+        later[0]();
+
+        Assert.Single(sink.Advice);
+        Assert.Empty(sink.Explained);
+    }
+
+    [Theory]
+    [InlineData("RoundWon", null, "Round won. On to the next one.")]
+    [InlineData("RoundWon", 2, "Round 2 won. On to round 3.")]
+    [InlineData("Died", null, "Shot down. The defibrillator will bring you back.")]
+    [InlineData("Revived", null, "The defibrillator brought you back. Go through the door.")]
+    [InlineData("Door", 1, "Go through the door.")]
+    public void RoundNumbersAreOptional(string phase, int? round, string status) =>
+        Assert.Equal(status, LiveMode.PhaseStatus(phase, round));
+
+    [Fact]
+    public void EveryPhaseSoundsLikeAFriendNotABot()
+    {
+        string[] phases = ["Menu", "Door", "Revived", "Seat", "Waiver", "Items", "Loading", "FinalRound",
+            "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing", "CashOut", "Ending"];
+        foreach (var phase in phases)
+        foreach (int? round in new int?[] { null, 1 })
+        {
+            var status = LiveMode.PhaseStatus(phase, round);
+            Assert.NotNull(status);
+            Assert.DoesNotMatch(@"\b(I|I'm|I've|we|AI|bot|advisor)\b|!", status);
+            Assert.Equal(status.Trim(), status);
+        }
     }
 
     [Fact]

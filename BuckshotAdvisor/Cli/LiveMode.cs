@@ -25,23 +25,44 @@ public sealed class LiveMode(IAdviceSink sink)
     private string? _lastProblem;
     private UInt128? _lastAdvised;
     private bool _atTable = true; // until the bridge says otherwise
+    private bool _waitForLoad;     // a phase is on screen: whatever advice was current is stale
+    private bool _matchEnded;      // its status stays up while the game changes scenes
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
     /// <summary>
-    /// What to show for each step of the game's intro (see <see cref="PhaseMessage"/>), or null
-    /// when there is nothing to say: at "Table" the advice takes over, and unknown names are skipped.
+    /// What to show for each step of the intro and the match (see <see cref="PhaseMessage"/>), or
+    /// null when there is nothing to say: at "Table" the advice takes over, and unknown names are
+    /// skipped. <paramref name="round"/> is the round on the game's indicator, when the phase has one.
     /// </summary>
-    public static string? PhaseStatus(string? phase) => phase switch
+    public static string? PhaseStatus(string? phase, int? round = null) => phase switch
     {
         "Menu" => "Start a singleplayer game.",
         "Door" => "Go through the door.",
+        "Revived" => round is { } n
+            ? $"The defibrillator brought you back. Through the door for another go at round {n}."
+            : "The defibrillator brought you back. Go through the door.",
         "Seat" => "Walking to the table...",
         "Waiver" => "Sign the waiver.",
-        "Items" => "Take your items from the briefcase.",
+        "Items" => "New items. Take yours from the briefcase.",
         "Loading" => "The dealer is loading the shotgun...",
+        "FinalRound" => "Final round. At 2 health or less the defibrillator is cut: no more healing.",
+        "RoundWon" => round is { } n and >= 1 and <= 2
+            ? $"Round {n} won. On to round {n + 1}."
+            : "Round won. On to the next one.",
+        "Died" => round is { } n
+            ? $"Shot down in round {n}. The defibrillator will bring you back."
+            : "Shot down. The defibrillator will bring you back.",
+        "Lost" => "The dealer got you this time.",
+        "Won" => "You beat the dealer. Nice.",
+        "DoubleOrNothing" => "Double or nothing? Your call.",
+        "CashOut" => "Open the briefcase to take the cash.",
+        "Ending" => "You made it out with the cash. Well played.",
         _ => null,
     };
+
+    /// <summary>Phases after which the game changes scene: their status stays up meanwhile.</summary>
+    private static bool EndsTheMatch(string phase) => phase is "Died" or "Lost" or "Ending";
 
     /// <param name="overlay">Show advice in the separate overlay window.</param>
     /// <param name="inGame">Send advice back to the bridge, which draws it inside the game.</param>
@@ -125,7 +146,9 @@ public sealed class LiveMode(IAdviceSink sink)
                 _tracker = new KnowledgeTracker();
                 _lastAdvised = null;
                 _lastProblem = null;
-                sink.ShowStatus(WaitingForGame);
+                // After a death or the ending the game passes through scenes with no table: keep
+                // saying what happened rather than "waiting".
+                if (!_matchEnded) ShowStatus(WaitingForGame);
             }
             _atTable = atTable;
             return;
@@ -133,7 +156,12 @@ public sealed class LiveMode(IAdviceSink sink)
         if (message is PhaseMessage phase)
         {
             // Checked before the "unsupported" gate: the first step happens on the main menu.
-            if (PhaseStatus(phase.Phase) is { } status) sink.ShowStatus(status);
+            if (PhaseStatus(phase.Phase, phase.Round) is { } status)
+            {
+                ShowStatus(status);
+                _waitForLoad = true; // the round, the match or the load is over: so is its advice
+                _matchEnded = EndsTheMatch(phase.Phase);
+            }
             return;
         }
         if (!_atTable) return;
@@ -143,17 +171,18 @@ public sealed class LiveMode(IAdviceSink sink)
         switch (message)
         {
             case LoadMessage load:
-                sink.ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
+                _waitForLoad = false;
+                _matchEnded = false;
+                ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
                 // The player always acts first after a load, so advise now rather than relying on
                 // the turn signal alone; the turn signal that follows won't repeat the same advice.
-                _lastAdvised = null;
                 ShowAdvice();
                 break;
             case TurnMessage { Side: Side.Player }:
                 ShowAdvice();
                 break;
-            case ShotMessage when _tracker.IsReady && _tracker.State.Turn == Side.Dealer && _tracker.State.Remaining > 0:
-                sink.ShowStatus("Dealer's turn...");
+            case ShotMessage when InPlay() && _tracker.State.Turn == Side.Dealer && _tracker.State.Remaining > 0:
+                ShowStatus("Dealer's turn...");
                 break;
         }
 
@@ -161,15 +190,30 @@ public sealed class LiveMode(IAdviceSink sink)
         {
             _lastProblem = _tracker.OutOfSyncReason;
             if (_lastProblem != null)
-                sink.ShowStatus($"Shells don't add up ({_lastProblem}). Advice is back at the next load.");
+                ShowStatus($"Shells don't add up ({_lastProblem}). Advice is back at the next load.");
         }
+    }
+
+    /// <summary>
+    /// A load is being played and both are alive. The bridge sends the new health before the shot
+    /// that changed it, so a killing shot never reads as the next turn.
+    /// </summary>
+    private bool InPlay() =>
+        !_waitForLoad && _tracker.IsReady && _tracker.State.PlayerHp > 0 && _tracker.State.DealerHp > 0;
+
+    /// <summary>A status replaces the advice on screen, and any reasons still on their way for it.</summary>
+    private void ShowStatus(string status)
+    {
+        _lastAdvised = null;
+        sink.ShowStatus(status);
     }
 
     private void ShowAdvice()
     {
         // Before the first load (the game is starting, or it was already mid-load) there are no
-        // shell counts to work from: keep waiting quietly for the next load.
-        if (!_tracker.IsReady || _tracker.State.Remaining == 0 || _tracker.State.Turn != Side.Player) return;
+        // shell counts to work from: keep waiting quietly for the next load. Nor once the round
+        // is over.
+        if (!InPlay() || _tracker.State.Remaining == 0 || _tracker.State.Turn != Side.Player) return;
 
         var state = _tracker.State.Clone();
         state.Normalize();

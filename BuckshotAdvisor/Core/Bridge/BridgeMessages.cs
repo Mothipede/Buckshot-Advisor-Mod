@@ -33,12 +33,15 @@ public abstract record BridgeMessage;
 public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 
 /// <summary>
-/// Where the player is in the game's intro, sent when it changes and again after a reconnect:
-/// "Menu", "Door", "Seat", "Waiver", "Loading", "Items", then "Table" once the shells are out.
-/// Not part of the load replay, and it also comes after an "unsupported" hello (the main menu).
-/// Names this version doesn't know are ignored.
+/// Where the player is, sent when it changes and again after a reconnect. The intro: "Menu",
+/// "Door" (or "Revived" after dying), "Seat", "Waiver", "Loading", "Items", then "Table" once the
+/// shells are out. The match: "Table", "Loading", "Items", "FinalRound", "RoundWon", "Died",
+/// "Lost", "Won", "DoubleOrNothing", "CashOut", "Ending".
+/// Round is the round on the game's indicator (1-3), only for phases that name one
+/// ("RoundWon", "Died", "Revived"). Not part of the load replay, and it also comes after an
+/// "unsupported" hello (the main menu). Names this version doesn't know are ignored.
 /// </summary>
-public sealed record PhaseMessage(string Phase) : BridgeMessage;
+public sealed record PhaseMessage(string Phase, int? Round = null) : BridgeMessage;
 
 /// <summary>
 /// The shotgun was loaded. Live/Blank are the counts the game shows the player before the shells
