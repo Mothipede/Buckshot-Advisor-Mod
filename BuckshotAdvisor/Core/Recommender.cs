@@ -32,6 +32,24 @@ public static partial class Recommender
             ranked.Insert(0, look);
             break;
         }
+
+        // A shell you know the type of: when the solver scores shooting yourself and the dealer the
+        // same (it happens when that shot ends the load), take the shot a player would: yourself on a
+        // blank (you keep the turn), the dealer on a live round.
+        var normal = state.Clone();
+        normal.Normalize();
+        double chance = normal.ChanceCurrentLive();
+        if (chance is 0 or 1 && ranked[0].Move.Kind is MoveKind.ShootSelf or MoveKind.ShootOpponent)
+        {
+            var natural = chance == 0 ? MoveKind.ShootSelf : MoveKind.ShootOpponent;
+            int j = ranked.FindIndex(m => m.Move.Kind == natural && !m.Move.WithCuffs && !m.Move.WithSaw);
+            if (j > 0 && ranked[j].WinChance >= ranked[0].WinChance - 1e-9)
+            {
+                var shot = ranked[j];
+                ranked.RemoveAt(j);
+                ranked.Insert(0, shot);
+            }
+        }
         return ranked;
     }
 
