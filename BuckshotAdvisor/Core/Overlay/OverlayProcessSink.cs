@@ -148,22 +148,45 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
     public void ShowStatus(string message) => Send(OverlayMessage.ForStatus(message));
     public void ShowExplanations(IReadOnlyList<MoveExplanation> explanations) => Send(OverlayMessage.ForExplanations(explanations));
 
-    private void Send(OverlayMessage m)
+    /// <summary>
+    /// Reopens an overlay that went away (not by Ctrl+Alt+Q) without waiting for the next update,
+    /// showing what it showed before. Cheap when it's running; call it every second or two.
+    /// </summary>
+    public void KeepRunning() => Send(null);
+
+    // What a reopened overlay needs to show the same as before: the advice or status, then the
+    // explanations that go with it.
+    private string? _lastMain, _lastExplain;
+
+    private void Send(OverlayMessage? m)
     {
         lock (_gate)
         {
             if (_disposed) return;
+            string? line = m?.ToLine();
             if (!IsRunning())
             {
                 if (_quitByUser || DateTime.UtcNow - _startedAt < RestartAfter) return;
                 Launch();
                 if (_stdin == null) return;
+                if (_lastMain != null) Write(_lastMain);
+                if (_lastExplain != null) Write(_lastExplain);
             }
-            try { _stdin!.WriteLine(m.ToLine()); }
-            catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
-            {
-                _stdin = null; // gone; a later update starts it again
-            }
+            if (m == null || line == null) return;
+            if (m.Type == OverlayMessage.ExplainType) _lastExplain = line;
+            else { _lastMain = line; _lastExplain = null; }
+            Write(line);
+        }
+    }
+
+    // Caller holds _gate.
+    private void Write(string line)
+    {
+        if (_stdin == null) return;
+        try { _stdin.WriteLine(line); }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            _stdin = null; // gone; a later update starts it again
         }
     }
 

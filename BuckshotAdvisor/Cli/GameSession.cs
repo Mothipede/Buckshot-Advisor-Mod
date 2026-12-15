@@ -23,7 +23,7 @@ public static class GameSession
     public static async Task<int> RunAsync(int? gamePid, int port)
     {
         using var single = new Mutex(initiallyOwned: true, MutexName, out bool first);
-        if (!first) return 0; // already running for this game
+        if (!first && !WaitForPreviousSession(single, gamePid != null)) return 0; // already running
 
         Process? game = null;
         if (gamePid is { } pid)
@@ -35,24 +35,27 @@ public static class GameSession
         using var log = HideConsoleAndLog();
 
         var console = new ConsoleAdviceSink();
-        using var window = OverlayProcessSink.Start();
-        if (window.Problem is { } problem)
-            console.ShowStatus($"No overlay: {problem}");
-        IAdviceSink sink = new MultiAdviceSink(console, window);
-
-        var live = new LiveMode(sink);
+        // Listen first: if `live` already has the port, leave without opening a second overlay.
         await using var listener = new BridgeListener(port);
-        listener.Disconnected += () => sink.ShowStatus(LiveMode.WaitingForGame);
-        listener.BadLine += (_, error) => console.ShowStatus($"Skipped an unreadable game message ({error}).");
-        listener.MessageReceived += live.OnMessage;
-
         try { listener.Start(); }
         catch (SocketException e)
         {
             console.ShowStatus($"Can't listen on 127.0.0.1:{port} ({e.Message}). Is `BuckshotAdvisor live` already running?");
             return 1;
         }
+
+        using var window = OverlayProcessSink.Start();
+        if (window.Problem is { } problem)
+            console.ShowStatus($"No overlay: {problem}");
+        IAdviceSink sink = new MultiAdviceSink(console, window);
+
+        var live = new LiveMode(sink);
+        listener.Disconnected += () => sink.ShowStatus(LiveMode.WaitingForGame);
+        listener.BadLine += (_, error) => console.ShowStatus($"Skipped an unreadable game message ({error}).");
+        listener.MessageReceived += live.OnMessage;
         sink.ShowStatus(LiveMode.WaitingForGame);
+        // An overlay that crashed comes back within a couple of seconds, showing what it showed.
+        using var keepAlive = new Timer(_ => window.KeepRunning(), null, 2000, 2000);
 
         var quit = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.TrySetResult("Ctrl+C"); };
@@ -60,9 +63,13 @@ public static class GameSession
         // once it has been seen running.
         _ = Task.Run(async () =>
         {
-            var found = game ?? await FindGameAsync(quit.Task);
-            if (found != null) await found.WaitForExitAsync();
-            quit.TrySetResult("the game closed");
+            try
+            {
+                var found = game ?? await FindGameAsync(quit.Task);
+                if (found != null) await found.WaitForExitAsync();
+            }
+            catch (Exception) { } // can't watch it (e.g. no access): end rather than linger
+            finally { quit.TrySetResult("the game closed"); }
         });
         // Ctrl+Alt+Q on the overlay quits everything; an overlay that closed any other way is
         // reopened with the next update (see OverlayProcessSink).
@@ -72,6 +79,17 @@ public static class GameSession
         string why = await quit.Task;
         console.ShowStatus($"Session over: {why}.");
         return 0;
+    }
+
+    /// <summary>
+    /// Another session holds the mutex. Started by the game, it may be the last game's session
+    /// still closing (a quick restart), so wait a few seconds for it; otherwise give up at once.
+    /// </summary>
+    private static bool WaitForPreviousSession(Mutex single, bool startedByGame)
+    {
+        if (!startedByGame) return false;
+        try { return single.WaitOne(TimeSpan.FromSeconds(5)); }
+        catch (AbandonedMutexException) { return true; }
     }
 
     /// <summary>The running game, looked for every 2 seconds until it appears or the session ends.</summary>

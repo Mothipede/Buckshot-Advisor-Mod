@@ -421,7 +421,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             case WM_HOTKEY:
                 switch ((int)m.WParam)
                 {
-                    case HotkeyToggle: _userHidden = !_userHidden; ApplyVisibility(); break;
+                    case HotkeyToggle: if (_followShow) { _userHidden = !_userHidden; ApplyVisibility(); } break; // nothing to toggle while the game is away
                     case HotkeyCorner: _corner = (Corner)(((int)_corner + 1) % 4); Render(); break;
                     case HotkeyQuit: QuitByUser = true; Close(); break;
                 }
