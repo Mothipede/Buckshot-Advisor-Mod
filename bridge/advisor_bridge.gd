@@ -490,7 +490,9 @@ func _state_message() -> Dictionary:
 # at the start of their turn and again after each item they use.
 func _watch_turn() -> void:
 	var desk = _rm.get("deskUI_shotgun")
-	var visible: bool = is_instance_valid(desk) and desk is CanvasItem and desk.visible
+	# is_visible_in_tree, not .visible: the button keeps visible = true while its parent panel is
+	# hidden, so only this tells us it is really on screen.
+	var visible: bool = is_instance_valid(desk) and desk is CanvasItem and desk.is_visible_in_tree()
 	if visible and not _desk_visible:
 		_send({"type": "turn", "side": "Player"})
 	_desk_visible = visible
