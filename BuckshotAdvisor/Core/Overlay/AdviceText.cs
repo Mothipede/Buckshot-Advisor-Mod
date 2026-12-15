@@ -1,0 +1,55 @@
+namespace BuckshotAdvisor.Core.Overlay;
+
+/// <summary>How good a win chance is, so the overlay can colour it.</summary>
+public enum Outlook { Bad, Even, Good }
+
+/// <summary>
+/// Turns <see cref="Advice"/> into the short strings the overlay draws. Kept here, away from the
+/// window code, so the wording is unit tested and the overlay only has to paint.
+/// </summary>
+public static class AdviceText
+{
+    public static string Percent(double p) => $"{Math.Round(p * 100):0}%";
+
+    public static Outlook OutlookOf(double winChance) =>
+        winChance >= 0.6 ? Outlook.Good : winChance <= 0.4 ? Outlook.Bad : Outlook.Even;
+
+    /// <summary>Top line: the move to make, or what the dealer is likely to do.</summary>
+    public static string Headline(Advice a) => a.Best switch
+    {
+        null => "Nothing to do",
+        var b when a.Turn == Side.Player => b.Move,
+        var b => "Dealer's best: " + Lower(b.Move),
+    };
+
+    /// <summary>"Win 73%" plus how sure the number is.</summary>
+    public static string WinLine(Advice a)
+    {
+        if (a.Best is not { } b) return "";
+        string sure = a.Exact ? "exact" : $"~{a.Depth} shot{(a.Depth == 1 ? "" : "s")} ahead";
+        return $"Win {Percent(b.WinChance)} ({sure})";
+    }
+
+    /// <summary>"Next shell: 67% live" with notes for inverter / handsaw.</summary>
+    public static string ShellLine(Advice a)
+    {
+        if (a.Live + a.Blank == 0) return "Gun empty";
+        string line = $"Next shell: {Percent(a.ChanceLive)} live";
+        if (a.CurrentInverted) line += " (inverted)";
+        if (a.SawActive) line += ", saw on";
+        return line;
+    }
+
+    /// <summary>"2 live · 1 blank".</summary>
+    public static string CountLine(Advice a) => $"{a.Live} live · {a.Blank} blank";
+
+    /// <summary>The other options, "Shoot yourself  41%".</summary>
+    public static IEnumerable<string> Alternatives(Advice a) =>
+        a.Options.Skip(1).Select(o => $"{o.Move}  {Percent(o.WinChance)}");
+
+    /// <summary>One character per shell, chambered first: L live, B blank, ? unknown.</summary>
+    public static string ShellStrip(Advice a) =>
+        new(a.Shells.Select(k => k switch { ShellKnowledge.Live => 'L', ShellKnowledge.Blank => 'B', _ => '?' }).ToArray());
+
+    private static string Lower(string s) => s.Length == 0 ? s : char.ToLower(s[0]) + s[1..];
+}
