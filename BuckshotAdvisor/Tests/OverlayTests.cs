@@ -21,8 +21,9 @@ public class OverlayTests
         var a = Advice.From(state, moves, solver);
 
         Assert.InRange(a.Options.Count, 1, Advice.MaxOptions);
-        Assert.Equal(moves[0].Move.ToString(), a.Best!.Move);
-        Assert.Equal(moves[0].WinChance, a.Best.WinChance);
+        var top = Recommender.Rank(state, moves)[0];
+        Assert.Equal(Recommender.Describe(top.Move), a.Best!.Move);
+        Assert.Equal(top.WinChance, a.Best.WinChance);
         Assert.Equal(2.0 / 3, a.ChanceLive, 6); // one of the three unknown shells is blank
         Assert.Equal([ShellKnowledge.Unknown, ShellKnowledge.Unknown, ShellKnowledge.Blank, ShellKnowledge.Unknown], a.Shells);
         Assert.Equal((2, 3, 4), (a.PlayerHp, a.DealerHp, a.MaxHp));

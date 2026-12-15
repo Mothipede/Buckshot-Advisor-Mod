@@ -69,8 +69,8 @@ var moves = solver.Analyze(state);
 sw.Stop();
 
 Console.WriteLine(state.Turn == Side.Player ? "Your options, best first (chance you win):" : "Dealer's options, worst for you first (chance you win):");
-foreach (var mv in moves)
-    Console.WriteLine($"  {mv.WinChance,7:P1}  {mv.Move}");
+foreach (var mv in Recommender.Rank(state, moves))
+    Console.WriteLine($"  {mv.WinChance,7:P1}  {Recommender.Describe(mv.Move)}");
 Console.WriteLine($"\nLooked {solver.DepthReached} shot(s) ahead{(solver.Exact ? " (to the end of this load, exact)" : "")} in {sw.ElapsedMilliseconds} ms.");
 return 0;
 

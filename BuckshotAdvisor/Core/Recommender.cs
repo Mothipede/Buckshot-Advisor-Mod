@@ -1,0 +1,69 @@
+using System.Text.RegularExpressions;
+
+namespace BuckshotAdvisor.Core;
+
+/// <summary>
+/// Turns the solver's ranking into the advice a player would actually take. When moves are about
+/// equal, looking first (magnifying glass, burner phone) is the better play: it costs nothing now,
+/// the item is worth no more later, and acting on what you saw beats acting on odds. So a look
+/// within <see cref="NearTie"/> of the best move is put first and shown as "…, then decide".
+/// </summary>
+public static partial class Recommender
+{
+    /// <summary>How close (as a win chance) a look has to be to the best move to be recommended first.</summary>
+    public const double NearTie = 0.01;
+
+    /// <summary>
+    /// Same moves, reordered for the player: a near-tied look goes first, everything else keeps the
+    /// solver's order. The dealer's moves are left alone.
+    /// </summary>
+    public static List<MoveValue> Rank(GameState state, IReadOnlyList<MoveValue> moves)
+    {
+        var ranked = moves.ToList();
+        if (state.Turn != Side.Player || ranked.Count < 2) return ranked;
+
+        double best = ranked.Max(m => m.WinChance);
+        foreach (var item in new[] { Item.MagnifyingGlass, Item.BurnerPhone })
+        {
+            int i = ranked.FindIndex(m => IsLook(m.Move, item));
+            if (i < 0 || ranked[i].WinChance < best - NearTie || !LookHelps(state, item)) continue;
+            var look = ranked[i];
+            ranked.RemoveAt(i);
+            ranked.Insert(0, look);
+            break;
+        }
+        return ranked;
+    }
+
+    /// <summary>The move as the player reads it, e.g. "Use Magnifying Glass, then decide".</summary>
+    public static string Describe(Move move)
+    {
+        if (move.Kind == MoveKind.UseItem && move.Item is Item.MagnifyingGlass or Item.BurnerPhone)
+            return $"Use {Name(move.Item.Value)}, then decide";
+        return CamelGap().Replace(move.ToString(), " ");
+    }
+
+    /// <summary>An item's name with spaces: "Magnifying Glass", "Expired Medicine".</summary>
+    public static string Name(Item item) => CamelGap().Replace(item.ToString(), " ");
+
+    private static bool IsLook(Move m, Item item) => m.Kind == MoveKind.UseItem && m.Item == item;
+
+    // Only recommend looking when there is something to learn.
+    private static bool LookHelps(GameState s, Item item)
+    {
+        s.Normalize();
+        if (item == Item.MagnifyingGlass)
+        {
+            double live = s.ChanceCurrentLive();
+            return live > 0 && live < 1;
+        }
+        // Burner phone: shows one of the later shells, which only teaches you something when the
+        // shells you can't see aren't all the same.
+        int unknownLive = s.Live - s.KnownLiveCount();
+        int unknownBlank = s.Blank - s.KnownBlankCount();
+        return unknownLive > 0 && unknownBlank > 0 && s.Known.Skip(1).Any(k => k == ShellKnowledge.Unknown);
+    }
+
+    [GeneratedRegex("(?<=[a-z])(?=[A-Z])")]
+    private static partial Regex CamelGap();
+}

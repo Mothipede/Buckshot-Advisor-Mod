@@ -38,14 +38,15 @@ public sealed record Advice
 
     [JsonIgnore] public AdviceOption? Best => Options.Count > 0 ? Options[0] : null;
 
-    /// <summary>Builds the overlay's view of a solved position.</summary>
+    /// <summary>Builds the overlay's view of a solved position, in the order <see cref="Recommender"/> advises.</summary>
     public static Advice From(GameState state, IReadOnlyList<MoveValue> moves, int depth, bool exact)
     {
         state.Normalize();
         return new Advice
         {
             Turn = state.Turn,
-            Options = moves.Take(MaxOptions).Select(m => new AdviceOption(m.Move.ToString(), m.WinChance)).ToArray(),
+            Options = Recommender.Rank(state, moves).Take(MaxOptions)
+                .Select(m => new AdviceOption(Recommender.Describe(m.Move), m.WinChance)).ToArray(),
             ChanceLive = state.ChanceCurrentLive(),
             Live = state.Live,
             Blank = state.Blank,
