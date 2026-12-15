@@ -15,6 +15,8 @@ BuckshotAdvisor/                  <- open BuckshotAdvisor.slnx in Visual Studio 
   Core/Rules.cs                   game rules: shots, every item, handcuffs, inverter...
   Core/Solver.cs                  expectimax search with a time budget
   Core/StateJson.cs               the JSON format (also what the in-game bridge will send)
+  Core/Overlay/                   what the overlay shows (Advice) and how live mode feeds it (IAdviceSink)
+  Overlay/                        the in-game overlay window (Windows only)
   Tests/                          xUnit tests (Test Explorer in VS)
 ```
 
@@ -47,6 +49,20 @@ Run the project (F5) for a built-in example, or pass a state file:
 `known` is per shell, chambered shell first (`Unknown`, `Live`, `Blank`). Item names:
 MagnifyingGlass, Cigarettes, Beer, Handsaw, Handcuffs, BurnerPhone, Inverter, Adrenaline,
 ExpiredMedicine.
+
+## The overlay
+
+A small see-through panel in a corner of the screen, on top of the game: the move to make, your
+chance of winning, the chance the next shell is live and what you know about each shell. It can't
+be clicked (clicks go to the game) and never takes focus. It only redraws when the advice changes,
+so it costs nothing while you think.
+
+- **Hotkeys:** Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q close.
+- **Try it without the game:** set `BuckshotAdvisor.Overlay` as the startup project and run it; it
+  cycles through example positions. `--file state.json` shows a state file and updates every time
+  you save it.
+- **With live mode:** the advisor starts the overlay itself (`OverlayProcessSink`) and sends it one
+  JSON line per update on its standard input. Closing the advisor closes the overlay.
 
 ## Current limits
 
