@@ -67,8 +67,18 @@ Live mode connects the advisor to a running game. Three pieces work together:
    counts at load, every shell that leaves the gun, your own magnifier and burner phone results,
    inverters, HP, items and handcuffs.
 3. **Live mode** (`BuckshotAdvisor live`) listens, keeps the tracker up to date and, every time you
-   can act, shows the chance the next shell is live and your three best moves: in the console and
-   in the overlay window on top of the game (`--no-overlay` for the console only).
+   can act, shows the chance the next shell is live and your three best moves: in the console, in
+   the overlay window on top of the game, and inside the game itself (see below). `--no-overlay`
+   and `--no-in-game` turn either display off.
+
+### Inside the game
+
+The bridge also draws the advice in the game, in a small panel in the top-right corner: the best
+move in bold, your win chance, the next-shell chance, one bar per shell (red live, blue blank, grey
+unknown; a shell turns its colour as soon as the counts leave no doubt), and what your chance would
+be with the other moves. It is the same card the overlay window shows. **F8** hides or shows it,
+**F9** explains how the numbers work. It ignores the mouse, so it never gets in the way of the
+table. Live mode sends the card back over the same local connection the bridge already uses.
 
 ### Set it up (once)
 

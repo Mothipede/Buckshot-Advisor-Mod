@@ -8,8 +8,8 @@ using BuckshotAdvisor.Core.Bridge;
 //   type state.json | BuckshotAdvisor -      -> reads the state from standard input
 //   BuckshotAdvisor install [gameFolder]     -> puts the bridge script into the game
 //   BuckshotAdvisor uninstall [gameFolder]   -> takes it out again
-//   BuckshotAdvisor live [--port N] [--no-overlay]
-//                                            -> advice while you play (console + overlay window)
+//   BuckshotAdvisor live [--port N] [--no-overlay] [--no-in-game]
+//                                            -> advice while you play (console, overlay window, in game)
 //   BuckshotAdvisor simulate script.jsonl [--port N] [--delay ms]
 //                                            -> plays a recorded game into `live` (no game needed)
 
@@ -32,7 +32,7 @@ switch (args.FirstOrDefault())
 {
     case "install": return InstallCommands.Install(positional.FirstOrDefault());
     case "uninstall": return InstallCommands.Uninstall(positional.FirstOrDefault());
-    case "live": return await LiveMode.RunAsync(port, overlay: !flags.Contains("--no-overlay"));
+    case "live": return await LiveMode.RunAsync(port, overlay: !flags.Contains("--no-overlay"), inGame: !flags.Contains("--no-in-game"));
     case "simulate":
         if (positional.FirstOrDefault() is not { } script)
         {
