@@ -34,7 +34,7 @@ public sealed class GameState
     public int Blank { get; set; }
 
     /// <summary>Knowledge per remaining shell; index 0 is the chambered shell.</summary>
-    public ShellKnowledge[] Known { get; set; } = [];
+    public ShellKnowledge[] Known { get; set; }
 
     /// <summary>
     /// True when an inverter was used on the chambered shell while its type was unknown.
@@ -46,10 +46,10 @@ public sealed class GameState
     public int DealerHp { get; set; }
     public int MaxHp { get; set; }
 
-    public int[] PlayerItems { get; set; } = new int[ItemKinds];
-    public int[] DealerItems { get; set; } = new int[ItemKinds];
+    public int[] PlayerItems { get; set; }
+    public int[] DealerItems { get; set; }
 
-    public Side Turn { get; set; } = Side.Player;
+    public Side Turn { get; set; }
     /// <summary>Handsaw is active for the next shot.</summary>
     public bool SawActive { get; set; }
     public bool PlayerCuffed { get; set; }
@@ -63,23 +63,47 @@ public sealed class GameState
 
     public int Remaining => Live + Blank;
 
-    public GameState Clone() => new()
+    public GameState()
     {
-        Live = Live,
-        Blank = Blank,
+        Known = [];
+        PlayerItems = new int[ItemKinds];
+        DealerItems = new int[ItemKinds];
+        Turn = Side.Player;
+    }
+
+    /// <summary>Copies every field and shares the arrays; skips the default arrays the public constructor makes.</summary>
+    private GameState(GameState o)
+    {
+        Live = o.Live;
+        Blank = o.Blank;
+        Known = o.Known;
+        CurrentInverted = o.CurrentInverted;
+        PlayerHp = o.PlayerHp;
+        DealerHp = o.DealerHp;
+        MaxHp = o.MaxHp;
+        PlayerItems = o.PlayerItems;
+        DealerItems = o.DealerItems;
+        Turn = o.Turn;
+        SawActive = o.SawActive;
+        PlayerCuffed = o.PlayerCuffed;
+        DealerCuffed = o.DealerCuffed;
+        DealerKnowsCurrent = o.DealerKnowsCurrent;
+    }
+
+    /// <summary>A fully independent copy.</summary>
+    public GameState Clone() => new(this)
+    {
         Known = (ShellKnowledge[])Known.Clone(),
-        CurrentInverted = CurrentInverted,
-        PlayerHp = PlayerHp,
-        DealerHp = DealerHp,
-        MaxHp = MaxHp,
         PlayerItems = (int[])PlayerItems.Clone(),
         DealerItems = (int[])DealerItems.Clone(),
-        Turn = Turn,
-        SawActive = SawActive,
-        PlayerCuffed = PlayerCuffed,
-        DealerCuffed = DealerCuffed,
-        DealerKnowsCurrent = DealerKnowsCurrent,
     };
+
+    /// <summary>
+    /// A copy that shares Known and the item arrays with this state. Only for <see cref="Rules"/>, which
+    /// gives a child its own copy of an array before changing it (copy on write), so searching doesn't
+    /// copy three arrays for every position.
+    /// </summary>
+    internal GameState ShallowClone() => new(this);
 
     /// <summary>Makes sure Known has one entry per remaining shell.</summary>
     public void Normalize()
@@ -111,6 +135,19 @@ public sealed class GameState
     public int KnownLiveCount() { int c = 0; foreach (var k in Known) if (k == ShellKnowledge.Live) c++; return c; }
     public int KnownBlankCount() { int c = 0; foreach (var k in Known) if (k == ShellKnowledge.Blank) c++; return c; }
 
+    /// <summary>Live and blank shells the player hasn't placed yet, in one pass over Known.</summary>
+    internal void CountUnknown(out int unknownLive, out int unknownCount)
+    {
+        int live = 0, blank = 0;
+        foreach (var k in Known)
+        {
+            if (k == ShellKnowledge.Live) live++;
+            else if (k == ShellKnowledge.Blank) blank++;
+        }
+        unknownLive = Live - live;
+        unknownCount = Remaining - live - blank;
+    }
+
     /// <summary>
     /// Chance the chambered shell fires live, given everything the player knows.
     /// </summary>
@@ -119,8 +156,7 @@ public sealed class GameState
         if (Remaining == 0) return 0;
         var k = Known[0];
         if (k != ShellKnowledge.Unknown) return k == ShellKnowledge.Live ? 1 : 0;
-        int unknownLive = Live - KnownLiveCount();
-        int unknownCount = Remaining - KnownLiveCount() - KnownBlankCount();
+        CountUnknown(out int unknownLive, out int unknownCount);
         double p = unknownCount == 0 ? 0 : (double)unknownLive / unknownCount;
         return CurrentInverted ? 1 - p : p;
     }
