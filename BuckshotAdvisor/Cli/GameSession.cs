@@ -56,8 +56,14 @@ public static class GameSession
 
         var quit = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.TrySetResult("Ctrl+C"); };
-        if (game != null)
-            _ = game.WaitForExitAsync().ContinueWith(_ => quit.TrySetResult("the game closed"));
+        // Started by hand (the shortcut) rather than by the game: end with the game all the same,
+        // once it has been seen running.
+        _ = Task.Run(async () =>
+        {
+            var found = game ?? await FindGameAsync(quit.Task);
+            if (found != null) await found.WaitForExitAsync();
+            quit.TrySetResult("the game closed");
+        });
         // Ctrl+Alt+Q on the overlay quits everything; an overlay that closed any other way is
         // reopened with the next update (see OverlayProcessSink).
         window.QuitByUser += () => quit.TrySetResult("Ctrl+Alt+Q");
@@ -67,6 +73,19 @@ public static class GameSession
         console.ShowStatus($"Session over: {why}.");
         return 0;
     }
+
+    /// <summary>The running game, looked for every 2 seconds until it appears or the session ends.</summary>
+    private static async Task<Process?> FindGameAsync(Task ended)
+    {
+        while (!ended.IsCompleted)
+        {
+            if (Process.GetProcessesByName(GameProcessName).FirstOrDefault() is { } game) return game;
+            await Task.WhenAny(ended, Task.Delay(TimeSpan.FromSeconds(2)));
+        }
+        return null;
+    }
+
+    public const string GameProcessName = "Buckshot Roulette";
 
     /// <summary>
     /// The game starts us as a console app. If the console is ours alone (nobody typed the command),
