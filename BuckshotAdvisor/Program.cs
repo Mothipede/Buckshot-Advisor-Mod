@@ -8,16 +8,21 @@ using BuckshotAdvisor.Core.Bridge;
 //   type state.json | BuckshotAdvisor -      -> reads the state from standard input
 //   BuckshotAdvisor install [gameFolder]     -> puts the bridge script into the game
 //   BuckshotAdvisor uninstall [gameFolder]   -> takes it out again
-//   BuckshotAdvisor live [--port N]          -> advice while you play
+//   BuckshotAdvisor live [--port N] [--no-overlay]
+//                                            -> advice while you play (console + overlay window)
 //   BuckshotAdvisor simulate script.jsonl [--port N] [--delay ms]
 //                                            -> plays a recorded game into `live` (no game needed)
 
-// After the command: "--name value" options, and everything else in order.
+// After the command: "--port 123" / "--delay 50" options, "--no-overlay" style flags, and
+// everything else in order.
+string[] valueOptions = ["--port", "--delay"];
 var options = new Dictionary<string, string>();
+var flags = new HashSet<string>();
 var positional = new List<string>();
 for (int i = 1; i < args.Length; i++)
 {
-    if (args[i].StartsWith("--") && i + 1 < args.Length) options[args[i]] = args[++i];
+    if (valueOptions.Contains(args[i]) && i + 1 < args.Length) options[args[i]] = args[++i];
+    else if (args[i].StartsWith("--")) flags.Add(args[i]);
     else positional.Add(args[i]);
 }
 string? Option(string name) => options.GetValueOrDefault(name);
@@ -27,7 +32,7 @@ switch (args.FirstOrDefault())
 {
     case "install": return InstallCommands.Install(positional.FirstOrDefault());
     case "uninstall": return InstallCommands.Uninstall(positional.FirstOrDefault());
-    case "live": return await LiveMode.RunAsync(port);
+    case "live": return await LiveMode.RunAsync(port, overlay: !flags.Contains("--no-overlay"));
     case "simulate":
         if (positional.FirstOrDefault() is not { } script)
         {

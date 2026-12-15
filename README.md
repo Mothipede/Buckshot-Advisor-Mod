@@ -25,12 +25,12 @@ BuckshotAdvisor/                  <- open BuckshotAdvisor.slnx in Visual Studio 
 bridge/advisor_bridge.gd          the script that runs inside the game (Godot 4.1)
 ```
 
-## How it will connect to the game
+## How it connects to the game
 
-1. **Bridge (in the game, not written yet):** a tiny GDScript file the game loads at start-up. It
-   sends what you can see over `127.0.0.1` as JSON. The C# app will install it with one click; you
-   never open Godot.
-2. **Advisor (this C# solution):** receives the JSON, runs the solver, shows the best move.
+1. **Bridge (in the game):** a small GDScript file the game loads at start-up. It sends what you
+   can see over `127.0.0.1` as JSON. `BuckshotAdvisor install` puts it in; you never open Godot.
+2. **Advisor (this C# solution):** receives the JSON, runs the solver, and shows the best move in
+   the console and in the overlay window. See "Live mode" below.
 
 The bridge only sends public info: shell counts when loaded, shots fired, beer ejects, and your own
 magnifier / burner phone reveals. It never reads the hidden shell order, so it's a card-counter, not
@@ -67,13 +67,16 @@ Live mode connects the advisor to a running game. Three pieces work together:
    counts at load, every shell that leaves the gun, your own magnifier and burner phone results,
    inverters, HP, items and handcuffs.
 3. **Live mode** (`BuckshotAdvisor live`) listens, keeps the tracker up to date and, every time you
-   can act, prints the chance the next shell is live and your three best moves.
+   can act, shows the chance the next shell is live and your three best moves: in the console and
+   in the overlay window on top of the game (`--no-overlay` for the console only).
 
 ### Set it up (once)
 
-Run these from the `BuckshotAdvisor` folder (or use the built exe the same way):
+Run these from the `BuckshotAdvisor` folder (or use the built exe the same way). Build the whole
+solution first, so the overlay window is built too:
 
 ```
+dotnet build BuckshotAdvisor.slnx
 dotnet run -- install
 ```
 
