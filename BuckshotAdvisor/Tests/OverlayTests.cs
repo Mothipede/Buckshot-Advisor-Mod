@@ -162,4 +162,45 @@ public class OverlayTests
         var clear = new List<MoveValue> { new(new Move(MoveKind.ShootOpponent), 0.7), new(new Move(MoveKind.ShootSelf), 0.6) };
         Assert.Equal(MoveKind.ShootOpponent, Recommender.Rank(s, clear)[0].Move.Kind);
     }
+
+    [Fact]
+    public void ExplanationsTravelToTheOverlay()
+    {
+        var state = StateDto.Parse(Example);
+        var solver = new Solver();
+        var ranked = Recommender.Rank(state, solver.Analyze(state, 200));
+        var why = MoveExplanation.From(Explainer.ExplainTop(state, solver, ranked, 2, 100), state.Turn);
+        var advice = Advice.From(state, ranked, solver);
+
+        Assert.Equal(advice.Best!.Move, why[0].Move); // the overlay matches them up by the best move
+        Assert.NotEmpty(why[0].Lines);
+
+        var back = OverlayMessage.TryParse(OverlayMessage.ForExplanations(why).ToLine())!;
+        Assert.Equal(OverlayMessage.ExplainType, back.Type);
+        Assert.Equal(why[0].Lines, back.Explanations![0].Lines);
+        Assert.Equal(why[1].WinPercent, back.Explanations[1].WinPercent);
+    }
+
+    private sealed class Recorder : IAdviceSink
+    {
+        public int Explained;
+        public void ShowAdvice(Advice advice) { }
+        public void ShowStatus(string message) { }
+        public void ShowExplanations(IReadOnlyList<MoveExplanation> e) => Explained++;
+    }
+
+    private sealed class Minimal : IAdviceSink
+    {
+        public void ShowAdvice(Advice advice) { }
+        public void ShowStatus(string message) { }
+    }
+
+    [Fact]
+    public void SinksWithoutExplanationsStillWork()
+    {
+        var recorder = new Recorder();
+        IAdviceSink multi = new MultiAdviceSink(new Minimal(), recorder);
+        multi.ShowExplanations([new MoveExplanation("Shoot yourself", "60%", ["x"])]);
+        Assert.Equal(1, recorder.Explained);
+    }
 }

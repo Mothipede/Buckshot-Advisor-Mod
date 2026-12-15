@@ -146,6 +146,7 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
 
     public void ShowAdvice(Advice advice) => Send(OverlayMessage.ForAdvice(advice));
     public void ShowStatus(string message) => Send(OverlayMessage.ForStatus(message));
+    public void ShowExplanations(IReadOnlyList<MoveExplanation> explanations) => Send(OverlayMessage.ForExplanations(explanations));
 
     private void Send(OverlayMessage m)
     {

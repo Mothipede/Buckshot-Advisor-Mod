@@ -12,6 +12,13 @@ public interface IAdviceSink
 
     /// <summary>Replaces the advice with a one-line message, e.g. "Waiting for the game...".</summary>
     void ShowStatus(string message);
+
+    /// <summary>
+    /// Why the moves of the advice just shown get their win chances, best move first. Arrives a
+    /// moment after <see cref="ShowAdvice"/> because it takes longer to work out. Sinks that don't
+    /// show explanations can ignore it.
+    /// </summary>
+    void ShowExplanations(IReadOnlyList<MoveExplanation> explanations) { }
 }
 
 /// <summary>Sends to several sinks at once, e.g. the console and the overlay.</summary>
@@ -19,4 +26,5 @@ public sealed class MultiAdviceSink(params IAdviceSink[] sinks) : IAdviceSink
 {
     public void ShowAdvice(Advice advice) { foreach (var s in sinks) s.ShowAdvice(advice); }
     public void ShowStatus(string message) { foreach (var s in sinks) s.ShowStatus(message); }
+    public void ShowExplanations(IReadOnlyList<MoveExplanation> e) { foreach (var s in sinks) s.ShowExplanations(e); }
 }
