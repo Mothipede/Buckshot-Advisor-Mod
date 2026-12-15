@@ -97,6 +97,9 @@ When moves are within one point of each other and you hold a magnifying glass or
 would tell you something, the advice is to look first ("Use Magnifying Glass, then decide"). Looking
 costs nothing and is worth no more later.
 
+To stop, press Ctrl+Alt+Q (or Ctrl+C in the advisor's window). Back at the main menu it shows
+"Waiting for the game to start..." again and picks up the next game.
+
 If the advisor starts after a load has begun, the bridge re-sends everything since that load, so it
 catches up. If the shells ever stop adding up (it prints why), advice is back at the next load.
 
@@ -132,12 +135,14 @@ chance of winning, the chance the next shell is live and what you know about eac
 be clicked (clicks go to the game) and never takes focus. It only redraws when the advice changes,
 so it costs nothing while you think.
 
-- **Hotkeys:** Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q close.
+- **Hotkeys:** Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit the
+  advisor (the overlay and live mode both stop; start `live` again to bring it back).
 - **Try it without the game:** set `BuckshotAdvisor.Overlay` as the startup project and run it; it
   cycles through example positions. `--file state.json` shows a state file and updates every time
   you save it.
 - **With live mode:** the advisor starts the overlay itself (`OverlayProcessSink`) and sends it one
-  JSON line per update on its standard input. Closing the advisor closes the overlay.
+  JSON line per update on its standard input. Closing the advisor closes the overlay. If the
+  overlay window goes away any other way (it crashed or was killed), the next update reopens it.
 
 ## Current limits
 

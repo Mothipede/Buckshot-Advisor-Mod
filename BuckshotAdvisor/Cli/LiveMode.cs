@@ -41,13 +41,21 @@ public sealed class LiveMode(IAdviceSink sink)
             return 1;
         }
 
-        console.ShowStatus("Buckshot Advisor is running. Ctrl+C to quit.");
+        console.ShowStatus(window is { Problem: null }
+            ? "Buckshot Advisor is running. Ctrl+Alt+Q (or Ctrl+C here) to quit."
+            : "Buckshot Advisor is running. Ctrl+C to quit.");
         sink.ShowStatus(WaitingForGame);
 
         var quit = new TaskCompletionSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.TrySetResult(); };
+        // Ctrl+Alt+Q on the overlay quits everything, not just the window.
+        if (window != null)
+        {
+            window.QuitByUser += () => quit.TrySetResult();
+            if (window.WasQuitByUser) quit.TrySetResult();
+        }
         await quit.Task;
-        Console.WriteLine("Bye.");
+        Console.WriteLine("Buckshot Advisor closed.");
         return 0;
     }
 
