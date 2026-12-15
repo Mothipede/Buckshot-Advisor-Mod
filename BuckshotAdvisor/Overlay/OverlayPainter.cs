@@ -102,7 +102,7 @@ internal static class OverlayPainter
         {
             rows.Add(Divider(t, scale));
             rows.Add(TextRow(Caps(t, c.AlternativesHeading) + ":", fonts.Small, t.Dim));
-            rows.AddRange(c.Alternatives.Select(alt => SplitRow(alt.Move, alt.WinPercent + " win", fonts.Body, t.Dim, t.Text)));
+            rows.AddRange(c.Alternatives.Select(alt => WrappedSplitRow(alt.Move, alt.WinPercent + " win", fonts.Body, t.Dim, t.Text, inner)));
         }
         return Compose(rows, view, PanelWidth, t, scale, bolts);
     }
@@ -224,6 +224,22 @@ internal static class OverlayPainter
             g.DrawString(right, font, rb, r, RightLine);
             g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, r.Width - rw - 4, r.Height), OneLine);
         });
+
+    /// <summary>Like <see cref="SplitRow"/>, but the left text wraps onto more lines instead of being cut off.</summary>
+    private static Row WrappedSplitRow(string left, string right, Font font, Color leftColor, Color rightColor, float width)
+    {
+        using var measure = Measurer();
+        float rw = measure.MeasureString(right, font).Width;
+        float leftWidth = Math.Max(1, width - rw - 4);
+        float h = Math.Max(font.GetHeight(96f), measure.MeasureString(left, font, (int)leftWidth, Wrapped).Height);
+        return new(h, (g, r) =>
+        {
+            using var lb = new SolidBrush(leftColor);
+            using var rb = new SolidBrush(rightColor);
+            g.DrawString(right, font, rb, new RectangleF(r.X, r.Y, r.Width, font.GetHeight(96f)), RightLine);
+            g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, leftWidth, r.Height), Wrapped);
+        });
+    }
 
     /// <summary>A wrapped paragraph, as tall as it needs.</summary>
     private static Row Paragraph(string text, Font font, Color color, float width)
