@@ -49,7 +49,20 @@ public class BridgeMessageTests
         new ItemMessage(Side.Player, Item.Adrenaline, Stolen: Item.Handsaw),
         new ItemMessage(Side.Dealer, Item.ExpiredMedicine, Medicine: MedicineResult.Hurt),
         new TurnMessage(Side.Player),
+        new PhaseMessage("Waiver"),
     };
+
+    [Fact]
+    public void ParsesPhaseAsSentByTheBridge()
+    {
+        var msg = BridgeJson.Parse("""{"type":"phase","phase":"Door"}""");
+        Assert.Equal(new PhaseMessage("Door"), msg);
+        Assert.Equal("""{"type":"phase","phase":"Loading"}""", BridgeJson.Serialize(new PhaseMessage("Loading")));
+    }
+
+    [Fact]
+    public void UnknownPhaseNamesStillParse() =>
+        Assert.Equal(new PhaseMessage("Bathtub"), BridgeJson.Parse("""{"phase":"Bathtub","type":"phase"}"""));
 
     [Fact]
     public void StateRoundTrips()

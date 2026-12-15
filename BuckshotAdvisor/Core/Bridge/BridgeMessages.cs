@@ -26,10 +26,19 @@ public enum MedicineResult { Healed, Hurt }
 [JsonDerivedType(typeof(ItemMessage), "item")]
 [JsonDerivedType(typeof(TurnMessage), "turn")]
 [JsonDerivedType(typeof(StateMessage), "state")]
+[JsonDerivedType(typeof(PhaseMessage), "phase")]
 public abstract record BridgeMessage;
 
 /// <summary>Sent once per connection. Mode is "singleplayer", or "unsupported" (menus, multiplayer).</summary>
 public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
+
+/// <summary>
+/// Where the player is in the game's intro, sent when it changes and again after a reconnect:
+/// "Menu", "Door", "Seat", "Waiver", "Loading", "Items", then "Table" once the shells are out.
+/// Not part of the load replay, and it also comes after an "unsupported" hello (the main menu).
+/// Names this version doesn't know are ignored.
+/// </summary>
+public sealed record PhaseMessage(string Phase) : BridgeMessage;
 
 /// <summary>
 /// The shotgun was loaded. Live/Blank are the counts the game shows the player before the shells

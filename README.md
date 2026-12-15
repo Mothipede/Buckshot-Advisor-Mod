@@ -100,7 +100,10 @@ not replaced.
 1. Start the advisor first: `dotnet run -- live`. It shows "Waiting for the game to start...".
 2. Start Buckshot Roulette from Steam and begin a singleplayer game. The bridge retries every 2
    seconds, so the order doesn't really matter.
-3. As soon as the dealer loads the shotgun the advisor prints the counts and your best first move,
+3. Until the first load it walks you through the intro, one step at a time: "Start a singleplayer
+   game.", "Go through the door.", "Take your seat at the table.", "Sign the waiver." (first game
+   only), then "The dealer is loading the shotgun..." (or "Take your items from the briefcase.").
+4. As soon as the dealer loads the shotgun the advisor prints the counts and your best first move,
    and again on each of your turns (and after each item you use).
 
 When moves are within one point of each other and you hold a magnifying glass or burner phone that
@@ -108,7 +111,7 @@ would tell you something, the advice is to look first ("Use Magnifying Glass, th
 costs nothing and is worth no more later.
 
 To stop, press Ctrl+Alt+Q (or Ctrl+C in the advisor's window). Back at the main menu it shows
-"Waiting for the game to start..." again and picks up the next game.
+"Start a singleplayer game." again and picks up the next game.
 
 If the advisor starts after a load has begun, the bridge re-sends everything since that load, so it
 catches up. If the shells ever stop adding up (it prints why), advice is back at the next load.
