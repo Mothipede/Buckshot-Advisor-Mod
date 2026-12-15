@@ -6,6 +6,11 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// card from its JSON without knowing anything about the solver. Only words and numbers live here;
 /// colours, fonts and shapes belong to whoever draws it.
 /// </summary>
+public sealed record AdviceAlternative(string Move, string WinPercent);
+
+/// <summary>
+/// The display-ready advice (see the summary above <see cref="AdviceCard"/>'s members).
+/// </summary>
 public sealed record AdviceCard
 {
     /// <summary>True on the dealer's turn: the card shows what the dealer will probably do.</summary>
@@ -32,8 +37,15 @@ public sealed record AdviceCard
     public int DealerHp { get; init; }
     public int MaxHp { get; init; }
 
-    /// <summary>The runner-up moves, worded "Shoot yourself  41%".</summary>
-    public IReadOnlyList<string> Alternatives { get; init; } = [];
+    /// <summary>Small label over the headline: "Best move" or "Dealer's turn".</summary>
+    public string HeadlineLabel { get; init; } = "";
+
+    /// <summary>
+    /// The runner-up moves with the win chance each would give instead. They are not suggestions,
+    /// so a display should show them under <see cref="AlternativesHeading"/>.
+    /// </summary>
+    public IReadOnlyList<AdviceAlternative> Alternatives { get; init; } = [];
+    public string AlternativesHeading { get; init; } = "";
 
     public static AdviceCard From(Advice a)
     {
@@ -53,7 +65,10 @@ public sealed record AdviceCard
             PlayerHp = a.PlayerHp,
             DealerHp = a.DealerHp,
             MaxHp = a.MaxHp,
-            Alternatives = AdviceText.Alternatives(a).Take(2).ToArray(),
+            HeadlineLabel = a.Turn == Side.Dealer ? "Dealer's turn" : "Best move",
+            Alternatives = a.Options.Skip(1).Take(2)
+                .Select(o => new AdviceAlternative(o.Move, AdviceText.Percent(o.WinChance))).ToArray(),
+            AlternativesHeading = a.Turn == Side.Dealer ? "If the dealer does this instead" : "If you do this instead",
         };
     }
 }
