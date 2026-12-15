@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BuckshotAdvisor.Core;
 using BuckshotAdvisor.Core.Bridge;
 using BuckshotAdvisor.Core.Overlay;
@@ -9,9 +10,10 @@ public class InGameAdviceSinkTests
     private readonly List<string> _sent = [];
     private InGameAdviceSink Sink() => new(line => { _sent.Add(line); return true; });
 
-    private static Advice SomeAdvice()
+    // 0 live, 1 blank: the one shell left is a blank, though nobody looked at it.
+    private static Advice SomeAdvice(string json = """{ "live": 1, "blank": 2, "playerHp": 2, "dealerHp": 1, "maxHp": 4, "playerItems": { "MagnifyingGlass": 1 } }""")
     {
-        var state = StateDto.Parse("""{ "live": 1, "blank": 2, "playerHp": 2, "dealerHp": 1, "maxHp": 4, "playerItems": { "MagnifyingGlass": 1 } }""");
+        var state = StateDto.Parse(json);
         var solver = new Solver();
         return Advice.From(state, solver.Analyze(state, 1000), solver);
     }
@@ -28,7 +30,7 @@ public class InGameAdviceSinkTests
     }
 
     [Fact]
-    public void SendsTheOverlaysOwnMessagesToANewBridge()
+    public void SendsTheOverlaysCardAndStatusToANewBridge()
     {
         var sink = Sink();
         sink.Observe(new HelloMessage(InGameAdviceSink.MinBridgeVersion, "singleplayer"));
@@ -37,12 +39,14 @@ public class InGameAdviceSinkTests
         sink.ShowStatus("Dealer's turn...");
 
         Assert.Equal(2, _sent.Count);
-        var first = OverlayMessage.TryParse(_sent[0])!;
-        Assert.Equal(OverlayMessage.AdviceType, first.Type);
-        Assert.Equal(advice.Options, first.Advice!.Options);
-        Assert.Equal(advice.Shells, first.Advice.Shells);
-        Assert.Equal("Dealer's turn...", OverlayMessage.TryParse(_sent[1])!.Status);
         Assert.DoesNotContain('\n', _sent[0]); // one line each
+        using var doc = JsonDocument.Parse(_sent[0]);
+        var root = doc.RootElement;
+        Assert.Equal("card", root.GetProperty("type").GetString());
+        var card = AdviceCard.From(advice);
+        Assert.Equal(card.Headline, root.GetProperty("card").GetProperty("headline").GetString());
+        Assert.Equal(AdviceText.HowItWorks.Count, root.GetProperty("howItWorks").GetArrayLength());
+        Assert.Equal("Dealer's turn...", OverlayMessage.TryParse(_sent[1])!.Status);
     }
 
     [Fact]
@@ -62,15 +66,18 @@ public class InGameAdviceSinkTests
     [Fact]
     public void TheWireFormatIsWhatTheBridgeScriptReads()
     {
-        // advisor_bridge.gd reads these exact field names; keep them in step.
-        var sink = Sink();
-        sink.Observe(new HelloMessage(2, "singleplayer"));
-        sink.ShowAdvice(SomeAdvice());
+        // advisor_bridge.gd reads these exact names; keep them in step with it.
+        string line = InGameAdviceSink.CardLine(SomeAdvice("""{ "live": 0, "blank": 1, "playerHp": 2, "dealerHp": 1, "maxHp": 4 }"""));
 
-        var line = _sent.Single();
-        foreach (var field in new[] { "\"type\":\"advice\"", "\"advice\":", "\"options\":", "\"move\":", "\"winChance\":",
-                     "\"chanceLive\":", "\"live\":", "\"blank\":", "\"shells\":", "\"currentInverted\":", "\"exact\":", "\"depth\":" })
-            Assert.Contains(field, line);
-        Assert.Matches("\"shells\":\\[\"(Unknown|Live|Blank)\"", line);
+        using var doc = JsonDocument.Parse(line);
+        var card = doc.RootElement.GetProperty("card");
+        foreach (var name in new[] { "headlineLabel", "headline", "winPercent", "certainty", "shellLine", "countLine", "alternativesHeading" })
+            Assert.Equal(JsonValueKind.String, card.GetProperty(name).ValueKind);
+        var alternative = card.GetProperty("alternatives")[0];
+        Assert.Equal(JsonValueKind.String, alternative.GetProperty("move").ValueKind);
+        Assert.Equal(JsonValueKind.String, alternative.GetProperty("winPercent").ValueKind);
+        // Shells come already inferred: the counts say the last shell is a blank.
+        Assert.Equal("Blank", card.GetProperty("shells")[0].GetString());
+        Assert.Equal(JsonValueKind.String, doc.RootElement.GetProperty("howItWorks")[0].ValueKind);
     }
 }
