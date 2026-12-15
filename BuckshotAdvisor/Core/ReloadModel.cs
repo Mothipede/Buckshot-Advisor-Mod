@@ -1,0 +1,138 @@
+namespace BuckshotAdvisor.Core;
+
+/// <summary>
+/// Scores a position at the end of a load (or past the search horizon) by what usually happens next,
+/// instead of a plain health ratio.
+///
+/// In the game the shotgun is reloaded when it runs empty: cuffs and the saw are cleared, items stay on
+/// the table, and the PLAYER always takes the first turn of the new load (the game's StartRound hands
+/// control back to the player). So the score is "chance the player wins a fresh game from here, moving
+/// first", looked up in a table that is solved once, exactly, for item-less loads:
+/// <list type="bullet">
+/// <item>each new load has 2 to 8 shells, equally likely, with max(1, n/2) lives (the game's Double or
+/// Nothing rule; the campaign uses fixed loads of a similar shape),</item>
+/// <item>the player plays perfectly on the counts, the dealer shoots by its own rule (a coin flip on an
+/// unknown shell, the obvious shot when the counts settle it).</item>
+/// </list>
+/// Items still in hand are then counted as extra health, roughly what each is worth over a load: a
+/// cigarette is a point of health, a handsaw is about half a point of damage to the other side, and so on.
+/// Those item weights are estimates, not solved values. The table is solved for health 0..15, and
+/// fractional "effective health" is interpolated.
+/// </summary>
+public static class ReloadModel
+{
+    public const int MaxHp = 15;
+    private const int MinShells = 2, MaxShells = 8;
+
+    private static readonly double[,] FreshLoad = Solve();
+
+    /// <summary>Chance the player wins from a fresh load with these health totals, player first, no items.</summary>
+    public static double FreshLoadWinChance(int playerHp, int dealerHp)
+    {
+        if (playerHp <= 0) return 0;
+        if (dealerHp <= 0) return 1;
+        return FreshLoad[Math.Min(playerHp, MaxHp), Math.Min(dealerHp, MaxHp)];
+    }
+
+    /// <summary>
+    /// Health-equivalent of the items a side holds. Healing is capped by the room left below max HP.
+    /// The magnifying glass and burner phone get nothing: their worth is what they show inside a load,
+    /// which the search already counts, and crediting them here made keeping one look better than using it.
+    /// </summary>
+    public static double ItemHealth(int[] items, int hp, int maxHp)
+    {
+        int room = Math.Max(0, maxHp - hp);
+        double cigs = Math.Min(items[(int)Item.Cigarettes], room) + 0.2 * Math.Max(0, items[(int)Item.Cigarettes] - room);
+        return cigs
+               + 0.4 * items[(int)Item.ExpiredMedicine]
+               + 0.25 * items[(int)Item.Handcuffs]
+               + 0.2 * items[(int)Item.Beer]
+               + 0.2 * items[(int)Item.Inverter]
+               + 0.25 * items[(int)Item.Adrenaline];
+    }
+
+    /// <summary>Damage-equivalent of a side's handsaws, taken off the other side's effective health.</summary>
+    public static double ItemDamage(int[] items) => 0.5 * items[(int)Item.Handsaw];
+
+    /// <summary>Chance the player wins, scoring held items as health.</summary>
+    public static double Evaluate(GameState s)
+    {
+        if (s.PlayerHp <= 0) return 0;
+        if (s.DealerHp <= 0) return 1;
+        double p = s.PlayerHp + ItemHealth(s.PlayerItems, s.PlayerHp, s.MaxHp) - ItemDamage(s.DealerItems);
+        double d = s.DealerHp + ItemHealth(s.DealerItems, s.DealerHp, s.MaxHp) - ItemDamage(s.PlayerItems);
+        // Items help but can't take a side below one point or make a win certain.
+        return Interpolate(Math.Clamp(p, 0.5, MaxHp), Math.Clamp(d, 0.5, MaxHp));
+    }
+
+    /// <summary>Bilinear interpolation of the fresh-load table at fractional health.</summary>
+    private static double Interpolate(double p, double d)
+    {
+        int p0 = (int)Math.Floor(p), d0 = (int)Math.Floor(d);
+        int p1 = Math.Min(p0 + 1, MaxHp), d1 = Math.Min(d0 + 1, MaxHp);
+        double fp = p - p0, fd = d - d0;
+        double v00 = At(p0, d0), v01 = At(p0, d1), v10 = At(p1, d0), v11 = At(p1, d1);
+        return (1 - fp) * ((1 - fd) * v00 + fd * v01) + fp * ((1 - fd) * v10 + fd * v11);
+
+        // At zero health the table's 0/1 endpoints would make half a point of health look decisive;
+        // 0.5 effective health is still alive, so treat 0 as "half of 1".
+        static double At(int ph, int dh) =>
+            ph == 0 ? 0.5 * At(1, dh) :
+            dh == 0 ? 0.5 + 0.5 * At(ph, 1) :
+            FreshLoad[ph, dh];
+    }
+
+    private static double[,] Solve()
+    {
+        var fresh = new double[MaxHp + 1, MaxHp + 1];
+        // A load always fires at least one live shell, so it always lowers the total health:
+        // solving in order of total health means every end-of-load value is already known.
+        for (int total = 2; total <= 2 * MaxHp; total++)
+        for (int ph = Math.Max(1, total - MaxHp); ph <= Math.Min(MaxHp, total - 1); ph++)
+        {
+            int dh = total - ph;
+            var memo = new Dictionary<(int, int, int, int, bool), double>();
+            double sum = 0;
+            for (int n = MinShells; n <= MaxShells; n++)
+            {
+                int lives = Math.Max(1, n / 2);
+                sum += Load(lives, n - lives, ph, dh, true, fresh, memo);
+            }
+            fresh[ph, dh] = sum / (MaxShells - MinShells + 1);
+        }
+        return fresh;
+    }
+
+    private static double Load(int live, int blank, int ph, int dh, bool playerTurn, double[,] fresh,
+                               Dictionary<(int, int, int, int, bool), double> memo)
+    {
+        if (ph <= 0) return 0;
+        if (dh <= 0) return 1;
+        if (live + blank == 0) return fresh[ph, dh];
+        var key = (live, blank, ph, dh, playerTurn);
+        if (memo.TryGetValue(key, out var v)) return v;
+
+        double p = (double)live / (live + blank);
+        double Shot(bool atPlayer)
+        {
+            double r = 0;
+            if (live > 0)
+                r += p * Load(live - 1, blank, atPlayer ? ph - 1 : ph, atPlayer ? dh : dh - 1, !playerTurn, fresh, memo);
+            if (blank > 0)
+            {
+                bool shooterIsTarget = atPlayer == playerTurn;
+                r += (1 - p) * Load(live, blank - 1, ph, dh, shooterIsTarget ? playerTurn : !playerTurn, fresh, memo);
+            }
+            return r;
+        }
+
+        double value;
+        if (playerTurn)
+            value = Math.Max(Shot(atPlayer: false), Shot(atPlayer: true));
+        else if (p == 1) value = Shot(atPlayer: true);
+        else if (p == 0) value = Shot(atPlayer: false);
+        else value = 0.5 * Shot(atPlayer: true) + 0.5 * Shot(atPlayer: false);
+        memo[key] = value;
+        return value;
+    }
+}
