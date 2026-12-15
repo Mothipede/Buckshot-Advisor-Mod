@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>BuckshotAdvisor</RootNamespace>
+  </PropertyGroup>
+
+  <!-- The test project lives in a subfolder; keep its files out of this project. -->
+  <ItemGroup>
+    <Compile Remove="Tests/**" />
+    <None Remove="Tests/**" />
+    <Content Remove="Tests/**" />
+  </ItemGroup>
+
+</Project>
