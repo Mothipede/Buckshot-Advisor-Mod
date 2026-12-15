@@ -14,9 +14,10 @@ public sealed class LiveMode(IAdviceSink sink)
     private const int SolveBudgetMs = 1000;
 
     private readonly object _gate = new();
-    private readonly KnowledgeTracker _tracker = new();
+    private KnowledgeTracker _tracker = new();
     private string? _lastProblem;
     private UInt128? _lastAdvised;
+    private bool _atTable = true; // until the bridge says otherwise
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
@@ -78,15 +79,28 @@ public sealed class LiveMode(IAdviceSink sink)
 
     private void Handle(BridgeMessage message)
     {
+        if (message is HelloMessage hello)
+        {
+            // "unsupported" means no singleplayer table: the main menu, or multiplayer. Forget the
+            // last match and ignore what follows (the bridge replays that old match after it) until
+            // a singleplayer table appears.
+            bool atTable = hello.Mode == "singleplayer";
+            if (!atTable && _atTable)
+            {
+                _tracker = new KnowledgeTracker();
+                _lastAdvised = null;
+                _lastProblem = null;
+                sink.ShowStatus(WaitingForGame);
+            }
+            _atTable = atTable;
+            return;
+        }
+        if (!_atTable) return;
+
         _tracker.Apply(message);
 
         switch (message)
         {
-            case HelloMessage { Mode: "singleplayer" }:
-                break; // already showing "Waiting for the game to start..."
-            case HelloMessage:
-                sink.ShowStatus("Advice works in singleplayer only.");
-                break;
             case LoadMessage load:
                 sink.ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
                 // The player always acts first after a load, so advise now rather than relying on
