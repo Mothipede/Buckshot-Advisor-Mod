@@ -116,8 +116,8 @@ public sealed class Solver
     /// <summary>
     /// Rough win chance for a position we don't search further: mostly health, with a little
     /// credit for items still in hand. The magnifying glass and burner phone get no credit: their
-    /// whole worth is what they show inside a load, which the search already counts, so crediting
-    /// them here made keeping one look better than using it when it matters.
+    /// worth is what they show, and using one never moves the search closer to this cutoff (only
+    /// shots do), so crediting them here made keeping one look better than using it when it matters.
     /// </summary>
     public static double Heuristic(GameState s)
     {

@@ -83,6 +83,21 @@ public class RecommenderTests
         Assert.Equal(expected, Recommender.Describe(new Move(kind, item)));
 
     [Fact]
+    public void TheDealerJustUsesTheGlass() =>
+        Assert.Equal("Use Magnifying Glass", Recommender.Describe(Look, Side.Dealer));
+
+    [Fact]
+    public void RankingLeavesTheCallersStateAlone()
+    {
+        var state = new GameState { Live = 1, Blank = 2, PlayerHp = 2, DealerHp = 1, MaxHp = 4 };
+        state.PlayerItems[(int)Item.MagnifyingGlass] = 1;
+        var ranked = Recommender.Rank(state, [new(ShootSelf, 0.8), new(Look, 0.8)]);
+
+        Assert.Equal(Look, ranked[0].Move);
+        Assert.Empty(state.Known); // not normalized behind the caller's back
+    }
+
+    [Fact]
     public void StolenItemsGetSpacedNamesToo() =>
         Assert.Equal("Adrenaline: steal Magnifying Glass", Recommender.Describe(new Move(MoveKind.UseItem, Item.Adrenaline, Item.MagnifyingGlass)));
 }

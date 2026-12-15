@@ -35,10 +35,13 @@ public static partial class Recommender
         return ranked;
     }
 
-    /// <summary>The move as the player reads it, e.g. "Use Magnifying Glass, then decide".</summary>
-    public static string Describe(Move move)
+    /// <summary>
+    /// The move as the player reads it, e.g. "Use Magnifying Glass, then decide". For the dealer's
+    /// moves (<paramref name="turn"/> = Dealer) the "then decide" is left off.
+    /// </summary>
+    public static string Describe(Move move, Side turn = Side.Player)
     {
-        if (move.Kind == MoveKind.UseItem && move.Item is Item.MagnifyingGlass or Item.BurnerPhone)
+        if (turn == Side.Player && move.Kind == MoveKind.UseItem && move.Item is Item.MagnifyingGlass or Item.BurnerPhone)
             return $"Use {Name(move.Item.Value)}, then decide";
         return CamelGap().Replace(move.ToString(), " ");
     }
@@ -51,6 +54,7 @@ public static partial class Recommender
     // Only recommend looking when there is something to learn.
     private static bool LookHelps(GameState s, Item item)
     {
+        s = s.Clone();
         s.Normalize();
         if (item == Item.MagnifyingGlass)
         {

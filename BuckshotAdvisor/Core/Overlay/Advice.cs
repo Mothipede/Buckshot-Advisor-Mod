@@ -46,7 +46,7 @@ public sealed record Advice
         {
             Turn = state.Turn,
             Options = Recommender.Rank(state, moves).Take(MaxOptions)
-                .Select(m => new AdviceOption(Recommender.Describe(m.Move), m.WinChance)).ToArray(),
+                .Select(m => new AdviceOption(Recommender.Describe(m.Move, state.Turn), m.WinChance)).ToArray(),
             ChanceLive = state.ChanceCurrentLive(),
             Live = state.Live,
             Blank = state.Blank,

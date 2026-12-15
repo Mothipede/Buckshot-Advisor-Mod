@@ -22,7 +22,7 @@ public class OverlayTests
 
         Assert.InRange(a.Options.Count, 1, Advice.MaxOptions);
         var top = Recommender.Rank(state, moves)[0];
-        Assert.Equal(Recommender.Describe(top.Move), a.Best!.Move);
+        Assert.Equal(Recommender.Describe(top.Move, state.Turn), a.Best!.Move);
         Assert.Equal(top.WinChance, a.Best.WinChance);
         Assert.Equal(2.0 / 3, a.ChanceLive, 6); // one of the three unknown shells is blank
         Assert.Equal([ShellKnowledge.Unknown, ShellKnowledge.Unknown, ShellKnowledge.Blank, ShellKnowledge.Unknown], a.Shells);

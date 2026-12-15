@@ -112,10 +112,10 @@ public sealed class LiveMode(IAdviceSink sink)
         state.Normalize();
         var key = state.Key();
         if (key == _lastAdvised) return; // same position as the advice already on screen
-        _lastAdvised = key;
 
         var solver = new Solver();
         var moves = solver.Analyze(state, SolveBudgetMs);
         sink.ShowAdvice(Advice.From(state, moves, solver));
+        _lastAdvised = key; // only once it's really on screen, so a failure is retried
     }
 }
