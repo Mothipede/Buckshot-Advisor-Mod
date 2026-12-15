@@ -90,7 +90,7 @@ const LAST_ROUND := 2         # PlayerData.currentBatchIndex of the third and fi
 # Once the match reaches one of these, only the phases listed may follow it at this table.
 const MATCH_NEXT := {
 	"Won": ["DoubleOrNothing", "CashOut", "Ending"],
-	"DoubleOrNothing": ["Loading", "Items", "Table", "CashOut", "Ending"],
+	"DoubleOrNothing": ["Won", "Loading", "Items", "Table", "CashOut", "Ending"],
 	"CashOut": ["Ending"],
 	"Ending": [], "Lost": [], "Died": [],
 }
@@ -629,6 +629,9 @@ func _match_phase() -> String:
 	if _hp("Player") <= 0:
 		return "Lost" if _rm.get("wireIsCut_player") == true or _rm.get("endless") == true else "Died"
 	if _hp("Dealer") <= 0:
+		# "Yes" to double or nothing starts over at round 1 at once; "no" leaves the index alone.
+		if _phase == "DoubleOrNothing" and _batch_index() == 0:
+			return "Loading"
 		if _round < LAST_ROUND:
 			return "RoundWon"
 		if _saw_cash_lid and not _cash_lid_open():
