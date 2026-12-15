@@ -12,6 +12,7 @@ using BuckshotAdvisor.Core.Bridge;
 //                                            -> advice while you play (console, overlay window, in game)
 //   BuckshotAdvisor simulate script.jsonl [--port N] [--delay ms]
 //                                            -> plays a recorded game into `live` (no game needed)
+//   add --worst-case-dealer to rate moves against a perfect dealer instead of the game's dealer AI
 
 // After the command: "--port 123" / "--delay 50" options, "--no-overlay" style flags, and
 // everything else in order.
@@ -43,6 +44,9 @@ switch (args.FirstOrDefault())
         return await SimulateCommand.RunAsync(script, port, delay);
 }
 
+bool worstCaseDealer = args.Contains("--worst-case-dealer");
+args = args.Where(a => a != "--worst-case-dealer").ToArray();
+
 string json = args.Length switch
 {
     0 => Example,
@@ -63,19 +67,23 @@ if (args.Length == 0) Console.WriteLine("No state file given, using the built-in
 Console.WriteLine($"Shells left: {state.Live} live, {state.Blank} blank. Chance the chambered shell is live: {state.ChanceCurrentLive():P0}");
 Console.WriteLine($"HP: you {state.PlayerHp}, dealer {state.DealerHp} (max {state.MaxHp}). Turn: {state.Turn}\n");
 
-var solver = new Solver();
+var solver = new Solver { Dealer = worstCaseDealer ? DealerModel.Perfect : DealerModel.Realistic };
 var sw = System.Diagnostics.Stopwatch.StartNew();
 var moves = solver.Analyze(state);
 sw.Stop();
 
 Console.WriteLine(state.Turn == Side.Player ? "Your options, best first (chance you win):" : "Dealer's options, worst for you first (chance you win):");
 foreach (var mv in Recommender.Rank(state, moves))
-    Console.WriteLine($"  {mv.WinChance,7:P1}  {Recommender.Describe(mv.Move, state.Turn)}");
-Console.WriteLine($"\nLooked {solver.DepthReached} shot(s) ahead{(solver.Exact ? " (to the end of this load, exact)" : "")} in {sw.ElapsedMilliseconds} ms.");
+    Console.WriteLine($"  {Percent(mv.WinChance),7}  {Recommender.Describe(mv.Move, state.Turn)}");
+Console.WriteLine($"\nLooked {solver.DepthReached} shot(s) ahead{(solver.Exact ? " (to the end of this load, exact)" : "")} in {sw.ElapsedMilliseconds} ms, {(worstCaseDealer ? "worst-case" : "game-like")} dealer.");
 return 0;
 
 public partial class Program
 {
+    /// <summary>One decimal, but never rounds up to 100% (or down to 0%) unless it really is certain.</summary>
+    static string Percent(double p) =>
+        p >= 1 ? "100 %" : p <= 0 ? "0 %" : $"{Math.Clamp(Math.Round(p * 100, 1), 0.1, 99.9):0.0} %";
+
     const string Example = """
     {
       "live": 2, "blank": 2,

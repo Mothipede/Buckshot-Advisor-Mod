@@ -27,27 +27,49 @@ public readonly record struct Move(MoveKind Kind, Item? Item = null, Item? Stole
 
 public readonly record struct MoveValue(Move Move, double WinChance);
 
+/// <summary>How the solver expects the dealer to play.</summary>
+public enum DealerModel
+{
+    /// <summary>Worst case: the dealer always picks the move that is worst for the player.</summary>
+    Perfect,
+    /// <summary>The dealer follows <see cref="DealerPolicy"/>, an approximation of the game's own dealer AI.</summary>
+    Realistic,
+}
+
 /// <summary>
 /// Expectimax search over one load of shells.
 ///
-/// Value = chance the PLAYER wins. The player maximises, the dealer minimises (a worst-case dealer
-/// that plays perfectly on public info), and unknown shells / burner phone / expired medicine are
-/// chance nodes.
+/// Value = chance the PLAYER wins. The player maximises. With <see cref="DealerModel.Perfect"/> the dealer
+/// minimises (worst case, playing perfectly on public info); with <see cref="DealerModel.Realistic"/> the
+/// dealer's moves are a chance node drawn from <see cref="DealerPolicy"/>. Unknown shells, burner phone and
+/// expired medicine are chance nodes.
 ///
 /// Big positions (8 shells, full item trays) are too large to search to the end, so the search is
 /// iterative deepening on "shots ahead" within a time budget: it searches 1 shot ahead, then 2, ...
-/// and returns the deepest search that finished. When every remaining shell fits in the horizon the
-/// answer is exact for this load. Positions past the horizon, or with an empty gun (the reload with
-/// new items isn't modelled yet), are scored by <see cref="Heuristic"/>.
+/// and returns the deepest search that finished. A transposition table keyed on the whole state is kept
+/// across iterations: results that never reached the horizon are exact and get reused at every depth,
+/// so each new iteration mostly costs the newly reachable positions. When the search never hits the
+/// horizon the answer is exact for this load. Positions past the horizon, or with an empty gun (the
+/// reload with new items isn't modelled yet), are scored by <see cref="Heuristic"/>.
 ///
-/// Known simplifications (see README): the dealer is assumed to know what the player knows; the
+/// Known simplifications (see README): the perfect dealer is assumed to know what the player knows; the
 /// final-round "no healing" rule and the cuffs cooldown are not modelled.
 /// </summary>
 public sealed class Solver
 {
-    private readonly Dictionary<UInt128, double> _memo = new();
+    private readonly record struct Entry(double Value, int Depth, bool Exact);
+
+    /// <summary>Cap on stored positions, so a long search can't eat all the memory (about 40 bytes each).</summary>
+    private const int MaxEntries = 4_000_000;
+
+    private readonly Dictionary<UInt128, Entry> _table = new();
     private System.Diagnostics.Stopwatch _clock = new();
     private long _budgetMs;
+    private bool _hitHorizon;
+    private bool _mustFinish;
+
+    /// <summary>Defaults to the game's own dealer AI; <see cref="DealerModel.Perfect"/> is the worst case.</summary>
+    public DealerModel Dealer { get; init; } = DealerModel.Realistic;
 
     public int NodesEvaluated { get; private set; }
     /// <summary>How many shots ahead the returned answer looked.</summary>
@@ -61,6 +83,7 @@ public sealed class Solver
         state.Normalize();
         _clock = System.Diagnostics.Stopwatch.StartNew();
         _budgetMs = timeBudgetMs;
+        _table.Clear();
         NodesEvaluated = 0;
         List<MoveValue>? best = null;
         DepthReached = 0;
@@ -68,7 +91,9 @@ public sealed class Solver
 
         for (int depth = 1; depth <= Math.Max(1, state.Remaining); depth++)
         {
-            _memo.Clear();
+            // Always finish depth 1 so there's an answer, then respect the budget.
+            _mustFinish = depth == 1;
+            _hitHorizon = false;
             try
             {
                 var result = new List<MoveValue>();
@@ -76,16 +101,15 @@ public sealed class Solver
                     result.Add(new MoveValue(m, ExpectedValue(state, m, depth)));
                 bool maximise = state.Turn == Side.Player;
                 result.Sort((a, b) => maximise ? b.WinChance.CompareTo(a.WinChance) : a.WinChance.CompareTo(b.WinChance));
-                best = result;
+                best = maximise ? PreferPressOnNearTies(state, result) : result;
                 DepthReached = depth;
-                Exact = depth >= state.Remaining;
+                Exact = !_hitHorizon;
             }
             catch (OperationCanceledException)
             {
                 break;
             }
-            // Always finish depth 1 so there's an answer, then respect the budget.
-            if (_clock.ElapsedMilliseconds > _budgetMs) break;
+            if (Exact || _clock.ElapsedMilliseconds > _budgetMs) break;
         }
         return best!;
     }
@@ -94,43 +118,96 @@ public sealed class Solver
     {
         if (s.PlayerHp <= 0) return 0;
         if (s.DealerHp <= 0) return 1;
-        if (s.Remaining == 0 || shotsLeft == 0) return Heuristic(s);
+        if (s.Remaining == 0) return Heuristic(s);
+        if (shotsLeft == 0) { _hitHorizon = true; return Heuristic(s); }
 
-        UInt128 key = (s.Key() << 4) | (UInt128)(uint)shotsLeft;
-        if (_memo.TryGetValue(key, out var cached)) return cached;
-        if (DepthReached > 0 && (++NodesEvaluated & 1023) == 0 && _clock.ElapsedMilliseconds > _budgetMs)
-            throw new OperationCanceledException();
-        if (DepthReached == 0) NodesEvaluated++;
-
-        bool maximise = s.Turn == Side.Player;
-        double best = maximise ? double.NegativeInfinity : double.PositiveInfinity;
-        foreach (var m in LegalMoves(s))
+        UInt128 key = s.Key();
+        if (_table.TryGetValue(key, out var e) && (e.Exact || e.Depth >= shotsLeft))
         {
-            double v = ExpectedValue(s, m, shotsLeft);
-            best = maximise ? Math.Max(best, v) : Math.Min(best, v);
+            if (!e.Exact) _hitHorizon = true;
+            return e.Value;
         }
-        _memo[key] = best;
-        return best;
+        if ((++NodesEvaluated & 1023) == 0 && !_mustFinish && _clock.ElapsedMilliseconds > _budgetMs)
+            throw new OperationCanceledException();
+
+        bool outerHit = _hitHorizon;
+        _hitHorizon = false;
+        double value;
+        if (s.Turn == Side.Dealer && Dealer == DealerModel.Realistic)
+        {
+            value = 0;
+            foreach (var (p, m) in DealerPolicy.Choose(s))
+                value += p * ExpectedValue(s, m, shotsLeft);
+        }
+        else
+        {
+            bool maximise = s.Turn == Side.Player;
+            value = maximise ? double.NegativeInfinity : double.PositiveInfinity;
+            foreach (var m in LegalMoves(s))
+            {
+                double v = ExpectedValue(s, m, shotsLeft);
+                value = maximise ? Math.Max(value, v) : Math.Min(value, v);
+                // Win chances live in [0, 1]: nothing can beat a certain win (or a certain loss for the dealer).
+                if (maximise ? value >= 1 : value <= 0) break;
+            }
+        }
+        bool exact = !_hitHorizon;
+        _hitHorizon |= outerHit;
+
+        if (_table.Count >= MaxEntries) _table.Clear();
+        _table[key] = new Entry(value, shotsLeft, exact);
+        return value;
     }
 
     /// <summary>
-    /// Rough win chance for a position we don't search further: mostly health, with a little
-    /// credit for items still in hand. The magnifying glass and burner phone get no credit: their
-    /// worth is what they show, and using one never moves the search closer to this cutoff (only
-    /// shots do), so crediting them here made keeping one look better than using it when it matters.
+    /// How close two win chances must be to count as a tie when ordering the player's moves. Differences
+    /// this small usually come from the rough worth given to items kept past the end of the load
+    /// (<see cref="ReloadModel"/>), not from anything the search worked out.
     /// </summary>
-    public static double Heuristic(GameState s)
-    {
-        double p = Strength(s.PlayerHp, s.PlayerItems);
-        double d = Strength(s.DealerHp, s.DealerItems);
-        return p / (p + d);
+    public const double TieMargin = 0.003;
 
-        static double Strength(int hp, int[] items)
-        {
-            const double itemWeight = 0.15;
-            int carried = items.Sum() - items[(int)Item.MagnifyingGlass] - items[(int)Item.BurnerPhone];
-            return hp + itemWeight * carried;
-        }
+    /// <summary>
+    /// Among moves within <see cref="TieMargin"/> of the best, puts the ones that press a likely-live
+    /// shot first: cuffing first (a blank then doesn't hand the dealer a turn) and sawing (a live then
+    /// hits twice). Values are unchanged; only the order is. This follows the usual advice to cash in an
+    /// edge now rather than give the dealer turns to use its own items.
+    /// </summary>
+    public static List<MoveValue> PreferPressOnNearTies(GameState s, List<MoveValue> ranked)
+    {
+        if (ranked.Count < 2 || s.Turn != Side.Player) return ranked;
+        double top = ranked[0].WinChance;
+        int n = 0;
+        while (n < ranked.Count && ranked[n].WinChance >= top - TieMargin) n++;
+        if (n < 2) return ranked;
+
+        bool likelyLive = s.ChanceCurrentLive() >= 0.5;
+        int Press(Move m) => m.Kind == MoveKind.ShootOpponent && likelyLive
+            ? 1 + (m.WithCuffs ? 2 : 0) + (m.WithSaw ? 1 : 0)
+            : 0;
+        // OrderBy is stable, so equally pressing moves keep their win-chance order.
+        var head = ranked.Take(n).OrderByDescending(mv => Press(mv.Move));
+        return head.Concat(ranked.Skip(n)).ToList();
+    }
+
+    /// <summary>
+    /// Win chance for a position we don't search further: the end of the load, or past the horizon.
+    /// See <see cref="ReloadModel"/>: it scores health as "chance to win the following loads, moving
+    /// first after the reload", with held items counted as extra health.
+    /// </summary>
+    public static double Heuristic(GameState s) => ReloadModel.Evaluate(s);
+
+    /// <summary>
+    /// Values a position with the dealer model, depth and stored results of the last <see cref="Analyze"/>
+    /// call, e.g. to explain a move by valuing each of its outcomes. Call it with states reached from the
+    /// analysed one; the value is exact when <see cref="Exact"/> was.
+    /// </summary>
+    public double ValueOf(GameState s)
+    {
+        s.Normalize();
+        bool saveFinish = _mustFinish, saveHit = _hitHorizon;
+        _mustFinish = true;
+        try { return Value(s, Math.Max(1, DepthReached)); }
+        finally { _mustFinish = saveFinish; _hitHorizon = saveHit; }
     }
 
     private double ExpectedValue(GameState s, Move m, int shotsLeft)
@@ -157,18 +234,26 @@ public sealed class Solver
 
         bool canSaw = mine[(int)Item.Handsaw] > 0 && !s.SawActive;
         bool canCuff = mine[(int)Item.Handcuffs] > 0 && !s.IsCuffed(Rules.Other(s.Turn));
+        // MoveFilter drops shots and item uses that some kept move always matches or beats.
         foreach (bool cuff in canCuff ? new[] { false, true } : [false])
         {
-            yield return new Move(MoveKind.ShootOpponent, WithCuffs: cuff);
-            if (canSaw) yield return new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: cuff);
-            yield return new Move(MoveKind.ShootSelf, WithCuffs: cuff);
+            foreach (var shot in new[]
+            {
+                new Move(MoveKind.ShootOpponent, WithCuffs: cuff),
+                new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: cuff),
+                new Move(MoveKind.ShootSelf, WithCuffs: cuff),
+            })
+            {
+                if (shot.WithSaw && !canSaw) continue;
+                if (!MoveFilter.IsDominated(s, shot)) yield return shot;
+            }
         }
 
         for (int i = 0; i < GameState.ItemKinds; i++)
         {
             var item = (Item)i;
             if (item is Item.Adrenaline or Item.Handsaw or Item.Handcuffs) continue;
-            if (mine[i] > 0 && Rules.IsUseful(s, item))
+            if (mine[i] > 0 && Rules.IsUseful(s, item) && !MoveFilter.IsDominated(s, new Move(MoveKind.UseItem, item)))
                 yield return new Move(MoveKind.UseItem, item);
         }
         if (mine[(int)Item.Adrenaline] > 0)

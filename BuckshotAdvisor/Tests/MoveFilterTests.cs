@@ -1,0 +1,81 @@
+using BuckshotAdvisor.Core;
+
+namespace BuckshotAdvisor.Tests;
+
+public class MoveFilterTests
+{
+    private static GameState Parse(string json) => StateDto.Parse(json);
+
+    [Fact]
+    public void NoCuffsOrBeerOnTheLastShell()
+    {
+        var s = Parse("""{ "live": 1, "blank": 0, "playerHp": 3, "dealerHp": 3, "maxHp": 3, "playerItems": { "Handcuffs": 1, "Beer": 1 } }""");
+        var moves = Solver.LegalMoves(s).ToList();
+        Assert.DoesNotContain(moves, m => m.WithCuffs);
+        Assert.DoesNotContain(moves, m => m.Item == Item.Beer);
+        // A known live as the last shell goes at the opponent.
+        Assert.DoesNotContain(moves, m => m.Kind == MoveKind.ShootSelf);
+    }
+
+    [Fact]
+    public void LastBlankIsOnlyShotAtYourself()
+    {
+        var s = Parse("""{ "live": 0, "blank": 1, "playerHp": 3, "dealerHp": 3, "maxHp": 3, "playerItems": { "Handsaw": 1 } }""");
+        Assert.Equal([new Move(MoveKind.ShootSelf)], Solver.LegalMoves(s).ToList());
+    }
+
+    [Fact]
+    public void NoCuffsWithAKnownBlankAtYourself()
+    {
+        var s = Parse("""{ "live": 1, "blank": 1, "known": ["Blank"], "playerHp": 3, "dealerHp": 3, "maxHp": 3, "playerItems": { "Handcuffs": 1 } }""");
+        var moves = Solver.LegalMoves(s).ToList();
+        Assert.DoesNotContain(moves, m => m.Kind == MoveKind.ShootSelf && m.WithCuffs);
+        Assert.Contains(moves, m => m.Kind == MoveKind.ShootOpponent && m.WithCuffs);
+    }
+
+    [Fact]
+    public void NothingRidesAlongASureKill()
+    {
+        var s = Parse("""{ "live": 2, "blank": 1, "known": ["Live"], "playerHp": 3, "dealerHp": 1, "maxHp": 3, "playerItems": { "Handcuffs": 1, "Handsaw": 1 }, "dealerItems": { "Adrenaline": 1 } }""");
+        var moves = Solver.LegalMoves(s).ToList();
+        Assert.Contains(new Move(MoveKind.ShootOpponent), moves);
+        Assert.DoesNotContain(moves, m => m.Kind == MoveKind.ShootOpponent && (m.WithCuffs || m.WithSaw));
+    }
+
+    [Fact]
+    public void SawKeptForAKillThatNeedsIt()
+    {
+        var s = Parse("""{ "live": 2, "blank": 1, "known": ["Live"], "playerHp": 3, "dealerHp": 2, "maxHp": 3, "playerItems": { "Handcuffs": 1, "Handsaw": 1 } }""");
+        var moves = Solver.LegalMoves(s).ToList();
+        Assert.Contains(new Move(MoveKind.ShootOpponent, WithSaw: true), moves);
+        // Cuffs only alongside the shot that doesn't kill.
+        Assert.Contains(new Move(MoveKind.ShootOpponent, WithCuffs: true), moves);
+        Assert.DoesNotContain(new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: true), moves);
+    }
+
+    [Fact]
+    public void SawOnABlankOnlyWhenTheOpponentCouldStealIt()
+    {
+        const string json = """{ "live": 1, "blank": 2, "known": ["Blank"], "playerHp": 3, "dealerHp": 3, "maxHp": 3, "playerItems": { "Handsaw": 1 }, "dealerItems": { "Adrenaline": ADR } }""";
+        var safe = Parse(json.Replace("ADR", "0"));
+        Assert.DoesNotContain(Solver.LegalMoves(safe), m => m.WithSaw);
+        // With Adrenaline the dealer could steal the saw, so spending it can be worth it: keep the move.
+        var risky = Parse(json.Replace("ADR", "1"));
+        Assert.Contains(new Move(MoveKind.ShootOpponent, WithSaw: true), Solver.LegalMoves(risky));
+    }
+}
+
+public class MoveFilterRegressionTests
+{
+    [Fact]
+    public void SpendingTheSawCanDenyAnAdrenalineSteal()
+    {
+        // Dealer on 1 HP: the saw adds nothing to the shot, but if the shell is blank the dealer could
+        // steal a kept saw and shoot the player (2 HP) with the last shell for 2. So the saw shot must stay.
+        var s = StateDto.Parse("""{ "live": 1, "blank": 1, "playerHp": 2, "dealerHp": 1, "maxHp": 2, "playerItems": { "Handsaw": 1 }, "dealerItems": { "Adrenaline": 1 } }""");
+        var rows = new Solver { Dealer = DealerModel.Perfect }.Analyze(s, 5000);
+        double withSaw = rows.Single(r => r.Move == new Move(MoveKind.ShootOpponent, WithSaw: true)).WinChance;
+        double plain = rows.Single(r => r.Move == new Move(MoveKind.ShootOpponent)).WinChance;
+        Assert.True(withSaw > plain + 0.1, $"{withSaw} vs {plain}");
+    }
+}

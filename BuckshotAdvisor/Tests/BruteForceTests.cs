@@ -67,7 +67,7 @@ public class BruteForceTests
     public void SolverMatchesNaiveSearch(string json)
     {
         var s = StateDto.Parse(json);
-        var moves = new Solver().Analyze(s, timeBudgetMs: 60_000);
+        var moves = new Solver { Dealer = DealerModel.Perfect }.Analyze(s, timeBudgetMs: 60_000);
         Assert.Equal(Naive(s), moves[0].WinChance, 9);
     }
 }

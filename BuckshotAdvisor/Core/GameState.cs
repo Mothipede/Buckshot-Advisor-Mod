@@ -34,7 +34,7 @@ public sealed class GameState
     public int Blank { get; set; }
 
     /// <summary>Knowledge per remaining shell; index 0 is the chambered shell.</summary>
-    public ShellKnowledge[] Known { get; set; } = [];
+    public ShellKnowledge[] Known { get; set; }
 
     /// <summary>
     /// True when an inverter was used on the chambered shell while its type was unknown.
@@ -46,33 +46,64 @@ public sealed class GameState
     public int DealerHp { get; set; }
     public int MaxHp { get; set; }
 
-    public int[] PlayerItems { get; set; } = new int[ItemKinds];
-    public int[] DealerItems { get; set; } = new int[ItemKinds];
+    public int[] PlayerItems { get; set; }
+    public int[] DealerItems { get; set; }
 
-    public Side Turn { get; set; } = Side.Player;
+    public Side Turn { get; set; }
     /// <summary>Handsaw is active for the next shot.</summary>
     public bool SawActive { get; set; }
     public bool PlayerCuffed { get; set; }
     public bool DealerCuffed { get; set; }
 
+    /// <summary>
+    /// The dealer has seen the chambered shell this turn (its own magnifying glass). Only used by the
+    /// realistic dealer model, which decides from what the dealer knows rather than what the player knows.
+    /// </summary>
+    public bool DealerKnowsCurrent { get; set; }
+
     public int Remaining => Live + Blank;
 
-    public GameState Clone() => new()
+    public GameState()
     {
-        Live = Live,
-        Blank = Blank,
+        Known = [];
+        PlayerItems = new int[ItemKinds];
+        DealerItems = new int[ItemKinds];
+        Turn = Side.Player;
+    }
+
+    /// <summary>Copies every field and shares the arrays; skips the default arrays the public constructor makes.</summary>
+    private GameState(GameState o)
+    {
+        Live = o.Live;
+        Blank = o.Blank;
+        Known = o.Known;
+        CurrentInverted = o.CurrentInverted;
+        PlayerHp = o.PlayerHp;
+        DealerHp = o.DealerHp;
+        MaxHp = o.MaxHp;
+        PlayerItems = o.PlayerItems;
+        DealerItems = o.DealerItems;
+        Turn = o.Turn;
+        SawActive = o.SawActive;
+        PlayerCuffed = o.PlayerCuffed;
+        DealerCuffed = o.DealerCuffed;
+        DealerKnowsCurrent = o.DealerKnowsCurrent;
+    }
+
+    /// <summary>A fully independent copy.</summary>
+    public GameState Clone() => new(this)
+    {
         Known = (ShellKnowledge[])Known.Clone(),
-        CurrentInverted = CurrentInverted,
-        PlayerHp = PlayerHp,
-        DealerHp = DealerHp,
-        MaxHp = MaxHp,
         PlayerItems = (int[])PlayerItems.Clone(),
         DealerItems = (int[])DealerItems.Clone(),
-        Turn = Turn,
-        SawActive = SawActive,
-        PlayerCuffed = PlayerCuffed,
-        DealerCuffed = DealerCuffed,
     };
+
+    /// <summary>
+    /// A copy that shares Known and the item arrays with this state. Only for <see cref="Rules"/>, which
+    /// gives a child its own copy of an array before changing it (copy on write), so searching doesn't
+    /// copy three arrays for every position.
+    /// </summary>
+    internal GameState ShallowClone() => new(this);
 
     /// <summary>Makes sure Known has one entry per remaining shell.</summary>
     public void Normalize()
@@ -104,6 +135,19 @@ public sealed class GameState
     public int KnownLiveCount() { int c = 0; foreach (var k in Known) if (k == ShellKnowledge.Live) c++; return c; }
     public int KnownBlankCount() { int c = 0; foreach (var k in Known) if (k == ShellKnowledge.Blank) c++; return c; }
 
+    /// <summary>Live and blank shells the player hasn't placed yet, in one pass over Known.</summary>
+    internal void CountUnknown(out int unknownLive, out int unknownCount)
+    {
+        int live = 0, blank = 0;
+        foreach (var k in Known)
+        {
+            if (k == ShellKnowledge.Live) live++;
+            else if (k == ShellKnowledge.Blank) blank++;
+        }
+        unknownLive = Live - live;
+        unknownCount = Remaining - live - blank;
+    }
+
     /// <summary>
     /// Chance the chambered shell fires live, given everything the player knows.
     /// </summary>
@@ -112,8 +156,7 @@ public sealed class GameState
         if (Remaining == 0) return 0;
         var k = Known[0];
         if (k != ShellKnowledge.Unknown) return k == ShellKnowledge.Live ? 1 : 0;
-        int unknownLive = Live - KnownLiveCount();
-        int unknownCount = Remaining - KnownLiveCount() - KnownBlankCount();
+        CountUnknown(out int unknownLive, out int unknownCount);
         double p = unknownCount == 0 ? 0 : (double)unknownLive / unknownCount;
         return CurrentInverted ? 1 - p : p;
     }
@@ -124,22 +167,22 @@ public sealed class GameState
     /// </summary>
     public UInt128 Key()
     {
-        UInt128 k = 0;
-        void Put(int value, int bits) => k = (k << bits) | (UInt128)(uint)value;
-
-        Put(Live, 4);
-        Put(Blank, 4);
-        for (int i = 0; i < 8; i++) Put(i < Known.Length ? (int)Known[i] : 0, 2);
-        Put(PlayerHp, 4);
-        Put(DealerHp, 4);
-        Put(MaxHp, 4);
-        foreach (var n in PlayerItems) Put(n, 4);
-        foreach (var n in DealerItems) Put(n, 4);
-        Put(Turn == Side.Player ? 0 : 1, 1);
-        Put(SawActive ? 1 : 0, 1);
-        Put(PlayerCuffed ? 1 : 0, 1);
-        Put(DealerCuffed ? 1 : 0, 1);
-        Put(CurrentInverted ? 1 : 0, 1);
-        return k; // 4+4+16+12+72+5 = 113 bits
+        // Plain shifts rather than a helper lambda: this runs once per searched position.
+        UInt128 k = (uint)Live;
+        k = (k << 4) | (uint)Blank;
+        for (int i = 0; i < 8; i++) k = (k << 2) | (uint)(i < Known.Length ? (int)Known[i] : 0);
+        k = (k << 4) | (uint)PlayerHp;
+        k = (k << 4) | (uint)DealerHp;
+        k = (k << 4) | (uint)MaxHp;
+        foreach (var n in PlayerItems) k = (k << 4) | (uint)n;
+        foreach (var n in DealerItems) k = (k << 4) | (uint)n;
+        uint flags = (Turn == Side.Player ? 0u : 1u)
+                     | (SawActive ? 2u : 0u)
+                     | (PlayerCuffed ? 4u : 0u)
+                     | (DealerCuffed ? 8u : 0u)
+                     | (CurrentInverted ? 16u : 0u)
+                     | (DealerKnowsCurrent ? 32u : 0u);
+        k = (k << 6) | flags;
+        return k; // 4+4+16+12+72+6 = 114 bits
     }
 }
