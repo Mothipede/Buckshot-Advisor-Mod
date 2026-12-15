@@ -1,7 +1,5 @@
 using System.Net;
 using System.Net.Sockets;
-using System.Text;
-using System.Threading.Channels;
 
 namespace BuckshotAdvisor.Core.Bridge;
 
@@ -12,8 +10,7 @@ namespace BuckshotAdvisor.Core.Bridge;
 /// - One game at a time: if a new connection arrives (say the game was restarted) it replaces
 ///   the old one.
 /// - A bad line is reported through <see cref="BadLine"/> and skipped; it never stops the listener.
-/// - <see cref="TrySend"/> writes a line back to the game (the advice the bridge draws in game).
-///   It never blocks: if the game isn't reading, the oldest unsent lines are dropped.
+/// - Nothing is sent back: the advice shows in the overlay window, not in the game.
 ///
 /// Events are raised on a background thread.
 /// </summary>
@@ -21,14 +18,9 @@ public sealed class BridgeListener : IAsyncDisposable
 {
     public const int DefaultPort = 47615;
 
-    /// <summary>Lines waiting to go to the game; past this the oldest are dropped.</summary>
-    public const int MaxQueuedLines = 32;
-
-    private sealed record Client(CancellationTokenSource Stop, Channel<string> Outbox);
-
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
-    private volatile Client? _current;
+    private volatile CancellationTokenSource? _current;
     private Task? _acceptLoop;
 
     public event Action? Connected;
@@ -51,11 +43,6 @@ public sealed class BridgeListener : IAsyncDisposable
         _acceptLoop = AcceptLoop(_stop.Token);
     }
 
-    /// <summary>
-    /// Queues one line (no newline) for the connected game. Returns false when no game is connected.
-    /// </summary>
-    public bool TrySend(string line) => _current is { } c && c.Outbox.Writer.TryWrite(line);
-
     private async Task AcceptLoop(CancellationToken stop)
     {
         while (!stop.IsCancellationRequested)
@@ -69,26 +56,19 @@ public sealed class BridgeListener : IAsyncDisposable
             // Newest connection wins: drop the previous one, if any. Switch first, then cancel, so
             // the old reader never sees itself as current and reports a disconnect.
             var previous = _current;
-            var current = new Client(
-                CancellationTokenSource.CreateLinkedTokenSource(stop),
-                Channel.CreateBounded<string>(new BoundedChannelOptions(MaxQueuedLines)
-                {
-                    FullMode = BoundedChannelFullMode.DropOldest,
-                    SingleReader = true,
-                }));
+            var current = CancellationTokenSource.CreateLinkedTokenSource(stop);
             _current = current;
-            previous?.Stop.Cancel();
+            previous?.Cancel();
             _ = ReadClient(client, current);
         }
     }
 
-    private async Task ReadClient(TcpClient client, Client current)
+    private async Task ReadClient(TcpClient client, CancellationTokenSource current)
     {
-        var stop = current.Stop.Token;
+        var stop = current.Token;
         using (client)
         {
             Connected?.Invoke();
-            var writer = WriteClient(client, current);
             try
             {
                 using var reader = new StreamReader(client.GetStream());
@@ -105,28 +85,8 @@ public sealed class BridgeListener : IAsyncDisposable
             {
                 // The game closed, crashed or was replaced: all the same to us.
             }
-            current.Outbox.Writer.TryComplete();
-            current.Stop.Cancel();
-            await writer;
             // A connection that was replaced by a newer one isn't a disconnect from our point of view.
             if (ReferenceEquals(_current, current)) Disconnected?.Invoke();
-        }
-    }
-
-    private static async Task WriteClient(TcpClient client, Client current)
-    {
-        try
-        {
-            var stream = client.GetStream();
-            await foreach (var line in current.Outbox.Reader.ReadAllAsync(current.Stop.Token))
-            {
-                byte[] bytes = Encoding.UTF8.GetBytes(line + "\n");
-                await stream.WriteAsync(bytes, current.Stop.Token);
-            }
-        }
-        catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or ObjectDisposedException or InvalidOperationException)
-        {
-            // Gone; the reader notices too.
         }
     }
 
