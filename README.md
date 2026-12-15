@@ -14,8 +14,13 @@ BuckshotAdvisor/                  <- open BuckshotAdvisor.slnx in Visual Studio 
   Core/GameState.cs               what the player can see: shells, reveals, HP, items, turn
   Core/Rules.cs                   game rules: shots, every item, handcuffs, inverter...
   Core/Solver.cs                  expectimax search with a time budget
-  Core/StateJson.cs               the JSON format (also what the in-game bridge will send)
+  Core/StateJson.cs               the JSON format for a hand-written state
+  Core/Bridge/                    live mode: bridge messages, knowledge tracker, localhost listener
+  Installer/                      puts the bridge into the game (override.cfg) and takes it out
+  Cli/                            the live, simulate, install and uninstall commands
+  Samples/demo-game.jsonl         a recorded game for `simulate`
   Tests/                          xUnit tests (Test Explorer in VS)
+bridge/advisor_bridge.gd          the script that runs inside the game (Godot 4.1)
 ```
 
 ## How it will connect to the game
@@ -47,6 +52,70 @@ Run the project (F5) for a built-in example, or pass a state file:
 `known` is per shell, chambered shell first (`Unknown`, `Live`, `Blank`). Item names:
 MagnifyingGlass, Cigarettes, Beer, Handsaw, Handcuffs, BurnerPhone, Inverter, Adrenaline,
 ExpiredMedicine.
+
+## Live mode: advice while you play
+
+Live mode connects the advisor to a running game. Three pieces work together:
+
+1. **The bridge** (`bridge/advisor_bridge.gd`) runs inside the game. Godot games read an optional
+   `override.cfg` next to the exe at start-up; the installer adds one line there that tells the game
+   to load our script as an extra node. The game's own files are never changed. The bridge watches
+   the table and sends what you can see to `127.0.0.1:47615` (your PC only, never the network).
+2. **The tracker** (`Core/Bridge/KnowledgeTracker.cs`) turns those events into a game state: shell
+   counts at load, every shell that leaves the gun, your own magnifier and burner phone results,
+   inverters, HP, items and handcuffs.
+3. **Live mode** (`BuckshotAdvisor live`) listens, keeps the tracker up to date and, every time you
+   can act, prints the chance the next shell is live and your three best moves.
+
+### Set it up (once)
+
+Run these from the `BuckshotAdvisor` folder (or use the built exe the same way):
+
+```
+dotnet run -- install
+```
+
+It finds the game through Steam's library list. If it can't, pass the game folder:
+`dotnet run -- install "D:\SteamLibrary\steamapps\common\Buckshot Roulette"`. Running it again is
+harmless (it updates the script). If you already had an `override.cfg`, it is backed up and merged,
+not replaced.
+
+### Play
+
+1. Start the advisor first: `dotnet run -- live`. It says it's waiting for the game.
+2. Start Buckshot Roulette from Steam and begin a singleplayer game. The advisor prints
+   "Game connected". The bridge retries every 2 seconds, so the order doesn't really matter.
+3. When the dealer loads the shotgun the advisor prints the counts, and on each of your turns (and
+   after each item you use) it prints the best moves.
+
+If the advisor starts after a load has begun, the bridge re-sends everything since that load, so it
+catches up. If it ever loses track (it prints why), advice resumes at the next load.
+
+### Try it without the game
+
+```
+dotnet run -- live
+dotnet run -- simulate Samples/demo-game.jsonl      (in a second terminal)
+```
+
+`simulate` plays a recorded game into live mode. A script is one bridge message (JSON) per line,
+plus `wait 1500` pauses and `#` comments.
+
+### Remove it
+
+```
+dotnet run -- uninstall
+```
+
+This deletes the script and puts `override.cfg` back exactly as it was (or removes it if there
+wasn't one). If the game ever misbehaves, this is the first thing to do; verifying the game files in
+Steam does not remove `override.cfg`.
+
+### What the bridge never sends
+
+The hidden shell order, and anything the dealer learns from his own magnifier or phone. A shot's
+result is read from the health counter, a beer's from the ejected shell's colour, and your burner
+phone result from the text on screen. Multiplayer isn't supported: there the bridge stays quiet.
 
 ## Current limits
 
