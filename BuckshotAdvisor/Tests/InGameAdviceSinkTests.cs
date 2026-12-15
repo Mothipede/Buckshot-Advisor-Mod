@@ -67,7 +67,9 @@ public class InGameAdviceSinkTests
     public void TheWireFormatIsWhatTheBridgeScriptReads()
     {
         // advisor_bridge.gd reads these exact names; keep them in step with it.
-        string line = InGameAdviceSink.CardLine(SomeAdvice("""{ "live": 0, "blank": 1, "playerHp": 2, "dealerHp": 1, "maxHp": 4 }"""));
+        // Two blanks, so there is still a second move to list (on the last shell the solver drops the
+        // moves that can't matter).
+        string line = InGameAdviceSink.CardLine(SomeAdvice("""{ "live": 0, "blank": 2, "playerHp": 2, "dealerHp": 1, "maxHp": 4 }"""));
 
         using var doc = JsonDocument.Parse(line);
         var card = doc.RootElement.GetProperty("card");
@@ -76,7 +78,7 @@ public class InGameAdviceSinkTests
         var alternative = card.GetProperty("alternatives")[0];
         Assert.Equal(JsonValueKind.String, alternative.GetProperty("move").ValueKind);
         Assert.Equal(JsonValueKind.String, alternative.GetProperty("winPercent").ValueKind);
-        // Shells come already inferred: the counts say the last shell is a blank.
+        // Shells come already inferred: the counts say both shells are blanks.
         Assert.Equal("Blank", card.GetProperty("shells")[0].GetString());
         Assert.Equal(JsonValueKind.String, doc.RootElement.GetProperty("howItWorks")[0].ValueKind);
     }
