@@ -581,14 +581,15 @@ func _backroom_door_open() -> bool:
 
 
 func _waiver_open(through_backroom_door: bool) -> bool:
+	# Only once the player is past the backroom door, in case the scene leaves any of these on.
+	if not through_backroom_door:
+		return false
 	var signature = _rm.get("sign")
 	if not is_instance_valid(signature):
 		return false
-	# The name machine is hidden by the game until the waiver is picked up. The waiver's own click
-	# target only counts once the player is at the table, in case the scene leaves it switched on.
 	if _shown(signature.get("btnParent_signature")) or _shown(signature.get("parent_signatureMachineMainParent")):
 		return true
-	return through_backroom_door and _allowed(signature.get("intrbranch_waiver"))
+	return _allowed(signature.get("intrbranch_waiver"))
 
 
 func _waiver_signed() -> bool:
@@ -606,6 +607,8 @@ func _set_phase(phase: String) -> void:
 	if phase == _phase:
 		return
 	_phase = phase
+	if phase == "Menu":
+		_panel_has_content = false  # back at the menu: the last table's card no longer applies
 	if phase != "" and _was_connected:
 		_queue(_phase_line())  # not part of the load replay: on reconnect only the latest is sent
 
@@ -790,6 +793,9 @@ func _show_status(text: String) -> void:
 	_odds_label.visible = false
 	_others_label.visible = false
 	_info_label.visible = false
+	_info_label.text = ""
+	_why = PackedStringArray()
+	_how_it_works = PackedStringArray()
 	_fill_shells([])
 	_panel_has_content = text != ""
 
