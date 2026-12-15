@@ -10,7 +10,9 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 
 /// <summary>
 /// The overlay window: borderless, topmost, never focused, not in the taskbar or
-/// Alt+Tab. It is a layered window whose pixels come from <see cref="OverlayPainter"/> through
+/// Alt+Tab. It is only on screen while the game is in front (see <see cref="GameWindowTracker"/>),
+/// or while there is no game window yet.
+/// It is a layered window whose pixels come from <see cref="OverlayPainter"/> through
 /// UpdateLayeredWindow. After each change the box glides to its new size and the text prints in.
 /// While the panel is up, a ~14 fps timer keeps the charges breathing (the last one flickers), the
 /// text wavering slightly and a faint scan bar rolling, like an old screen. Only the frame is
@@ -46,6 +48,11 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private long _animStart = -1_000_000;
     private SizeF _fromSize, _shownSize;
     private bool _bloom;
+
+    // ---- following the game window ----
+    private GameWindowTracker? _tracker;
+    private bool _followShow = true; // what the tracker wants: shown unless the game is minimized or not in front
+    private bool _userHidden;        // Ctrl+Alt+O
 
     public OverlayForm()
     {
@@ -314,6 +321,32 @@ internal sealed class OverlayForm : Form, IAdviceSink
     // Covers the first show too.
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Render(); }
 
+    // ---- showing only with the game in front ----
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        _tracker ??= new GameWindowTracker(show => { _followShow = show; ApplyVisibility(); });
+        _tracker.Start();
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _tracker?.Dispose();
+        _tracker = null;
+        base.OnFormClosed(e);
+    }
+
+    /// <summary>On screen when the game is in front (or there is no game yet) and the player hasn't hidden it.</summary>
+    private void ApplyVisibility()
+    {
+        bool want = _followShow && !_userHidden;
+        if (Visible == want || IsDisposed) return;
+        Visible = want;
+        // Back above the game, in case it raised itself (e.g. going fullscreen) while we were hidden.
+        if (want) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    }
+
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
         e.Cancel = true; // don't let WinForms resize us; we repaint at the new scale instead
@@ -388,7 +421,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             case WM_HOTKEY:
                 switch ((int)m.WParam)
                 {
-                    case HotkeyToggle: Visible = !Visible; break;
+                    case HotkeyToggle: _userHidden = !_userHidden; ApplyVisibility(); break;
                     case HotkeyCorner: _corner = (Corner)(((int)_corner + 1) % 4); Render(); break;
                     case HotkeyQuit: QuitByUser = true; Close(); break;
                 }
