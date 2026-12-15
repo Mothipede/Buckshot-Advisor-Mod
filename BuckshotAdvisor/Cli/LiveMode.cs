@@ -44,6 +44,7 @@ public sealed class LiveMode(IAdviceSink sink)
             : "The defibrillator brought you back. Go through the door.",
         "Seat" => "Walking to the table...",
         "Waiver" => "Sign the waiver.",
+        "God" => "GOD", // the waiver spells it; the game won't take it, but grants an achievement
         "Items" => "New items. Take yours from the briefcase.",
         "Loading" => "The dealer is loading the shotgun...",
         "FinalRound" => "Final round. At 2 health or less the defibrillator is cut: no more healing.",

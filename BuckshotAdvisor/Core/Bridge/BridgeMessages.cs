@@ -34,7 +34,7 @@ public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 
 /// <summary>
 /// Where the player is, sent when it changes and again after a reconnect. The intro: "Menu",
-/// "Door" (or "Revived" after dying), "Seat", "Waiver", "Loading", "Items", then "Table" once the
+/// "Door" (or "Revived" after dying), "Seat", "Waiver" ("God" while the typed name is GOD), "Loading", "Items", then "Table" once the
 /// shells are out. The match: "Table", "Loading", "Items", "FinalRound", "RoundWon", "Died",
 /// "Lost", "Won", "DoubleOrNothing", "CashOut", "Ending".
 /// Round is the round on the game's indicator (1-3), only for phases that name one

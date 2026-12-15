@@ -135,6 +135,7 @@ public class LiveModeTests
             ("Door", "Go through the door."),
             ("Seat", "Walking to the table..."),
             ("Waiver", "Sign the waiver."),
+            ("God", "GOD"),
             ("Loading", "The dealer is loading the shotgun..."),
             ("Items", "New items. Take yours from the briefcase."),
             ("Loading", "The dealer is loading the shotgun..."),

@@ -84,7 +84,7 @@ var _medicine := {}           # message, hp_before, wait
 const PHASE_SECONDS := 0.25   # how often to look
 # The intro's phases, in the order they happen. Loading and Items share a rank: in a game that
 # starts with items, the briefcase comes out between "round starting" and the shells.
-const TABLE_PHASES := {"Door": 0, "Revived": 0, "Seat": 1, "Waiver": 2, "Loading": 3, "Items": 3, "Table": 4}
+const TABLE_PHASES := {"Door": 0, "Revived": 0, "Seat": 1, "Waiver": 2, "God": 2, "Loading": 3, "Items": 3, "Table": 4}
 const LAST_ROUND := 2         # PlayerData.currentBatchIndex of the third and final round
 # Once the match reaches one of these, only the phases listed may follow it at this table.
 const MATCH_NEXT := {
@@ -548,6 +548,7 @@ func _watch_turn() -> void:
 #            table, the dealer arriving
 #   Waiver   Signature (RoundManager.sign) offers the waiver (intrbranch_waiver clickable) or shows
 #            the name machine (btnParent_signature / parent_signatureMachineMainParent)
+#   God      the same, while the letters typed spell GOD (the game refuses it, with an achievement)
 #   Loading  RoundManager.lerping: MainBatchSetup is past the greeting and the round is starting
 #            (also right after the waiver is signed, since that is what comes next)
 #   Items    while loading, the item briefcase is out (CompartmentManager "show briefcase")
@@ -596,10 +597,10 @@ func _table_phase(through_backroom_door: bool) -> String:
 		return "Table"
 	if _rm.get("lerping") == true:
 		return "Items" if _briefcase_out() else "Loading"
-	if _phase == "Waiver" and _waiver_signed():
+	if (_phase == "Waiver" or _phase == "God") and _waiver_signed():
 		return "Loading"
 	if _waiver_open(through_backroom_door):
-		return "Waiver"
+		return "God" if _typed_name() == "god" else "Waiver"
 	if through_backroom_door:
 		return "Seat"
 	return "Revived" if _revived() else "Door"
@@ -676,6 +677,19 @@ func _waiver_open(through_backroom_door: bool) -> bool:
 	if _shown(signature.get("btnParent_signature")) or _shown(signature.get("parent_signatureMachineMainParent")):
 		return true
 	return _allowed(signature.get("intrbranch_waiver"))
+
+
+# The name on the waiver machine so far (SignatureManager.letterArray), lower case.
+func _typed_name() -> String:
+	var signature = _rm.get("sign")
+	var letters = signature.get("letterArray") if is_instance_valid(signature) else null
+	if not (letters is Array):
+		return ""
+	var typed := ""
+	for letter in letters:
+		if is_instance_valid(letter) and letter is Label3D:
+			typed += letter.text
+	return typed.to_lower()
 
 
 func _waiver_signed() -> bool:
