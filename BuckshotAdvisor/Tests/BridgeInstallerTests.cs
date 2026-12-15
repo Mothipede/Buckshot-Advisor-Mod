@@ -93,6 +93,14 @@ public sealed class BridgeInstallerTests : IDisposable
     }
 
     [Fact]
+    public void ReturnsTheFolderWithItsRealCasing()
+    {
+        string shouted = _game.ToUpperInvariant();
+        if (!Directory.Exists(shouted)) return; // case-sensitive file system: nothing to fix
+        Assert.Equal(_game, BridgeInstaller.FindGameFolder(shouted));
+    }
+
+    [Fact]
     public void AcceptsTheSteamFolderOrTheExeFolderAsAHint()
     {
         Assert.Equal(_game, BridgeInstaller.FindGameFolder(Path.GetDirectoryName(_game)));

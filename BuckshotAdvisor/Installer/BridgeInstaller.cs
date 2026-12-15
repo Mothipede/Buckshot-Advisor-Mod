@@ -102,8 +102,21 @@ public sealed class BridgeInstaller
     private static string? ExeFolderIn(string folder)
     {
         foreach (string candidate in new[] { folder, Path.Combine(folder, "Buckshot Roulette_windows") })
-            if (File.Exists(Path.Combine(candidate, ExeName))) return candidate;
+            if (File.Exists(Path.Combine(candidate, ExeName))) return WithRealCasing(candidate);
         return null;
+    }
+
+    /// <summary>
+    /// The path spelled the way it is on disk. Steam's registry entry is all lower case
+    /// ("c:/program files (x86)/steam"), and Godot warns about paths whose case doesn't match.
+    /// </summary>
+    public static string WithRealCasing(string path)
+    {
+        var dir = new DirectoryInfo(Path.GetFullPath(path));
+        if (dir.Parent == null) return dir.FullName.ToUpperInvariant(); // drive root, e.g. "C:\"
+        string parent = WithRealCasing(dir.Parent.FullName);
+        string? name = Directory.EnumerateFileSystemEntries(parent, dir.Name).Select(Path.GetFileName).FirstOrDefault();
+        return Path.Combine(parent, name ?? dir.Name);
     }
 
     /// <summary>Steam's own folder plus every "path" in steamapps/libraryfolders.vdf.</summary>
