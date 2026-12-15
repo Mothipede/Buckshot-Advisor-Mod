@@ -138,6 +138,13 @@ so it costs nothing while you think.
   you save it.
 - **With live mode:** the advisor starts the overlay itself (`OverlayProcessSink`) and sends it one
   JSON line per update on its standard input. Closing the advisor closes the overlay.
+- **Look:** styled after the game's mood, like a defibrillator screen in a gun-metal box: green
+  phosphor text with scanlines, your and the dealer's charges as lightning bolts, shells drawn as
+  shotgun shells (red live, blue blank, dark "?" unknown, arrow under the chambered one). It's all
+  drawn in code with the free VT323 font (SIL Open Font License, `Overlay/Fonts/`); no game assets.
+  Add `--theme plain` for the original flat panel.
+- **Other renderers:** `AdviceCard` (in `Core/Overlay/`) is the advice already worded, with no
+  colours or fonts. The overlay paints it; an in-game display could draw the same card.
 
 ## Current limits
 
