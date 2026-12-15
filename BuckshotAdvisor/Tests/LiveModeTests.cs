@@ -131,7 +131,7 @@ public class LiveModeTests
         foreach (var (phase, status) in new[]
         {
             ("Door", "Go through the door."),
-            ("Seat", "Take your seat at the table."),
+            ("Seat", "Walking to the table..."),
             ("Waiver", "Sign the waiver."),
             ("Loading", "The dealer is loading the shotgun..."),
             ("Items", "Take your items from the briefcase."),

@@ -29,7 +29,7 @@ public sealed class LiveMode(IAdviceSink sink)
     {
         "Menu" => "Start a singleplayer game.",
         "Door" => "Go through the door.",
-        "Seat" => "Take your seat at the table.",
+        "Seat" => "Walking to the table...",
         "Waiver" => "Sign the waiver.",
         "Items" => "Take your items from the briefcase.",
         "Loading" => "The dealer is loading the shotgun...",
