@@ -14,6 +14,9 @@
 # Singleplayer only. Multiplayer uses different scripts (and up to 4 players); there the bridge
 # says hello with mode "unsupported" and stays quiet.
 #
+# Before the first load it also says where the player is in the game's intro
+# ({"type":"phase","phase":"Door"}, see _watch_phase), so the advisor can walk them through it.
+#
 # The advisor answers with advice lines ({"type":"card",...} / {"type":"status",...}, the same
 # card its overlay window shows), which the bridge draws in a small panel in the top-right
 # corner of the game. F8 shows/hides it. The panel ignores the mouse, so it never blocks the table.
@@ -77,6 +80,16 @@ var _adrenaline_by := ""      # side that used adrenaline and may be about to st
 var _adrenaline_wait := 0.0
 var _medicine := {}           # message, hp_before, wait
 
+# ---- intro walkthrough (see _watch_phase) ----
+const PHASE_SECONDS := 0.25   # how often to look
+# The phases at a table, in the order they happen. Loading and Items share a rank: in a game that
+# starts with items, the briefcase comes out between "round starting" and the shells.
+const TABLE_PHASES := {"Door": 0, "Seat": 1, "Waiver": 2, "Loading": 3, "Items": 3, "Table": 4}
+var _phase := ""              # last phase sent: "Menu", a TABLE_PHASES name, or "" (nothing known)
+var _phase_in := 0.0
+var _intro: Node              # IntroManager: the restroom and the two doors
+var _saw_backroom_door := false
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # keep the connection alive on the pause menu
@@ -106,6 +119,8 @@ func _update_connection(delta: float) -> void:
 			_queue(_hello())
 			for line in _since_load:
 				_queue(line)
+			if _phase != "":
+				_queue(_phase_line())  # after the replay, so the walkthrough has the last word
 			_last_state = ""        # resend the current table and turn too
 			_desk_visible = false
 		_receive()
@@ -185,9 +200,16 @@ func _update_game_nodes(delta: float) -> void:
 		if _was_connected:
 			_queue(_hello())
 	if rm == null:
+		# No table: the main menu, or a scene with nothing to say (death screen, multiplayer).
+		var menu := _find_by_script(root, "res://scripts/MenuManager.gd")
+		_set_phase("Menu" if menu != null else "")
 		return
 
 	_rm = rm
+	_intro = _find_by_script(root, "res://scripts/IntroManager.gd")
+	_saw_backroom_door = false
+	_phase = ""          # a new table: the walkthrough starts again (sent by _watch_phase)
+	_phase_in = 0.0
 	_spawner = _node(rm.get("shellSpawner"))
 	_items = _node(rm.get("itemManager"))
 	_ai = _node(rm.get("dealerAI"))
@@ -253,6 +275,7 @@ func _observe(delta: float) -> void:
 	_watch_reveals(delta)
 	_watch_state()
 	_watch_turn()
+	_watch_phase(delta)
 
 
 func _on_shotgun_animation(anim_name: StringName) -> void:
@@ -509,6 +532,101 @@ func _watch_turn() -> void:
 	_desk_visible = visible
 
 
+# --- the intro, step by step -------------------------------------------------------------------
+# Where the player is before the first load, read from what the game's own scripts switch on:
+#   Door     the restroom (IntroManager), until the backroom door has been used
+#   Seat     IntroManager.intbranch_backroomdoor was clickable and no longer is: walking in to the
+#            table, the dealer arriving
+#   Waiver   Signature (RoundManager.sign) offers the waiver (intrbranch_waiver clickable) or shows
+#            the name machine (btnParent_signature / parent_signatureMachineMainParent)
+#   Loading  RoundManager.lerping: MainBatchSetup is past the greeting and the round is starting
+#            (also right after the waiver is signed, since that is what comes next)
+#   Items    while loading, the item briefcase is out (CompartmentManager "show briefcase")
+#   Table    the shells are on the table (ShellSpawner.sequenceArray): the advisor takes over
+# Phases only move forward at one table (a new table starts over), so a step that briefly looks
+# like an earlier one never sends the player back.
+
+func _watch_phase(delta: float) -> void:
+	# The backroom door is checked every frame, so even a very quick click is never missed.
+	var door_open := _backroom_door_open()
+	if door_open:
+		_saw_backroom_door = true  # only IntroManager.Interaction_BackroomDoor turns it off again
+	_phase_in -= delta
+	if _phase_in > 0.0:
+		return
+	_phase_in = PHASE_SECONDS
+	var detected := _table_phase(_saw_backroom_door and not door_open)
+	var rank: int = TABLE_PHASES.get(detected, -1)
+	var current: int = TABLE_PHASES.get(_phase, -1)
+	if rank >= current:
+		_set_phase(detected)
+
+
+func _table_phase(through_backroom_door: bool) -> String:
+	if _sequence_size() > 0:
+		return "Table"
+	if _rm.get("lerping") == true:
+		return "Items" if _briefcase_out() else "Loading"
+	if _phase == "Waiver" and _waiver_signed():
+		return "Loading"
+	if _waiver_open(through_backroom_door):
+		return "Waiver"
+	if through_backroom_door:
+		return "Seat"
+	return "Door"
+
+
+func _backroom_door_open() -> bool:
+	return is_instance_valid(_intro) and _allowed(_intro.get("intbranch_backroomdoor"))
+
+
+func _waiver_open(through_backroom_door: bool) -> bool:
+	var signature = _rm.get("sign")
+	if not is_instance_valid(signature):
+		return false
+	# The name machine is hidden by the game until the waiver is picked up. The waiver's own click
+	# target only counts once the player is at the table, in case the scene leaves it switched on.
+	if _shown(signature.get("btnParent_signature")) or _shown(signature.get("parent_signatureMachineMainParent")):
+		return true
+	return through_backroom_door and _allowed(signature.get("intrbranch_waiver"))
+
+
+func _waiver_signed() -> bool:
+	var data = _rm.get("playerData")
+	return is_instance_valid(data) and data.get("hasSignedWaiver") == true
+
+
+func _briefcase_out() -> bool:
+	var compartment = _items.get("comp") if is_instance_valid(_items) else null
+	var anim = compartment.get("animator_briefcase") if is_instance_valid(compartment) else null
+	return is_instance_valid(anim) and anim is AnimationPlayer and anim.assigned_animation == "show briefcase"
+
+
+func _set_phase(phase: String) -> void:
+	if phase == _phase:
+		return
+	_phase = phase
+	if phase != "" and _was_connected:
+		_queue(_phase_line())  # not part of the load replay: on reconnect only the latest is sent
+
+
+func _phase_line() -> String:
+	return JSON.stringify({"type": "phase", "phase": _phase})
+
+
+# An InteractionBranch the player can click right now.
+func _allowed(branch) -> bool:
+	return is_instance_valid(branch) and branch is Node and branch.get("interactionAllowed") == true
+
+
+func _shown(node) -> bool:
+	if not is_instance_valid(node):
+		return false
+	if node is CanvasItem or node is Node3D:
+		return node.is_visible_in_tree()
+	return false
+
+
 # --- small helpers ---------------------------------------------------------------------------
 
 func _sequence_size() -> int:
@@ -681,8 +799,9 @@ func _fill_shells(shells) -> void:
 func _update_panel_visibility() -> void:
 	if not is_instance_valid(_panel):
 		return
-	# Only at the table: on the main menu there is nothing to advise.
-	_panel.visible = _panel_has_content and _was_connected and is_instance_valid(_rm) and not _panel_hidden_by_player
+	# At the table, and on the main menu for the walkthrough's first step; never in multiplayer.
+	var in_game := is_instance_valid(_rm) or _phase == "Menu"
+	_panel.visible = _panel_has_content and _was_connected and in_game and not _panel_hidden_by_player
 
 
 func _ensure_panel() -> void:
