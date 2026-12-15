@@ -14,16 +14,23 @@ BuckshotAdvisor/                  <- open BuckshotAdvisor.slnx in Visual Studio 
   Core/GameState.cs               what the player can see: shells, reveals, HP, items, turn
   Core/Rules.cs                   game rules: shots, every item, handcuffs, inverter...
   Core/Solver.cs                  expectimax search with a time budget
-  Core/StateJson.cs               the JSON format (also what the in-game bridge will send)
+  Core/StateJson.cs               the JSON format for a hand-written state
+  Core/Bridge/                    live mode: bridge messages, knowledge tracker, localhost listener
+  Core/Overlay/                   what the overlay shows (Advice) and how live mode feeds it (IAdviceSink)
+  Installer/                      puts the bridge into the game (override.cfg) and takes it out
+  Cli/                            the live, simulate, install and uninstall commands
+  Samples/demo-game.jsonl         a recorded game for `simulate`
+  Overlay/                        the in-game overlay window (Windows only)
   Tests/                          xUnit tests (Test Explorer in VS)
+bridge/advisor_bridge.gd          the script that runs inside the game (Godot 4.1)
 ```
 
-## How it will connect to the game
+## How it connects to the game
 
-1. **Bridge (in the game, not written yet):** a tiny GDScript file the game loads at start-up. It
-   sends what you can see over `127.0.0.1` as JSON. The C# app will install it with one click; you
-   never open Godot.
-2. **Advisor (this C# solution):** receives the JSON, runs the solver, shows the best move.
+1. **Bridge (in the game):** a small GDScript file the game loads at start-up. It sends what you
+   can see over `127.0.0.1` as JSON. `BuckshotAdvisor install` puts it in; you never open Godot.
+2. **Advisor (this C# solution):** receives the JSON, runs the solver, and shows the best move in
+   the console and in the overlay window. See "Live mode" below.
 
 The bridge only sends public info: shell counts when loaded, shots fired, beer ejects, and your own
 magnifier / burner phone reveals. It never reads the hidden shell order, so it's a card-counter, not
@@ -47,6 +54,118 @@ Run the project (F5) for a built-in example, or pass a state file:
 `known` is per shell, chambered shell first (`Unknown`, `Live`, `Blank`). Item names:
 MagnifyingGlass, Cigarettes, Beer, Handsaw, Handcuffs, BurnerPhone, Inverter, Adrenaline,
 ExpiredMedicine.
+
+## Live mode: advice while you play
+
+Live mode connects the advisor to a running game. Three pieces work together:
+
+1. **The bridge** (`bridge/advisor_bridge.gd`) runs inside the game. Godot games read an optional
+   `override.cfg` next to the exe at start-up; the installer adds one line there that tells the game
+   to load our script as an extra node. The game's own files are never changed. The bridge watches
+   the table and sends what you can see to `127.0.0.1:47615` (your PC only, never the network).
+2. **The tracker** (`Core/Bridge/KnowledgeTracker.cs`) turns those events into a game state: shell
+   counts at load, every shell that leaves the gun, your own magnifier and burner phone results,
+   inverters, HP, items and handcuffs.
+3. **Live mode** (`BuckshotAdvisor live`) listens, keeps the tracker up to date and, every time you
+   can act, shows the chance the next shell is live and your three best moves: in the console, in
+   the overlay window on top of the game, and inside the game itself (see below). `--no-overlay`
+   and `--no-in-game` turn either display off.
+
+### Inside the game
+
+The bridge also draws the advice in the game, in a small panel in the top-right corner: the best
+move in bold, your win chance, the next-shell chance, one bar per shell (red live, blue blank, grey
+unknown; a shell turns its colour as soon as the counts leave no doubt), and what your chance would
+be with the other moves. It is the same card the overlay window shows. **F8** hides or shows it,
+**F9** explains how the numbers work. It ignores the mouse, so it never gets in the way of the
+table. Live mode sends the card back over the same local connection the bridge already uses.
+
+### Set it up (once)
+
+Run these from the `BuckshotAdvisor` folder (or use the built exe the same way). Build the whole
+solution first, so the overlay window is built too:
+
+```
+dotnet build BuckshotAdvisor.slnx
+dotnet run -- install
+```
+
+It finds the game through Steam's library list. If it can't, pass the game folder:
+`dotnet run -- install "D:\SteamLibrary\steamapps\common\Buckshot Roulette"`. Running it again is
+harmless (it updates the script). If you already had an `override.cfg`, it is backed up and merged,
+not replaced.
+
+### Play
+
+1. Start the advisor first: `dotnet run -- live`. It shows "Waiting for the game to start...".
+2. Start Buckshot Roulette from Steam and begin a singleplayer game. The bridge retries every 2
+   seconds, so the order doesn't really matter.
+3. As soon as the dealer loads the shotgun the advisor prints the counts and your best first move,
+   and again on each of your turns (and after each item you use).
+
+When moves are within one point of each other and you hold a magnifying glass or burner phone that
+would tell you something, the advice is to look first ("Use Magnifying Glass, then decide"). Looking
+costs nothing and is worth no more later.
+
+To stop, press Ctrl+Alt+Q (or Ctrl+C in the advisor's window). Back at the main menu it shows
+"Waiting for the game to start..." again and picks up the next game.
+
+If the advisor starts after a load has begun, the bridge re-sends everything since that load, so it
+catches up. If the shells ever stop adding up (it prints why), advice is back at the next load.
+
+### Try it without the game
+
+```
+dotnet run -- live
+dotnet run -- simulate Samples/demo-game.jsonl      (in a second terminal)
+```
+
+`simulate` plays a recorded game into live mode. A script is one bridge message (JSON) per line,
+plus `wait 1500` pauses and `#` comments.
+
+### Remove it
+
+```
+dotnet run -- uninstall
+```
+
+This deletes the script and puts `override.cfg` back exactly as it was (or removes it if there
+wasn't one). If the game ever misbehaves, this is the first thing to do; verifying the game files in
+Steam does not remove `override.cfg`.
+
+### What the bridge never sends
+
+The hidden shell order, and anything the dealer learns from his own magnifier or phone. A shot's
+result is read from the health counter, a beer's from the ejected shell's colour, and your burner
+phone result from the text on screen. Multiplayer isn't supported: there the bridge stays quiet.
+
+## The overlay
+
+A small see-through panel in a corner of the screen, on top of the game: the move to make, your
+chance of winning, the chance the next shell is live and what you know about each shell. It never
+takes focus from the game. It only redraws when the advice changes,
+so it costs nothing while you think.
+
+- **Buttons:** **i** explains what the percentages mean; **+** expands the panel to show the
+  charges, shell counts and what your win chance would be with the other moves ("If you do this
+  instead"). Clicking them doesn't take focus from the game; the rest of the panel just sits there.
+- **Shells:** red = live, blue = blank, "?" = unknown. A shell counts as known when you saw it
+  (magnifier, phone) or when the counts settle it (e.g. 0 live left means every shell is blue).
+- **Hotkeys:** Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit the
+  advisor (the overlay and live mode both stop; start `live` again to bring it back).
+- **Try it without the game:** set `BuckshotAdvisor.Overlay` as the startup project and run it; it
+  cycles through example positions. `--file state.json` shows a state file and updates every time
+  you save it.
+- **With live mode:** the advisor starts the overlay itself (`OverlayProcessSink`) and sends it one
+  JSON line per update on its standard input. Closing the advisor closes the overlay. If the
+  overlay window goes away any other way (it crashed or was killed), the next update reopens it.
+- **Look:** styled after the game's mood, like a defibrillator screen in a gun-metal box: green
+  phosphor text with scanlines, your and the dealer's charges as lightning bolts, shells drawn as
+  shotgun shells (red live, blue blank, dark "?" unknown, arrow under the chambered one). It's all
+  drawn in code with the free VT323 font (SIL Open Font License, `Overlay/Fonts/`); no game assets.
+  Add `--theme plain` for the original flat panel.
+- **Other renderers:** `AdviceCard` (in `Core/Overlay/`) is the advice already worded, with no
+  colours or fonts. The overlay paints it; an in-game display could draw the same card.
 
 ## Current limits
 

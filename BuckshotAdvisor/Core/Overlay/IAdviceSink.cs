@@ -1,0 +1,22 @@
+namespace BuckshotAdvisor.Core.Overlay;
+
+/// <summary>
+/// Where live mode sends what to show. Live mode calls <see cref="ShowAdvice"/> after every solve and
+/// <see cref="ShowStatus"/> when there is nothing to advise (waiting for the game, between loads,
+/// game over). Implementations must be safe to call from any thread and must never throw or block
+/// for long: a missing or closed overlay is not live mode's problem.
+/// </summary>
+public interface IAdviceSink
+{
+    void ShowAdvice(Advice advice);
+
+    /// <summary>Replaces the advice with a one-line message, e.g. "Waiting for the game...".</summary>
+    void ShowStatus(string message);
+}
+
+/// <summary>Sends to several sinks at once, e.g. the console and the overlay.</summary>
+public sealed class MultiAdviceSink(params IAdviceSink[] sinks) : IAdviceSink
+{
+    public void ShowAdvice(Advice advice) { foreach (var s in sinks) s.ShowAdvice(advice); }
+    public void ShowStatus(string message) { foreach (var s in sinks) s.ShowStatus(message); }
+}

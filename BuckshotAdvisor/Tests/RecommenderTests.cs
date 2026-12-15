@@ -1,0 +1,103 @@
+using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Core.Overlay;
+
+namespace BuckshotAdvisor.Tests;
+
+public class RecommenderTests
+{
+    private static readonly Move Look = new(MoveKind.UseItem, Item.MagnifyingGlass);
+    private static readonly Move Phone = new(MoveKind.UseItem, Item.BurnerPhone);
+    private static readonly Move ShootSelf = new(MoveKind.ShootSelf);
+    private static readonly Move ShootDealer = new(MoveKind.ShootOpponent);
+
+    private static GameState State(string json) => StateDto.Parse(json);
+
+    // The position from the real game: 1 live, 2 blank, only a magnifying glass, you 2 HP, dealer 1.
+    private const string RealGame = """{ "live": 1, "blank": 2, "playerHp": 2, "dealerHp": 1, "maxHp": 4, "playerItems": { "MagnifyingGlass": 1 } }""";
+
+    [Fact]
+    public void TheRealGamePositionSaysLookFirst()
+    {
+        var state = State(RealGame);
+        var solver = new Solver();
+        var advice = Advice.From(state, solver.Analyze(state, 60_000), solver);
+
+        Assert.Equal("Use Magnifying Glass, then decide", advice.Best!.Move);
+        Assert.Equal(5.0 / 6, advice.Best.WinChance, 9);
+    }
+
+    [Fact]
+    public void ANearTiedLookGoesFirst()
+    {
+        var state = State(RealGame);
+        var ranked = Recommender.Rank(state, [new(ShootSelf, 0.823), new(Look, 0.815), new(ShootDealer, 0.667)]);
+
+        Assert.Equal([Look, ShootSelf, ShootDealer], ranked.Select(m => m.Move));
+    }
+
+    [Fact]
+    public void AClearlyWorseLookStaysWhereItIs()
+    {
+        var state = State(RealGame);
+        var moves = new List<MoveValue> { new(ShootSelf, 0.85), new(Look, 0.80), new(ShootDealer, 0.667) };
+
+        Assert.Equal(moves, Recommender.Rank(state, moves));
+    }
+
+    [Fact]
+    public void NoLookWhenTheCountsAlreadyTellYou()
+    {
+        // 0 live, 1 blank: the chambered shell is a blank, the glass shows nothing new.
+        var state = State("""{ "live": 0, "blank": 1, "playerHp": 2, "dealerHp": 1, "maxHp": 4, "playerItems": { "MagnifyingGlass": 1 } }""");
+        var moves = new List<MoveValue> { new(ShootSelf, 0.5), new(ShootDealer, 0.5), new(Look, 0.5) };
+
+        Assert.Equal(moves, Recommender.Rank(state, moves));
+    }
+
+    [Fact]
+    public void ThePhoneGoesFirstOnlyWhenTheHiddenShellsAreMixed()
+    {
+        var mixed = State("""{ "live": 1, "blank": 2, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "playerItems": { "BurnerPhone": 1 } }""");
+        var allLive = State("""{ "live": 3, "blank": 0, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "playerItems": { "BurnerPhone": 1 } }""");
+        var moves = new List<MoveValue> { new(ShootDealer, 0.6), new(Phone, 0.6) };
+
+        Assert.Equal(Phone, Recommender.Rank(mixed, moves)[0].Move);
+        Assert.Equal(moves, Recommender.Rank(allLive, moves));
+    }
+
+    [Fact]
+    public void TheDealersMovesAreLeftAlone()
+    {
+        var state = State("""{ "live": 1, "blank": 2, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "turn": "Dealer", "dealerItems": { "MagnifyingGlass": 1 } }""");
+        var moves = new List<MoveValue> { new(ShootDealer, 0.4), new(Look, 0.405) };
+
+        Assert.Equal(moves, Recommender.Rank(state, moves));
+    }
+
+    [Theory]
+    [InlineData(MoveKind.UseItem, Item.MagnifyingGlass, "Use Magnifying Glass, then decide")]
+    [InlineData(MoveKind.UseItem, Item.BurnerPhone, "Use Burner Phone, then decide")]
+    [InlineData(MoveKind.UseItem, Item.ExpiredMedicine, "Use Expired Medicine")]
+    [InlineData(MoveKind.ShootSelf, null, "Shoot yourself")]
+    public void MovesReadLikeAPlayerWouldSayThem(MoveKind kind, Item? item, string expected) =>
+        Assert.Equal(expected, Recommender.Describe(new Move(kind, item)));
+
+    [Fact]
+    public void TheDealerJustUsesTheGlass() =>
+        Assert.Equal("Use Magnifying Glass", Recommender.Describe(Look, Side.Dealer));
+
+    [Fact]
+    public void RankingLeavesTheCallersStateAlone()
+    {
+        var state = new GameState { Live = 1, Blank = 2, PlayerHp = 2, DealerHp = 1, MaxHp = 4 };
+        state.PlayerItems[(int)Item.MagnifyingGlass] = 1;
+        var ranked = Recommender.Rank(state, [new(ShootSelf, 0.8), new(Look, 0.8)]);
+
+        Assert.Equal(Look, ranked[0].Move);
+        Assert.Empty(state.Known); // not normalized behind the caller's back
+    }
+
+    [Fact]
+    public void StolenItemsGetSpacedNamesToo() =>
+        Assert.Equal("Adrenaline: steal Magnifying Glass", Recommender.Describe(new Move(MoveKind.UseItem, Item.Adrenaline, Item.MagnifyingGlass)));
+}

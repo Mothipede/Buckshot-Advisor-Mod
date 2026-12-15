@@ -1,14 +1,51 @@
+using BuckshotAdvisor.Cli;
 using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Core.Bridge;
 
 // Usage:
-//   BuckshotAdvisor                 -> runs a built-in example
-//   BuckshotAdvisor state.json      -> rates the moves for that state
-//   type state.json | BuckshotAdvisor -   -> reads the state from standard input
-//   add --realistic-dealer to model the game's own dealer AI instead of a worst-case dealer
-// The JSON format is the same one the in-game bridge will send (see README.md).
+//   BuckshotAdvisor                          -> runs a built-in example
+//   BuckshotAdvisor state.json               -> rates the moves for that state
+//   type state.json | BuckshotAdvisor -      -> reads the state from standard input
+//   BuckshotAdvisor install [gameFolder]     -> puts the bridge script into the game
+//   BuckshotAdvisor uninstall [gameFolder]   -> takes it out again
+//   BuckshotAdvisor live [--port N] [--no-overlay] [--no-in-game]
+//                                            -> advice while you play (console, overlay window, in game)
+//   BuckshotAdvisor simulate script.jsonl [--port N] [--delay ms]
+//                                            -> plays a recorded game into `live` (no game needed)
+//   add --worst-case-dealer to rate moves against a perfect dealer instead of the game's dealer AI
 
-bool realisticDealer = args.Contains("--realistic-dealer");
-args = args.Where(a => a != "--realistic-dealer").ToArray();
+// After the command: "--port 123" / "--delay 50" options, "--no-overlay" style flags, and
+// everything else in order.
+string[] valueOptions = ["--port", "--delay"];
+var options = new Dictionary<string, string>();
+var flags = new HashSet<string>();
+var positional = new List<string>();
+for (int i = 1; i < args.Length; i++)
+{
+    if (valueOptions.Contains(args[i]) && i + 1 < args.Length) options[args[i]] = args[++i];
+    else if (args[i].StartsWith("--")) flags.Add(args[i]);
+    else positional.Add(args[i]);
+}
+string? Option(string name) => options.GetValueOrDefault(name);
+int port = int.TryParse(Option("--port"), out int p) ? p : BridgeListener.DefaultPort;
+
+switch (args.FirstOrDefault())
+{
+    case "install": return InstallCommands.Install(positional.FirstOrDefault());
+    case "uninstall": return InstallCommands.Uninstall(positional.FirstOrDefault());
+    case "live": return await LiveMode.RunAsync(port, overlay: !flags.Contains("--no-overlay"), inGame: !flags.Contains("--no-in-game"));
+    case "simulate":
+        if (positional.FirstOrDefault() is not { } script)
+        {
+            Console.Error.WriteLine("Usage: BuckshotAdvisor simulate script.jsonl [--port N] [--delay ms]");
+            return 1;
+        }
+        int delay = int.TryParse(Option("--delay"), out int d) ? d : 400;
+        return await SimulateCommand.RunAsync(script, port, delay);
+}
+
+bool worstCaseDealer = args.Contains("--worst-case-dealer");
+args = args.Where(a => a != "--worst-case-dealer").ToArray();
 
 string json = args.Length switch
 {
@@ -30,15 +67,15 @@ if (args.Length == 0) Console.WriteLine("No state file given, using the built-in
 Console.WriteLine($"Shells left: {state.Live} live, {state.Blank} blank. Chance the chambered shell is live: {state.ChanceCurrentLive():P0}");
 Console.WriteLine($"HP: you {state.PlayerHp}, dealer {state.DealerHp} (max {state.MaxHp}). Turn: {state.Turn}\n");
 
-var solver = new Solver { Dealer = realisticDealer ? DealerModel.Realistic : DealerModel.Perfect };
+var solver = new Solver { Dealer = worstCaseDealer ? DealerModel.Perfect : DealerModel.Realistic };
 var sw = System.Diagnostics.Stopwatch.StartNew();
 var moves = solver.Analyze(state);
 sw.Stop();
 
 Console.WriteLine(state.Turn == Side.Player ? "Your options, best first (chance you win):" : "Dealer's options, worst for you first (chance you win):");
-foreach (var mv in moves)
-    Console.WriteLine($"  {mv.WinChance,7:P1}  {mv.Move}");
-Console.WriteLine($"\nLooked {solver.DepthReached} shot(s) ahead{(solver.Exact ? " (to the end of this load, exact)" : "")} in {sw.ElapsedMilliseconds} ms, {solver.Dealer.ToString().ToLower()} dealer.");
+foreach (var mv in Recommender.Rank(state, moves))
+    Console.WriteLine($"  {mv.WinChance,7:P1}  {Recommender.Describe(mv.Move, state.Turn)}");
+Console.WriteLine($"\nLooked {solver.DepthReached} shot(s) ahead{(solver.Exact ? " (to the end of this load, exact)" : "")} in {sw.ElapsedMilliseconds} ms, {(worstCaseDealer ? "worst-case" : "game-like")} dealer.");
 return 0;
 
 public partial class Program

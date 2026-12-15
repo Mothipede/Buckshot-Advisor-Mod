@@ -1,0 +1,37 @@
+using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Core.Overlay;
+
+namespace BuckshotAdvisor.Cli;
+
+/// <summary>Live mode's console output: the same advice the overlay shows, as text.</summary>
+public sealed class ConsoleAdviceSink : IAdviceSink
+{
+    private readonly object _gate = new();
+
+    public void ShowAdvice(Advice a)
+    {
+        lock (_gate)
+        {
+            _lastStatus = null;
+            Console.WriteLine();
+            Console.WriteLine($"{(a.Turn == Side.Player ? "Your turn" : "Dealer's turn")}. " +
+                              $"Shells: {a.Live} live, {a.Blank} blank [{AdviceText.ShellStrip(a)}]. {AdviceText.ShellLine(a)}");
+            Console.WriteLine($"HP: you {a.PlayerHp}, dealer {a.DealerHp} (max {a.MaxHp}).");
+            for (int i = 0; i < a.Options.Count; i++)
+                Console.WriteLine($"  {i + 1}. {a.Options[i].WinChance,6:P1} win  {a.Options[i].Move}");
+            Console.WriteLine($"  ({(a.Exact ? "exact" : $"looked {a.Depth} shot(s) ahead")})");
+        }
+    }
+
+    public void ShowStatus(string message)
+    {
+        lock (_gate)
+        {
+            if (message == _lastStatus) return; // e.g. "Waiting for the game to start..." twice in a row
+            _lastStatus = message;
+            Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {message}");
+        }
+    }
+
+    private string? _lastStatus;
+}

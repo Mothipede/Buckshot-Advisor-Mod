@@ -1,0 +1,156 @@
+using System.Net.Sockets;
+using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Core.Bridge;
+using BuckshotAdvisor.Core.Overlay;
+
+namespace BuckshotAdvisor.Cli;
+
+/// <summary>
+/// `BuckshotAdvisor live`: waits for the game, tracks what the player can see, and shows the best
+/// moves (in the console and the overlay) every time it is the player's turn to act.
+/// </summary>
+public sealed class LiveMode(IAdviceSink sink)
+{
+    private const int SolveBudgetMs = 1000;
+
+    private readonly object _gate = new();
+    private KnowledgeTracker _tracker = new();
+    private string? _lastProblem;
+    private UInt128? _lastAdvised;
+    private bool _atTable = true; // until the bridge says otherwise
+
+    public const string WaitingForGame = "Waiting for the game to start...";
+
+    /// <param name="overlay">Show advice in the separate overlay window.</param>
+    /// <param name="inGame">Send advice back to the bridge, which draws it inside the game.</param>
+    public static async Task<int> RunAsync(int port, bool overlay, bool inGame = true)
+    {
+        var console = new ConsoleAdviceSink();
+        using var window = overlay ? OverlayProcessSink.Start() : null;
+        if (window?.Problem is { } problem)
+            console.ShowStatus($"No overlay window ({problem}).");
+        await using var listener = new BridgeListener(port);
+        var game = inGame ? new InGameAdviceSink(listener.TrySend) : null;
+
+        var sinks = new List<IAdviceSink> { console };
+        if (window != null) sinks.Add(window);
+        if (game != null) sinks.Add(game);
+        IAdviceSink sink = sinks.Count == 1 ? console : new MultiAdviceSink([.. sinks]);
+
+        var live = new LiveMode(sink);
+        listener.Disconnected += () =>
+        {
+            game?.Reset();
+            sink.ShowStatus(WaitingForGame);
+        };
+        listener.BadLine += (_, error) => console.ShowStatus($"Skipped an unreadable game message ({error}).");
+        // The in-game sink must see the bridge's hello before live mode answers it.
+        if (game != null) listener.MessageReceived += game.Observe;
+        listener.MessageReceived += live.OnMessage;
+
+        try { listener.Start(); }
+        catch (SocketException e)
+        {
+            Console.Error.WriteLine($"Port {port} is busy ({e.Message}). Is Buckshot Advisor already open?");
+            return 1;
+        }
+
+        console.ShowStatus(window is { Problem: null }
+            ? "Buckshot Advisor is running. Ctrl+Alt+Q (or Ctrl+C here) to quit."
+            : "Buckshot Advisor is running. Ctrl+C to quit.");
+        sink.ShowStatus(WaitingForGame);
+
+        var quit = new TaskCompletionSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.TrySetResult(); };
+        // Ctrl+Alt+Q on the overlay quits everything, not just the window.
+        if (window != null)
+        {
+            window.QuitByUser += () => quit.TrySetResult();
+            if (window.WasQuitByUser) quit.TrySetResult();
+        }
+        await quit.Task;
+        Console.WriteLine("Buckshot Advisor closed.");
+        return 0;
+    }
+
+    /// <summary>Called on the listener's thread, one message at a time.</summary>
+    public void OnMessage(BridgeMessage message)
+    {
+        lock (_gate)
+        {
+            try
+            {
+                Handle(message);
+            }
+            catch (Exception e)
+            {
+                // A bug in here must not take the listener down with it.
+                sink.ShowStatus($"Error reading the game ({message.GetType().Name}: {e.Message}).");
+            }
+        }
+    }
+
+    private void Handle(BridgeMessage message)
+    {
+        if (message is HelloMessage hello)
+        {
+            // "unsupported" means no singleplayer table: the main menu, or multiplayer. Forget the
+            // last match and ignore what follows (the bridge replays that old match after it) until
+            // a singleplayer table appears.
+            bool atTable = hello.Mode == "singleplayer";
+            if (!atTable && _atTable)
+            {
+                _tracker = new KnowledgeTracker();
+                _lastAdvised = null;
+                _lastProblem = null;
+                sink.ShowStatus(WaitingForGame);
+            }
+            _atTable = atTable;
+            return;
+        }
+        if (!_atTable) return;
+
+        _tracker.Apply(message);
+
+        switch (message)
+        {
+            case LoadMessage load:
+                sink.ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
+                // The player always acts first after a load, so advise now rather than relying on
+                // the turn signal alone; the turn signal that follows won't repeat the same advice.
+                _lastAdvised = null;
+                ShowAdvice();
+                break;
+            case TurnMessage { Side: Side.Player }:
+                ShowAdvice();
+                break;
+            case ShotMessage when _tracker.IsReady && _tracker.State.Turn == Side.Dealer && _tracker.State.Remaining > 0:
+                sink.ShowStatus("Dealer's turn...");
+                break;
+        }
+
+        if (_tracker.OutOfSyncReason != _lastProblem)
+        {
+            _lastProblem = _tracker.OutOfSyncReason;
+            if (_lastProblem != null)
+                sink.ShowStatus($"Shells don't add up ({_lastProblem}). Advice is back at the next load.");
+        }
+    }
+
+    private void ShowAdvice()
+    {
+        // Before the first load (the game is starting, or it was already mid-load) there are no
+        // shell counts to work from: keep waiting quietly for the next load.
+        if (!_tracker.IsReady || _tracker.State.Remaining == 0 || _tracker.State.Turn != Side.Player) return;
+
+        var state = _tracker.State.Clone();
+        state.Normalize();
+        var key = state.Key();
+        if (key == _lastAdvised) return; // same position as the advice already on screen
+
+        var solver = new Solver();
+        var moves = solver.Analyze(state, SolveBudgetMs);
+        sink.ShowAdvice(Advice.From(state, moves, solver));
+        _lastAdvised = key; // only once it's really on screen, so a failure is retried
+    }
+}

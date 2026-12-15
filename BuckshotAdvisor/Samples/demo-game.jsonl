@@ -1,0 +1,46 @@
+# A made-up singleplayer load, as the in-game bridge would send it.
+# Try it:  BuckshotAdvisor live          (in one terminal)
+#          BuckshotAdvisor simulate Samples/demo-game.jsonl   (in another)
+{"type":"hello","version":1,"mode":"singleplayer"}
+wait 500
+{"type":"load","live":2,"blank":2,"playerHp":3,"dealerHp":3,"maxHp":3,"playerItems":{"MagnifyingGlass":1,"Beer":1,"Handsaw":1},"dealerItems":{"Cigarettes":1,"Inverter":1}}
+{"type":"state","playerHp":3,"dealerHp":3,"maxHp":3,"playerItems":{"MagnifyingGlass":1,"Beer":1,"Handsaw":1},"dealerItems":{"Cigarettes":1,"Inverter":1},"playerCuffed":false,"dealerCuffed":false,"sawActive":false}
+{"type":"turn","side":"Player"}
+wait 2500
+
+# The player looks with the magnifier: blank.
+{"type":"item","by":"Player","item":"MagnifyingGlass"}
+{"type":"reveal","position":0,"shell":"Blank","source":"MagnifyingGlass"}
+{"type":"state","playerHp":3,"dealerHp":3,"maxHp":3,"playerItems":{"Beer":1,"Handsaw":1},"dealerItems":{"Cigarettes":1,"Inverter":1},"playerCuffed":false,"dealerCuffed":false,"sawActive":false}
+{"type":"turn","side":"Player"}
+wait 2500
+
+# Shoots themself with the blank and keeps the turn.
+{"type":"shot","shooter":"Player","target":"Player","result":"Blank","damage":0}
+{"type":"turn","side":"Player"}
+wait 2500
+
+# Drinks the beer: a live shell comes out. Then shoots the dealer: blank.
+{"type":"item","by":"Player","item":"Beer"}
+{"type":"eject","by":"Player","result":"Live"}
+{"type":"state","playerHp":3,"dealerHp":3,"maxHp":3,"playerItems":{"Handsaw":1},"dealerItems":{"Cigarettes":1,"Inverter":1},"playerCuffed":false,"dealerCuffed":false,"sawActive":false}
+{"type":"turn","side":"Player"}
+wait 2500
+{"type":"shot","shooter":"Player","target":"Dealer","result":"Blank","damage":0}
+wait 1000
+
+# Dealer's turn: one shell left and it must be live. The dealer inverts it and shoots the player.
+{"type":"item","by":"Dealer","item":"Inverter"}
+{"type":"invert","by":"Dealer"}
+{"type":"state","playerHp":3,"dealerHp":3,"maxHp":3,"playerItems":{"Handsaw":1},"dealerItems":{"Cigarettes":1},"playerCuffed":false,"dealerCuffed":false,"sawActive":false}
+{"type":"shot","shooter":"Dealer","target":"Player","result":"Blank","damage":0}
+wait 1000
+
+# Next load.
+{"type":"load","live":3,"blank":2,"playerHp":3,"dealerHp":3,"maxHp":3,"playerItems":{"Handsaw":1,"BurnerPhone":1},"dealerItems":{"Cigarettes":1,"Handcuffs":1}}
+{"type":"turn","side":"Player"}
+wait 2500
+{"type":"item","by":"Player","item":"BurnerPhone"}
+{"type":"reveal","position":3,"shell":"Live","source":"BurnerPhone"}
+{"type":"state","playerHp":3,"dealerHp":3,"maxHp":3,"playerItems":{"Handsaw":1},"dealerItems":{"Cigarettes":1,"Handcuffs":1},"playerCuffed":false,"dealerCuffed":false,"sawActive":false}
+{"type":"turn","side":"Player"}

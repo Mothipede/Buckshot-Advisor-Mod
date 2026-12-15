@@ -1,0 +1,138 @@
+using BuckshotAdvisor.Cli;
+using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Core.Bridge;
+using BuckshotAdvisor.Core.Overlay;
+
+namespace BuckshotAdvisor.Tests;
+
+public class LiveModeTests
+{
+    private sealed class RecordingSink : IAdviceSink
+    {
+        public List<Advice> Advice { get; } = [];
+        public List<string> Status { get; } = [];
+        public void ShowAdvice(Advice advice) => Advice.Add(advice);
+        public void ShowStatus(string message) => Status.Add(message);
+    }
+
+    [Fact]
+    public void AdvisesOnEveryPlayerTurnOfTheDemoGame()
+    {
+        var sink = new RecordingSink();
+        var live = new LiveMode(sink);
+        string demo = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Samples", "demo-game.jsonl");
+
+        foreach (var step in SimulateCommand.Parse(File.ReadLines(demo)).OfType<SimulateCommand.SendStep>())
+            live.OnMessage(BridgeJson.Parse(step.Line));
+
+        Assert.Equal(6, sink.Advice.Count);
+        Assert.All(sink.Advice, a => Assert.Equal(Side.Player, a.Turn));
+        // After the magnifier showed a blank, the chambered shell is known.
+        Assert.Equal(0.0, sink.Advice[1].ChanceLive, 6);
+        Assert.Contains(sink.Status, s => s.StartsWith("New load: 3 live"));
+        Assert.DoesNotContain(sink.Status, s => s.StartsWith("Shells don't add up"));
+    }
+
+    private static LoadMessage Load(int live, int blank) => new(live, blank, 2, 2, 4,
+        new() { [Item.MagnifyingGlass] = 1 }, new());
+
+    [Fact]
+    public void WaitsQuietlyWhenTheGameIsAlreadyMidLoad()
+    {
+        var sink = new RecordingSink();
+        var live = new LiveMode(sink);
+        live.OnMessage(new HelloMessage(1, "singleplayer"));
+        live.OnMessage(new TurnMessage(Side.Player));
+
+        Assert.Empty(sink.Advice);
+        Assert.Empty(sink.Status);
+    }
+
+    [Fact]
+    public void AdvisesTheFirstTurnAsSoonAsTheShotgunIsLoaded()
+    {
+        var sink = new RecordingSink();
+        var live = new LiveMode(sink);
+        live.OnMessage(new HelloMessage(1, "singleplayer"));
+        live.OnMessage(Load(1, 2));
+
+        var first = Assert.Single(sink.Advice);
+        Assert.Equal((1, 2), (first.Live, first.Blank));
+
+        // The turn signal for the same position doesn't repeat it...
+        live.OnMessage(new TurnMessage(Side.Player));
+        Assert.Single(sink.Advice);
+
+        // ...but the next load advises again, even when it looks the same.
+        live.OnMessage(Load(1, 2));
+        Assert.Equal(2, sink.Advice.Count);
+    }
+
+    [Fact]
+    public void AdvisesTheFirstTurnEvenWhenTheTurnSignalComesFirst()
+    {
+        var sink = new RecordingSink();
+        var live = new LiveMode(sink);
+        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(Load(1, 2));
+
+        Assert.Single(sink.Advice);
+    }
+
+    [Fact]
+    public void AdvisesAgainAfterYouActAndKeepTheTurn()
+    {
+        var sink = new RecordingSink();
+        var live = new LiveMode(sink);
+        live.OnMessage(Load(1, 2));
+        live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0));
+        live.OnMessage(new TurnMessage(Side.Player));
+
+        Assert.Equal(2, sink.Advice.Count);
+        Assert.Equal((1, 1), (sink.Advice[1].Live, sink.Advice[1].Blank));
+    }
+
+    [Fact]
+    public void BackAtTheMenuItWaitsAndIgnoresTheReplayedOldMatch()
+    {
+        var sink = new RecordingSink();
+        var live = new LiveMode(sink);
+        live.OnMessage(new HelloMessage(1, "singleplayer"));
+        live.OnMessage(Load(1, 2));
+        Assert.Single(sink.Advice);
+
+        // Back at the main menu, the bridge says "unsupported" and then replays the old load.
+        live.OnMessage(new HelloMessage(1, "unsupported"));
+        live.OnMessage(Load(1, 2));
+        live.OnMessage(new TurnMessage(Side.Player));
+
+        Assert.Single(sink.Advice);
+        Assert.Equal(LiveMode.WaitingForGame, sink.Status[^1]);
+
+        // A new singleplayer game advises again.
+        live.OnMessage(new HelloMessage(1, "singleplayer"));
+        live.OnMessage(Load(2, 2));
+        Assert.Equal(2, sink.Advice.Count);
+        Assert.Equal((2, 2), (sink.Advice[1].Live, sink.Advice[1].Blank));
+    }
+
+    [Fact]
+    public void StatusLinesSoundLikeTheGameNotABot()
+    {
+        var sink = new RecordingSink();
+        var live = new LiveMode(sink);
+        live.OnMessage(new HelloMessage(1, "unsupported"));
+        live.OnMessage(new HelloMessage(1, "singleplayer"));
+        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(Load(1, 1));
+        live.OnMessage(new RevealMessage(0, Shell.Live, Item.MagnifyingGlass));
+        live.OnMessage(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0)); // contradicts the reveal
+
+        Assert.NotEmpty(sink.Status);
+        Assert.All(sink.Status, s =>
+        {
+            Assert.DoesNotMatch(@"\b(I|I'm|I've|we|joined|connected)\b", s);
+            Assert.Equal(s.Trim(), s);
+        });
+    }
+}

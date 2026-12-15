@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Windows overlay window. Fed advice by the advisor over stdin (see Core/Overlay/OverlayMessage.cs). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>BuckshotAdvisor.Overlay</AssemblyName>
+    <RootNamespace>BuckshotAdvisor.Overlay</RootNamespace>
+  </PropertyGroup>
+
+  <!-- VT323 (SIL Open Font License, see Fonts/VT323-OFL.txt) is built into the exe, so nothing to install. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Fonts/VT323-Regular.ttf" LogicalName="VT323-Regular.ttf" />
+    <None Include="Fonts/VT323-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BuckshotAdvisor.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,121 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BuckshotAdvisor.Core.Bridge;
+
+/// <summary>The type of a shell the player actually saw (fired, ejected or revealed).</summary>
+public enum Shell { Live, Blank }
+
+/// <summary>Result of Expired Medicine: +2 HP or -1 HP.</summary>
+public enum MedicineResult { Healed, Hurt }
+
+/// <summary>
+/// One message from the in-game bridge. On the wire each message is one line of JSON whose
+/// "type" field says which kind it is, e.g. {"type":"turn","side":"Player"}.
+///
+/// The bridge only ever sends what the player can see on screen. There is deliberately no
+/// message that could carry the hidden shell order, and reveals are always the player's own.
+/// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(HelloMessage), "hello")]
+[JsonDerivedType(typeof(LoadMessage), "load")]
+[JsonDerivedType(typeof(ShotMessage), "shot")]
+[JsonDerivedType(typeof(EjectMessage), "eject")]
+[JsonDerivedType(typeof(RevealMessage), "reveal")]
+[JsonDerivedType(typeof(InvertMessage), "invert")]
+[JsonDerivedType(typeof(ItemMessage), "item")]
+[JsonDerivedType(typeof(TurnMessage), "turn")]
+[JsonDerivedType(typeof(StateMessage), "state")]
+public abstract record BridgeMessage;
+
+/// <summary>Sent once per connection. Mode is "singleplayer", or "unsupported" (menus, multiplayer).</summary>
+public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
+
+/// <summary>
+/// The shotgun was loaded. Live/Blank are the counts the game shows the player before the shells
+/// go in. Includes a full snapshot so the tracker starts every load from a clean slate.
+/// </summary>
+public sealed record LoadMessage(
+    int Live, int Blank,
+    int PlayerHp, int DealerHp, int MaxHp,
+    Dictionary<Item, int> PlayerItems, Dictionary<Item, int> DealerItems) : BridgeMessage;
+
+/// <summary>A shot was fired. Result is what fired (after any inverter). Damage is 0 for a blank.</summary>
+public sealed record ShotMessage(Side Shooter, Side Target, Shell Result, int Damage) : BridgeMessage;
+
+/// <summary>
+/// A Beer racked the chambered shell out. Result is the colour of the ejected shell, or null if the
+/// bridge could not see it (the tracker then knows it has lost count until the next load).
+/// </summary>
+public sealed record EjectMessage(Side By, Shell? Result) : BridgeMessage;
+
+/// <summary>
+/// The player's own Magnifying Glass (position 0, the chambered shell) or Burner Phone
+/// (position 1 or later). Never the dealer's.
+/// </summary>
+public sealed record RevealMessage(int Position, Shell Shell, Item Source) : BridgeMessage;
+
+/// <summary>An Inverter flipped the chambered shell.</summary>
+public sealed record InvertMessage(Side By) : BridgeMessage;
+
+/// <summary>
+/// Someone used an item. For Adrenaline, Stolen is the item taken from the other side.
+/// Medicine is filled in for Expired Medicine when the bridge saw the outcome.
+/// Informational: HP and inventories come from <see cref="StateMessage"/>.
+/// </summary>
+public sealed record ItemMessage(Side By, Item Item, Item? Stolen = null, MedicineResult? Medicine = null) : BridgeMessage;
+
+/// <summary>It is now this side's turn to act.</summary>
+public sealed record TurnMessage(Side Side) : BridgeMessage;
+
+/// <summary>
+/// Snapshot of the public table state (sent whenever it changes). PlayerCuffed / DealerCuffed mean
+/// "will skip their next turn", which is how <see cref="Rules"/> models handcuffs.
+/// </summary>
+public sealed record StateMessage(
+    int PlayerHp, int DealerHp, int MaxHp,
+    Dictionary<Item, int> PlayerItems, Dictionary<Item, int> DealerItems,
+    bool PlayerCuffed, bool DealerCuffed, bool SawActive) : BridgeMessage;
+
+/// <summary>Reads and writes bridge messages as single JSON lines.</summary>
+public static class BridgeJson
+{
+    /// <summary>The bridge's version. 2 also reads advice cards back and draws them in game.</summary>
+    public const int ProtocolVersion = 2;
+
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter() },
+        // The bridge builds its JSON from Godot dictionaries; don't insist that "type" comes first.
+        AllowOutOfOrderMetadataProperties = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    /// <summary>One message as one line of JSON (no newline at the end).</summary>
+    public static string Serialize(BridgeMessage message) =>
+        JsonSerializer.Serialize(message, Options);
+
+    /// <summary>Parses one line. Throws <see cref="JsonException"/> if it isn't a valid message.</summary>
+    public static BridgeMessage Parse(string line) =>
+        JsonSerializer.Deserialize<BridgeMessage>(line, Options)
+        ?? throw new JsonException("Empty message.");
+
+    /// <summary>Like <see cref="Parse"/>, but returns false (with the reason) instead of throwing.</summary>
+    public static bool TryParse(string line, out BridgeMessage? message, out string? error)
+    {
+        try
+        {
+            message = Parse(line);
+            error = null;
+            return true;
+        }
+        catch (Exception e) when (e is JsonException or NotSupportedException)
+        {
+            message = null;
+            error = e.Message;
+            return false;
+        }
+    }
+}

@@ -1,0 +1,140 @@
+using System.Text;
+using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Core.Overlay;
+
+namespace BuckshotAdvisor.Overlay;
+
+// Usage:
+//   BuckshotAdvisor.Overlay --stdin        advice as JSON lines on standard input (how the advisor runs it)
+//   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
+//   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
+//   add --theme plain to any of these for the original flat look
+// Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
+internal static class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+
+        // "--theme plain" (anywhere) switches back to the original flat panel.
+        int themeAt = Array.IndexOf(args, "--theme");
+        if (themeAt >= 0)
+        {
+            OverlayPainter.Theme = OverlayTheme.Named(themeAt + 1 < args.Length ? args[themeAt + 1] : null);
+            args = args.Where((_, i) => i != themeAt && i != themeAt + 1).ToArray();
+        }
+
+        using var form = new OverlayForm();
+        IDisposable? source = null;
+        string mode = args.Length > 0 ? args[0] : "--demo";
+        switch (mode)
+        {
+            case "--stdin": form.Shown += (_, _) => StartStdin(form); break;
+            case "--demo": form.Shown += (_, _) => StartDemo(form); break;
+            case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
+            default:
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
+                return 1;
+        }
+        using (source) Application.Run(form);
+        // Tells the advisor the player asked to quit, so it stops too instead of reopening the window.
+        return form.QuitByUser ? OverlayProcessSink.QuitByUserExitCode : 0;
+    }
+
+    /// <summary>Reads messages from the advisor until it says quit or goes away (EOF), then closes.</summary>
+    private static void StartStdin(OverlayForm form) => StartBackground("overlay stdin", () =>
+    {
+        // UTF-8 regardless of console code page; a BOM, if the writer sends one, is skipped.
+        using var input = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8);
+        try
+        {
+            while (input.ReadLine() is { } line)
+            {
+                if (OverlayMessage.TryParse(line) is not { } m) continue;
+                if (m.Type == OverlayMessage.QuitType) break;
+                form.Post(m);
+            }
+        }
+        catch (IOException) { /* pipe broken: the advisor died */ }
+        form.CloseSoon();
+    });
+
+    /// <summary>Shows each example for 3 s, round and round. Each is solved once and then reused.</summary>
+    private static void StartDemo(OverlayForm form) => StartBackground("overlay demo", () =>
+    {
+        var solved = new Advice?[DemoStates.Length];
+        for (int i = 0; ; i = (i + 1) % DemoStates.Length)
+        {
+            solved[i] ??= Advice.Solve(StateDto.Parse(DemoStates[i]), 300);
+            form.ShowAdvice(solved[i]!);
+            Thread.Sleep(3000);
+        }
+    });
+
+    /// <summary>Solves the file now and again after each change (debounced: editors save in bursts).</summary>
+    private static IDisposable WatchFile(OverlayForm form, string path)
+    {
+        var gate = new object();
+        void Solve()
+        {
+            lock (gate) // one solve at a time; a burst of changes queues behind it
+            {
+                try { form.ShowAdvice(Advice.Solve(StateDto.Parse(File.ReadAllText(path)))); }
+                catch (Exception e) { form.ShowStatus($"{Path.GetFileName(path)}: {e.Message}"); }
+            }
+        }
+
+        var debounce = new System.Threading.Timer(_ => Solve());
+        var watcher = new FileSystemWatcher(Path.GetDirectoryName(path)!, Path.GetFileName(path))
+        {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
+        };
+        void Changed(object? _, FileSystemEventArgs __) => debounce.Change(150, Timeout.Infinite);
+        watcher.Changed += Changed;
+        watcher.Created += Changed;
+        watcher.Renamed += (s, e) => Changed(s, e); // editors that save by renaming a temp file
+        watcher.EnableRaisingEvents = true;
+        form.Shown += (_, _) => debounce.Change(0, Timeout.Infinite);
+        return new Disposables(watcher, debounce);
+    }
+
+    private static void StartBackground(string name, Action work) =>
+        new Thread(() => work()) { IsBackground = true, Name = name }.Start();
+
+    private sealed class Disposables(params IDisposable[] items) : IDisposable
+    {
+        public void Dispose() { foreach (var d in items) d.Dispose(); }
+    }
+
+    // Example positions for --demo, in the same JSON the bridge sends (see README.md).
+    private static readonly string[] DemoStates =
+    [
+        """
+        { "live": 2, "blank": 2, "known": ["Unknown", "Unknown", "Blank", "Unknown"],
+          "playerHp": 2, "dealerHp": 3, "maxHp": 4,
+          "playerItems": { "MagnifyingGlass": 1, "Handsaw": 1, "Beer": 1 },
+          "dealerItems": { "Cigarettes": 1, "Handcuffs": 1 }, "turn": "Player" }
+        """,
+        """
+        { "live": 3, "blank": 1, "known": ["Live", "Unknown", "Unknown", "Unknown"],
+          "playerHp": 3, "dealerHp": 2, "maxHp": 4,
+          "playerItems": { "Handsaw": 1, "Cigarettes": 1 },
+          "dealerItems": { "Beer": 1 }, "turn": "Player" }
+        """,
+        """
+        { "live": 1, "blank": 3, "known": ["Unknown", "Blank", "Unknown", "Unknown"],
+          "playerHp": 2, "dealerHp": 4, "maxHp": 4,
+          "playerItems": { "Inverter": 1, "BurnerPhone": 1 },
+          "dealerItems": { "MagnifyingGlass": 1, "Handsaw": 1 }, "turn": "Player" }
+        """,
+        """
+        { "live": 2, "blank": 1, "known": ["Unknown", "Unknown", "Unknown"],
+          "playerHp": 1, "dealerHp": 3, "maxHp": 4,
+          "playerItems": { "Beer": 1 },
+          "dealerItems": { "Handsaw": 1, "MagnifyingGlass": 1 }, "turn": "Dealer" }
+        """,
+    ];
+}

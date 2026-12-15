@@ -1,0 +1,93 @@
+using System.Text.Json;
+using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Core.Bridge;
+
+namespace BuckshotAdvisor.Tests;
+
+public class BridgeMessageTests
+{
+    [Fact]
+    public void ParsesLoadAsSentByTheBridge()
+    {
+        // Exactly the shape advisor_bridge.gd produces (Godot keeps dictionary insertion order).
+        var msg = BridgeJson.Parse("""
+            {"type":"load","live":3,"blank":2,"playerHp":4,"dealerHp":4,"maxHp":4,
+             "playerItems":{"Beer":2,"Handsaw":1},"dealerItems":{"Cigarettes":1}}
+            """);
+
+        var load = Assert.IsType<LoadMessage>(msg);
+        Assert.Equal(3, load.Live);
+        Assert.Equal(2, load.Blank);
+        Assert.Equal(2, load.PlayerItems[Item.Beer]);
+        Assert.Equal(1, load.DealerItems[Item.Cigarettes]);
+    }
+
+    [Fact]
+    public void TypeFieldDoesNotHaveToComeFirst()
+    {
+        var msg = BridgeJson.Parse("""{"side":"Dealer","type":"turn"}""");
+        Assert.Equal(new TurnMessage(Side.Dealer), msg);
+    }
+
+    [Theory]
+    [MemberData(nameof(SimpleMessages))]
+    public void SimpleMessagesRoundTrip(BridgeMessage original)
+    {
+        string line = BridgeJson.Serialize(original);
+        Assert.DoesNotContain('\n', line);
+        Assert.Equal(original, BridgeJson.Parse(line));
+    }
+
+    public static TheoryData<BridgeMessage> SimpleMessages() => new()
+    {
+        new HelloMessage(1, "singleplayer"),
+        new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 2),
+        new EjectMessage(Side.Dealer, Shell.Blank),
+        new EjectMessage(Side.Player, null),
+        new RevealMessage(3, Shell.Live, Item.BurnerPhone),
+        new InvertMessage(Side.Player),
+        new ItemMessage(Side.Player, Item.Adrenaline, Stolen: Item.Handsaw),
+        new ItemMessage(Side.Dealer, Item.ExpiredMedicine, Medicine: MedicineResult.Hurt),
+        new TurnMessage(Side.Player),
+    };
+
+    [Fact]
+    public void StateRoundTrips()
+    {
+        var original = new StateMessage(3, 1, 4,
+            new() { [Item.MagnifyingGlass] = 1 }, new() { [Item.Inverter] = 2 },
+            PlayerCuffed: false, DealerCuffed: true, SawActive: true);
+
+        var back = Assert.IsType<StateMessage>(BridgeJson.Parse(BridgeJson.Serialize(original)));
+
+        Assert.Equal((3, 1, 4), (back.PlayerHp, back.DealerHp, back.MaxHp));
+        Assert.Equal(original.PlayerItems, back.PlayerItems);
+        Assert.Equal(original.DealerItems, back.DealerItems);
+        Assert.True(back.DealerCuffed);
+        Assert.True(back.SawActive);
+    }
+
+    [Fact]
+    public void WritesTheTypeAndCamelCaseNames()
+    {
+        string line = BridgeJson.Serialize(new ShotMessage(Side.Dealer, Side.Player, Shell.Blank, 0));
+        Assert.Equal("""{"type":"shot","shooter":"Dealer","target":"Player","result":"Blank","damage":0}""", line);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("""{"type":"teleport"}""")]
+    [InlineData("""{"live":3}""")]
+    [InlineData("""{"type":"shot","result":"Purple"}""")]
+    public void BadLinesAreRejectedWithoutThrowing(string line)
+    {
+        Assert.False(BridgeJson.TryParse(line, out var msg, out var error));
+        Assert.Null(msg);
+        Assert.False(string.IsNullOrEmpty(error));
+    }
+
+    [Fact]
+    public void ParseThrowsJsonExceptionForBadInput() =>
+        Assert.ThrowsAny<JsonException>(() => BridgeJson.Parse("""{"type":"turn","side":7.5}"""));
+}
