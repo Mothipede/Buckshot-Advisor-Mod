@@ -1,0 +1,59 @@
+namespace BuckshotAdvisor.Core.Overlay;
+
+/// <summary>
+/// What any advice display shows, already worded: the desktop overlay paints it today, and an
+/// in-game renderer (e.g. drawn by the bridge script inside Buckshot Roulette) can draw the same
+/// card from its JSON without knowing anything about the solver. Only words and numbers live here;
+/// colours, fonts and shapes belong to whoever draws it.
+/// </summary>
+public sealed record AdviceCard
+{
+    /// <summary>True on the dealer's turn: the card shows what the dealer will probably do.</summary>
+    public bool DealersTurn { get; init; }
+    /// <summary>Big top line: the move to make.</summary>
+    public string Headline { get; init; } = "";
+    /// <summary>Your chance of winning after the headline move, 0 to 1. Null when there's no move.</summary>
+    public double? WinChance { get; init; }
+    /// <summary>"73%" or "".</summary>
+    public string WinPercent { get; init; } = "";
+    /// <summary>How sure the number is: "exact" or "~2 shots ahead".</summary>
+    public string Certainty { get; init; } = "";
+    public Outlook Outlook { get; init; }
+
+    /// <summary>Chance the chambered shell is live, 0 to 1, and its line, e.g. "Next shell: 67% live".</summary>
+    public double ChanceLive { get; init; }
+    public string ShellLine { get; init; } = "";
+    /// <summary>"2 live · 1 blank".</summary>
+    public string CountLine { get; init; } = "";
+    /// <summary>One entry per shell left, chambered first.</summary>
+    public IReadOnlyList<ShellKnowledge> Shells { get; init; } = [];
+
+    public int PlayerHp { get; init; }
+    public int DealerHp { get; init; }
+    public int MaxHp { get; init; }
+
+    /// <summary>The runner-up moves, worded "Shoot yourself  41%".</summary>
+    public IReadOnlyList<string> Alternatives { get; init; } = [];
+
+    public static AdviceCard From(Advice a)
+    {
+        var best = a.Best;
+        return new AdviceCard
+        {
+            DealersTurn = a.Turn == Side.Dealer,
+            Headline = AdviceText.Headline(a),
+            WinChance = best?.WinChance,
+            WinPercent = best == null ? "" : AdviceText.Percent(best.WinChance),
+            Certainty = best == null ? "" : AdviceText.Certainty(a),
+            Outlook = best == null ? Outlook.Even : AdviceText.OutlookOf(best.WinChance),
+            ChanceLive = a.ChanceLive,
+            ShellLine = AdviceText.ShellLine(a),
+            CountLine = AdviceText.CountLine(a),
+            Shells = a.Shells,
+            PlayerHp = a.PlayerHp,
+            DealerHp = a.DealerHp,
+            MaxHp = a.MaxHp,
+            Alternatives = AdviceText.Alternatives(a).Take(2).ToArray(),
+        };
+    }
+}

@@ -26,9 +26,12 @@ public static class AdviceText
     public static string WinLine(Advice a)
     {
         if (a.Best is not { } b) return "";
-        string sure = a.Exact ? "exact" : $"~{a.Depth} shot{(a.Depth == 1 ? "" : "s")} ahead";
-        return $"Win {Percent(b.WinChance)} ({sure})";
+        return $"Win {Percent(b.WinChance)} ({Certainty(a)})";
     }
+
+    /// <summary>How sure the win chance is: "exact" or "~2 shots ahead".</summary>
+    public static string Certainty(Advice a) =>
+        a.Exact ? "exact" : $"~{a.Depth} shot{(a.Depth == 1 ? "" : "s")} ahead";
 
     /// <summary>"Next shell: 67% live" with notes for inverter / handsaw.</summary>
     public static string ShellLine(Advice a)

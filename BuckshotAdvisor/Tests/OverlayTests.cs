@@ -95,4 +95,35 @@ public class OverlayTests
         sink.ShowStatus("hello"); // must not throw
         sink.ShowAdvice(new Advice());
     }
+
+    [Fact]
+    public void CardHoldsEverythingADisplayDraws()
+    {
+        var a = new Advice
+        {
+            Turn = Side.Player,
+            Options = [new("Shoot the dealer", 0.734), new("Shoot yourself", 0.41), new("Use Beer", 0.30), new("x", 0.1)],
+            ChanceLive = 0.5, Live = 1, Blank = 1,
+            Shells = [ShellKnowledge.Unknown, ShellKnowledge.Live],
+            PlayerHp = 2, DealerHp = 3, MaxHp = 4, Exact = true,
+        };
+        var c = AdviceCard.From(a);
+        Assert.False(c.DealersTurn);
+        Assert.Equal("Shoot the dealer", c.Headline);
+        Assert.Equal(("73%", "exact", Outlook.Good), (c.WinPercent, c.Certainty, c.Outlook));
+        Assert.Equal(0.734, c.WinChance);
+        Assert.Equal("Next shell: 50% live", c.ShellLine);
+        Assert.Equal((2, 3, 4), (c.PlayerHp, c.DealerHp, c.MaxHp));
+        Assert.Equal(["Shoot yourself  41%", "Use Beer  30%"], c.Alternatives);
+        Assert.Equal(a.Shells, c.Shells);
+    }
+
+    [Fact]
+    public void CardForNoMoveHasNoWinChance()
+    {
+        var c = AdviceCard.From(new Advice());
+        Assert.Null(c.WinChance);
+        Assert.Equal("", c.WinPercent);
+        Assert.Empty(c.Alternatives);
+    }
 }
