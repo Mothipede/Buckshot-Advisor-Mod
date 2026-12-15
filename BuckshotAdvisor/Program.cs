@@ -1,10 +1,42 @@
+using BuckshotAdvisor.Cli;
 using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Core.Bridge;
 
 // Usage:
-//   BuckshotAdvisor                 -> runs a built-in example
-//   BuckshotAdvisor state.json      -> rates the moves for that state
-//   type state.json | BuckshotAdvisor -   -> reads the state from standard input
-// The JSON format is the same one the in-game bridge will send (see README.md).
+//   BuckshotAdvisor                          -> runs a built-in example
+//   BuckshotAdvisor state.json               -> rates the moves for that state
+//   type state.json | BuckshotAdvisor -      -> reads the state from standard input
+//   BuckshotAdvisor install [gameFolder]     -> puts the bridge script into the game
+//   BuckshotAdvisor uninstall [gameFolder]   -> takes it out again
+//   BuckshotAdvisor live [--port N]          -> advice while you play
+//   BuckshotAdvisor simulate script.jsonl [--port N] [--delay ms]
+//                                            -> plays a recorded game into `live` (no game needed)
+
+// After the command: "--name value" options, and everything else in order.
+var options = new Dictionary<string, string>();
+var positional = new List<string>();
+for (int i = 1; i < args.Length; i++)
+{
+    if (args[i].StartsWith("--") && i + 1 < args.Length) options[args[i]] = args[++i];
+    else positional.Add(args[i]);
+}
+string? Option(string name) => options.GetValueOrDefault(name);
+int port = int.TryParse(Option("--port"), out int p) ? p : BridgeListener.DefaultPort;
+
+switch (args.FirstOrDefault())
+{
+    case "install": return InstallCommands.Install(positional.FirstOrDefault());
+    case "uninstall": return InstallCommands.Uninstall(positional.FirstOrDefault());
+    case "live": return await LiveMode.RunAsync(port);
+    case "simulate":
+        if (positional.FirstOrDefault() is not { } script)
+        {
+            Console.Error.WriteLine("Usage: BuckshotAdvisor simulate script.jsonl [--port N] [--delay ms]");
+            return 1;
+        }
+        int delay = int.TryParse(Option("--delay"), out int d) ? d : 400;
+        return await SimulateCommand.RunAsync(script, port, delay);
+}
 
 string json = args.Length switch
 {
