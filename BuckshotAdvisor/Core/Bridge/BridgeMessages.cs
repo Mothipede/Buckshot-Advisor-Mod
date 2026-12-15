@@ -80,7 +80,8 @@ public sealed record StateMessage(
 /// <summary>Reads and writes bridge messages as single JSON lines.</summary>
 public static class BridgeJson
 {
-    public const int ProtocolVersion = 1;
+    /// <summary>The bridge's version. 2 also reads advice cards back and draws them in game.</summary>
+    public const int ProtocolVersion = 2;
 
     public static readonly JsonSerializerOptions Options = new()
     {

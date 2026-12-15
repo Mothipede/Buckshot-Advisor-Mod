@@ -14,6 +14,10 @@
 # Singleplayer only. Multiplayer uses different scripts (and up to 4 players); there the bridge
 # says hello with mode "unsupported" and stays quiet.
 #
+# The advisor answers with advice lines ({"type":"card",...} / {"type":"status",...}, the same
+# card its overlay window shows), which the bridge draws in a small panel in the top-right
+# corner of the game. F8 shows/hides it. The panel ignores the mouse, so it never blocks the table.
+#
 # Safety: GDScript has no try/catch, so every lookup goes through get() and is_instance_valid(),
 # nothing here calls game functions that change state, and sending never blocks the game.
 extends Node
@@ -21,7 +25,7 @@ extends Node
 const HOST := "127.0.0.1"
 const PORT := 47615
 const RETRY_SECONDS := 2.0
-const PROTOCOL_VERSION := 1
+const PROTOCOL_VERSION := 2     # 2: also reads advice lines back and draws them in game
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
 
@@ -84,6 +88,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_rm):
 		_observe(delta)
 	_flush()
+	_update_panel_visibility()
 
 
 # =============================================================================================
@@ -97,15 +102,19 @@ func _update_connection(delta: float) -> void:
 		if not _was_connected:
 			_was_connected = true
 			_outbox.clear()
+			_inbox.clear()
 			_queue(_hello())
 			for line in _since_load:
 				_queue(line)
 			_last_state = ""        # resend the current table and turn too
 			_desk_visible = false
+		_receive()
 		return
 	if status == StreamPeerTCP.STATUS_CONNECTING:
 		return
 	# Not connected (never was, refused, or the advisor closed).
+	if _was_connected:
+		_clear_panel()  # its advice would go stale
 	_was_connected = false
 	_retry_in -= delta
 	if _retry_in <= 0.0:
@@ -149,6 +158,7 @@ func _flush() -> void:
 
 func _drop_connection() -> void:
 	_outbox.clear()
+	_clear_panel()
 	_was_connected = false
 	_peer.disconnect_from_host()
 	_retry_in = RETRY_SECONDS
@@ -202,6 +212,7 @@ func _update_game_nodes(delta: float) -> void:
 	_shell_count = _sequence_size()
 	_read_table()
 	_last_state = ""
+	_panel_has_content = false  # a new table: the last game's advice no longer applies
 	_desk_visible = false
 	_pending_shot = {}
 	_beer_by = ""
@@ -515,3 +526,225 @@ func _max_hp() -> int:
 	if rounds is Array and rounds.size() > 0 and rounds[0] != null:
 		return int(rounds[0].get("startingHealth"))
 	return max(_hp("Player"), _hp("Dealer"))
+
+
+# =============================================================================================
+# Advice from the advisor, drawn inside the game.
+# Lines are {"type":"card","card":{...},"howItWorks":[...]} (the overlay window's AdviceCard,
+# see Core/Bridge/InGameAdviceSink.cs) or {"type":"status","status":"..."}. Everything here only
+# builds plain Control nodes on our own CanvasLayer; nothing touches the game's nodes.
+# =============================================================================================
+
+const PANEL_LAYER := 100         # above the game's own UI
+const PANEL_TOGGLE_KEY := KEY_F8
+const INFO_TOGGLE_KEY := KEY_F9
+const MAX_INBOX := 256 * 1024    # bytes; a line longer than this is garbage, throw it away
+const PANEL_WIDTH := 300.0
+const COLOUR_LIVE := Color(0.85, 0.16, 0.12)
+const COLOUR_BLANK := Color(0.2, 0.42, 0.9)
+const COLOUR_UNKNOWN := Color(0.42, 0.42, 0.42)
+const COLOUR_TEXT := Color(0.95, 0.92, 0.85)
+const COLOUR_DIM := Color(0.68, 0.64, 0.58)
+
+var _inbox := PackedByteArray()
+var _panel_layer: CanvasLayer
+var _panel: PanelContainer
+var _heading_label: Label
+var _move_label: Label
+var _odds_label: Label
+var _shell_row: HBoxContainer
+var _others_label: Label
+var _info_label: Label
+var _panel_has_content := false
+var _panel_hidden_by_player := false
+
+
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	if event.keycode == PANEL_TOGGLE_KEY:
+		_panel_hidden_by_player = not _panel_hidden_by_player
+	elif event.keycode == INFO_TOGGLE_KEY and is_instance_valid(_info_label):
+		_info_label.visible = not _info_label.visible and _info_label.text != ""
+
+
+# Reads whatever the advisor has sent, without ever waiting.
+func _receive() -> void:
+	var available := _peer.get_available_bytes()
+	if available <= 0:
+		return
+	var result: Array = _peer.get_partial_data(available)
+	if result[0] != OK:
+		return
+	_inbox.append_array(result[1])
+	while true:
+		var end := _inbox.find(10)  # "\n"
+		if end < 0:
+			break
+		var line := _inbox.slice(0, end).get_string_from_utf8()
+		_inbox = _inbox.slice(end + 1)
+		_on_advisor_line(line)
+	if _inbox.size() > MAX_INBOX:
+		_inbox.clear()
+
+
+func _on_advisor_line(line: String) -> void:
+	var json := JSON.new()
+	if json.parse(line) != OK:
+		return
+	var data = json.data
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	match str(data.get("type", "")):
+		"card":
+			var card = data.get("card")
+			if typeof(card) == TYPE_DICTIONARY:
+				_show_card(card, data.get("howItWorks", []))
+		"status":
+			_show_status(str(data.get("status", "")))
+
+
+# The overlay window's own card (Core/Overlay/AdviceCard.cs), already worded: both displays say
+# the same thing.
+func _show_card(card: Dictionary, how_it_works) -> void:
+	_ensure_panel()
+	_heading_label.text = str(card.get("headlineLabel", "")).to_upper()
+	_move_label.text = str(card.get("headline", ""))
+	var odds := PackedStringArray()
+	if str(card.get("winPercent", "")) != "":
+		odds.append("You win %s (%s)" % [str(card.get("winPercent", "")), str(card.get("certainty", ""))])
+	if str(card.get("shellLine", "")) != "":
+		odds.append(str(card.get("shellLine", "")))
+	_odds_label.text = "\n".join(odds)
+	_odds_label.visible = not odds.is_empty()
+
+	# Runner-up moves, worded as what would happen, not as advice.
+	var lines := PackedStringArray()
+	var alternatives = card.get("alternatives", [])
+	if typeof(alternatives) == TYPE_ARRAY:
+		for alternative in alternatives:
+			if typeof(alternative) == TYPE_DICTIONARY:
+				lines.append("%s: %s" % [str(alternative.get("move", "")), str(alternative.get("winPercent", ""))])
+	if not lines.is_empty():
+		lines.insert(0, str(card.get("alternativesHeading", "")) + ":")
+	_others_label.text = "\n".join(lines)
+	_others_label.visible = not lines.is_empty()
+
+	if typeof(how_it_works) == TYPE_ARRAY and not how_it_works.is_empty():
+		var paragraphs := PackedStringArray()
+		for paragraph in how_it_works:
+			paragraphs.append(str(paragraph))
+		_info_label.text = "\n\n".join(paragraphs)
+	else:
+		_info_label.text = ""
+		_info_label.visible = false
+
+	_fill_shells(card.get("shells", []))
+	_panel_has_content = true
+
+
+func _show_status(text: String) -> void:
+	_ensure_panel()
+	_heading_label.text = "BUCKSHOT ADVISOR"
+	_move_label.text = text
+	_odds_label.visible = false
+	_others_label.visible = false
+	_info_label.visible = false
+	_fill_shells([])
+	_panel_has_content = text != ""
+
+
+func _clear_panel() -> void:
+	_panel_has_content = false
+	_inbox.clear()
+
+
+# One small bar per shell, chambered shell first: red live, blue blank, grey unknown. The card's
+# shells are already worked out (seen, or the only thing the counts allow).
+func _fill_shells(shells) -> void:
+	for child in _shell_row.get_children():
+		child.queue_free()
+	var count := 0
+	if typeof(shells) == TYPE_ARRAY:
+		for shell in shells:
+			var bar := ColorRect.new()
+			match str(shell):
+				"Live": bar.color = COLOUR_LIVE
+				"Blank": bar.color = COLOUR_BLANK
+				_: bar.color = COLOUR_UNKNOWN
+			bar.custom_minimum_size = Vector2(12, 26)
+			bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_shell_row.add_child(bar)
+			count += 1
+	_shell_row.visible = count > 0
+
+func _update_panel_visibility() -> void:
+	if not is_instance_valid(_panel):
+		return
+	# Only at the table: on the main menu there is nothing to advise.
+	_panel.visible = _panel_has_content and _was_connected and is_instance_valid(_rm) and not _panel_hidden_by_player
+
+
+func _ensure_panel() -> void:
+	if is_instance_valid(_panel):
+		return
+	_panel_layer = CanvasLayer.new()
+	_panel_layer.layer = PANEL_LAYER
+	add_child(_panel_layer)
+
+	_panel = PanelContainer.new()
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.06, 0.05, 0.05, 0.85)
+	style.border_color = Color(0.55, 0.1, 0.07, 0.95)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(4)
+	style.set_content_margin_all(12)
+	_panel.add_theme_stylebox_override("panel", style)
+	# Pinned to the top-right corner, growing left and down as the text needs.
+	_panel.anchor_left = 1.0
+	_panel.anchor_right = 1.0
+	_panel.anchor_top = 0.0
+	_panel.anchor_bottom = 0.0
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_panel.grow_vertical = Control.GROW_DIRECTION_END
+	_panel.offset_right = -16.0
+	_panel.offset_left = -16.0 - PANEL_WIDTH
+	_panel.offset_top = 16.0
+	_panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
+	_panel_layer.add_child(_panel)
+
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 6)
+	_panel.add_child(box)
+
+	_heading_label = _make_label(box, 12, COLOUR_DIM, false)
+	_move_label = _make_label(box, 22, COLOUR_TEXT, true)
+	_odds_label = _make_label(box, 15, COLOUR_TEXT, false)
+	_shell_row = HBoxContainer.new()
+	_shell_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shell_row.add_theme_constant_override("separation", 4)
+	box.add_child(_shell_row)
+	_others_label = _make_label(box, 13, COLOUR_DIM, false)
+	_info_label = _make_label(box, 12, COLOUR_DIM, false)
+	_info_label.visible = false
+	var hint := _make_label(box, 11, COLOUR_DIM, false)
+	hint.text = "F8 hide  |  F9 how the numbers work"
+
+
+func _make_label(parent: Control, size: int, colour: Color, bold: bool) -> Label:
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size = Vector2(PANEL_WIDTH - 24.0, 0)
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", colour)
+	if bold:
+		# The default font has no bold face; an outline in the same colour thickens the strokes.
+		label.add_theme_constant_override("outline_size", 3)
+		label.add_theme_color_override("font_outline_color", colour)
+	parent.add_child(label)
+	return label
+
