@@ -147,7 +147,7 @@ phone result from the text on screen. Multiplayer isn't supported: there the bri
 A small see-through panel in a corner of the screen, on top of the game: the move to make, your
 chance of winning, the chance the next shell is live and what you know about each shell. It never
 takes focus from the game. It only redraws when the advice changes,
-so it costs nothing while you think.
+plus a short animation after each change, so it costs next to nothing while you think.
 
 - **Buttons:** **i** explains why each move gets its win chance (what can happen, how likely, and
   your chance after each) and what the percentages mean; **v** expands the panel to show the
@@ -167,6 +167,8 @@ so it costs nothing while you think.
   phosphor text with scanlines, your and the dealer's charges as lightning bolts, shells drawn as
   shotgun shells (red live, blue blank, dark "?" unknown, arrow under the chambered one). It's all
   drawn in code with the free VT323 font (SIL Open Font License, `Overlay/Fonts/`); no game assets.
+  Small touches: the box glides to its new size and the text prints in, the charges flare when
+  you expand, "Waiting..." dots hop in turn, and the corner screws are turned every which way.
   Add `--theme plain` for the original flat panel.
 - **Other renderers:** `AdviceCard` (in `Core/Overlay/`) is the advice already worded, with no
   colours or fonts. The overlay paints it; an in-game display could draw the same card.

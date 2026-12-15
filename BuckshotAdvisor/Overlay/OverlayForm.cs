@@ -11,7 +11,10 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// <summary>
 /// The overlay window: borderless, topmost, never focused, not in the taskbar or
 /// Alt+Tab. It is a layered window whose pixels come from <see cref="OverlayPainter"/> through
-/// UpdateLayeredWindow, so it only redraws when new content arrives and costs nothing when idle.
+/// UpdateLayeredWindow. It redraws when new content arrives, plus a short animation after each
+/// change (the box glides to its new size, the text prints in, the charges flare on expand). The
+/// only steady animation is the hopping dots of a "Waiting..." message, at a low frame rate.
+/// Otherwise no timer runs, so it costs nothing while idle.
 /// Its buttons (info, expand, minimize to a small tab) can be clicked without taking focus from the game; everything
 /// else is on global hotkeys. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus"/> and <see cref="Post"/> may be called from any thread.
@@ -26,7 +29,16 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private Corner _corner = Corner.TopRight;
     private PanelView _view;
     private IReadOnlyList<MoveExplanation> _explanations = [];
-    private int _paintedWidth;
+    private PanelImage? _panel;
+
+    // ---- animation state ----
+    private const int GlideMs = 170, RevealMs = 260, BloomStartMs = 120, BloomMs = 650;
+    private const int FastFrameMs = 15, DotsFrameMs = 90;
+    private readonly System.Windows.Forms.Timer _timer = new();
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    private long _animStart = -1_000_000;
+    private SizeF _fromSize, _shownSize;
+    private bool _bloom;
 
     public OverlayForm()
     {
@@ -35,6 +47,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.None; // we scale by hand from DeviceDpi
         Text = "Buckshot Advisor";
+        _timer.Tick += (_, _) => Tick();
     }
 
     protected override CreateParams CreateParams
@@ -51,17 +64,36 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     // ---- content, callable from any thread ----
 
-    public void ShowAdvice(Advice advice) => OnUi(() => { _advice = advice; _explanations = []; Render(); });
+    public void ShowAdvice(Advice advice) => OnUi(() =>
+    {
+        // The same advice again (e.g. resent after a reconnect) shouldn't replay the animation.
+        string key = OverlayMessage.ForAdvice(advice).ToLine();
+        if (key == _shownKey) return;
+        _shownKey = key;
+        _advice = advice;
+        _explanations = [];
+        Render(Animate.Change);
+    });
+
+    private string? _shownKey;
 
     /// <summary>Keeps the explanations if they are for the advice on screen (they arrive a moment later).</summary>
     public void ShowExplanations(IReadOnlyList<MoveExplanation> explanations) => OnUi(() =>
     {
         if (_advice?.Best is not { } best || explanations.Count == 0 || explanations[0].Move != best.Move) return;
         _explanations = explanations;
-        if (_view.Info) Render();
+        if (_view.Info) Render(Animate.Change);
     });
 
-    public void ShowStatus(string message) => OnUi(() => { _advice = null; _explanations = []; _status = message; Render(); });
+    public void ShowStatus(string message) => OnUi(() =>
+    {
+        if (_advice == null && message == _status && _panel != null) return; // already showing it
+        _shownKey = null;
+        _advice = null;
+        _explanations = [];
+        _status = message;
+        Render(Animate.Change);
+    });
 
     /// <summary>Acts on one message from the advisor.</summary>
     public void Post(OverlayMessage m)
@@ -92,14 +124,95 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     private float DpiScale => Math.Max(1f, DeviceDpi / 96f);
 
-    /// <summary>Paints the current content and puts it on screen in the chosen corner.</summary>
-    private void Render()
+    private enum Animate { None, Change, Expand }
+
+    /// <summary>
+    /// Repaints the content for the current state. With <paramref name="animate"/>, the box glides
+    /// from its old size and the text prints in top to bottom (and on expand, the charges flare);
+    /// without, the new picture just appears (first show, corner or DPI change).
+    /// </summary>
+    private void Render(Animate animate = Animate.None)
     {
         if (!IsHandleCreated || !Visible) return; // redrawn when shown again
-        using var bmp = _advice != null ? OverlayPainter.PaintAdvice(_advice, _explanations, _view, DpiScale) : OverlayPainter.PaintStatus(_status, _view, DpiScale);
-        _paintedWidth = bmp.Width;
-        Present(bmp, CornerPosition(bmp.Size));
+        bool wasShown = _panel != null;
+        Repaint();
+        if (animate == Animate.None || !wasShown)
+        {
+            _animStart = -1_000_000;
+            _shownSize = _panel!.Size;
+        }
+        else
+        {
+            _fromSize = _shownSize;
+            _animStart = _clock.ElapsedMilliseconds;
+            _bloom = animate == Animate.Expand;
+        }
+        Tick();
     }
+
+    private void Repaint(float bloom = 0)
+    {
+        _panel?.Dispose();
+        _panel = OverlayPainter.Paint(_advice, _status, _explanations, _view, DpiScale, new Effects(bloom, _clock.Elapsed.TotalSeconds));
+    }
+
+    /// <summary>One animation frame; also schedules the next one, or stops the timer when nothing moves.</summary>
+    private void Tick()
+    {
+        if (_panel == null || !Visible) { _timer.Stop(); return; }
+        long t = _clock.ElapsedMilliseconds - _animStart;
+
+        bool blooming = _bloom && t < BloomStartMs + BloomMs;
+        bool dots = _advice == null && !_view.Minimized && !_view.Info && OverlayPainter.HasWaitingDots(_status);
+        if (blooming && t >= BloomStartMs)
+            Repaint((float)Math.Sin(Math.PI * (t - BloomStartMs) / BloomMs));
+        else if (_bloom && !blooming) { _bloom = false; Repaint(); }
+        else if (dots && t > RevealMs) Repaint();
+
+        float glide = EaseOut(t / (float)GlideMs);
+        _shownSize = new SizeF(Lerp(_fromSize.Width, _panel.Size.Width, glide), Lerp(_fromSize.Height, _panel.Size.Height, glide));
+        float reveal = EaseOut(t / (float)RevealMs);
+
+        using (var frame = ComposeFrame(Size.Round(_shownSize), reveal))
+            Present(frame, CornerPosition(frame.Size));
+
+        bool moving = t < Math.Max(GlideMs, RevealMs) || blooming;
+        if (moving || dots)
+        {
+            _timer.Interval = moving ? FastFrameMs : DotsFrameMs;
+            _timer.Start();
+        }
+        else _timer.Stop();
+    }
+
+    /// <summary>The frame and screen at <paramref name="size"/>, with the content printed in up to <paramref name="reveal"/>.</summary>
+    private Bitmap ComposeFrame(Size size, float reveal)
+    {
+        var frame = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), PixelFormat.Format32bppPArgb);
+        using var g = Graphics.FromImage(frame);
+        g.Clear(Color.Transparent);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        OverlayPainter.DrawChrome(g, frame.Size, _panel!.Tab, DpiScale);
+
+        var screen = OverlayPainter.ScreenRect(frame.Size, _panel.Tab, DpiScale);
+        if (reveal < 1) screen.Height = Math.Clamp(_panel.Size.Height * reveal - screen.Y, 0, screen.Height); // prints in, top to bottom
+        g.SetClip(screen);
+        if (reveal >= 1)
+        {
+            g.DrawImageUnscaled(_panel.Content, 0, 0);
+        }
+        else
+        {
+            using var fade = new ImageAttributes();
+            fade.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Clamp(reveal * 1.5f, 0, 1) });
+            var all = new Rectangle(Point.Empty, _panel.Size);
+            g.DrawImage(_panel.Content, all, 0, 0, all.Width, all.Height, GraphicsUnit.Pixel, fade);
+        }
+        return frame;
+    }
+
+    private static float EaseOut(float p) { p = Math.Clamp(p, 0, 1); return 1 - (1 - p) * (1 - p) * (1 - p); }
+    private static float Lerp(float a, float b, float p) => a + (b - a) * p;
 
     private Point CornerPosition(Size size)
     {
@@ -175,7 +288,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_view.Minimized) return PanelButton.Minimize; // the whole tab opens it again
         foreach (var b in Enum.GetValues<PanelButton>())
         {
-            var r = OverlayPainter.ButtonRect(b, _paintedWidth, OverlayPainter.Theme, DpiScale);
+            var r = OverlayPainter.ButtonRect(b, _panel?.Size.Width ?? 0, OverlayPainter.Theme, DpiScale);
             r.Inflate(3 * DpiScale, 3 * DpiScale); // a little slack around small targets
             if (r.Contains(p)) return b;
         }
@@ -188,9 +301,12 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (e.Button != MouseButtons.Left) return;
         switch (ButtonAt(e.Location))
         {
-            case PanelButton.Info: _view = _view with { Info = !_view.Info }; Render(); break;
-            case PanelButton.Expand: _view = new PanelView(Expanded: !_view.Expanded); Render(); break;
-            case PanelButton.Minimize: _view = _view with { Minimized = !_view.Minimized }; Render(); break;
+            case PanelButton.Info: _view = _view with { Info = !_view.Info }; Render(Animate.Change); break;
+            case PanelButton.Expand:
+                _view = new PanelView(Expanded: !_view.Expanded);
+                Render(_view.Expanded ? Animate.Expand : Animate.Change);
+                break;
+            case PanelButton.Minimize: _view = _view with { Minimized = !_view.Minimized }; Render(Animate.Change); break;
         }
     }
 
@@ -214,6 +330,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     protected override void OnHandleDestroyed(EventArgs e)
     {
+        _timer.Stop();
         UnregisterHotKey(Handle, HotkeyToggle);
         UnregisterHotKey(Handle, HotkeyCorner);
         UnregisterHotKey(Handle, HotkeyQuit);
