@@ -137,7 +137,7 @@ public class LiveModeTests
             ("Waiver", "Sign the waiver."),
             ("God", "GOD"),
             ("Loading", "The dealer is loading the shotgun..."),
-            ("Items", "New items. Take yours from the briefcase."),
+            ("Items", "New items. Take yours from the box."),
             ("Loading", "The dealer is loading the shotgun..."),
         })
         {
@@ -249,7 +249,7 @@ public class LiveModeTests
             "Dealer's turn...",
             "Round 1 won. On to round 2.",
             "The dealer is loading the shotgun...",
-            "New items. Take yours from the briefcase.",
+            "New items. Take yours from the box.",
             "The dealer is loading the shotgun...",
             "New load: 1 live, 2 blank.",
         }, sink.Status);
@@ -316,6 +316,29 @@ public class LiveModeTests
     }
 
     [Fact]
+    public void TheFirstBoxOfARoundIsTakeYourItems()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(2, "singleplayer"),
+            new PhaseMessage("RoundWon", 1),
+            new PhaseMessage("Items"),
+            new PhaseMessage("God"),
+            new PhaseMessage("Items"),
+            new PhaseMessage("Loading"),
+            new PhaseMessage("Items"));
+
+        Assert.Equal(
+        new string[]
+        {
+            "Round 1 won. On to round 2.",
+            LiveMode.FirstBoxStatus,
+            "GOD",
+            LiveMode.FirstBoxStatus,
+            "The dealer is loading the shotgun...",
+            "New items. Take yours from the box.",
+        }, sink.Status);
+    }
+    [Fact]
     public void FromTheFinalRoundToTheCashAndBackToTheMenu()
     {
         var (sink, _) = Play(
@@ -337,7 +360,7 @@ public class LiveModeTests
         new string[]
         {
             "Final round. At 2 health or less the defibrillator is cut: no more healing.",
-            "New items. Take yours from the briefcase.",
+            "New items. Take yours from the box.",
             "New load: 1 live, 0 blank.",
             "You beat the dealer. Nice.",
             "Double or nothing? Your call.",

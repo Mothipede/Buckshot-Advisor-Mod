@@ -136,7 +136,7 @@ with `--no-autostart` and:
 3. Until the first load it walks you through the intro, one step at a time: "Start a singleplayer
    game.", "Go through the door.", "Walking to the table...", "Sign the waiver." (first game
    only), then "The dealer is loading the shotgun..." (or "New items. Take yours from the
-   briefcase.").
+   box.").
 4. As soon as the dealer loads the shotgun the advisor prints the counts and your best first move,
    and again on each of your turns (and after each item you use).
 5. Between loads and rounds it says what is happening instead of keeping old advice: "Round 1 won.

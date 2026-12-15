@@ -596,7 +596,7 @@ func _table_phase(through_backroom_door: bool) -> String:
 	if _sequence_size() > 0:
 		return "Table"
 	if _rm.get("lerping") == true:
-		return "Items" if _briefcase_out() else "Loading"
+		return _items_phase() if _briefcase_out() else "Loading"
 	if (_phase == "Waiver" or _phase == "God") and _waiver_signed():
 		return "Loading"
 	if _waiver_open(through_backroom_door):
@@ -626,7 +626,8 @@ func _match_phase() -> String:
 		if _phase == "DoubleOrNothing" and _batch_index() == 0:
 			return "Loading"
 		if _round < LAST_ROUND:
-			return "RoundWon"
+			# The next round's box can come out before the dealer's new health is set.
+			return _items_phase() if _briefcase_out() else "RoundWon"
 		if _saw_cash_lid and not _cash_lid_open():
 			return "Ending"
 		var brief = _rm.get("brief")
@@ -643,7 +644,14 @@ func _match_phase() -> String:
 		return "Table"
 	if _round == LAST_ROUND and _rm.get("endless") != true and _rm.get("defibCutterReady") != true:
 		return "FinalRound"
-	return "Items" if _briefcase_out() else "Loading"
+	return _items_phase() if _briefcase_out() else "Loading"
+
+
+# "Items", or "God" while the rare form from the item box is in the player's hands
+# (ItemManager.GrabSpook plays speaker_god for those few seconds).
+func _items_phase() -> String:
+	var god = _items.get("speaker_god") if is_instance_valid(_items) else null
+	return "God" if god is AudioStreamPlayer2D and god.playing else "Items"
 
 
 func _cash_lid_open() -> bool:

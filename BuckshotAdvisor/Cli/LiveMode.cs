@@ -30,6 +30,10 @@ public sealed class LiveMode(IAdviceSink sink)
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
+    /// <summary>What to say at the first item box of a new round.</summary>
+    public const string FirstBoxStatus = "Take your items from the box.";
+    private bool _afterRoundWon;
+
     /// <summary>
     /// What to show for each step of the intro and the match (see <see cref="PhaseMessage"/>), or
     /// null when there is nothing to say: at "Table" the advice takes over, and unknown names are
@@ -44,8 +48,8 @@ public sealed class LiveMode(IAdviceSink sink)
             : "The defibrillator brought you back. Go through the door.",
         "Seat" => "Walking to the table...",
         "Waiver" => "Sign the waiver.",
-        "God" => "GOD", // the waiver spells it; the game won't take it, but grants an achievement
-        "Items" => "New items. Take yours from the briefcase.",
+        "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
+        "Items" => "New items. Take yours from the box.",
         "Loading" => "The dealer is loading the shotgun...",
         "FinalRound" => "Final round. At 2 health or less the defibrillator is cut: no more healing.",
         "RoundWon" => round is { } n and >= 1 and <= 2
@@ -146,7 +150,10 @@ public sealed class LiveMode(IAdviceSink sink)
         if (message is PhaseMessage phase)
         {
             // Checked before the "unsupported" gate: the first step happens on the main menu.
-            if (PhaseStatus(phase.Phase, phase.Round) is { } status)
+            // The first box of a new round gets its own words; later boxes are "new items".
+            bool firstBox = _afterRoundWon && phase.Phase is "Items" or "God";
+            _afterRoundWon = phase.Phase == "RoundWon" || firstBox;
+            if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
             {
                 ShowStatus(status);
                 _waitForLoad = true; // the round, the match or the load is over: so is its advice

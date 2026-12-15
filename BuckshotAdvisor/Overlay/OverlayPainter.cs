@@ -59,8 +59,13 @@ internal static class OverlayPainter
     private static readonly StringFormat Wrapped = new() { Trimming = StringTrimming.EllipsisWord };
     private static readonly StringFormat RightLine = new(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Far, Trimming = StringTrimming.EllipsisCharacter };
 
-    /// <summary>Screw-slot angles, one per corner. Random per run so they never line up, like real screws.</summary>
-    private static readonly float[] ScrewAngles = Enumerable.Range(0, 4).Select(_ => Random.Shared.NextSingle() * 180f).ToArray();
+    /// <summary>
+    /// Screw-slot angles, one per corner: a random start per run, then spread so no two corners ever
+    /// line up, like real screws.
+    /// </summary>
+    private static readonly float[] ScrewAngles = SpreadAngles(Random.Shared.NextSingle() * 180f);
+
+    private static float[] SpreadAngles(float start) => [start, (start + 52) % 180, (start + 101) % 180, (start + 147) % 180];
 
     /// <summary>A horizontal strip of the screen: its height, and how to draw it into its rectangle.</summary>
     private readonly record struct Row(float Height, Action<Graphics, RectangleF> Draw);
@@ -231,13 +236,15 @@ internal static class OverlayPainter
         using var measure = Measurer();
         float rw = measure.MeasureString(right, font).Width;
         float leftWidth = Math.Max(1, width - rw - 4);
-        float h = Math.Max(font.GetHeight(96f), measure.MeasureString(left, font, (int)leftWidth, Wrapped).Height);
-        return new(h, (g, r) =>
+        float textH = Math.Max(font.GetHeight(96f), measure.MeasureString(left, font, (int)leftWidth, Wrapped).Height);
+        float gap = font.GetHeight(96f) * 0.45f; // space after each entry, so every % plainly belongs to its move
+        return new(textH + gap, (g, r) =>
         {
             using var lb = new SolidBrush(leftColor);
             using var rb = new SolidBrush(rightColor);
-            g.DrawString(right, font, rb, new RectangleF(r.X, r.Y, r.Width, font.GetHeight(96f)), RightLine);
-            g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, leftWidth, r.Height), Wrapped);
+            using var centred = new StringFormat(RightLine) { LineAlignment = StringAlignment.Center };
+            g.DrawString(right, font, rb, new RectangleF(r.X, r.Y, r.Width, textH), centred);
+            g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, leftWidth, textH), Wrapped);
         });
     }
 
