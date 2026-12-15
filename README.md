@@ -11,8 +11,10 @@ No terminal, no PowerShell, no Visual Studio, no .NET to install. Windows, Steam
 1. Download **`BuckshotAdvisorSetup.exe`** from the [Releases page](https://github.com/alexmartheze/Buckshot-Roulette-Mod/releases/latest).
 2. Double-click it and click **Install**. It finds Buckshot Roulette in your Steam libraries by
    itself (if it can't, it asks you to pick the game folder).
-3. Start Buckshot Roulette from Steam as usual. The advisor's overlay appears in a corner of the
-   screen and closes by itself when you quit the game.
+3. Start Buckshot Roulette from Steam as usual. That's it: the advisor's overlay appears in a
+   corner of the screen, with no console window, and closes by itself when you quit the game. It
+   shows only while the game is in front: minimize the game, press Win+D or Alt+Tab away and it
+   hides with it.
 
 **Hotkeys while playing:** Ctrl+Alt+O show/hide the overlay, Ctrl+Alt+P move it to another corner,
 Ctrl+Alt+Q close the advisor until the next time you start the game.
@@ -190,7 +192,8 @@ phone result from the text on screen. Multiplayer isn't supported: there the bri
 
 A small see-through panel in a corner of the screen, on top of the game: the move to make, your
 chance of winning, the chance the next shell is live and what you know about each shell. It never
-takes focus from the game. It only redraws when the advice changes,
+takes focus from the game, and it hides whenever the game isn't the window in front (until the
+game window exists it stays up, saying it's waiting). It only redraws when the advice changes,
 plus light animation (see Look below) that stops when it's minimized or hidden.
 
 - **Buttons:** **i** explains why each move gets its win chance (what can happen, how likely, and
@@ -200,7 +203,7 @@ plus light animation (see Look below) that stops when it's minimized or hidden.
 - **Shells:** red = live, blue = blank, "?" = unknown. A shell counts as known when you saw it
   (magnifier, phone) or when the counts settle it (e.g. 0 live left means every shell is blue).
 - **Hotkeys:** Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit the
-  advisor (the overlay and live mode both stop; start `live` again to bring it back).
+  advisor until the next time you start the game (with `live`, start it again).
 - **Try it without the game:** set `BuckshotAdvisor.Overlay` as the startup project and run it; it
   cycles through example positions. `--file state.json` shows a state file and updates every time
   you save it.
