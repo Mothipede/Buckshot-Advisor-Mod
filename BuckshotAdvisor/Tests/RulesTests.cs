@@ -168,3 +168,75 @@ public class PruningTests
         Assert.True(solver.Exact);
     }
 }
+
+public class RealGameCaseTests
+{
+    private static List<MoveValue> Rate(string json) => new Solver().Analyze(StateDto.Parse(json), 10_000);
+
+    [Fact]
+    public void DealerOnOneHpWithCuffsInHandIsACertainWinAndCuffsGoFirst()
+    {
+        // 4 live, 2 blank, dealer on 1 HP, you hold cuffs: shooting can't lose, because even after a blank
+        // and a dealer turn you can cuff and fire twice with at most one blank left. Cuffing first is just
+        // as certain and ends it sooner, so it is listed first.
+        var rows = Rate("""{ "live": 4, "blank": 2, "playerHp": 3, "dealerHp": 1, "maxHp": 5, "playerItems": { "Handsaw": 2, "Handcuffs": 1, "Beer": 3 }, "dealerItems": { "MagnifyingGlass": 1, "Handsaw": 1 } }""");
+        Assert.Equal(1.0, rows[0].WinChance, 12);
+        Assert.Equal(new Move(MoveKind.ShootOpponent, WithCuffs: true), rows[0].Move);
+    }
+
+    [Fact]
+    public void WithoutTheCuffsBackupItIsNotCertain()
+    {
+        var rows = Rate("""{ "live": 4, "blank": 2, "playerHp": 3, "dealerHp": 1, "maxHp": 5, "dealerItems": { "MagnifyingGlass": 1, "Handsaw": 1 } }""");
+        Assert.True(rows[0].WinChance < 0.99);
+    }
+
+    [Fact]
+    public void BeerThenSawIsNoBetterThanShootingYourselfFirst()
+    {
+        // 1 live, 2 blank, saw + beer against a dealer with 2 glasses and 2 saws. Shooting yourself first
+        // keeps the beer-then-saw line for the 1 live / 1 blank that follows a blank (2 times in 3), so it
+        // is at least as good as drinking now.
+        var rows = Rate("""{ "live": 1, "blank": 2, "playerHp": 3, "dealerHp": 2, "maxHp": 4, "playerItems": { "Handsaw": 1, "Beer": 1 }, "dealerItems": { "MagnifyingGlass": 2, "Handsaw": 2 } }""");
+        double self = rows.Single(r => r.Move == new Move(MoveKind.ShootSelf)).WinChance;
+        double beer = rows.Single(r => r.Move == new Move(MoveKind.UseItem, Item.Beer)).WinChance;
+        Assert.True(self >= beer - 1e-12, $"{self} vs {beer}");
+    }
+
+    [Fact]
+    public void NearTiedSawShotIsListedFirstOnALikelyLive()
+    {
+        var rows = Rate("""{ "live": 3, "blank": 2, "playerHp": 6, "dealerHp": 4, "maxHp": 6, "playerItems": { "Handsaw": 1, "Handcuffs": 1 }, "dealerItems": { "Handcuffs": 1 } }""");
+        Assert.True(rows[0].Move.WithSaw || rows[0].Move.WithCuffs, rows[0].Move.ToString());
+        Assert.True(rows[0].WinChance >= rows.Max(r => r.WinChance) - Solver.TieMargin);
+    }
+}
+
+public class ReloadModelTests
+{
+    [Fact]
+    public void MoreHealthNeverHurts()
+    {
+        for (int p = 1; p < 8; p++)
+        for (int d = 1; d < 8; d++)
+        {
+            Assert.True(ReloadModel.FreshLoadWinChance(p + 1, d) >= ReloadModel.FreshLoadWinChance(p, d));
+            Assert.True(ReloadModel.FreshLoadWinChance(p, d + 1) <= ReloadModel.FreshLoadWinChance(p, d));
+        }
+    }
+
+    [Fact]
+    public void MovingFirstAfterTheReloadIsAnEdgeAtEvenHealth()
+    {
+        Assert.True(ReloadModel.FreshLoadWinChance(2, 2) > 0.5);
+        Assert.True(ReloadModel.FreshLoadWinChance(4, 4) > 0.5);
+    }
+
+    [Fact]
+    public void TheDealersSawsCountAgainstYou()
+    {
+        var calm = StateDto.Parse("""{ "live": 0, "blank": 0, "playerHp": 2, "dealerHp": 2, "maxHp": 4 }""");
+        var scary = StateDto.Parse("""{ "live": 0, "blank": 0, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "dealerItems": { "Handsaw": 2 } }""");
+        Assert.True(Solver.Heuristic(scary) < Solver.Heuristic(calm));
+    }
+}

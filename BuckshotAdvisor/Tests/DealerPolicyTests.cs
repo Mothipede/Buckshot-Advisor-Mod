@@ -78,7 +78,7 @@ public class DealerPolicyTests
     public void RealisticDealerIsNoHarderThanPerfect()
     {
         var s = StateDto.Parse("""{ "live": 2, "blank": 2, "playerHp": 2, "dealerHp": 2, "maxHp": 2, "playerItems": { "MagnifyingGlass": 1 }, "dealerItems": { "Handsaw": 1 } }""");
-        var perfect = new Solver().Analyze(s.Clone(), 5000)[0].WinChance;
+        var perfect = new Solver { Dealer = DealerModel.Perfect }.Analyze(s.Clone(), 5000)[0].WinChance;
         var realistic = new Solver { Dealer = DealerModel.Realistic }.Analyze(s.Clone(), 5000)[0].WinChance;
         Assert.True(realistic >= perfect - 1e-9, $"realistic {realistic} < perfect {perfect}");
     }

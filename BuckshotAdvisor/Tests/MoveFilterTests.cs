@@ -73,7 +73,7 @@ public class MoveFilterRegressionTests
         // Dealer on 1 HP: the saw adds nothing to the shot, but if the shell is blank the dealer could
         // steal a kept saw and shoot the player (2 HP) with the last shell for 2. So the saw shot must stay.
         var s = StateDto.Parse("""{ "live": 1, "blank": 1, "playerHp": 2, "dealerHp": 1, "maxHp": 2, "playerItems": { "Handsaw": 1 }, "dealerItems": { "Adrenaline": 1 } }""");
-        var rows = new Solver().Analyze(s, 5000);
+        var rows = new Solver { Dealer = DealerModel.Perfect }.Analyze(s, 5000);
         double withSaw = rows.Single(r => r.Move == new Move(MoveKind.ShootOpponent, WithSaw: true)).WinChance;
         double plain = rows.Single(r => r.Move == new Move(MoveKind.ShootOpponent)).WinChance;
         Assert.True(withSaw > plain + 0.1, $"{withSaw} vs {plain}");

@@ -63,9 +63,10 @@ public static class Explainer
         if (child.PlayerHp <= 0) return 0;
         if (child.DealerHp <= 0) return 1;
         if (child.Remaining == 0) return Solver.Heuristic(child);
-        var moves = solver.Analyze(child.Clone(), timeBudgetMs);
-        // Sorted best-first for the side to move, so the first entry is that side's best.
-        return moves.Count == 0 ? Solver.Heuristic(child) : moves[0].WinChance;
+        // ValueOf follows the solver's dealer model: with the game-like dealer, a dealer turn is worth
+        // the average over what it would do, not its best move.
+        solver.Analyze(child.Clone(), timeBudgetMs);
+        return solver.ValueOf(child.Clone());
     }
 
     // ----- wording -----

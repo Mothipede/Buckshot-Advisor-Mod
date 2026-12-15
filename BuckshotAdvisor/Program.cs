@@ -74,12 +74,16 @@ sw.Stop();
 
 Console.WriteLine(state.Turn == Side.Player ? "Your options, best first (chance you win):" : "Dealer's options, worst for you first (chance you win):");
 foreach (var mv in Recommender.Rank(state, moves))
-    Console.WriteLine($"  {mv.WinChance,7:P1}  {Recommender.Describe(mv.Move, state.Turn)}");
+    Console.WriteLine($"  {Percent(mv.WinChance),7}  {Recommender.Describe(mv.Move, state.Turn)}");
 Console.WriteLine($"\nLooked {solver.DepthReached} shot(s) ahead{(solver.Exact ? " (to the end of this load, exact)" : "")} in {sw.ElapsedMilliseconds} ms, {(worstCaseDealer ? "worst-case" : "game-like")} dealer.");
 return 0;
 
 public partial class Program
 {
+    /// <summary>One decimal, but never rounds up to 100% (or down to 0%) unless it really is certain.</summary>
+    static string Percent(double p) =>
+        p >= 1 ? "100 %" : p <= 0 ? "0 %" : $"{Math.Clamp(Math.Round(p * 100, 1), 0.1, 99.9):0.0} %";
+
     const string Example = """
     {
       "live": 2, "blank": 2,

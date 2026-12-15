@@ -68,7 +68,8 @@ public sealed class Solver
     private bool _hitHorizon;
     private bool _mustFinish;
 
-    public DealerModel Dealer { get; init; } = DealerModel.Perfect;
+    /// <summary>Defaults to the game's own dealer AI; <see cref="DealerModel.Perfect"/> is the worst case.</summary>
+    public DealerModel Dealer { get; init; } = DealerModel.Realistic;
 
     public int NodesEvaluated { get; private set; }
     /// <summary>How many shots ahead the returned answer looked.</summary>
@@ -100,7 +101,7 @@ public sealed class Solver
                     result.Add(new MoveValue(m, ExpectedValue(state, m, depth)));
                 bool maximise = state.Turn == Side.Player;
                 result.Sort((a, b) => maximise ? b.WinChance.CompareTo(a.WinChance) : a.WinChance.CompareTo(b.WinChance));
-                best = result;
+                best = maximise ? PreferPressOnNearTies(state, result) : result;
                 DepthReached = depth;
                 Exact = !_hitHorizon;
             }
@@ -159,23 +160,54 @@ public sealed class Solver
     }
 
     /// <summary>
-    /// Rough win chance for a position we don't search further: mostly health, with a little
-    /// credit for items still in hand. The magnifying glass and burner phone get no credit: their
-    /// whole worth is what they show inside a load, which the search already counts, so crediting
-    /// them here made keeping one look better than using it when it matters.
+    /// How close two win chances must be to count as a tie when ordering the player's moves. Differences
+    /// this small usually come from the rough worth given to items kept past the end of the load
+    /// (<see cref="ReloadModel"/>), not from anything the search worked out.
     /// </summary>
-    public static double Heuristic(GameState s)
-    {
-        double p = Strength(s.PlayerHp, s.PlayerItems);
-        double d = Strength(s.DealerHp, s.DealerItems);
-        return p / (p + d);
+    public const double TieMargin = 0.003;
 
-        static double Strength(int hp, int[] items)
-        {
-            const double itemWeight = 0.15;
-            int carried = items.Sum() - items[(int)Item.MagnifyingGlass] - items[(int)Item.BurnerPhone];
-            return hp + itemWeight * carried;
-        }
+    /// <summary>
+    /// Among moves within <see cref="TieMargin"/> of the best, puts the ones that press a likely-live
+    /// shot first: cuffing first (a blank then doesn't hand the dealer a turn) and sawing (a live then
+    /// hits twice). Values are unchanged; only the order is. This follows the usual advice to cash in an
+    /// edge now rather than give the dealer turns to use its own items.
+    /// </summary>
+    public static List<MoveValue> PreferPressOnNearTies(GameState s, List<MoveValue> ranked)
+    {
+        if (ranked.Count < 2 || s.Turn != Side.Player) return ranked;
+        double top = ranked[0].WinChance;
+        int n = 0;
+        while (n < ranked.Count && ranked[n].WinChance >= top - TieMargin) n++;
+        if (n < 2) return ranked;
+
+        bool likelyLive = s.ChanceCurrentLive() >= 0.5;
+        int Press(Move m) => m.Kind == MoveKind.ShootOpponent && likelyLive
+            ? 1 + (m.WithCuffs ? 2 : 0) + (m.WithSaw ? 1 : 0)
+            : 0;
+        // OrderBy is stable, so equally pressing moves keep their win-chance order.
+        var head = ranked.Take(n).OrderByDescending(mv => Press(mv.Move));
+        return head.Concat(ranked.Skip(n)).ToList();
+    }
+
+    /// <summary>
+    /// Win chance for a position we don't search further: the end of the load, or past the horizon.
+    /// See <see cref="ReloadModel"/>: it scores health as "chance to win the following loads, moving
+    /// first after the reload", with held items counted as extra health.
+    /// </summary>
+    public static double Heuristic(GameState s) => ReloadModel.Evaluate(s);
+
+    /// <summary>
+    /// Values a position with the dealer model, depth and stored results of the last <see cref="Analyze"/>
+    /// call, e.g. to explain a move by valuing each of its outcomes. Call it with states reached from the
+    /// analysed one; the value is exact when <see cref="Exact"/> was.
+    /// </summary>
+    public double ValueOf(GameState s)
+    {
+        s.Normalize();
+        bool saveFinish = _mustFinish, saveHit = _hitHorizon;
+        _mustFinish = true;
+        try { return Value(s, Math.Max(1, DepthReached)); }
+        finally { _mustFinish = saveFinish; _hitHorizon = saveHit; }
     }
 
     private double ExpectedValue(GameState s, Move m, int shotsLeft)
