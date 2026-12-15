@@ -17,10 +17,10 @@ namespace BuckshotAdvisor.Overlay;
 /// dealer), the shell counts and the runner-up moves. The info view shows what the numbers mean.
 /// </summary>
 /// <summary>What the panel is showing: compact or expanded advice, or the info text.</summary>
-internal readonly record struct PanelView(bool Expanded = false, bool Info = false);
+internal readonly record struct PanelView(bool Expanded = false, bool Info = false, bool Minimized = false);
 
 /// <summary>The panel's clickable buttons.</summary>
-internal enum PanelButton { Info, Expand }
+internal enum PanelButton { Info, Expand, Minimize }
 
 internal static class OverlayPainter
 {
@@ -42,6 +42,7 @@ internal static class OverlayPainter
 
     public static Bitmap PaintCard(AdviceCard c, PanelView view, OverlayTheme t, float scale)
     {
+        if (view.Minimized) return PaintTab(t, scale);
         if (view.Info) return PaintInfo(view, t, scale);
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
@@ -75,6 +76,7 @@ internal static class OverlayPainter
 
     public static Bitmap PaintStatus(string status, PanelView view, OverlayTheme t, float scale)
     {
+        if (view.Minimized) return PaintTab(t, scale);
         if (view.Info) return PaintInfo(view, t, scale);
         using var fonts = new Fonts(t, scale);
         string text = t.Capitals ? "> " + status.ToUpperInvariant() + " _" : status;
@@ -96,6 +98,29 @@ internal static class OverlayPainter
         return Compose(rows, view, InfoWidth, t, scale);
     }
 
+    /// <summary>The minimized panel: a small tab that opens it again when clicked (all of it is the button).</summary>
+    public static Bitmap PaintTab(OverlayTheme t, float scale)
+    {
+        float inset = t.HasFrame ? FrameInset * scale * 0.5f : 0, pad = 6 * scale;
+        using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        string text = Caps(t, "Advisor: click to open");
+        using var measure = Measurer();
+        var size = measure.MeasureString(text, font);
+        int width = (int)Math.Ceiling(size.Width + 2 * (inset + pad));
+        int height = (int)Math.Ceiling(size.Height + 2 * (inset + pad));
+
+        var bmp = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
+        using var g = Graphics.FromImage(bmp);
+        g.Clear(Color.Transparent);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        if (t.HasFrame) DrawFrame(g, new RectangleF(0, 0, width, height), t, scale, screws: false);
+        DrawScreen(g, new RectangleF(inset, inset, width - 2 * inset, height - 2 * inset), t, scale);
+        using var brush = new SolidBrush(t.Text);
+        g.DrawString(text, font, brush, inset + pad, inset + pad);
+        return bmp;
+    }
+
     /// <summary>
     /// Where a button sits on a bitmap of <paramref name="bitmapWidth"/> pixels, so the window can
     /// tell what was clicked. Same numbers <see cref="Compose"/> draws with.
@@ -104,7 +129,7 @@ internal static class OverlayPainter
     {
         float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale, size = ButtonSize * scale;
         float right = bitmapWidth - inset - pad, top = inset + pad;
-        int fromRight = button == PanelButton.Expand ? 0 : 1;
+        int fromRight = button switch { PanelButton.Minimize => 0, PanelButton.Expand => 1, _ => 2 };
         return new RectangleF(right - size - fromRight * (size + 6 * scale), top, size, size);
     }
 
@@ -142,12 +167,12 @@ internal static class OverlayPainter
             g.DrawString(text, font, brush, r, OneLine);
         });
 
-    /// <summary>The move: big, up to two lines, with a phosphor glow if the theme has one.</summary>
+    /// <summary>The move: big, up to three lines, with a phosphor glow if the theme has one.</summary>
     private static Row HeadlineRow(string text, Font font, Color color, OverlayTheme t, float width, float scale)
     {
         float line = font.GetHeight(96f);
         using var measure = Measurer();
-        float h = Math.Min(2 * line, measure.MeasureString(text, font, (int)width, Wrapped).Height);
+        float h = Math.Min(3 * line, measure.MeasureString(text, font, (int)width, Wrapped).Height);
         return new(Math.Max(line, h) + 2 * scale, (g, r) => GlowText(g, text, font, color, r, Wrapped, t, scale, bold: true));
     }
 
@@ -313,7 +338,7 @@ internal static class OverlayPainter
         return bmp;
     }
 
-    /// <summary>"BUCKSHOT ADVISOR" on the left, the [i] and [+]/[-] buttons on the right.</summary>
+    /// <summary>"BUCKSHOT ADVISOR" on the left, the [i], [v]/[^] (expand) and [_] (minimize) buttons on the right.</summary>
     private static void DrawTitleBar(Graphics g, PanelView view, int width, float x, float y, OverlayTheme t, float scale)
     {
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
@@ -321,7 +346,7 @@ internal static class OverlayPainter
         g.DrawString(Caps(t, "Buckshot advisor"), font, dim, x, y);
 
         using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        foreach (var (button, label, on) in new[] { (PanelButton.Info, "i", view.Info), (PanelButton.Expand, view.Expanded ? "-" : "+", view.Expanded) })
+        foreach (var (button, label, on) in new[] { (PanelButton.Info, "i", view.Info), (PanelButton.Expand, view.Expanded ? "^" : "v", view.Expanded), (PanelButton.Minimize, "_", false) })
         {
             var r = ButtonRect(button, width, t, scale);
             using var path = Rounded(r, 3 * scale);
@@ -335,7 +360,7 @@ internal static class OverlayPainter
     }
 
     /// <summary>A scuffed gun-metal box with a screw in each corner.</summary>
-    private static void DrawFrame(Graphics g, RectangleF r, OverlayTheme t, float scale)
+    private static void DrawFrame(Graphics g, RectangleF r, OverlayTheme t, float scale, bool screws = true)
     {
         using var path = Rounded(r, 10 * scale);
         using var fill = new LinearGradientBrush(r, Lighter(t.Frame, 0.25f), t.Frame, LinearGradientMode.Vertical);
@@ -343,6 +368,7 @@ internal static class OverlayPainter
         using var edge = new Pen(t.FrameEdge, 1.5f * scale);
         using var edgePath = Rounded(RectangleF.Inflate(r, -0.75f * scale, -0.75f * scale), 10 * scale);
         g.DrawPath(edge, edgePath);
+        if (!screws) return;
 
         float s = 6 * scale, o = 3 * scale;
         using var screw = new SolidBrush(Lighter(t.Frame, 0.6f));

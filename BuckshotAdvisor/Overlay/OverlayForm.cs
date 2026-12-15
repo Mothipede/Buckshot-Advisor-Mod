@@ -12,7 +12,7 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// The overlay window: borderless, topmost, never focused, not in the taskbar or
 /// Alt+Tab. It is a layered window whose pixels come from <see cref="OverlayPainter"/> through
 /// UpdateLayeredWindow, so it only redraws when new content arrives and costs nothing when idle.
-/// Its two buttons (info, expand) can be clicked without taking focus from the game; everything
+/// Its buttons (info, expand, minimize to a small tab) can be clicked without taking focus from the game; everything
 /// else is on global hotkeys. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
@@ -162,6 +162,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     private PanelButton? ButtonAt(Point p)
     {
+        if (_view.Minimized) return PanelButton.Minimize; // the whole tab opens it again
         foreach (var b in Enum.GetValues<PanelButton>())
         {
             var r = OverlayPainter.ButtonRect(b, _paintedWidth, OverlayPainter.Theme, DpiScale);
@@ -179,6 +180,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         {
             case PanelButton.Info: _view = _view with { Info = !_view.Info }; Render(); break;
             case PanelButton.Expand: _view = new PanelView(Expanded: !_view.Expanded); Render(); break;
+            case PanelButton.Minimize: _view = _view with { Minimized = !_view.Minimized }; Render(); break;
         }
     }
 

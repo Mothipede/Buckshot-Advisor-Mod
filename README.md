@@ -136,9 +136,9 @@ chance of winning, the chance the next shell is live and what you know about eac
 takes focus from the game. It only redraws when the advice changes,
 so it costs nothing while you think.
 
-- **Buttons:** **i** explains what the percentages mean; **+** expands the panel to show the
+- **Buttons:** **i** explains what the percentages mean; **v** expands the panel to show the
   charges, shell counts and what your win chance would be with the other moves ("If you do this
-  instead"). Clicking them doesn't take focus from the game; the rest of the panel just sits there.
+  instead"); **_** shrinks it to a small tab, click the tab to bring it back. Clicking them doesn't take focus from the game; the rest of the panel just sits there.
 - **Shells:** red = live, blue = blank, "?" = unknown. A shell counts as known when you saw it
   (magnifier, phone) or when the counts settle it (e.g. 0 live left means every shell is blue).
 - **Hotkeys:** Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit the
