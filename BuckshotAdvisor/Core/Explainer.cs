@@ -1,0 +1,181 @@
+namespace BuckshotAdvisor.Core;
+
+/// <summary>One way a move can turn out, as the player reads it, with the player's win chance after it.</summary>
+public sealed record ExplanationBranch(double Probability, string Description, double WinChance);
+
+/// <summary>Why a move is worth what it is: its outcomes, their odds, and a short plain summary.</summary>
+public sealed record Explanation(Move Move, double WinChance, IReadOnlyList<ExplanationBranch> Branches, IReadOnlyList<string> Lines);
+
+/// <summary>
+/// Explains a move by playing it out one step: every outcome from <see cref="Rules.Apply"/> is
+/// rated with the solver, and outcomes that look the same to a player (e.g. "the shell was live")
+/// are merged. Win chances are always the player's.
+/// </summary>
+public static class Explainer
+{
+    public static Explanation Explain(GameState state, Solver solver, Move move, int timeBudgetMs = 300)
+    {
+        var s = state.Clone();
+        s.Normalize();
+
+        // Merge outcomes by what they look like, keeping first-seen order.
+        var groups = new List<(string? Label, string Effect, double P, double Weighted)>();
+        foreach (var (p, child) in Rules.Apply(s, move))
+        {
+            if (p <= 0) continue;
+            var (label, effect) = Outcome(s, move, child);
+            double win = ValueOf(child, solver, timeBudgetMs);
+            int i = groups.FindIndex(g => g.Label == label && g.Effect == effect);
+            if (i < 0) groups.Add((label, effect, p, p * win));
+            else groups[i] = (label, effect, groups[i].P + p, groups[i].Weighted + p * win);
+        }
+
+        var branches = new List<ExplanationBranch>();
+        var parts = new List<string>();
+        double total = 0;
+        foreach (var g in groups)
+        {
+            double win = g.Weighted / g.P;
+            total += g.Weighted;
+            string text = g.Label == null ? Cap(g.Effect) : $"{g.Label} ({Pct(g.P)}): {g.Effect}";
+            branches.Add(new ExplanationBranch(g.P, text, win));
+            parts.Add(g.Label == null
+                ? $"{g.Effect}, then you win {Pct(win)}"
+                : $"{Pct(g.P)} {g.Label.ToLowerInvariant()} → {g.Effect}, then you win {Pct(win)}");
+        }
+
+        var lines = new List<string>();
+        string summary = $"{MoveName(move, s.Turn)}: {string.Join("; ", parts)}.";
+        if (groups.Count > 1) summary += $" Overall you win {Pct(total)}.";
+        lines.Add(summary);
+        if (OpponentItemsLine(s) is { } items) lines.Add(items);
+
+        return new Explanation(move, total, branches, lines);
+    }
+
+    /// <summary>Explains the first <paramref name="count"/> moves of a ranking.</summary>
+    public static IReadOnlyList<Explanation> ExplainTop(GameState state, Solver solver, IReadOnlyList<MoveValue> ranked, int count = 3, int timeBudgetMs = 300) =>
+        ranked.Take(count).Select(m => Explain(state, solver, m.Move, timeBudgetMs)).ToList();
+
+    /// <summary>The player's win chance from a position, as the solver rates it.</summary>
+    private static double ValueOf(GameState child, Solver solver, int timeBudgetMs)
+    {
+        if (child.PlayerHp <= 0) return 0;
+        if (child.DealerHp <= 0) return 1;
+        if (child.Remaining == 0) return Solver.Heuristic(child);
+        var moves = solver.Analyze(child.Clone(), timeBudgetMs);
+        // Sorted best-first for the side to move, so the first entry is that side's best.
+        return moves.Count == 0 ? Solver.Heuristic(child) : moves[0].WinChance;
+    }
+
+    // ----- wording -----
+
+    private static (string? Label, string Effect) Outcome(GameState s, Move m, GameState n)
+    {
+        var me = s.Turn;
+        if (m.Kind != MoveKind.UseItem)
+        {
+            var target = m.Kind == MoveKind.ShootSelf ? me : Rules.Other(me);
+            bool live = FiredLive(s, n);
+            bool saw = m.WithSaw || s.SawActive;
+            var said = new List<string>();
+            if (live)
+            {
+                said.Add($"{Who(target)} {(target == Side.Player ? "lose" : "loses")} {(saw ? 2 : 1)} HP{(saw ? " (the saw doubles it)" : "")}");
+                if (GameOver(n) is { } end) return ("Live", $"{said[0]}: {end}");
+            }
+            else if (saw) said.Add("the saw is wasted");
+            said.Add(TurnText(me, target, live, n));
+            return (live ? "Live" : "Blank", string.Join(", ", said));
+        }
+
+        if (m.Item == Item.Adrenaline)
+        {
+            var (label, effect) = ItemOutcome(m.Stolen!.Value, s, n);
+            return (label, $"steal {Name(m.Stolen.Value)}: {effect}");
+        }
+        return ItemOutcome(m.Item!.Value, s, n);
+    }
+
+    private static (string? Label, string Effect) ItemOutcome(Item item, GameState s, GameState n)
+    {
+        var me = s.Turn;
+        string see = me == Side.Player ? "you see" : "dealer sees";
+        switch (item)
+        {
+            case Item.MagnifyingGlass:
+                bool live = n.Known[0] == ShellKnowledge.Live;
+                return (live ? "Live" : "Blank", $"{see} the shell is {(live ? "live" : "blank")}");
+            case Item.Beer:
+                bool ejectedLive = FiredLive(s, n);
+                return (ejectedLive ? "Live" : "Blank", $"ejects a {(ejectedLive ? "live" : "blank")} shell");
+            case Item.Cigarettes:
+                return (null, $"{Who(me)} {(me == Side.Player ? "gain" : "gains")} 1 HP");
+            case Item.ExpiredMedicine:
+                bool healed = n.HpOf(me) > s.HpOf(me);
+                string text = healed
+                    ? $"{Who(me)} {(me == Side.Player ? "heal" : "heals")} 2 HP"
+                    : $"{Who(me)} {(me == Side.Player ? "lose" : "loses")} 1 HP";
+                if (GameOver(n) is { } end) text += $": {end}";
+                return (healed ? "Healed" : "Hurt", text);
+            case Item.BurnerPhone:
+                for (int i = 1; i < n.Known.Length && i < s.Known.Length; i++)
+                    if (n.Known[i] != s.Known[i])
+                    {
+                        bool l = n.Known[i] == ShellKnowledge.Live;
+                        return (l ? "Live" : "Blank", $"{see} a later shell is {(l ? "live" : "blank")}");
+                    }
+                return ("Nothing new", "it shows a shell already known");
+            case Item.Inverter:
+                return (null, $"the chambered shell flips, now {Pct(n.ChanceCurrentLive())} live");
+            case Item.Handsaw:
+                return (null, "the next shot does double damage");
+            case Item.Handcuffs:
+                return (null, $"{Who(Rules.Other(me))} {(me == Side.Player ? "skips his" : "skip your")} next turn");
+            default:
+                return (null, $"uses {Name(item)}");
+        }
+    }
+
+    /// <summary>
+    /// Whether the chambered shell that left the gun was live. Live/Blank count real types, except
+    /// after an inverter on an unknown shell, where they still count its original (opposite) type.
+    /// </summary>
+    private static bool FiredLive(GameState before, GameState after) =>
+        before.CurrentInverted && before.Known[0] == ShellKnowledge.Unknown
+            ? after.Blank < before.Blank
+            : after.Live < before.Live;
+
+    private static string TurnText(Side me, Side target, bool live, GameState n)
+    {
+        if (n.Turn != me) return n.Turn == Side.Player ? "your turn" : "dealer's turn";
+        if (!live && target == me) return me == Side.Player ? "you keep the turn" : "dealer keeps the turn";
+        return me == Side.Player ? "dealer is cuffed and skips a turn, you go again" : "you're cuffed and skip a turn, dealer goes again";
+    }
+
+    private static string? GameOver(GameState n) =>
+        n.PlayerHp <= 0 ? "the dealer wins" : n.DealerHp <= 0 ? "you win" : null;
+
+    private static string MoveName(Move m, Side turn)
+    {
+        string name = Recommender.Describe(m, turn);
+        if (turn == Side.Player) return name.Replace("the opponent", "the dealer");
+        name = name.Replace("the opponent", "you").Replace("yourself", "himself");
+        return "Dealer: " + char.ToLowerInvariant(name[0]) + name[1..];
+    }
+
+    private static string? OpponentItemsLine(GameState s)
+    {
+        var other = Rules.Other(s.Turn);
+        var held = Enumerable.Range(0, GameState.ItemKinds).Where(i => s.ItemsOf(other)[i] > 0).Select(i => Name((Item)i)).ToList();
+        if (held.Count == 0) return null;
+        return other == Side.Dealer
+            ? $"Dealer holds {string.Join(", ", held)}: the odds assume he uses them at his best."
+            : $"You hold {string.Join(", ", held)}: the odds assume you use them at your best.";
+    }
+
+    private static string Who(Side side) => side == Side.Player ? "you" : "dealer";
+    private static string Name(Item item) => Recommender.Name(item);
+    private static string Pct(double p) => $"{Math.Round(p * 100, MidpointRounding.AwayFromZero):0}%";
+    private static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+}

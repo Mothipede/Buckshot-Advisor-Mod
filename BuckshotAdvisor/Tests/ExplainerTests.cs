@@ -1,0 +1,108 @@
+using BuckshotAdvisor.Core;
+
+namespace BuckshotAdvisor.Tests;
+
+public class ExplainerTests
+{
+    private const int Plenty = 60_000;
+
+    public static TheoryData<string> SmallPositions() => new()
+    {
+        """{ "live": 1, "blank": 2, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "playerItems": { "MagnifyingGlass": 1 } }""",
+        """{ "live": 2, "blank": 1, "playerHp": 2, "dealerHp": 3, "maxHp": 4, "playerItems": { "Handsaw": 1 } }""",
+        """{ "live": 1, "blank": 1, "known": ["Live"], "playerHp": 1, "dealerHp": 2, "maxHp": 4 }""",
+        """{ "live": 1, "blank": 2, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "playerItems": { "Beer": 1, "BurnerPhone": 1, "ExpiredMedicine": 1 }, "dealerItems": { "Handcuffs": 1 } }""",
+        """{ "live": 2, "blank": 1, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "turn": "Dealer", "dealerItems": { "Handsaw": 1 } }""",
+    };
+
+    [Theory]
+    [MemberData(nameof(SmallPositions))]
+    public void BranchesAddUpToTheMovesValue(string json)
+    {
+        var state = StateDto.Parse(json);
+        var solver = new Solver();
+        var moves = solver.Analyze(state.Clone(), Plenty);
+        Assert.True(solver.Exact);
+
+        foreach (var mv in moves)
+        {
+            var e = Explainer.Explain(state, solver, mv.Move, Plenty);
+            Assert.Equal(mv.WinChance, e.WinChance, 6);
+            Assert.Equal(mv.WinChance, e.Branches.Sum(b => b.Probability * b.WinChance), 6);
+            Assert.Equal(1, e.Branches.Sum(b => b.Probability), 9);
+            Assert.NotEmpty(e.Lines);
+        }
+    }
+
+    [Fact]
+    public void ShotSplitsIntoLiveAndBlank()
+    {
+        var state = StateDto.Parse("""{ "live": 3, "blank": 2, "playerHp": 3, "dealerHp": 3, "maxHp": 4 }""");
+        var e = Explainer.Explain(state, new Solver(), new Move(MoveKind.ShootOpponent));
+
+        Assert.Equal(2, e.Branches.Count);
+        Assert.Equal("Live (60%): dealer loses 1 HP, dealer's turn", e.Branches[0].Description);
+        Assert.Equal("Blank (40%): dealer's turn", e.Branches[1].Description);
+        Assert.StartsWith("Shoot the dealer: 60% live → dealer loses 1 HP", e.Lines[0]);
+        Assert.Single(e.Lines);
+    }
+
+    [Fact]
+    public void MentionsSawCuffsAndKeepingTheTurn()
+    {
+        var state = StateDto.Parse("""{ "live": 3, "blank": 2, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "Handsaw": 1, "Handcuffs": 1 } }""");
+        var solver = new Solver();
+
+        var sawCuffs = Explainer.Explain(state, solver, new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: true));
+        Assert.Contains("loses 2 HP (the saw doubles it)", sawCuffs.Branches[0].Description);
+        Assert.Contains("dealer is cuffed and skips a turn, you go again", sawCuffs.Branches[0].Description);
+
+        var self = Explainer.Explain(state, solver, new Move(MoveKind.ShootSelf));
+        Assert.Contains("you keep the turn", self.Branches.Single(b => b.Description.StartsWith("Blank")).Description);
+    }
+
+    [Fact]
+    public void BurnerPhoneGroupsByWhatItShows()
+    {
+        var state = StateDto.Parse("""{ "live": 2, "blank": 2, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "playerItems": { "BurnerPhone": 1 } }""");
+        var e = Explainer.Explain(state, new Solver(), new Move(MoveKind.UseItem, Item.BurnerPhone));
+
+        Assert.Equal(2, e.Branches.Count);
+        Assert.Equal(0.5, e.Branches[0].Probability, 9);
+        Assert.StartsWith("Use Burner Phone, then decide:", e.Lines[0]);
+    }
+
+    [Fact]
+    public void WinningShotSaysSo()
+    {
+        var state = StateDto.Parse("""{ "live": 1, "blank": 1, "known": ["Live"], "playerHp": 1, "dealerHp": 1, "maxHp": 4 }""");
+        var e = Explainer.Explain(state, new Solver(), new Move(MoveKind.ShootOpponent));
+
+        var b = Assert.Single(e.Branches);
+        Assert.Equal(1, b.WinChance);
+        Assert.Contains("you win", b.Description);
+    }
+
+    [Fact]
+    public void NamesTheOpponentsItems()
+    {
+        var state = StateDto.Parse("""{ "live": 3, "blank": 2, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "dealerItems": { "Handcuffs": 1, "Handsaw": 1 } }""");
+        var e = Explainer.Explain(state, new Solver(), new Move(MoveKind.ShootOpponent));
+
+        Assert.Equal("Dealer holds Handsaw, Handcuffs: the odds assume he uses them at his best.", e.Lines[1]);
+    }
+
+    [Fact]
+    public void ExplainTopFollowsTheRanking()
+    {
+        var state = StateDto.Parse("""{ "live": 3, "blank": 2, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "Handsaw": 1, "Handcuffs": 1 }, "dealerItems": { "Handcuffs": 1 } }""");
+        var solver = new Solver();
+        var ranked = Recommender.Rank(state, solver.Analyze(state.Clone(), 300));
+
+        var top = Explainer.ExplainTop(state, solver, ranked);
+
+        Assert.Equal(3, top.Count);
+        Assert.Equal(ranked.Take(3).Select(m => m.Move), top.Select(e => e.Move));
+        Assert.All(top, e => Assert.Equal("Dealer holds Handcuffs: the odds assume he uses them at his best.", e.Lines[^1]));
+    }
+}
