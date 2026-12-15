@@ -28,7 +28,7 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
     public static OverlayProcessSink Start(string? exePath = null)
     {
         var sink = new OverlayProcessSink();
-        exePath ??= Path.Combine(AppContext.BaseDirectory, ExeName);
+        exePath ??= FindExe();
         if (!OperatingSystem.IsWindows()) { sink.Problem = "The overlay only runs on Windows."; return sink; }
         if (!File.Exists(exePath)) { sink.Problem = $"Overlay not found at {exePath}."; return sink; }
         try
@@ -38,6 +38,7 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
                 UseShellExecute = false,
                 RedirectStandardInput = true,
                 CreateNoWindow = true,
+                StandardInputEncoding = new System.Text.UTF8Encoding(false),
             };
             sink._process = Process.Start(psi);
             if (sink._process == null) { sink.Problem = "The overlay didn't start."; return sink; }
@@ -46,6 +47,26 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
         }
         catch (Exception e) { sink.Problem = $"The overlay didn't start: {e.Message}"; }
         return sink;
+    }
+
+    /// <summary>
+    /// Next to this app when published together; otherwise, when run from Visual Studio, the overlay
+    /// project's own output folder for the same configuration (bin/Debug/net10.0 -> Overlay/bin/Debug/net10.0-windows).
+    /// </summary>
+    private static string FindExe()
+    {
+        string here = AppContext.BaseDirectory;
+        string beside = Path.Combine(here, ExeName);
+        if (File.Exists(beside)) return beside;
+        var tfm = new DirectoryInfo(here.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        var config = tfm.Parent;
+        var projectDir = config?.Parent?.Parent;
+        if (config != null && projectDir != null)
+        {
+            string dev = Path.Combine(projectDir.FullName, "Overlay", "bin", config.Name, tfm.Name + "-windows", ExeName);
+            if (File.Exists(dev)) return dev;
+        }
+        return beside;
     }
 
     public void ShowAdvice(Advice advice) => Send(OverlayMessage.ForAdvice(advice));
