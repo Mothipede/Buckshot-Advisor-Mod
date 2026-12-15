@@ -12,6 +12,7 @@ public sealed class ConsoleAdviceSink : IAdviceSink
     {
         lock (_gate)
         {
+            _lastStatus = null;
             Console.WriteLine();
             Console.WriteLine($"{(a.Turn == Side.Player ? "Your turn" : "Dealer's turn")}. " +
                               $"Shells: {a.Live} live, {a.Blank} blank [{AdviceText.ShellStrip(a)}]. {AdviceText.ShellLine(a)}");
@@ -24,6 +25,13 @@ public sealed class ConsoleAdviceSink : IAdviceSink
 
     public void ShowStatus(string message)
     {
-        lock (_gate) Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {message}");
+        lock (_gate)
+        {
+            if (message == _lastStatus) return; // e.g. "Waiting for the game to start..." twice in a row
+            _lastStatus = message;
+            Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {message}");
+        }
     }
+
+    private string? _lastStatus;
 }

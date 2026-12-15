@@ -93,11 +93,36 @@ public class LiveModeTests
     }
 
     [Fact]
+    public void BackAtTheMenuItWaitsAndIgnoresTheReplayedOldMatch()
+    {
+        var sink = new RecordingSink();
+        var live = new LiveMode(sink);
+        live.OnMessage(new HelloMessage(1, "singleplayer"));
+        live.OnMessage(Load(1, 2));
+        Assert.Single(sink.Advice);
+
+        // Back at the main menu, the bridge says "unsupported" and then replays the old load.
+        live.OnMessage(new HelloMessage(1, "unsupported"));
+        live.OnMessage(Load(1, 2));
+        live.OnMessage(new TurnMessage(Side.Player));
+
+        Assert.Single(sink.Advice);
+        Assert.Equal(LiveMode.WaitingForGame, sink.Status[^1]);
+
+        // A new singleplayer game advises again.
+        live.OnMessage(new HelloMessage(1, "singleplayer"));
+        live.OnMessage(Load(2, 2));
+        Assert.Equal(2, sink.Advice.Count);
+        Assert.Equal((2, 2), (sink.Advice[1].Live, sink.Advice[1].Blank));
+    }
+
+    [Fact]
     public void StatusLinesSoundLikeTheGameNotABot()
     {
         var sink = new RecordingSink();
         var live = new LiveMode(sink);
-        live.OnMessage(new HelloMessage(1, "multiplayer"));
+        live.OnMessage(new HelloMessage(1, "unsupported"));
+        live.OnMessage(new HelloMessage(1, "singleplayer"));
         live.OnMessage(new TurnMessage(Side.Player));
         live.OnMessage(Load(1, 1));
         live.OnMessage(new RevealMessage(0, Shell.Live, Item.MagnifyingGlass));

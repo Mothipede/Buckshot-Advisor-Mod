@@ -9,7 +9,7 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
 //   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
 //   add --theme plain to any of these for the original flat look
-// Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit.
+// Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
 internal static class Program
 {
     [STAThread]
@@ -40,7 +40,8 @@ internal static class Program
                 return 1;
         }
         using (source) Application.Run(form);
-        return 0;
+        // Tells the advisor the player asked to quit, so it stops too instead of reopening the window.
+        return form.QuitByUser ? OverlayProcessSink.QuitByUserExitCode : 0;
     }
 
     /// <summary>Reads messages from the advisor until it says quit or goes away (EOF), then closes.</summary>

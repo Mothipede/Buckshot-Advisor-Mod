@@ -65,6 +65,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// <summary>Closes the overlay from any thread.</summary>
     public void CloseSoon() => OnUi(Close);
 
+    /// <summary>True when the player closed it with Ctrl+Alt+Q, which quits the whole advisor.</summary>
+    public bool QuitByUser { get; private set; }
+
     private void OnUi(Action action)
     {
         if (!InvokeRequired) { action(); return; }
@@ -180,7 +183,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
                 {
                     case HotkeyToggle: Visible = !Visible; break;
                     case HotkeyCorner: _corner = (Corner)(((int)_corner + 1) % 4); Render(); break;
-                    case HotkeyQuit: Close(); break;
+                    case HotkeyQuit: QuitByUser = true; Close(); break;
                 }
                 return;
             case WM_MOUSEACTIVATE:
