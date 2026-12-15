@@ -142,3 +142,29 @@ public class SolverTests
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"took {sw.Elapsed}");
     }
 }
+
+public class PruningTests
+{
+    [Fact]
+    public void ExpiredMedicineAtFullHpIsNotOffered()
+    {
+        var s = StateDto.Parse("""{ "live": 1, "blank": 1, "playerHp": 3, "dealerHp": 3, "maxHp": 3, "playerItems": { "ExpiredMedicine": 1 } }""");
+        Assert.DoesNotContain(Solver.LegalMoves(s), m => m.Item == Item.ExpiredMedicine);
+    }
+
+    [Fact]
+    public void MagnifierNotOfferedWhenCountsSettleTheShell()
+    {
+        var s = StateDto.Parse("""{ "live": 2, "blank": 0, "playerHp": 3, "dealerHp": 3, "maxHp": 3, "playerItems": { "MagnifyingGlass": 1 } }""");
+        Assert.DoesNotContain(Solver.LegalMoves(s), m => m.Item == Item.MagnifyingGlass);
+    }
+
+    [Fact]
+    public void SmallLoadIsSolvedExactly()
+    {
+        var s = StateDto.Parse("""{ "live": 2, "blank": 2, "playerHp": 2, "dealerHp": 2, "maxHp": 2, "playerItems": { "MagnifyingGlass": 1, "Beer": 1 }, "dealerItems": { "Handsaw": 1 } }""");
+        var solver = new Solver();
+        solver.Analyze(s, 5000);
+        Assert.True(solver.Exact);
+    }
+}
