@@ -1,0 +1,97 @@
+using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Core.Overlay;
+
+namespace BuckshotAdvisor.Tests;
+
+public class OverlayTests
+{
+    private const string Example = """
+        { "live": 2, "blank": 2, "known": ["Unknown", "Unknown", "Blank", "Unknown"],
+          "playerHp": 2, "dealerHp": 3, "maxHp": 4,
+          "playerItems": { "MagnifyingGlass": 1, "Handsaw": 1, "Beer": 1 },
+          "dealerItems": { "Cigarettes": 1, "Handcuffs": 1 } }
+        """;
+
+    [Fact]
+    public void AdviceCarriesBestMovesAndShellKnowledge()
+    {
+        var state = StateDto.Parse(Example);
+        var solver = new Solver();
+        var moves = solver.Analyze(state, 300);
+        var a = Advice.From(state, moves, solver);
+
+        Assert.InRange(a.Options.Count, 1, Advice.MaxOptions);
+        Assert.Equal(moves[0].Move.ToString(), a.Best!.Move);
+        Assert.Equal(moves[0].WinChance, a.Best.WinChance);
+        Assert.Equal(2.0 / 3, a.ChanceLive, 6); // one of the three unknown shells is blank
+        Assert.Equal([ShellKnowledge.Unknown, ShellKnowledge.Unknown, ShellKnowledge.Blank, ShellKnowledge.Unknown], a.Shells);
+        Assert.Equal((2, 3, 4), (a.PlayerHp, a.DealerHp, a.MaxHp));
+        Assert.Equal(solver.DepthReached, a.Depth);
+    }
+
+    [Fact]
+    public void MessagesSurviveTheWire()
+    {
+        var a = Advice.Solve(StateDto.Parse(Example), 300);
+        string line = OverlayMessage.ForAdvice(a).ToLine();
+        Assert.DoesNotContain('\n', line);
+
+        var back = OverlayMessage.TryParse(line);
+        Assert.Equal(OverlayMessage.AdviceType, back!.Type);
+        Assert.Equal(a.Options, back.Advice!.Options);
+        Assert.Equal(a.Shells, back.Advice.Shells);
+        Assert.Equal(a.ChanceLive, back.Advice.ChanceLive);
+
+        Assert.Equal("Waiting…", OverlayMessage.TryParse(OverlayMessage.ForStatus("Waiting…").ToLine())!.Status);
+        Assert.Equal(OverlayMessage.QuitType, OverlayMessage.TryParse(OverlayMessage.Quit().ToLine())!.Type);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("not json")]
+    [InlineData("{\"type\": ")]
+    public void BadLinesAreIgnored(string line) => Assert.Null(OverlayMessage.TryParse(line));
+
+    [Fact]
+    public void TextReadsNaturally()
+    {
+        var a = new Advice
+        {
+            Turn = Side.Player,
+            Options = [new("Shoot the opponent", 0.734), new("Shoot yourself", 0.41)],
+            ChanceLive = 2.0 / 3, Live = 2, Blank = 1,
+            Shells = [ShellKnowledge.Unknown, ShellKnowledge.Live, ShellKnowledge.Unknown],
+            CurrentInverted = true, SawActive = true, Depth = 2,
+        };
+        Assert.Equal("Shoot the opponent", AdviceText.Headline(a));
+        Assert.Equal("Win 73% (~2 shots ahead)", AdviceText.WinLine(a));
+        Assert.Equal("Next shell: 67% live (inverted), saw on", AdviceText.ShellLine(a));
+        Assert.Equal("?L?", AdviceText.ShellStrip(a));
+        Assert.Equal(["Shoot yourself  41%"], AdviceText.Alternatives(a));
+        Assert.Equal(Outlook.Good, AdviceText.OutlookOf(0.734));
+
+        var dealer = a with { Turn = Side.Dealer, Exact = true };
+        Assert.Equal("Dealer's best: shoot the opponent", AdviceText.Headline(dealer));
+        Assert.Equal("Win 73% (exact)", AdviceText.WinLine(dealer));
+    }
+
+    [Fact]
+    public void EmptyAdviceIsSafe()
+    {
+        var a = new Advice();
+        Assert.Equal("Nothing to do", AdviceText.Headline(a));
+        Assert.Equal("", AdviceText.WinLine(a));
+        Assert.Equal("Gun empty", AdviceText.ShellLine(a));
+    }
+
+    [Fact]
+    public void SinkDoesNothingWhenOverlayIsMissing()
+    {
+        using var sink = OverlayProcessSink.Start(Path.Combine(Path.GetTempPath(), "no-such-overlay.exe"));
+        Assert.False(sink.Available);
+        Assert.NotNull(sink.Problem);
+        sink.ShowStatus("hello"); // must not throw
+        sink.ShowAdvice(new Advice());
+    }
+}
