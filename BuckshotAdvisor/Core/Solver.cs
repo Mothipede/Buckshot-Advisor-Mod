@@ -27,27 +27,48 @@ public readonly record struct Move(MoveKind Kind, Item? Item = null, Item? Stole
 
 public readonly record struct MoveValue(Move Move, double WinChance);
 
+/// <summary>How the solver expects the dealer to play.</summary>
+public enum DealerModel
+{
+    /// <summary>Worst case: the dealer always picks the move that is worst for the player.</summary>
+    Perfect,
+    /// <summary>The dealer follows <see cref="DealerPolicy"/>, an approximation of the game's own dealer AI.</summary>
+    Realistic,
+}
+
 /// <summary>
 /// Expectimax search over one load of shells.
 ///
-/// Value = chance the PLAYER wins. The player maximises, the dealer minimises (a worst-case dealer
-/// that plays perfectly on public info), and unknown shells / burner phone / expired medicine are
-/// chance nodes.
+/// Value = chance the PLAYER wins. The player maximises. With <see cref="DealerModel.Perfect"/> the dealer
+/// minimises (worst case, playing perfectly on public info); with <see cref="DealerModel.Realistic"/> the
+/// dealer's moves are a chance node drawn from <see cref="DealerPolicy"/>. Unknown shells, burner phone and
+/// expired medicine are chance nodes.
 ///
 /// Big positions (8 shells, full item trays) are too large to search to the end, so the search is
 /// iterative deepening on "shots ahead" within a time budget: it searches 1 shot ahead, then 2, ...
-/// and returns the deepest search that finished. When every remaining shell fits in the horizon the
-/// answer is exact for this load. Positions past the horizon, or with an empty gun (the reload with
-/// new items isn't modelled yet), are scored by <see cref="Heuristic"/>.
+/// and returns the deepest search that finished. A transposition table keyed on the whole state is kept
+/// across iterations: results that never reached the horizon are exact and get reused at every depth,
+/// so each new iteration mostly costs the newly reachable positions. When the search never hits the
+/// horizon the answer is exact for this load. Positions past the horizon, or with an empty gun (the
+/// reload with new items isn't modelled yet), are scored by <see cref="Heuristic"/>.
 ///
-/// Known simplifications (see README): the dealer is assumed to know what the player knows; the
+/// Known simplifications (see README): the perfect dealer is assumed to know what the player knows; the
 /// final-round "no healing" rule and the cuffs cooldown are not modelled.
 /// </summary>
 public sealed class Solver
 {
-    private readonly Dictionary<UInt128, double> _memo = new();
+    private readonly record struct Entry(double Value, int Depth, bool Exact);
+
+    /// <summary>Cap on stored positions, so a long search can't eat all the memory (about 40 bytes each).</summary>
+    private const int MaxEntries = 4_000_000;
+
+    private readonly Dictionary<UInt128, Entry> _table = new();
     private System.Diagnostics.Stopwatch _clock = new();
     private long _budgetMs;
+    private bool _hitHorizon;
+    private bool _mustFinish;
+
+    public DealerModel Dealer { get; init; } = DealerModel.Perfect;
 
     public int NodesEvaluated { get; private set; }
     /// <summary>How many shots ahead the returned answer looked.</summary>
@@ -61,6 +82,7 @@ public sealed class Solver
         state.Normalize();
         _clock = System.Diagnostics.Stopwatch.StartNew();
         _budgetMs = timeBudgetMs;
+        _table.Clear();
         NodesEvaluated = 0;
         List<MoveValue>? best = null;
         DepthReached = 0;
@@ -68,7 +90,9 @@ public sealed class Solver
 
         for (int depth = 1; depth <= Math.Max(1, state.Remaining); depth++)
         {
-            _memo.Clear();
+            // Always finish depth 1 so there's an answer, then respect the budget.
+            _mustFinish = depth == 1;
+            _hitHorizon = false;
             try
             {
                 var result = new List<MoveValue>();
@@ -78,14 +102,13 @@ public sealed class Solver
                 result.Sort((a, b) => maximise ? b.WinChance.CompareTo(a.WinChance) : a.WinChance.CompareTo(b.WinChance));
                 best = result;
                 DepthReached = depth;
-                Exact = depth >= state.Remaining;
+                Exact = !_hitHorizon;
             }
             catch (OperationCanceledException)
             {
                 break;
             }
-            // Always finish depth 1 so there's an answer, then respect the budget.
-            if (_clock.ElapsedMilliseconds > _budgetMs) break;
+            if (Exact || _clock.ElapsedMilliseconds > _budgetMs) break;
         }
         return best!;
     }
@@ -94,23 +117,45 @@ public sealed class Solver
     {
         if (s.PlayerHp <= 0) return 0;
         if (s.DealerHp <= 0) return 1;
-        if (s.Remaining == 0 || shotsLeft == 0) return Heuristic(s);
+        if (s.Remaining == 0) return Heuristic(s);
+        if (shotsLeft == 0) { _hitHorizon = true; return Heuristic(s); }
 
-        UInt128 key = (s.Key() << 4) | (UInt128)(uint)shotsLeft;
-        if (_memo.TryGetValue(key, out var cached)) return cached;
-        if (DepthReached > 0 && (++NodesEvaluated & 1023) == 0 && _clock.ElapsedMilliseconds > _budgetMs)
-            throw new OperationCanceledException();
-        if (DepthReached == 0) NodesEvaluated++;
-
-        bool maximise = s.Turn == Side.Player;
-        double best = maximise ? double.NegativeInfinity : double.PositiveInfinity;
-        foreach (var m in LegalMoves(s))
+        UInt128 key = s.Key();
+        if (_table.TryGetValue(key, out var e) && (e.Exact || e.Depth >= shotsLeft))
         {
-            double v = ExpectedValue(s, m, shotsLeft);
-            best = maximise ? Math.Max(best, v) : Math.Min(best, v);
+            if (!e.Exact) _hitHorizon = true;
+            return e.Value;
         }
-        _memo[key] = best;
-        return best;
+        if ((++NodesEvaluated & 1023) == 0 && !_mustFinish && _clock.ElapsedMilliseconds > _budgetMs)
+            throw new OperationCanceledException();
+
+        bool outerHit = _hitHorizon;
+        _hitHorizon = false;
+        double value;
+        if (s.Turn == Side.Dealer && Dealer == DealerModel.Realistic)
+        {
+            value = 0;
+            foreach (var (p, m) in DealerPolicy.Choose(s))
+                value += p * ExpectedValue(s, m, shotsLeft);
+        }
+        else
+        {
+            bool maximise = s.Turn == Side.Player;
+            value = maximise ? double.NegativeInfinity : double.PositiveInfinity;
+            foreach (var m in LegalMoves(s))
+            {
+                double v = ExpectedValue(s, m, shotsLeft);
+                value = maximise ? Math.Max(value, v) : Math.Min(value, v);
+                // Win chances live in [0, 1]: nothing can beat a certain win (or a certain loss for the dealer).
+                if (maximise ? value >= 1 : value <= 0) break;
+            }
+        }
+        bool exact = !_hitHorizon;
+        _hitHorizon |= outerHit;
+
+        if (_table.Count >= MaxEntries) _table.Clear();
+        _table[key] = new Entry(value, shotsLeft, exact);
+        return value;
     }
 
     /// <summary>
