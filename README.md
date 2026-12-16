@@ -261,6 +261,7 @@ dotnet run -c Release --project Bench -- accuracy --mode normal --hard yes --pos
 |---|---|
 | `--mode don` | Double or nothing instead of a normal match |
 | `--player naive` | (`success` only) the comparison player: no items, shoots whoever the odds favour |
+| `--cheat yes` | (`success` only) the advisor plays with cheat mode on: it sees every shell |
 | `--budget ms` | Time the advisor gets per move (1000, as in the game) |
 | `--reference ms` | (`accuracy` only) time the deeper search gets per position (20000) |
 | `--threads N`, `--seed N` | Cores to use, and the random seed (1) |

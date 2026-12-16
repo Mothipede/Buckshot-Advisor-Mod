@@ -10,7 +10,8 @@ namespace BuckshotAdvisor.Core.Bridge;
 /// - One game at a time: if a new connection arrives (say the game was restarted) it replaces
 ///   the old one.
 /// - A bad line is reported through <see cref="BadLine"/> and skipped; it never stops the listener.
-/// - Nothing is sent back: the advice shows in the overlay window, not in the game.
+/// - Almost nothing is sent back: the advice shows in the overlay window, not in the game. The one
+///   exception is the cheat switch (<see cref="Send"/>, a <see cref="CheatMessage"/>).
 ///
 /// Events are raised on a background thread.
 /// </summary>
@@ -21,6 +22,8 @@ public sealed class BridgeListener : IAsyncDisposable
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
     private volatile CancellationTokenSource? _current;
+    private readonly object _writeGate = new();
+    private Stream? _currentStream; // the newest game's connection, for Send
     private Task? _acceptLoop;
 
     public event Action? Connected;
@@ -68,10 +71,12 @@ public sealed class BridgeListener : IAsyncDisposable
         var stop = current.Token;
         using (client)
         {
-            Connected?.Invoke();
             try
             {
-                using var reader = new StreamReader(client.GetStream());
+                var stream = client.GetStream();
+                lock (_writeGate) if (ReferenceEquals(_current, current)) _currentStream = stream;
+                Connected?.Invoke();
+                using var reader = new StreamReader(stream);
                 while (await reader.ReadLineAsync(stop) is { } line)
                 {
                     if (string.IsNullOrWhiteSpace(line)) continue;
@@ -86,7 +91,24 @@ public sealed class BridgeListener : IAsyncDisposable
                 // The game closed, crashed or was replaced: all the same to us.
             }
             // A connection that was replaced by a newer one isn't a disconnect from our point of view.
+            lock (_writeGate) if (ReferenceEquals(_current, current)) _currentStream = null;
             if (ReferenceEquals(_current, current)) Disconnected?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Sends one message to the game connected now (only <see cref="CheatMessage"/> is used). Returns
+    /// false, without throwing, when no game is connected or the write fails: the advisor sends the
+    /// switch again after the next hello anyway.
+    /// </summary>
+    public bool Send(BridgeMessage message)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(BridgeJson.Serialize(message) + "\n");
+        lock (_writeGate)
+        {
+            if (_currentStream == null) return false;
+            try { _currentStream.Write(bytes); return true; }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { return false; }
         }
     }
 

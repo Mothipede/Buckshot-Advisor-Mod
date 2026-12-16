@@ -12,6 +12,9 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// player quit it with Ctrl+Alt+Q (exit code <see cref="QuitByUserExitCode"/>) it stays closed and
 /// <see cref="QuitByUser"/> fires, so live mode can stop too.
 ///
+/// The overlay talks back on its standard output for one thing only: the cheat switch behind its
+/// screws (<see cref="CheatSwitched"/>). The cheat state is sent again to an overlay that restarted.
+///
 /// Never throws: if the overlay is missing or not on Windows, updates are dropped and
 /// <see cref="Problem"/> says why. Dispose closes the overlay.
 /// </summary>
@@ -33,6 +36,7 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
     // What a reopened overlay needs to show the same as before: the advice or status, then the
     // explanations that go with it.
     private string? _lastMain, _lastExplain;
+    private bool _cheat; // cheat mode as last sent; a reopened overlay is told when it's on
 
     /// <summary>Why the overlay can't show anything right now, if it can't.</summary>
     public string? Problem { get; private set; }
@@ -46,6 +50,12 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
 
     /// <summary>Raised once, from a background thread, when the player quits the window with Ctrl+Alt+Q.</summary>
     public event Action? QuitByUser;
+
+    /// <summary>
+    /// Raised from a background thread when the player flips the cheat switch in the overlay: true for
+    /// on. Live mode acts on it and then calls <see cref="ShowCheat"/>, which the overlay already shows.
+    /// </summary>
+    public event Action<bool>? CheatSwitched;
 
     /// <summary>True once the player quit the window with Ctrl+Alt+Q.</summary>
     public bool WasQuitByUser { get { lock (_gate) { IsRunning(); return _quitByUser; } } }
@@ -82,6 +92,7 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
             {
                 UseShellExecute = false,
                 RedirectStandardInput = true,
+                RedirectStandardOutput = true, // the cheat switch, see ReadSwitches
                 CreateNoWindow = true,
                 StandardInputEncoding = new System.Text.UTF8Encoding(false),
             },
@@ -96,12 +107,29 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
             _stdin = process.StandardInput;
             _stdin.AutoFlush = true;
             Problem = null;
+            var stdout = process.StandardOutput;
+            Task.Run(() => ReadSwitches(stdout));
         }
         catch (Exception e)
         {
             _process = null;
             process.Dispose();
             Problem = $"the overlay didn't start: {e.Message}";
+        }
+    }
+
+    /// <summary>Reads the overlay's output until it closes: cheat lines raise <see cref="CheatSwitched"/>.</summary>
+    private void ReadSwitches(StreamReader stdout)
+    {
+        try
+        {
+            while (stdout.ReadLine() is { } line)
+                if (OverlayMessage.TryParse(line) is { Type: OverlayMessage.CheatType, On: { } on })
+                    CheatSwitched?.Invoke(on);
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The overlay went away; a restarted one gets a new reader.
         }
     }
 
@@ -143,6 +171,12 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
     public void ShowExplanations(IReadOnlyList<MoveExplanation> explanations) => Send(OverlayMessage.ForExplanations(explanations));
     public void ShowWaiver(string status, string name) => Send(OverlayMessage.ForStatus(status, name));
 
+    public void ShowCheat(bool on)
+    {
+        lock (_gate) _cheat = on;
+        Send(OverlayMessage.ForCheat(on));
+    }
+
     /// <summary>
     /// Reopens an overlay that went away (not by Ctrl+Alt+Q) without waiting for the next update,
     /// showing what it showed before. Cheap when it's running; call it every second or two.
@@ -160,12 +194,13 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
                 if (_quitByUser || DateTime.UtcNow - _startedAt < RestartAfter) return;
                 Launch();
                 if (_stdin == null) return;
+                if (_cheat) Write(OverlayMessage.ForCheat(true).ToLine());
                 if (_lastMain != null) Write(_lastMain);
                 if (_lastExplain != null) Write(_lastExplain);
             }
             if (m == null || line == null) return;
             if (m.Type == OverlayMessage.ExplainType) _lastExplain = line;
-            else { _lastMain = line; _lastExplain = null; }
+            else if (m.Type != OverlayMessage.CheatType) { _lastMain = line; _lastExplain = null; }
             Write(line);
         }
     }

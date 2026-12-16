@@ -11,9 +11,22 @@ namespace BuckshotAdvisor.Core.Bridge;
 ///
 /// If the messages ever contradict each other (say a shell we knew was live fires blank), the
 /// tracker marks itself out of sync and waits for the next load instead of giving wrong advice.
+///
+/// Cheat mode: a tracker made with cheat = true also takes <see cref="ShellsMessage"/> (the real
+/// shell order) and lays it over Known after every message, so every shell is known; and it notes
+/// when the dealer looks at the chambered shell (<see cref="GameState.DealerKnowsCurrent"/>), so the
+/// solver still predicts the dealer from what HE knows. A fair tracker (the default) ignores shell
+/// orders and behaves exactly as it always has. Live mode keeps one of each, so switching cheat
+/// mode off goes straight back to the player's own knowledge.
 /// </summary>
-public sealed class KnowledgeTracker
+public sealed class KnowledgeTracker(bool cheat = false)
 {
+    /// <summary>True for the cheat-mode tracker, which uses the real shell order.</summary>
+    public bool Cheat { get; } = cheat;
+
+    /// <summary>The last real shell order the bridge sent for this load (cheat mode), or null.</summary>
+    private Shell[]? _truth;
+
     /// <summary>What the player knows right now. Only meaningful while <see cref="IsReady"/>.</summary>
     public GameState State { get; private set; } = new();
 
@@ -28,6 +41,12 @@ public sealed class KnowledgeTracker
 
     public void Apply(BridgeMessage message)
     {
+        ApplyEvent(message);
+        if (Cheat) LayTruth();
+    }
+
+    private void ApplyEvent(BridgeMessage message)
+    {
         switch (message)
         {
             case LoadMessage m: Load(m); break;
@@ -39,7 +58,31 @@ public sealed class KnowledgeTracker
             case EjectMessage m when HasLoad: Eject(m); break;
             case RevealMessage m when HasLoad: Reveal(m); break;
             case InvertMessage when HasLoad: Invert(); break;
+            case ShellsMessage m when Cheat: _truth = [.. m.Order]; break;
         }
+    }
+
+    /// <summary>
+    /// Cheat mode: makes Known the real shell order, when the last order the bridge sent fits the
+    /// shells we count. It may not fit for a moment: the game takes a fired shell out of its list a
+    /// little before the bridge reports the shot. Then the shells behind it are still right, and
+    /// the next message lays the order again. Run after every message, so an inverter or a shot
+    /// that comes in after the new order can't leave a stale shell behind.
+    /// </summary>
+    private void LayTruth()
+    {
+        if (_truth == null || !HasLoad || _truth.Length != State.Remaining) return;
+        var known = new ShellKnowledge[_truth.Length];
+        int live = 0;
+        for (int i = 0; i < _truth.Length; i++)
+        {
+            known[i] = ToKnowledge(_truth[i]);
+            if (_truth[i] == Shell.Live) live++;
+        }
+        State.Known = known;
+        State.Live = live;
+        State.Blank = _truth.Length - live;
+        State.CurrentInverted = false; // the order already shows the shell after the inverter
     }
 
     private void Load(LoadMessage m)
@@ -60,6 +103,7 @@ public sealed class KnowledgeTracker
         };
         HasLoad = true;
         OutOfSyncReason = null;
+        _truth = null; // the bridge sends this load's order right after the load
     }
 
     private void Snapshot(StateMessage m)
@@ -84,6 +128,9 @@ public sealed class KnowledgeTracker
         Item used = m.Item == Item.Adrenaline && m.Stolen is { } stolen ? stolen : m.Item;
         if (used == Item.Handsaw) State.SawActive = true;
         if (used == Item.Handcuffs) State.SetCuffed(Rules.Other(m.By), true);
+        // Cheat mode: the dealer now knows the chambered shell, until it leaves the gun. (In fair
+        // play the player doesn't know it either, so the fair tracker has no use for this.)
+        if (Cheat && used == Item.MagnifyingGlass && m.By == Side.Dealer) State.DealerKnowsCurrent = true;
     }
 
     private void Shot(ShotMessage m)
@@ -126,6 +173,7 @@ public sealed class KnowledgeTracker
         if (countedAsLive) State.Live--; else State.Blank--;
         State.Known = State.Known[1..];
         State.CurrentInverted = false;
+        State.DealerKnowsCurrent = false; // whatever the dealer saw has left the gun
 
         CheckKnownFitsCounts();
     }

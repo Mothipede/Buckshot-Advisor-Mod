@@ -72,6 +72,21 @@ public static class AdviceText
         ("Ctrl+Alt+Q", "Close the advisor"),
     ];
 
+    /// <summary>The info view's last line, set apart in italics: the only clue to the cheat switch.</summary>
+    public const string ScrewsHint = "Those four screws in the corners aren't only holding the panel together. Some things are worth a closer look.";
+
+    /// <summary>The cheat switch on the board behind the panel: its title, by what flipping it does.</summary>
+    public static string CheatSwitchTitle(bool on) => on ? "Disable cheat mode" : "Enable cheat mode";
+
+    /// <summary>What cheat mode does, in brackets under the switch's title.</summary>
+    public const string CheatSwitchWhat = "(The advisor also sees what the dealer knows: the real shells in the gun.)";
+
+    /// <summary>
+    /// How much it helps, from the bench's 5,000 simulated matches per mode (see the README's "How well
+    /// it plays"). Update with the README when the numbers are run again.
+    /// </summary>
+    public const string CheatSwitchNote = "Note: in testing it won 99.8% of normal matches instead of 96.7%, and 98.6% of double or nothing runs instead of 80.0%.";
+
     /// <summary>How many letters the game's waiver takes (SignatureManager has six slots).</summary>
     public const int WaiverNameSlots = 6;
 

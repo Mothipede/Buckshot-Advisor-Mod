@@ -56,13 +56,22 @@ internal static class OverlayPainter
     private static readonly StringFormat Wrapped = new() { Trimming = StringTrimming.EllipsisWord };
     private static readonly StringFormat RightLine = new(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Far, Trimming = StringTrimming.EllipsisCharacter };
 
-    /// <summary>
-    /// Screw-slot angles, one per corner: a random start per run, then spread so no two corners ever
-    /// line up, like real screws.
-    /// </summary>
-    private static readonly float[] ScrewAngles = SpreadAngles(Random.Shared.NextSingle() * 180f);
+    /// <summary>The corner screws (turned, or out, by the cheat easter egg): see <see cref="CheatHatch"/>.</summary>
+    public static CheatHatch Screws { get; set; } = new();
 
-    private static float[] SpreadAngles(float start) => [start, (start + 52) % 180, (start + 101) % 180, (start + 147) % 180];
+    /// <summary>
+    /// The four screw centres in a frame of <paramref name="size"/>, in <see cref="CheatHatch"/>'s order
+    /// (top left, top right, bottom left, bottom right). Empty for themes without a frame.
+    /// </summary>
+    public static PointF[] ScrewCentres(SizeF size, float scale)
+    {
+        if (!Theme.HasFrame) return [];
+        float s = ScrewSize * scale, o = (FrameInset * scale - s) / 2 + s / 2;
+        return [new(o, o), new(size.Width - o, o), new(o, size.Height - o), new(size.Width - o, size.Height - o)];
+    }
+
+    /// <summary>A screw's head, in 96-dpi pixels.</summary>
+    public const float ScrewSize = 6;
 
     /// <summary>A horizontal strip of the screen: its height, and how to draw it into its rectangle.</summary>
     private readonly record struct Row(float Height, Action<Graphics, RectangleF> Draw);
@@ -277,6 +286,13 @@ internal static class OverlayPainter
             rows.Add(SplitRow(keys, what, fonts.Small, t.Text, t.Dim));
         rows.Add(Spacer(5 * scale));
         rows.Add(TextRow(Caps(t, "Press i again to go back"), fonts.Small, t.Text));
+        if (t.HasFrame)
+        {
+            // The easter egg's only clue, set apart at the very bottom.
+            rows.Add(Spacer(10 * scale));
+            rows.Add(Divider(t, scale));
+            rows.Add(ItalicParagraph(AdviceText.ScrewsHint, fonts.Small, t.Dim, inner));
+        }
         return Compose(rows, view, InfoWidth, t, scale);
     }
 
@@ -285,7 +301,7 @@ internal static class OverlayPainter
     {
         float inset = t.HasFrame ? TabInset * scale : 0, pad = 6 * scale;
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-        string text = Caps(t, "Advisor: click to open");
+        string text = Caps(t, t.IsRigged ? "Advisor (rigged): click to open" : "Advisor: click to open");
         using var measure = Measurer();
         var size = measure.MeasureString(text, font);
         int width = (int)Math.Ceiling(size.Width + 2 * (inset + pad));
@@ -352,6 +368,27 @@ internal static class OverlayPainter
         {
             using var brush = new SolidBrush(color);
             g.DrawString(text, font, brush, r, Wrapped);
+        });
+    }
+
+    /// <summary>
+    /// A paragraph in italics. VT323 has no italic face (asking GDI+ for one throws), so the letters
+    /// are slanted with a shear instead.
+    /// </summary>
+    private static Row ItalicParagraph(string text, Font font, Color color, float width)
+    {
+        const float Slant = 0.2f;
+        using var measure = Measurer();
+        float w = width * 0.95f; // room for the slant
+        float h = measure.MeasureString(text, font, (int)w, Wrapped).Height;
+        return new(h, (g, r) =>
+        {
+            var saved = g.Transform;
+            g.TranslateTransform(r.X + Slant * h, r.Y);
+            g.MultiplyTransform(new System.Drawing.Drawing2D.Matrix(1, 0, -Slant, 1, 0, 0));
+            using var brush = new SolidBrush(color);
+            g.DrawString(text, font, brush, new RectangleF(0, 0, w, h), Wrapped);
+            g.Transform = saved;
         });
     }
 
@@ -629,6 +666,18 @@ internal static class OverlayPainter
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         using var dim = new SolidBrush(t.Dim);
         g.DrawString(Caps(t, "Buckshot advisor"), font, dim, x, y);
+        if (t.IsRigged)
+        {
+            // Cheat mode: a red tag after the name, boxed like a stamp.
+            float after = g.MeasureString(Caps(t, "Buckshot advisor"), font).Width + 4 * scale;
+            using var tagFont = new Font(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+            var size = g.MeasureString("RIGGED", tagFont);
+            var box = new RectangleF(x + after, y + 1 * scale, size.Width + 2 * scale, size.Height);
+            using var red = new SolidBrush(t.Bad);
+            using var edge = new Pen(t.Bad, 1 * scale);
+            g.DrawRectangle(edge, box.X, box.Y, box.Width, box.Height);
+            g.DrawString("RIGGED", tagFont, red, box.X + 1 * scale, box.Y);
+        }
         if (view.Locked) return;
 
         using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
@@ -656,21 +705,38 @@ internal static class OverlayPainter
         g.DrawPath(edge, edgePath);
         if (!screws) return;
 
-        float s = 6 * scale, o = (FrameInset * scale - s) / 2; // full-size screws, centred in the thinner border
+        var centres = ScrewCentres(r.Size, scale);
+        for (int i = 0; i < centres.Length; i++)
+        {
+            var c = new PointF(r.X + centres[i].X, r.Y + centres[i].Y);
+            if (Screws.IsOut(i)) DrawScrewHole(g, c, t, scale);
+            else DrawScrew(g, c, Screws.Angle(i), t, scale);
+        }
+    }
+
+    /// <summary>A flathead screw centred on <paramref name="c"/>, its slot at <paramref name="angle"/> degrees.</summary>
+    public static void DrawScrew(Graphics g, PointF c, float angle, OverlayTheme t, float scale)
+    {
+        float s = ScrewSize * scale;
         using var head = new SolidBrush(Lighter(t.Frame, 0.6f));
         using var rim = new Pen(Darker(t.Frame, 0.7f), 0.8f * scale);
         using var slot = new Pen(Darker(t.Frame, 0.4f), 1.1f * scale);
-        var corners = new[] { (r.Left + o, r.Top + o), (r.Right - o - s, r.Top + o), (r.Left + o, r.Bottom - o - s), (r.Right - o - s, r.Bottom - o - s) };
-        for (int i = 0; i < corners.Length; i++)
-        {
-            var (x, y) = corners[i];
-            g.FillEllipse(head, x, y, s, s);
-            g.DrawEllipse(rim, x, y, s, s);
-            double a = ScrewAngles[i] * Math.PI / 180;
-            float cx = x + s / 2, cy = y + s / 2, half = s / 2 - 0.9f * scale;
-            float dx = (float)Math.Cos(a) * half, dy = (float)Math.Sin(a) * half;
-            g.DrawLine(slot, cx - dx, cy - dy, cx + dx, cy + dy);
-        }
+        g.FillEllipse(head, c.X - s / 2, c.Y - s / 2, s, s);
+        g.DrawEllipse(rim, c.X - s / 2, c.Y - s / 2, s, s);
+        double a = angle * Math.PI / 180;
+        float half = s / 2 - 0.9f * scale;
+        float dx = (float)Math.Cos(a) * half, dy = (float)Math.Sin(a) * half;
+        g.DrawLine(slot, c.X - dx, c.Y - dy, c.X + dx, c.Y + dy);
+    }
+
+    /// <summary>The empty, threaded hole a screw came out of.</summary>
+    public static void DrawScrewHole(Graphics g, PointF c, OverlayTheme t, float scale)
+    {
+        float s = ScrewSize * scale * 0.8f;
+        using var hole = new SolidBrush(Darker(t.Frame, 0.25f));
+        using var rim = new Pen(Lighter(t.Frame, 0.15f), 0.8f * scale);
+        g.FillEllipse(hole, c.X - s / 2, c.Y - s / 2, s, s);
+        g.DrawEllipse(rim, c.X - s / 2, c.Y - s / 2, s, s);
     }
 
     /// <summary>The dark screen, a little brighter at the top, with scanlines.</summary>

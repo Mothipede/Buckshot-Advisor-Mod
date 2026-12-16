@@ -21,7 +21,11 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// A panel taller than the screen's working area (the info view, on a small or zoomed screen) is
 /// cut to fit and scrolls with the mouse wheel under a fixed title bar; the text is never shrunk.
 /// Its buttons (info, expand, minimize to a small tab) can be clicked without taking focus from the game; everything
-/// else is on global hotkeys. <see cref="ShowAdvice"/>,
+/// else is on global hotkeys.
+/// The four corner screws hide the cheat switch (see <see cref="CheatHatch"/>): each comes out after a few
+/// clicks and drops off the screen, the panel swings on the last one (<see cref="HatchStage"/>) and the
+/// circuit board behind it (<see cref="HatchPainter"/>) has the switch. Flipping it tells the advisor on
+/// standard output, the board goes dark and the panel fades back in, red while cheat mode is on. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus(string)"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
 internal sealed class OverlayForm : Form, IAdviceSink
@@ -45,7 +49,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private const int FastFrameMs = 15, IdleFrameMs = 70;
     private const double PulseSeconds = 2.6, ScanBarSeconds = 7;
     private Bitmap? _chrome; // frame and screen for the current size, drawn once per size
-    private (Size Size, bool Tab) _chromeKey;
+    private (Size Size, bool Tab, int Screws) _chromeKey;
     private bool _lastChargeOn = true;
     private float _flicker = 1f;
     private readonly System.Windows.Forms.Timer _timer = new();
@@ -63,6 +67,18 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private GameWindowTracker? _tracker;
     private bool _followShow = true; // what the tracker wants: shown unless the game is minimized or not in front
     private bool _userHidden;        // Ctrl+Alt+O
+
+    // ---- the cheat hatch behind the screws ----
+    private const int LeverMs = 220, HoldMs = 280, DarkMs = 480, FadeInMs = 700;
+    private const float ScrewHit96 = 8; // click slack around a screw's centre: the heads are tiny
+    private readonly CheatHatch _hatch = OverlayPainter.Screws;
+    private readonly OverlayTheme _baseTheme = OverlayPainter.Theme; // the look with cheat mode off
+    private HatchStage? _stage;
+    private bool _cheat;
+    private float _leverFrom;      // the switch's position when it was flipped (1: was on)
+    private Size _boardSize;
+    private PointF _pivotOnScreen; // the screw the panel hangs on
+    private long _flipStart, _fadeInStart;
 
     public OverlayForm()
     {
@@ -138,6 +154,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             case OverlayMessage.StatusType: ShowStatus(m.Status ?? "", m.Name); break;
             case OverlayMessage.ExplainType when m.Explanations != null: ShowExplanations(m.Explanations); break;
             case OverlayMessage.QuitType: CloseSoon(); break;
+            case OverlayMessage.CheatType when m.On is { } on: OnUi(() => SetCheat(on)); break;
         }
     }
 
@@ -199,6 +216,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private void Tick()
     {
         if (_panel == null || !Visible) { _timer.Stop(); return; }
+        if (_hatch.BoardShown) { TickBoard(); return; }
         long t = _clock.ElapsedMilliseconds - _animStart;
         double seconds = _clock.Elapsed.TotalSeconds;
 
@@ -226,9 +244,19 @@ internal sealed class OverlayForm : Form, IAdviceSink
         long now = _clock.ElapsedMilliseconds;
         bool infoBloom = _infoBloom.Active && !_view.Info && !_view.Locked && !_view.Minimized;
         using (var frame = ComposeFrame(Size.Round(_shownSize), reveal, bloom, scanBar, infoBloom ? _infoBloom.Amount(now) : 0))
-            Present(frame, CornerPosition(frame.Size));
+        {
+            // Back from the cheat switch: the panel fades in out of the dark.
+            float light = _hatch.Phase == HatchPhase.FadingIn ? EaseOut((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs) : 1;
+            if (light < 1)
+            {
+                using var dark = Darken(frame, light);
+                Present(dark, CornerPosition(frame.Size));
+            }
+            else Present(frame, CornerPosition(frame.Size));
+            if (_hatch.Phase == HatchPhase.FadingIn && light >= 1) _hatch.Settle();
+        }
 
-        bool moving = t < Math.Max(GlideMs, RevealMs) || _bloom || infoBloom;
+        bool moving = t < Math.Max(GlideMs, RevealMs) || _bloom || infoBloom || _hatch.Phase == HatchPhase.FadingIn;
         bool alive = !_panel.Tab;
         if (moving || alive || dots)
         {
@@ -283,7 +311,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// <summary>The frame and screen for a size, kept until the size changes (only during a glide).</summary>
     private Bitmap Chrome(Size size, bool tab)
     {
-        if (_chrome != null && _chromeKey == (size, tab)) return _chrome;
+        if (_chrome != null && _chromeKey == (size, tab, _hatch.Version)) return _chrome;
         _chrome?.Dispose();
         _chrome = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(_chrome))
@@ -292,7 +320,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             OverlayPainter.DrawChrome(g, size, tab, DpiScale);
         }
-        _chromeKey = (size, tab);
+        _chromeKey = (size, tab, _hatch.Version);
         return _chrome;
     }
 
@@ -346,47 +374,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         };
     }
 
-    /// <summary>
-    /// Copies the bitmap into a top-down 32bpp DIB section (premultiplied BGRA, which is what
-    /// UpdateLayeredWindow wants) and hands it to the window with per-pixel alpha.
-    /// </summary>
-    private void Present(Bitmap bmp, Point position)
-    {
-        var header = new BITMAPINFOHEADER
-        {
-            biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
-            biWidth = bmp.Width,
-            biHeight = -bmp.Height, // negative = top-down rows, matching GDI+
-            biPlanes = 1,
-            biBitCount = 32,
-            biCompression = BI_RGB,
-        };
-        IntPtr screenDc = GetDC(IntPtr.Zero);
-        IntPtr memDc = CreateCompatibleDC(screenDc);
-        IntPtr dib = CreateDIBSection(screenDc, ref header, DIB_RGB_COLORS, out IntPtr bits, IntPtr.Zero, 0);
-        IntPtr old = SelectObject(memDc, dib);
-        try
-        {
-            // LockBits with UserInputBuffer writes the pixels straight into the DIB's memory.
-            var target = new BitmapData { Width = bmp.Width, Height = bmp.Height, Stride = bmp.Width * 4, Scan0 = bits, PixelFormat = PixelFormat.Format32bppPArgb };
-            var rect = new Rectangle(Point.Empty, bmp.Size);
-            bmp.LockBits(rect, ImageLockMode.ReadOnly | ImageLockMode.UserInputBuffer, PixelFormat.Format32bppPArgb, target);
-            bmp.UnlockBits(target);
-
-            var dst = new POINT(position.X, position.Y);
-            var size = new SIZE(bmp.Width, bmp.Height);
-            var src = new POINT(0, 0);
-            var blend = new BLENDFUNCTION { BlendOp = AC_SRC_OVER, SourceConstantAlpha = 255, AlphaFormat = AC_SRC_ALPHA };
-            UpdateLayeredWindow(Handle, screenDc, ref dst, ref size, memDc, ref src, 0, ref blend, ULW_ALPHA);
-        }
-        finally
-        {
-            SelectObject(memDc, old);
-            DeleteObject(dib);
-            DeleteDC(memDc);
-            ReleaseDC(IntPtr.Zero, screenDc);
-        }
-    }
+    private void Present(Bitmap bmp, Point position) => LayeredWindow.Present(Handle, bmp, position);
 
     // Covers the first show too.
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Render(); }
@@ -412,6 +400,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         bool want = _followShow && !_userHidden;
         if (Visible == want || IsDisposed) return;
+        if (!want) PutPanelBack(); // hidden mid-hatch: it is whole again when it comes back
         Visible = want;
         // Back above the game, in case it raised itself (e.g. going fullscreen) while we were hidden.
         if (want) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
@@ -421,6 +410,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         e.Cancel = true; // don't let WinForms resize us; we repaint at the new scale instead
         base.OnDpiChanged(e);
+        PutPanelBack();
         _chrome?.Dispose();
         _chrome = null;
         Render();
@@ -445,6 +435,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         base.OnMouseUp(e);
         if (e.Button != MouseButtons.Left) return;
+        if (_hatch.BoardShown)
+        {
+            if (OverSwitch(e.Location)) FlipSwitch();
+            return; // nothing else on the board to click
+        }
+        if (_hatch.Phase == HatchPhase.FadingIn) return;
+        if (ScrewAt(e.Location) is { } screw) { TurnScrew(screw); return; }
         var button = ButtonAt(e.Location);
         if (button != null) _scroll = 0; // a new view starts at its top
         switch (button)
@@ -461,7 +458,193 @@ internal sealed class OverlayForm : Form, IAdviceSink
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        Cursor = ButtonAt(e.Location) != null ? Cursors.Hand : Cursors.Default;
+        bool clickable = _hatch.BoardShown ? OverSwitch(e.Location) : ButtonAt(e.Location) != null || ScrewAt(e.Location) != null;
+        Cursor = clickable ? Cursors.Hand : Cursors.Default;
+    }
+
+    // ---- the cheat hatch ----
+
+    /// <summary>The screw under <paramref name="p"/> (window pixels), if one is still in and can be turned.</summary>
+    private int? ScrewAt(Point p)
+    {
+        if (_view.Locked || _view.Minimized || _panel == null || _hatch.Phase != HatchPhase.Closed) return null;
+        var centres = OverlayPainter.ScrewCentres(WindowSize(), DpiScale);
+        float r = ScrewHit96 * DpiScale;
+        for (int i = 0; i < centres.Length; i++)
+        {
+            float dx = p.X - centres[i].X, dy = p.Y - centres[i].Y;
+            if (!_hatch.IsOut(i) && dx * dx + dy * dy <= r * r) return i;
+        }
+        return null;
+    }
+
+    private HatchStage Stage
+    {
+        get
+        {
+            if (_stage is { IsDisposed: false }) return _stage;
+            _stage = new HatchStage(this, DpiScale);
+            _stage.PivotClicked += TurnPivot;
+            return _stage;
+        }
+    }
+
+    /// <summary>
+    /// A click on a screw: it turns, comes out on its last turn and drops off the screen. The third one
+    /// out leaves the panel hanging on the last, and the board behind it shows.
+    /// </summary>
+    private void TurnScrew(int screw)
+    {
+        var size = WindowSize();
+        var at = CornerPosition(size);
+        var centre = OverlayPainter.ScrewCentres(size, DpiScale)[screw];
+        var onScreen = new PointF(at.X + centre.X, at.Y + centre.Y);
+        var turn = _hatch.Turn(screw);
+        if (turn is ScrewTurn.Out or ScrewTurn.PlateHangs) Stage.DropScrew(onScreen, _hatch.Angle(screw));
+        if (turn == ScrewTurn.PlateHangs && _hatch.Pivot is { } pivot)
+        {
+            // The panel as it looks now becomes the swinging plate; its last screw is drawn by the
+            // stage on top, so the plate gets a bare hole there (it would fall with the plate otherwise).
+            var pivotCentre = OverlayPainter.ScrewCentres(size, DpiScale)[pivot];
+            var plate = ComposeFrame(size, 1, 0, (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0));
+            using (var g = Graphics.FromImage(plate))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                float s = (OverlayPainter.ScrewSize + 1) * DpiScale;
+                using var frame = new SolidBrush(OverlayPainter.Theme.Frame);
+                g.FillEllipse(frame, pivotCentre.X - s / 2, pivotCentre.Y - s / 2, s, s);
+                OverlayPainter.DrawScrewHole(g, pivotCentre, OverlayPainter.Theme, DpiScale);
+            }
+            _pivotOnScreen = new PointF(at.X + pivotCentre.X, at.Y + pivotCentre.Y);
+            _boardSize = HatchPainter.BoardSize(size, _cheat, DpiScale);
+            Stage.Hang(plate, at, pivotCentre, _hatch.Angle(pivot));
+        }
+        Tick();
+    }
+
+    /// <summary>A click on the screw the panel hangs from: it turns, and on its last turn the panel falls.</summary>
+    private void TurnPivot()
+    {
+        if (_hatch.Pivot is not { } pivot) return;
+        switch (_hatch.Turn(pivot))
+        {
+            case ScrewTurn.Turned: Stage.TurnPivot(_hatch.Angle(pivot)); break;
+            case ScrewTurn.PlateFalls:
+                Stage.DropScrew(_pivotOnScreen, _hatch.Angle(pivot));
+                Stage.DropPlate();
+                break;
+        }
+    }
+
+    private bool OverSwitch(Point p) =>
+        _hatch.Phase is HatchPhase.Hanging or HatchPhase.Open
+        && RectangleF.Inflate(HatchPainter.SwitchRect(_boardSize, _hatch.SwitchOnRight, _cheat, DpiScale), 4 * DpiScale, 4 * DpiScale).Contains(p);
+
+    /// <summary>
+    /// The switch: cheat mode flips at once and the advisor is told on standard output (it answers
+    /// with the same, which changes nothing). Then the lever moves, the board goes dark and the panel
+    /// fades back in (see <see cref="TickBoard"/>).
+    /// </summary>
+    private void FlipSwitch()
+    {
+        if (!_hatch.Flip()) return;
+        _leverFrom = _cheat ? 1 : 0;
+        _cheat = !_cheat;
+        try
+        {
+            Console.Out.WriteLine(OverlayMessage.ForCheat(_cheat).ToLine());
+            Console.Out.Flush();
+        }
+        catch (IOException) { /* no advisor listening (demo mode): the look still changes */ }
+        _flipStart = _clock.ElapsedMilliseconds;
+        Tick();
+    }
+
+    /// <summary>
+    /// One frame of the board: still while the panel hangs or is gone; after a flip, the lever moves,
+    /// then the board (and a hanging panel) go dark, and the panel is put back together to fade in.
+    /// </summary>
+    private void TickBoard()
+    {
+        bool flipping = _hatch.Phase == HatchPhase.Flipping;
+        long t = flipping ? _clock.ElapsedMilliseconds - _flipStart : 0;
+        float lever = flipping ? Lerp(_leverFrom, 1 - _leverFrom, EaseOut(t / (float)LeverMs)) : _cheat ? 1 : 0;
+        float dark = flipping ? Math.Clamp((t - LeverMs - HoldMs) / (float)DarkMs, 0, 1) : 0;
+
+        if (flipping && dark >= 1)
+        {
+            // Dark: put the panel back together and let it fade in, in its new colours.
+            _stage?.Clear();
+            _hatch.Reassemble();
+            _fadeInStart = _clock.ElapsedMilliseconds;
+            ApplyTheme();
+            Repaint();
+            _animStart = -1_000_000;
+            _shownSize = WindowSize();
+            Tick();
+            return;
+        }
+
+        bool wasOn = flipping ? _leverFrom > 0.5f : _cheat; // the words stay put until it's dark
+        using (var board = HatchPainter.Paint(_boardSize, _hatch.SwitchOnRight, wasOn, lever, DpiScale, OverlayPainter.Theme))
+        {
+            if (dark > 0)
+            {
+                _stage?.SetFade(1 - dark);
+                using var dim = Darken(board, 1 - dark);
+                Present(dim, CornerPosition(board.Size));
+            }
+            else Present(board, CornerPosition(board.Size));
+        }
+        if (flipping) { _timer.Interval = FastFrameMs; _timer.Start(); }
+        else _timer.Stop();
+    }
+
+    /// <summary>Cheat mode as the advisor says it is (at start-up, after a restart of this window).</summary>
+    private void SetCheat(bool on)
+    {
+        if (_cheat == on) return;
+        _cheat = on;
+        if (_hatch.Phase is HatchPhase.Flipping or HatchPhase.FadingIn) return; // the fade applies it
+        ApplyTheme();
+        Render();
+    }
+
+    /// <summary>Red while cheat mode is on, the chosen theme otherwise.</summary>
+    private void ApplyTheme()
+    {
+        OverlayPainter.Theme = _cheat ? _baseTheme.Rigged() : _baseTheme;
+        _chrome?.Dispose();
+        _chrome = null;
+    }
+
+    /// <summary>
+    /// Moved, hidden or rescaled halfway: the screws go back in and the panel is whole again. The
+    /// switch, if it was flipped, stays flipped.
+    /// </summary>
+    private void PutPanelBack()
+    {
+        if (!_hatch.Touched) return;
+        _stage?.Clear();
+        _hatch.Reset();
+        ApplyTheme();
+        if (Visible) Render();
+    }
+
+    /// <summary>
+    /// The picture with its colours scaled towards black by <paramref name="light"/> (1: unchanged,
+    /// 0: black), its shape (alpha) kept: the fade through the dark after the switch.
+    /// </summary>
+    private static Bitmap Darken(Bitmap source, float light)
+    {
+        var dark = new Bitmap(source.Width, source.Height, PixelFormat.Format32bppPArgb);
+        using var g = Graphics.FromImage(dark);
+        g.Clear(Color.Transparent);
+        using var attrs = new ImageAttributes();
+        light = Math.Clamp(light, 0, 1);
+        attrs.SetColorMatrix(new ColorMatrix { Matrix00 = light, Matrix11 = light, Matrix22 = light });
+        g.DrawImage(source, new Rectangle(0, 0, source.Width, source.Height), 0, 0, source.Width, source.Height, GraphicsUnit.Pixel, attrs);
+        return dark;
     }
 
     // ---- hotkeys and window messages ----
@@ -495,7 +678,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
                 switch ((int)m.WParam)
                 {
                     case HotkeyToggle: if (_followShow) { _userHidden = !_userHidden; ApplyVisibility(); } break; // nothing to toggle while the game is away
-                    case HotkeyCorner: _corner = (Corner)(((int)_corner + 1) % 4); Render(); break;
+                    case HotkeyCorner: PutPanelBack(); _corner = (Corner)(((int)_corner + 1) % 4); Render(); break;
                     case HotkeyQuit: QuitByUser = true; Close(); break;
                 }
                 return;
