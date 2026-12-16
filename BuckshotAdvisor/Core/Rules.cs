@@ -240,7 +240,9 @@ public static class Rules
             }
 
             case Item.BurnerPhone:
-                return BurnerPhone(n);
+                // The dealer's call teaches the player nothing, and outside endless mode the dealer
+                // doesn't act on it either.
+                return n.Turn == Side.Player ? BurnerPhone(n) : [(1, n)];
 
             default:
                 return [(1, n)];

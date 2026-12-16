@@ -30,6 +30,14 @@ public static partial class Recommender
         normal.Normalize();
         double chance = normal.ChanceCurrentLive();
 
+        // A certain win: take the line that ends it soonest. Every 100% line wins on paper, but the
+        // shortest leaves the least to go wrong on the way (a miscount, a misclick).
+        if (best >= 1 - 1e-9 && FastestSureKill(normal, ranked) is int kill and >= 0)
+        {
+            MoveTo(ranked, kill, 0);
+            return WithBestShotShown(ranked);
+        }
+
         bool looked = false, cuffed = false;
         foreach (var item in new[] { Item.MagnifyingGlass, Item.BurnerPhone })
         {
@@ -66,14 +74,54 @@ public static partial class Recommender
             if (j > 0 && ranked[j].WinChance >= ranked[0].WinChance - 1e-9) MoveTo(ranked, j, 0);
         }
 
-        // When the advice is to use an item, also show what simply shooting would give, so the player
-        // sees what skipping the item costs: the best shot moves up into the shown alternatives.
+        return WithBestShotShown(ranked);
+    }
+
+    /// <summary>
+    /// When the advice is to use an item, also show what simply shooting would give, so the player
+    /// sees what skipping the item costs: the best shot moves up into the shown alternatives.
+    /// </summary>
+    private static List<MoveValue> WithBestShotShown(List<MoveValue> ranked)
+    {
         if (ranked[0].Move.Kind == MoveKind.UseItem)
         {
             int shot = ranked.FindIndex(m => m.Move.Kind != MoveKind.UseItem);
             if (shot > ShownAlternatives) MoveTo(ranked, shot, ShownAlternatives);
         }
         return ranked;
+    }
+
+    /// <summary>Most of the player's own moves in a row searched for a sure kill.</summary>
+    private const int MaxKillSteps = 4;
+
+    /// <summary>
+    /// Index of the certain-win move that kills the dealer in the fewest of the player's own moves,
+    /// without handing over the turn, whatever the shells turn out to be; -1 if none does. Ties keep
+    /// the ranked order.
+    /// </summary>
+    private static int FastestSureKill(GameState s, List<MoveValue> ranked)
+    {
+        int budget = 20_000; // positions; the search is a tie-break, never worth a slow answer
+        for (int steps = 1; steps <= MaxKillSteps; steps++)
+            for (int i = 0; i < ranked.Count && ranked[i].WinChance >= 1 - 1e-9; i++)
+                if (KillsWithin(s, ranked[i].Move, steps, ref budget)) return i;
+        return -1;
+    }
+
+    /// <summary>True when <paramref name="move"/> and at most steps - 1 more of the player's moves surely kill the dealer.</summary>
+    private static bool KillsWithin(GameState s, Move move, int steps, ref int budget)
+    {
+        if (--budget < 0) return false;
+        foreach (var (p, n) in Rules.Apply(s, move))
+        {
+            if (p <= 0 || n.DealerHp <= 0) continue;
+            if (steps <= 1 || n.PlayerHp <= 0 || n.Turn != Side.Player || n.Remaining == 0) return false;
+            bool found = false;
+            foreach (var next in Solver.LegalMoves(n))
+                if (KillsWithin(n, next, steps - 1, ref budget)) { found = true; break; }
+            if (!found) return false;
+        }
+        return true;
     }
 
     /// <summary>How many runner-up moves a display shows under the advice.</summary>

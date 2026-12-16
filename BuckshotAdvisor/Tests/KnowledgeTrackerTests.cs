@@ -29,6 +29,31 @@ public class KnowledgeTrackerTests
         Assert.Equal(0.6, t.State.ChanceCurrentLive(), 6);
     }
 
+    // From a real game: 1 live, 4 blank; you hold an inverter and a handsaw, the dealer adrenaline.
+    // You shoot him (blank), he shoots himself (the live). The counts now say all blanks, and the
+    // advice must be to invert and saw for the kill, not to shoot yourself.
+    [Fact]
+    public void AfterTheOnlyLiveIsGoneTheAdviceInvertsAndSawsForTheKill()
+    {
+        var items = new Dictionary<Item, int> { [Item.Inverter] = 1, [Item.Handsaw] = 1 };
+        var adrenaline = new Dictionary<Item, int> { [Item.Adrenaline] = 1 };
+        var t = Replay(
+            new LoadMessage(1, 4, 3, 3, 4, items, adrenaline),
+            new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0),
+            new TurnMessage(Side.Dealer),
+            new ShotMessage(Side.Dealer, Side.Dealer, Shell.Live, 1),
+            new StateMessage(3, 2, 4, items, adrenaline, false, false, false),
+            new TurnMessage(Side.Player));
+
+        Assert.True(t.IsReady);
+        Assert.Equal((0, 3), (t.State.Live, t.State.Blank));
+        Assert.Equal(1, t.State.PlayerItems[(int)Item.Inverter]);
+        Assert.Equal(1, t.State.PlayerItems[(int)Item.Handsaw]);
+        var ranked = Recommender.Rank(t.State, new Solver().Analyze(t.State.Clone(), 2000));
+        Assert.Equal(new Move(MoveKind.UseItem, Item.Inverter), ranked[0].Move);
+        Assert.Equal(1, ranked[0].WinChance, 9);
+    }
+
     [Fact]
     public void ShellEventsBeforeTheFirstLoadAreIgnored()
     {
