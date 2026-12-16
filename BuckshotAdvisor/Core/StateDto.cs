@@ -38,6 +38,8 @@ public sealed class StateDto
 
     public GameState ToState()
     {
+        // Reject what the game can't produce. Beyond these limits the solver's packed position key
+        // (GameState.Key: 4 bits per count) would mix positions up, so a bad file gets a clear error.
         if (Live < 0 || Blank < 0) throw new ArgumentException("Shell counts can't be negative.");
         if (Live + Blank > 8) throw new ArgumentException("The shotgun holds at most 8 shells.");
         if (PlayerHp < 0 || DealerHp < 0) throw new ArgumentException("Health can't be negative.");

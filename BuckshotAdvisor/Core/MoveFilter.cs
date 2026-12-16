@@ -55,8 +55,8 @@ public static class MoveFilter
             if (s.HpOf(them) <= dmg && m.WithCuffs) return true;
         }
 
-        // (The solver only offers a saw on a shot at yourself while the opponent holds adrenaline, to deny it.) A saw only helps a live shot at the opponent
-        // that wouldn't kill anyway. On a sure blank, or an opponent on 1 HP, it's just a spent item, which is
+        // (The solver only offers a saw on a shot at yourself while the opponent holds adrenaline, to
+        // deny it.) A saw only helps a live shot at the opponent that wouldn't kill anyway. On a sure blank, or an opponent on 1 HP, it's just a spent item, which is
         // safe to call worse only while the opponent can't steal it.
         if (m.WithSaw && s.ItemsOf(them)[(int)Item.Adrenaline] == 0)
         {
