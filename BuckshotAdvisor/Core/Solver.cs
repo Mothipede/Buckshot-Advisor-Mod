@@ -233,7 +233,7 @@ public sealed class Solver
         }
 
         bool canSaw = mine[(int)Item.Handsaw] > 0 && !s.SawActive;
-        bool canCuff = mine[(int)Item.Handcuffs] > 0 && !s.IsCuffed(Rules.Other(s.Turn));
+        bool canCuff = mine[(int)Item.Handcuffs] > 0 && !s.IsCuffed(Rules.Other(s.Turn)) && !s.CuffsOn;
         // MoveFilter drops shots and item uses that some kept move always matches or beats.
         foreach (bool cuff in canCuff ? new[] { false, true } : [false])
         {

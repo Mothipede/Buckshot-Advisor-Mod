@@ -525,6 +525,7 @@ func _state_message() -> Dictionary:
 		"type": "state", "playerHp": _hp("Player"), "dealerHp": _hp("Dealer"), "maxHp": _max_hp(),
 		"playerItems": _inventory.get("Player", {}), "dealerItems": _inventory.get("Dealer", {}),
 		"playerCuffed": player_cuffed, "dealerCuffed": dealer_cuffed,
+		"playerCuffsOn": bool(_rm.get("playerCuffed")), "dealerCuffsOn": bool(_rm.get("dealerCuffed")),
 		"sawActive": bool(_rm.get("barrelSawedOff")),
 	}
 

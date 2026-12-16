@@ -15,7 +15,7 @@ public static class Rules
         // but costs the beer. Unless a handsaw is primed: the beer keeps it primed, the blank would waste it.
         Item.Beer => s.Remaining > 0 && (s.Known[0] != ShellKnowledge.Blank || s.SawActive),
         Item.Handsaw => !s.SawActive,
-        Item.Handcuffs => !s.IsCuffed(Other(s.Turn)),
+        Item.Handcuffs => !s.IsCuffed(Other(s.Turn)) && !s.CuffsOn,
         Item.BurnerPhone => AnyUnknownAfterCurrent(s) && UnknownShellsAreMixed(s),
         Item.Inverter => s.Remaining > 0,
         // At full HP the heal does nothing and the 50% chance of losing 1 HP remains: strictly worse than waiting.
@@ -153,9 +153,15 @@ public static class Rules
     {
         var next = Other(n.Turn);
         if (n.IsCuffed(next))
+        {
             n.SetCuffed(next, false); // they skip this turn, the shooter goes again
+            n.CuffsOn = true;         // ...but the cuffs stay on until their next turn
+        }
         else
+        {
             n.Turn = next;
+            n.CuffsOn = false;
+        }
     }
 
     // ----- items -----

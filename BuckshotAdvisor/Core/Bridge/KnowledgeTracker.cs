@@ -69,6 +69,8 @@ public sealed class KnowledgeTracker
         State.DealerItems = ToCounts(m.DealerItems);
         State.PlayerCuffed = m.PlayerCuffed;
         State.DealerCuffed = m.DealerCuffed;
+        // Cuffs still on after the skipped turn: whoever moves can't cuff again until they come off.
+        State.CuffsOn = (m.DealerCuffsOn && !m.DealerCuffed) || (m.PlayerCuffsOn && !m.PlayerCuffed);
         State.SawActive = m.SawActive;
     }
 
@@ -89,8 +91,8 @@ public sealed class KnowledgeTracker
         bool keepTurn = m.Result == Shell.Blank && m.Shooter == m.Target;
         if (keepTurn) { State.Turn = m.Shooter; return; }
         var next = Rules.Other(m.Shooter);
-        if (State.IsCuffed(next)) { State.SetCuffed(next, false); State.Turn = m.Shooter; }
-        else State.Turn = next;
+        if (State.IsCuffed(next)) { State.SetCuffed(next, false); State.CuffsOn = true; State.Turn = m.Shooter; }
+        else { State.Turn = next; State.CuffsOn = false; }
     }
 
     private void Eject(EjectMessage m)

@@ -40,7 +40,7 @@ public static class DealerPolicy
         if (!knowsLive && moreThanOne && Has(Item.Beer)) return [(1, Use(Item.Beer))];
         if (knowsBlank && Has(Item.Inverter)) return [(1, Use(Item.Inverter))];
 
-        bool cuff = Has(Item.Handcuffs) && !s.PlayerCuffed && moreThanOne;
+        bool cuff = Has(Item.Handcuffs) && !s.PlayerCuffed && !s.CuffsOn && moreThanOne;
         bool canSaw = Has(Item.Handsaw) && !s.SawActive;
 
         if (knowsLive) return [(1, new Move(MoveKind.ShootOpponent, WithSaw: canSaw, WithCuffs: cuff))];

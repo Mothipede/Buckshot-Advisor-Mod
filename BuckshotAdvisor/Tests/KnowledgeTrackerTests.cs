@@ -130,6 +130,25 @@ public class KnowledgeTrackerTests
     }
 
     [Fact]
+    public void NoCuffingAgainWhileTheSkippedSideStillWearsTheCuffs()
+    {
+        // You cuff the dealer and hit: he skips his turn, but the cuffs stay on through your next one.
+        var t = Replay(Load(3, 1),
+            new ItemMessage(Side.Player, Item.Handcuffs),
+            new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 0),
+            new StateMessage(4, 3, 4, new() { [Item.Handcuffs] = 1 }, new(), false, false, false,
+                DealerCuffsOn: true));
+
+        Assert.Equal(Side.Player, t.State.Turn);
+        Assert.True(t.State.CuffsOn);
+        Assert.DoesNotContain(Solver.LegalMoves(t.State), m => m.WithCuffs || m.Item == Item.Handcuffs);
+
+        // He takes his turn with the cuffs off: they can be used again after that.
+        t.Apply(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));
+        t.Apply(new StateMessage(4, 2, 4, new() { [Item.Handcuffs] = 1 }, new(), false, false, false));
+        Assert.False(t.State.CuffsOn);
+    }
+    [Fact]
     public void SnapshotsOwnHpItemsCuffsAndSaw()
     {
         var t = Replay(Load(2, 2),

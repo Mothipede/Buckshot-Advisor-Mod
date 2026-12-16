@@ -56,6 +56,12 @@ public sealed class GameState
     public bool DealerCuffed { get; set; }
 
     /// <summary>
+    /// The other side has just skipped a turn and still wears the cuffs (they come off at their next
+    /// turn), so the side to move can't cuff them again. Cleared when the turn passes.
+    /// </summary>
+    public bool CuffsOn { get; set; }
+
+    /// <summary>
     /// The dealer has seen the chambered shell this turn (its own magnifying glass). Only used by the
     /// realistic dealer model, which decides from what the dealer knows rather than what the player knows.
     /// </summary>
@@ -87,6 +93,7 @@ public sealed class GameState
         SawActive = o.SawActive;
         PlayerCuffed = o.PlayerCuffed;
         DealerCuffed = o.DealerCuffed;
+        CuffsOn = o.CuffsOn;
         DealerKnowsCurrent = o.DealerKnowsCurrent;
     }
 
@@ -181,8 +188,9 @@ public sealed class GameState
                      | (PlayerCuffed ? 4u : 0u)
                      | (DealerCuffed ? 8u : 0u)
                      | (CurrentInverted ? 16u : 0u)
-                     | (DealerKnowsCurrent ? 32u : 0u);
-        k = (k << 6) | flags;
-        return k; // 4+4+16+12+72+6 = 114 bits
+                     | (DealerKnowsCurrent ? 32u : 0u)
+                     | (CuffsOn ? 64u : 0u);
+        k = (k << 7) | flags;
+        return k; // 4+4+16+12+72+7 = 115 bits
     }
 }
