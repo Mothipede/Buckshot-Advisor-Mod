@@ -45,18 +45,21 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public static string? PhaseStatus(string? phase, int? round = null) => phase switch
     {
-        "Menu" => "Start a singleplayer game.",
-        "Door" => "Build up some courage. Go through the door when you're ready.",
-        "Pills" => "Build up some courage. Take the pills to play double or nothing, or go through the door.",
+        "Splash" => "Buckshot Roulette by Mike Klubnika. Loading...",
+        "Menu" => "Waiting for a singleplayer game...",
+        "Door" => "Get yourself ready, then go through the door.",
+        "Pills" => "Take the pills or not, get yourself ready, then go through the door.",
         "Revived" => round is { } n
             ? $"The defibrillator brought you back. Go through the door for another go at round {n}."
             : "The defibrillator brought you back. Go through the door.",
-        "Seat" => "Steady your nerves. Walking to the table...",
+        "Hallway" => "Build up some courage...",
+        "Seat" => "Walking to the table...",
         "Waiver" => "Sign the waiver.",
         "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
         "Rounds" => "Looking at the rounds...",
         "Charges" => "The dealer checks the charges...",
         "Items" => "New items. Take yours from the box.",
+        "ItemsFull" => "Out of space. Place or skip the rest.",
         "Loading" => "The dealer is loading the shotgun...",
         "Reload" => "Out of shells. A new load is coming...",
         "FinalRound" => "Final round. At 2 health or less the defibrillator is cut: no more healing.",
@@ -206,7 +209,7 @@ public sealed class LiveMode(IAdviceSink sink)
             // Checked before the "unsupported" gate: the first step happens on the main menu.
             // The first box of a new round gets its own words; later boxes are "new items". The
             // last round's warning and the health counter come between the win and its box.
-            bool firstBox = _afterRoundWon && phase.Phase is "Items" or "God";
+            bool firstBox = _afterRoundWon && phase.Phase is "Items" or "ItemsFull" or "God";
             _afterRoundWon = phase.Phase == "RoundWon" || firstBox
                 || (_afterRoundWon && phase.Phase is "FinalRound" or "Rounds");
             if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)

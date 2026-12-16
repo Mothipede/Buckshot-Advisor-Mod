@@ -84,21 +84,22 @@ var _medicine := {}           # message, hp_before, wait
 const PHASE_SECONDS := 0.25   # how often to look
 # The intro's phases, in the order they happen. Rounds, Items and Charges share a rank: the health
 # counter shows the round, then the box comes, then the counter boots up again for the charges.
-const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Seat": 1, "Waiver": 2, "God": 2, "Rounds": 3, "Items": 3, "Charges": 3, "Loading": 4, "Table": 5}
+const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Hallway": 1, "Seat": 2, "Waiver": 3, "God": 3, "Rounds": 4, "Items": 4, "ItemsFull": 4, "Charges": 4, "Loading": 5, "Table": 6}
 const LAST_ROUND := 2         # PlayerData.currentBatchIndex of the third and final round
+const PLAYER_SLOTS := 8       # the player's item grid (ItemManager.GrabItem checks for 8)
 # Once the match reaches one of these, only the phases listed may follow it at this table.
 const MATCH_NEXT := {
 	# Between a round won and the next round's box the game sets the new health with the camera
 	# away from the counter: hold the win until the counter, the box or the shells.
-	"RoundWon": ["FinalRound", "Rounds", "Items", "God", "Charges", "Loading", "Table"],
-	"FinalRound": ["Rounds", "Items", "God", "Charges", "Loading", "Table"],
+	"RoundWon": ["FinalRound", "Rounds", "Items", "ItemsFull", "God", "Charges", "Loading", "Table"],
+	"FinalRound": ["Rounds", "Items", "ItemsFull", "God", "Charges", "Loading", "Table"],
 	"Won": ["DoubleOrNothing", "CashOut", "Savor", "Ending"],
-	"DoubleOrNothing": ["Won", "Rounds", "Items", "Charges", "Loading", "Table", "CashOut", "Savor", "Ending"],
+	"DoubleOrNothing": ["Won", "Rounds", "Items", "ItemsFull", "Charges", "Loading", "Table", "CashOut", "Savor", "Ending"],
 	"CashOut": ["Savor", "Ending"],
 	"Savor": ["Ending"],
 	"Ending": [], "Lost": [], "Died": [],
 }
-var _phase := ""              # last phase sent: "Menu", a TABLE_PHASES or match name, or "" (nothing known)
+var _phase := ""              # last phase sent: "Splash", "Menu", a TABLE_PHASES or match name, or "" (nothing known)
 var _phase_round := 0         # the round (1-3) sent with it, or 0
 var _phase_in := 0.0
 var _intro: Node              # IntroManager: the restroom and the two doors
@@ -218,8 +219,13 @@ func _update_game_nodes(delta: float) -> void:
 			_queue(_hello())
 	if rm == null:
 		# No table: the main menu, or a scene with nothing to say (death screen, multiplayer).
+		# "Splash" while the menu plays its opening logo (MenuManager.viewing_intro, until
+		# FinishIntro), then "Menu".
 		var menu := _find_by_script(root, "res://scripts/MenuManager.gd")
-		_set_phase("Menu" if menu != null else "")
+		if menu == null:
+			_set_phase("")
+		else:
+			_set_phase("Splash" if menu.get("viewing_intro") == true else "Menu")
 		return
 
 	_rm = rm
@@ -564,7 +570,9 @@ func _watch_turn() -> void:
 # Where the player is before the first load, read from what the game's own scripts switch on:
 #   Door     the restroom (IntroManager), until the backroom door has been used
 #   Pills    instead of Door while double or nothing's pills can still be taken (see _pills_offered)
-#   Seat     IntroManager.intbranch_backroomdoor was clickable and no longer is: walking in to the
+#   Hallway  through the bathroom door (IntroManager.animator_camera "camera exit bathroom"), the
+#            club's music opening up, until the backroom door is used
+#   Seat    IntroManager.intbranch_backroomdoor was clickable and no longer is: walking in to the
 #            table, the dealer arriving
 #   Waiver   Signature (RoundManager.sign) offers the waiver (intrbranch_waiver clickable) or shows
 #            the name machine (btnParent_signature / parent_signatureMachineMainParent)
@@ -572,7 +580,8 @@ func _watch_turn() -> void:
 #   Charges  the round is being set up (RoundManager.lerping, or the waiver just signed): the camera
 #            is on the health counter (RoundManager.RoundIndicator, HealthCounter.Bootup); it holds
 #            until the box or the shells (see _setup_phase)
-#   Items    the item briefcase is out (CompartmentManager "show briefcase")
+#   Items    the item briefcase is out (CompartmentManager "show briefcase"); ItemsFull while the
+#            player's slots are all taken (see _items_phase)
 #   Loading  the shells shown are put away (ShellSpawner "hide shells") and the dealer loads them
 #            (ShellLoader.LoadShells), until the shotgun is back on the table (see _shells_phase)
 #   Table    the player's first turn with those shells (RoundManager.SetupDeskUI): the advice
@@ -625,6 +634,8 @@ func _table_phase(through_backroom_door: bool) -> String:
 		return "God" if _typed_name() == "god" else "Waiver"
 	if through_backroom_door:
 		return "Seat"
+	if _in_hallway():
+		return "Hallway"
 	if _revived():
 		return "Revived"
 	return "Pills" if _pills_offered() else "Door"
@@ -719,10 +730,15 @@ func _congrats_shown() -> bool:
 
 
 # "Items", or "God" while the rare form from the item box is in the player's hands
-# (ItemManager.GrabSpook plays speaker_god for those few seconds).
+# (ItemManager.GrabSpook plays speaker_god for those few seconds), or "ItemsFull" once all the
+# player's slots are taken (ItemManager.numberOfOccupiedGrids == 8: GrabItem puts the next item
+# back, says "NO SPACE" and ends the handout).
 func _items_phase() -> String:
 	var god = _items.get("speaker_god") if is_instance_valid(_items) else null
-	return "God" if god is AudioStreamPlayer2D and god.playing else "Items"
+	if god is AudioStreamPlayer2D and god.playing:
+		return "God"
+	var used = _items.get("numberOfOccupiedGrids") if is_instance_valid(_items) else null
+	return "ItemsFull" if used is int and used >= PLAYER_SLOTS else "Items"
 
 
 func _cash_lid_open() -> bool:
@@ -750,6 +766,13 @@ func _pills_offered() -> bool:
 		return false
 	var camera = _intro.get("animator_camera")
 	return camera is AnimationPlayer and camera.assigned_animation != "camera exit bathroom"
+
+
+# Out of the restroom: IntroManager.Interaction_BathroomDoor plays "camera exit bathroom" and the
+# camera stays there until Interaction_BackroomDoor plays "camera enter backroom".
+func _in_hallway() -> bool:
+	var camera = _intro.get("animator_camera") if is_instance_valid(_intro) else null
+	return camera is AnimationPlayer and camera.assigned_animation == "camera exit bathroom"
 
 
 func _backroom_door_open() -> bool:
