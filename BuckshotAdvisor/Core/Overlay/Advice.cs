@@ -65,7 +65,7 @@ public sealed record Advice
             Turn = state.Turn,
             Options = ranked.Take(MaxOptions)
                 .Select(m => new AdviceOption(EitherShot(state, ranked, m.Move) ? "Shoot yourself / the dealer"
-                    : Recommender.Describe(m.Move, state.Turn), m.WinChance)).DistinctBy(o => o.Move).ToArray(),
+                    : Recommender.Describe(m.Move, state.Turn) + Recommender.FollowUp(state, m.Move), m.WinChance)).DistinctBy(o => o.Move).ToArray(),
             ChanceLive = state.ChanceCurrentLive(),
             Live = state.Live,
             Blank = state.Blank,

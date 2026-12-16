@@ -177,6 +177,24 @@ public static partial class Recommender
         return text.Replace("the opponent", turn == Side.Player ? "the dealer" : "you");
     }
 
+    /// <summary>
+    /// What follows an adrenaline steal, since the stolen item is used at once: ", then shoot the
+    /// dealer" when the steal's result is certain (the best move after it), ", then decide" when it
+    /// depends on what is seen or racked. Empty for every other move.
+    /// </summary>
+    public static string FollowUp(GameState s, Move move)
+    {
+        if (s.Turn != Side.Player || move is not { Kind: MoveKind.UseItem, Item: Item.Adrenaline, Stolen: not null }) return "";
+        var outcomes = Rules.Apply(s, move);
+        if (outcomes.Count != 1) return ", then decide";
+        var next = outcomes[0].S;
+        if (next.Turn != Side.Player || next.Remaining == 0 || next.PlayerHp <= 0 || next.DealerHp <= 0) return "";
+        var ranked = Rank(next, new Solver().Analyze(next, 200));
+        if (ranked.Count == 0) return "";
+        string then = Describe(ranked[0].Move);
+        return ", then " + char.ToLowerInvariant(then[0]) + then[1..];
+    }
+
     /// <summary>An item's name with spaces: "Magnifying Glass", "Expired Medicine".</summary>
     public static string Name(Item item) => CamelGap().Replace(item.ToString(), " ");
 

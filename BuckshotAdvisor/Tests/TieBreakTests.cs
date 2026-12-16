@@ -59,6 +59,20 @@ public class TieBreakTests
     }
 
     [Fact]
+    public void AnAdrenalineStealSaysWhatComesNext()
+    {
+        var s = State(3, 0, hp: 3);
+        s.DealerHp = 2;
+        s.PlayerItems[(int)Item.Adrenaline] = 1;
+        s.DealerItems[(int)Item.Handsaw] = 1;
+        s.DealerItems[(int)Item.MagnifyingGlass] = 1;
+        Assert.Equal(", then shoot the dealer", Recommender.FollowUp(s, new Move(MoveKind.UseItem, Item.Adrenaline, Item.Handsaw)));
+        s.Live = 2; s.Blank = 1;
+        Assert.Equal(", then decide", Recommender.FollowUp(s, new Move(MoveKind.UseItem, Item.Adrenaline, Item.MagnifyingGlass)));
+        Assert.Equal("", Recommender.FollowUp(s, new Move(MoveKind.ShootOpponent)));
+    }
+
+    [Fact]
     public void CigarettesGoFirstOnANearTieOnly()
     {
         var s = State(2, 2, hp: 2);
