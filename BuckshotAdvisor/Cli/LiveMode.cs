@@ -260,8 +260,9 @@ public sealed class LiveMode(IAdviceSink sink)
             case TurnMessage { Side: Side.Player }:
                 ShowAdvice();
                 break;
-            case ShotMessage when InPlay() && _tracker.State.Turn == Side.Dealer && _tracker.State.Remaining > 0:
-                ShowStatus("Dealer's turn...");
+            case ShotMessage or ItemMessage or EjectMessage or InvertMessage
+                when InPlay() && _tracker.State.Turn == Side.Dealer && _tracker.State.Remaining > 0:
+                ShowStatus(DealerTurnStatus(_tracker.State));
                 break;
         }
 
@@ -272,6 +273,10 @@ public sealed class LiveMode(IAdviceSink sink)
                 ShowStatus($"Shells don't add up ({_lastProblem}). Advice is back at the next load.");
         }
     }
+
+    /// <summary>The dealer is playing: the shells left and the chance his next one is live, no win odds.</summary>
+    public static string DealerTurnStatus(GameState s) =>
+        $"Dealer's turn...\n{s.Live} live, {s.Blank} blank. Next shell {Math.Round(s.ChanceCurrentLive() * 100)}% live.";
 
     /// <summary>
     /// A load is being played and both are alive. The bridge sends the new health before the shot

@@ -324,7 +324,7 @@ public class LiveModeTests
         {
             "New load: 3 live, 0 blank.",
             "The dealer is loading the shotgun...",
-            "Dealer's turn...",
+            "Dealer's turn...\n2 live, 0 blank. Next shell 100% live.",
             "Round 1 won. On to round 2.",
             "Looking at the rounds...",
             LiveMode.FirstBoxStatus,
@@ -346,7 +346,7 @@ public class LiveModeTests
             PlayerTurn);
 
         Assert.Single(sink.Advice);
-        Assert.DoesNotContain("Dealer's turn...", sink.Status);
+        Assert.DoesNotContain(sink.Status, s => s.StartsWith("Dealer's turn"));
     }
 
     [Fact]
@@ -647,7 +647,7 @@ public class LiveModeTests
         // The dealer's turn waits for the flash to end, then shows.
         int shown = sink.Status.Count;
         Assert.Single(flashEnds)();
-        Assert.Equal("Dealer's turn...", sink.Status[^1]);
+        Assert.StartsWith("Dealer's turn...\n0 live, 4 blank.", sink.Status[^1]);
         Assert.Equal(shown + 1, sink.Status.Count);
     }
 
