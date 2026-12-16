@@ -376,7 +376,7 @@ public sealed class LiveMode(IAdviceSink sink)
         Show(() => sink.ShowAdvice(advice));
         _lastAdvised = key; // only once it's really on screen, so a failure is retried
         var ranked = Recommender.Rank(state, moves);
-        if (ranked.Count > 0) _recap.OnAdvice(ranked[0].Move);
+        if (ranked.Count > 0) _recap.OnAdvice(ranked[0].Move, eitherShot: advice.Best?.Move == Advice.EitherShot);
         ExplainLater(state, ranked.Take(Advice.MaxOptions).ToArray(), key);
     }
 

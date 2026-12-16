@@ -40,13 +40,16 @@ public sealed record Advice
 
     public const int MaxOptions = 3;
 
+    /// <summary>The advice for a known blank where who you shoot makes no difference.</summary>
+    public const string EitherShot = "Shoot yourself / the dealer";
+
     [JsonIgnore] public AdviceOption? Best => Options.Count > 0 ? Options[0] : null;
 
     /// <summary>
     /// A known blank where who the player shoots makes no difference: the last shell, or shooting
     /// yourself and the dealer score the same (the turn doesn't matter, e.g. he is cuffed).
     /// </summary>
-    private static bool EitherShot(GameState s, IReadOnlyList<MoveValue> ranked, Move m)
+    private static bool IsEitherShot(GameState s, IReadOnlyList<MoveValue> ranked, Move m)
     {
         if (s.Turn != Side.Player || s.ChanceCurrentLive() != 0
             || m is not { Kind: MoveKind.ShootSelf or MoveKind.ShootOpponent, WithSaw: false, WithCuffs: false }) return false;
@@ -64,7 +67,7 @@ public sealed record Advice
         {
             Turn = state.Turn,
             Options = ranked.Take(MaxOptions)
-                .Select(m => new AdviceOption(EitherShot(state, ranked, m.Move) ? "Shoot yourself / the dealer"
+                .Select(m => new AdviceOption(IsEitherShot(state, ranked, m.Move) ? EitherShot
                     : Recommender.Describe(m.Move, state.Turn) + Recommender.FollowUp(state, m.Move), m.WinChance)).DistinctBy(o => o.Move).ToArray(),
             ChanceLive = state.ChanceCurrentLive(),
             Live = state.Live,

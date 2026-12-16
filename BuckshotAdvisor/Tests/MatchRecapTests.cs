@@ -22,4 +22,18 @@ public class MatchRecapTests
             recap.Take());
         Assert.Null(recap.Take());
     }
+
+    [Fact]
+    public void EitherShotAdviceIsFollowedByEitherShotOnly()
+    {
+        var recap = new MatchRecap();
+        recap.OnAdvice(new Move(MoveKind.ShootSelf), eitherShot: true);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0)); // followed
+        recap.OnAdvice(new Move(MoveKind.ShootSelf), eitherShot: true);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0)); // followed
+        recap.OnAdvice(new Move(MoveKind.ShootSelf));
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0)); // not followed
+
+        Assert.StartsWith("Recap: you followed the advice on 2 of 3 moves.", recap.Take());
+    }
 }

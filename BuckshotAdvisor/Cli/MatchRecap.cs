@@ -12,7 +12,11 @@ public sealed class MatchRecap
     private string[]? _expected; // the advised move's possible first steps, until the player acts
     private int _advised, _followed, _lucky, _unlucky, _dealerLucky, _dealerUnlucky;
 
-    public void OnAdvice(Move move) => _expected = move switch
+    /// <summary>
+    /// The advice now on screen. With <paramref name="eitherShot"/> ("Shoot yourself / the dealer")
+    /// a shot at either side counts as following it.
+    /// </summary>
+    public void OnAdvice(Move move, bool eitherShot = false) => _expected = eitherShot ? [Shot(Side.Player), Shot(Side.Dealer)] : move switch
     {
         { Kind: MoveKind.UseItem } => [Step(move.Item)],
         { WithCuffs: true, WithSaw: true } => [Step(Item.Handcuffs), Step(Item.Handsaw)],
