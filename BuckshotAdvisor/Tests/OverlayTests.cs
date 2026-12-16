@@ -66,15 +66,15 @@ public class OverlayTests
             CurrentInverted = true, SawActive = true, Depth = 2,
         };
         Assert.Equal("Shoot the opponent", AdviceText.Headline(a));
-        Assert.Equal("Win 73% (~2 shots ahead)", AdviceText.WinLine(a));
+        Assert.Equal("73%", AdviceText.Percent(0.734));
+        Assert.Equal("~2 shots ahead", AdviceText.Certainty(a));
         Assert.Equal("Next shell: 67% live (inverted), saw on", AdviceText.ShellLine(a));
         Assert.Equal("?L?", AdviceText.ShellStrip(a));
-        Assert.Equal(["Shoot yourself  41%"], AdviceText.Alternatives(a));
         Assert.Equal(Outlook.Good, AdviceText.OutlookOf(0.734));
 
         var dealer = a with { Turn = Side.Dealer, Exact = true };
         Assert.Equal("Dealer's best: shoot the opponent", AdviceText.Headline(dealer));
-        Assert.Equal("Win 73% (exact)", AdviceText.WinLine(dealer));
+        Assert.Equal("exact", AdviceText.Certainty(dealer));
     }
 
     [Fact]
@@ -82,7 +82,6 @@ public class OverlayTests
     {
         var a = new Advice();
         Assert.Equal("Nothing to do", AdviceText.Headline(a));
-        Assert.Equal("", AdviceText.WinLine(a));
         Assert.Equal("Gun empty", AdviceText.ShellLine(a));
     }
 

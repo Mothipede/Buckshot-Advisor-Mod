@@ -73,10 +73,10 @@ internal static class OverlayPainter
         var t = Theme;
         if (view.Minimized) return PaintTab(t, scale);
         if (view.Info) return PaintInfo(view, t, scale, advice != null ? why : null);
-        return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale, fx) : PaintStatus(status, view, t, scale, fx);
+        return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale) : PaintStatus(status, view, t, scale, fx);
     }
 
-    public static PanelImage PaintCard(AdviceCard c, PanelView view, OverlayTheme t, float scale, Effects fx = default)
+    public static PanelImage PaintCard(AdviceCard c, PanelView view, OverlayTheme t, float scale)
     {
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);

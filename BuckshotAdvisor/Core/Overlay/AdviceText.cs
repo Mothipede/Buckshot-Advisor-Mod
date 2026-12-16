@@ -22,13 +22,6 @@ public static class AdviceText
         var b => "Dealer's best: " + Lower(b.Move),
     };
 
-    /// <summary>"Win 73%" plus how sure the number is.</summary>
-    public static string WinLine(Advice a)
-    {
-        if (a.Best is not { } b) return "";
-        return $"Win {Percent(b.WinChance)} ({Certainty(a)})";
-    }
-
     /// <summary>How sure the win chance is: "exact" or "~2 shots ahead".</summary>
     public static string Certainty(Advice a) =>
         a.Exact ? "exact" : $"~{a.Depth} shot{(a.Depth == 1 ? "" : "s")} ahead";
@@ -45,10 +38,6 @@ public static class AdviceText
 
     /// <summary>"2 live · 1 blank".</summary>
     public static string CountLine(Advice a) => $"{a.Live} live · {a.Blank} blank";
-
-    /// <summary>The other options, "Shoot yourself  41%".</summary>
-    public static IEnumerable<string> Alternatives(Advice a) =>
-        a.Options.Skip(1).Select(o => $"{o.Move}  {Percent(o.WinChance)}");
 
     /// <summary>One character per shell, chambered first: L live, B blank, ? unknown.</summary>
     public static string ShellStrip(Advice a) =>
