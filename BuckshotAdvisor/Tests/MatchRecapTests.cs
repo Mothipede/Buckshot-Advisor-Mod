@@ -19,7 +19,7 @@ public class MatchRecapTests
         recap.OnLuck(LiveMode.UnluckyStatus);
         recap.OnLuck(LiveMode.DealerLuckyStatus);
 
-        Assert.Equal("Recap: you followed the advice on 1 of 2 moves. Lucky 0, unlucky 1. Dealer lucky 1, unlucky 0.",
+        Assert.Equal("Recap: you followed the advice on 1 of 2 moves.\n\nYou\nLucky 0\nUnlucky 1\n\nDealer\nLucky 1\nUnlucky 0",
             recap.Take());
         Assert.Null(recap.Take());
     }

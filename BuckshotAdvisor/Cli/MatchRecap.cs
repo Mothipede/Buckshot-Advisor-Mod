@@ -52,8 +52,9 @@ public sealed class MatchRecap
     {
         string? recap = _advised == 0 && _lucky + _unlucky + _dealerLucky + _dealerUnlucky == 0
             ? null
-            : $"Recap: you followed the advice on {_followed} of {_advised} moves. Lucky {_lucky}, unlucky {_unlucky}. "
-              + $"Dealer lucky {_dealerLucky}, unlucky {_dealerUnlucky}.";
+            : $"Recap: you followed the advice on {_followed} of {_advised} moves."
+              + $"\n\nYou\nLucky {_lucky}\nUnlucky {_unlucky}"
+              + $"\n\nDealer\nLucky {_dealerLucky}\nUnlucky {_dealerUnlucky}";
         _expected = null;
         _advised = _followed = _lucky = _unlucky = _dealerLucky = _dealerUnlucky = 0;
         return recap;

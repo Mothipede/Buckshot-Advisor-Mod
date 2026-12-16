@@ -123,7 +123,20 @@ internal static class OverlayPainter
         string text = Shout(t, dots ? status[..^3] : status);
         if (!dots)
         {
-            var plain = new List<Row> { Paragraph(text, fonts.Body, t.Text, inner) };
+            // Blocks after a blank line are small tables: a heading, then "label value" lines.
+            var blocks = status.Split("\n\n");
+            var plain = new List<Row> { Paragraph(Shout(t, blocks[0]), fonts.Body, t.Text, inner) };
+            foreach (var block in blocks.Skip(1))
+            {
+                var table = block.Split('\n');
+                plain.Add(Spacer(8 * scale));
+                plain.Add(TextRow(Caps(t, table[0]), fonts.Body, t.Text));
+                foreach (var line in table.Skip(1))
+                {
+                    int cut = line.LastIndexOf(' ');
+                    plain.Add(cut > 0 ? SplitRow(line[..cut], line[(cut + 1)..], fonts.Small, t.Dim, t.Text) : Paragraph(line, fonts.Small, t.Dim, inner));
+                }
+            }
             if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale)); }
             return Compose(plain, view, PanelWidth, t, scale);
         }
