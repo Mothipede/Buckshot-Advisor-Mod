@@ -59,6 +59,7 @@ public static class AdviceText
         "The dealer is assumed to play its best on what's visible, the worst case for you, so your real odds are usually a bit better.",
         "\"Exact\" means every shell in this load was played out. \"~2 shots ahead\" means it ran out of time and judged the rest by health and items.",
         "The next load isn't played out: when the gun runs empty the position is judged by health and items left.",
+        "Final round (not double or nothing): once you or the dealer drop to 2 HP or less, that side's defibrillator wire is cut. They go to 1 HP and can't heal any more (cigarettes and medicine do nothing). The odds count this in.",
         "The lines under \"If you do this instead\" are not advice: they show your win % if you picked that move.",
         "Lucky / Unlucky: a shot that went a way it had a 30% chance or less of going (from the next-shell % before it). \"Lucky.\" or \"Unlucky.\" for yours, \"Dealer got lucky.\" or \"Dealer got unlucky.\" for his. Above 30%, nothing shows.",
     ];
