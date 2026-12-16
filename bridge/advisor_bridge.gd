@@ -84,7 +84,7 @@ var _medicine := {}           # message, hp_before, wait
 const PHASE_SECONDS := 0.25   # how often to look
 # The intro's phases, in the order they happen. Rounds, Items and Charges share a rank: the health
 # counter shows the round, then the box comes, then the counter boots up again for the charges.
-const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Seat": 1, "Waiver": 2, "God": 2, "Rounds": 3, "Items": 3, "Charges": 3, "Loading": 4, "Table": 5}
+const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Hallway": 1, "Seat": 2, "Waiver": 3, "God": 3, "Rounds": 4, "Items": 4, "Charges": 4, "Loading": 5, "Table": 6}
 const LAST_ROUND := 2         # PlayerData.currentBatchIndex of the third and final round
 # Once the match reaches one of these, only the phases listed may follow it at this table.
 const MATCH_NEXT := {
@@ -564,7 +564,9 @@ func _watch_turn() -> void:
 # Where the player is before the first load, read from what the game's own scripts switch on:
 #   Door     the restroom (IntroManager), until the backroom door has been used
 #   Pills    instead of Door while double or nothing's pills can still be taken (see _pills_offered)
-#   Seat     IntroManager.intbranch_backroomdoor was clickable and no longer is: walking in to the
+#   Hallway  through the bathroom door (IntroManager.animator_camera "camera exit bathroom"), the
+#            club's music opening up, until the backroom door is used
+#   Seat    IntroManager.intbranch_backroomdoor was clickable and no longer is: walking in to the
 #            table, the dealer arriving
 #   Waiver   Signature (RoundManager.sign) offers the waiver (intrbranch_waiver clickable) or shows
 #            the name machine (btnParent_signature / parent_signatureMachineMainParent)
@@ -625,6 +627,8 @@ func _table_phase(through_backroom_door: bool) -> String:
 		return "God" if _typed_name() == "god" else "Waiver"
 	if through_backroom_door:
 		return "Seat"
+	if _in_hallway():
+		return "Hallway"
 	if _revived():
 		return "Revived"
 	return "Pills" if _pills_offered() else "Door"
@@ -750,6 +754,13 @@ func _pills_offered() -> bool:
 		return false
 	var camera = _intro.get("animator_camera")
 	return camera is AnimationPlayer and camera.assigned_animation != "camera exit bathroom"
+
+
+# Out of the restroom: IntroManager.Interaction_BathroomDoor plays "camera exit bathroom" and the
+# camera stays there until Interaction_BackroomDoor plays "camera enter backroom".
+func _in_hallway() -> bool:
+	var camera = _intro.get("animator_camera") if is_instance_valid(_intro) else null
+	return camera is AnimationPlayer and camera.assigned_animation == "camera exit bathroom"
 
 
 func _backroom_door_open() -> bool:

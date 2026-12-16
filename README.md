@@ -146,8 +146,9 @@ with `--no-autostart` and:
 2. Start Buckshot Roulette from Steam and begin a singleplayer game. The bridge retries every 2
    seconds, so the order doesn't really matter.
 3. Until the first load it walks you through the intro, one step at a time: "Start a singleplayer
-   game.", "Get yourself ready. Go through the door when you are." (or, once double or
-   nothing is unlocked, the pills), "Steady your nerves. Walking to the table...", "Sign the
+   game.", "Get yourself ready, then go through the door." (or, once double or nothing is
+   unlocked, the pills), "Build up some courage..." in the hallway, "Walking to the table...",
+   "Sign the
    waiver." (first game only), "Looking at the rounds...", the box, "The dealer checks the
    charges...", and
    "New items. Take yours from the box." when the box comes out.

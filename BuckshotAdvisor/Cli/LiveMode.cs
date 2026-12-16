@@ -46,12 +46,13 @@ public sealed class LiveMode(IAdviceSink sink)
     public static string? PhaseStatus(string? phase, int? round = null) => phase switch
     {
         "Menu" => "Start a singleplayer game.",
-        "Door" => "Build up some courage. Go through the door when you're ready.",
-        "Pills" => "Build up some courage. Take the pills to play double or nothing, or go through the door.",
+        "Door" => "Get yourself ready, then go through the door.",
+        "Pills" => "Take the pills or not, get yourself ready, then go through the door.",
         "Revived" => round is { } n
             ? $"The defibrillator brought you back. Go through the door for another go at round {n}."
             : "The defibrillator brought you back. Go through the door.",
-        "Seat" => "Steady your nerves. Walking to the table...",
+        "Hallway" => "Build up some courage...",
+        "Seat" => "Walking to the table...",
         "Waiver" => "Sign the waiver.",
         "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
         "Rounds" => "Looking at the rounds...",
