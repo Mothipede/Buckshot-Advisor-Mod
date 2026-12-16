@@ -23,7 +23,6 @@ with the reasons.
 - [Fair play](#fair-play)
 - [Building from source](#building-from-source)
 - [Project layout](#project-layout)
-- [Making a release](#making-a-release)
 - [Limits](#limits)
 
 ---
@@ -223,13 +222,6 @@ packaging/                       the installer (Inno Setup) and the release buil
 ```
 
 Every file starts with a comment saying what it does and how it fits the rest.
-
-## Making a release
-
-Push a tag like `v1.0.0`. The *Build release* workflow runs the tests, builds
-`BuckshotAdvisorSetup.exe` and `BuckshotAdvisor-portable.zip` (self-contained, win-x64) and attaches
-both to a GitHub Release. Every other push builds them too, as workflow artifacts. To build locally:
-`pwsh packaging/build-release.ps1` (the installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
 
 ## Limits
 
