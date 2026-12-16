@@ -364,7 +364,8 @@ internal static class OverlayPainter
 
     /// <summary>
     /// The move: big, on as many lines as it takes (an adrenaline steal with its follow-up can need
-    /// four or five), with a phosphor glow if the theme has one. Never cut: its last words say who to shoot.
+    /// four or five), with a phosphor glow if the theme has one. Never cut short: its last words say
+    /// who to shoot.
     /// </summary>
     private static Row HeadlineRow(string text, Font font, Color color, OverlayTheme t, float width, float scale)
     {

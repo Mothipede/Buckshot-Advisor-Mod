@@ -30,6 +30,8 @@ switch (args.FirstOrDefault())
         return 1;
 }
 
+// Plays the matches in parallel (each with its own seeded dice) and prints the share won, with each
+// round's wins per attempt.
 int Success(int matches, int budgetMs)
 {
     var results = new MatchResult[matches];
@@ -57,6 +59,8 @@ int Success(int matches, int budgetMs)
     return 0;
 }
 
+// Rates the live pick on positions from simulated matches against a deeper search, and prints how
+// often it is the best move and what it costs when it isn't.
 int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly)
 {
     // 1. Real-looking positions: those the player meets in simulated matches (a quick advisor plays them,

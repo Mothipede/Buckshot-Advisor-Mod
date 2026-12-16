@@ -6,8 +6,9 @@ public enum MoveKind { ShootSelf, ShootOpponent, UseItem }
 /// <summary>
 /// A move by whoever's turn it is. For Adrenaline, Stolen is the item taken from the opponent.
 /// Handsaw and Handcuffs only matter at the moment of the shot, so instead of being separate
-/// moves they ride along with a shot (WithSaw / WithCuffs). That gives the same answers with
-/// far fewer orderings to search.
+/// moves they ride along with a shot (WithSaw / WithCuffs). So does a cigarette smoked only so it
+/// can't be stolen (WithSmoke, when it can't heal). That gives the same answers with far fewer
+/// orderings to search.
 /// </summary>
 public readonly record struct Move(MoveKind Kind, Item? Item = null, Item? Stolen = null, bool WithSaw = false, bool WithCuffs = false, bool WithSmoke = false)
 {
@@ -275,6 +276,8 @@ public sealed class Solver
         bool canSaw = mine[(int)Item.Handsaw] > 0 && !s.SawActive;
         bool canCuff = mine[(int)Item.Handcuffs] > 0 && !s.IsCuffed(Rules.Other(s.Turn)) && !s.CuffsOn;
         // MoveFilter drops shots and item uses that some kept move always matches or beats.
+        // A cigarette that can't heal (full HP, or the wire is cut) is still worth smoking with the shot
+        // when the other side could steal it with adrenaline.
         bool canSmokeSpare = mine[(int)Item.Cigarettes] > 0 && theirs[(int)Item.Adrenaline] > 0 && !Rules.IsUseful(s, Item.Cigarettes);
         foreach (bool smoke in canSmokeSpare ? new[] { false, true } : [false])
         foreach (bool cuff in canCuff ? new[] { false, true } : [false])

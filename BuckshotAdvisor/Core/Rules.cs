@@ -126,7 +126,8 @@ public static class Rules
 
     private static List<(double P, GameState S)> Shoot(GameState s, Move m, Side target)
     {
-        // Handsaw / Handcuffs (and spare cigarettes) ride along with the shot: pay for them once; the outcomes share the tray.
+        // Handsaw / Handcuffs (and spare cigarettes) ride along with the shot: pay for them once; the
+        // outcomes share the tray.
         int[]? mine = null;
         if (m.WithSaw || m.WithCuffs || m.WithSmoke)
         {
