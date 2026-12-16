@@ -85,6 +85,7 @@ const PHASE_SECONDS := 0.25   # how often to look
 # The intro's phases, in the order they happen. Rounds, Items and Charges share a rank: the health
 # counter shows the round, then the box comes, then the counter boots up again for the charges.
 const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Hallway": 1, "Seat": 2, "Waiver": 3, "God": 3, "Rounds": 4, "Items": 4, "ItemsFull": 4, "Charges": 4, "Loading": 5, "Table": 6}
+const SPLASH_SECONDS := 7.0     # the logo is gone by then; the game's own intro timer runs to 9
 const LAST_ROUND := 2         # PlayerData.currentBatchIndex of the third and final round
 const PLAYER_SLOTS := 8       # the player's item grid (ItemManager.GrabItem checks for 8)
 # Once the match reaches one of these, only the phases listed may follow it at this table.
@@ -229,7 +230,9 @@ func _update_game_nodes(delta: float) -> void:
 		if menu == null:
 			_set_phase("")
 		else:
-			_set_phase("Splash" if menu.get("viewing_intro") == true else "Menu")
+			var shown = menu.get("t")  # seconds the intro has run (MenuManager.T); it ends itself at 9
+			var splash: bool = menu.get("viewing_intro") == true and not (shown is float and shown >= SPLASH_SECONDS)
+			_set_phase("Splash" if splash else "Menu")
 		return
 
 	_rm = rm
