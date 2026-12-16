@@ -138,7 +138,7 @@ internal static class OverlayPainter
     {
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
-        status = AdviceText.OneSentencePerLine(NormalizeEllipsis(status));
+        status = AdviceText.ForDisplay(NormalizeEllipsis(status));
         if (!HasWaitingDots(status))
         {
             // Blocks after a blank line are small tables: a heading, then "label value" lines.

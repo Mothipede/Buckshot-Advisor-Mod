@@ -33,7 +33,7 @@ internal static class HatchPainter
     public static Size BoardSize(Size panel, bool on, float scale)
     {
         var label = MeasureLabel(on, scale);
-        float needed = 2 * Margin * scale + label.Height + 14 * scale + SwitchHeight * scale + 14 * scale;
+        float needed = 2 * Margin * scale + label.Height + 14 * scale + SwitchHeight * scale + 22 * scale + PutBackSize * scale + 6 * scale;
         return new Size(Math.Max(panel.Width, (int)Math.Ceiling(MinWidth * scale)), Math.Max(panel.Height, (int)Math.Ceiling(needed)));
     }
 
@@ -44,11 +44,28 @@ internal static class HatchPainter
         return new RectangleF(label.Right - SwitchWidth * scale - 6 * scale, label.Bottom + 14 * scale, SwitchWidth * scale, SwitchHeight * scale);
     }
 
+    private const float PutBackSize = 18;
+
+    /// <summary>
+    /// Where the put-back button is: a small push button under the switch, kept to the side away from
+    /// the screw the panel hangs on, so the hanging panel never covers it. It closes the panel again
+    /// without touching the mode.
+    /// </summary>
+    public static RectangleF PutBackRect(Size size, bool right, bool on, float scale)
+    {
+        var label = LabelRect(size, right, on, scale);
+        var sw = SwitchRect(size, right, on, scale);
+        float s = PutBackSize * scale;
+        float x = right ? label.Right - 92 * scale : label.X + 8 * scale;
+        return new RectangleF(x, sw.Bottom + 22 * scale, s, s);
+    }
+
     /// <summary>
     /// The board. <paramref name="on"/> is cheat mode as it is now (the title offers the other way);
     /// <paramref name="lever"/> runs 0 (off) to 1 (on) and moves the switch's knob.
     /// </summary>
-    public static Bitmap Paint(Size size, bool right, bool on, float lever, float scale, OverlayTheme t)
+    /// <param name="pressed">The put-back button is held down (its cap drawn sunk in).</param>
+    public static Bitmap Paint(Size size, bool right, bool on, float lever, float scale, OverlayTheme t, bool pressed = false)
     {
         var bmp = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), PixelFormat.Format32bppPArgb);
         using var g = Graphics.FromImage(bmp);
@@ -75,6 +92,7 @@ internal static class HatchPainter
 
         DrawLabel(g, LabelRect(size, right, on, scale), on, t, scale);
         DrawSwitch(g, SwitchRect(size, right, on, scale), lever, scale);
+        DrawPutBack(g, PutBackRect(size, right, on, scale), pressed, scale);
         return bmp;
     }
 
@@ -173,6 +191,31 @@ internal static class HatchPainter
         using (var ledFill = new SolidBrush(lit ? Color.FromArgb(255, 255, 60, 45) : Color.FromArgb(255, 70, 20, 18)))
             g.FillEllipse(ledFill, lx, ly, led, led);
         g.DrawString("ON", small, silk, lx, r.Y - small.GetHeight(96f));
+    }
+
+    /// <summary>
+    /// A tactile push button: a square black body on four gold legs with a round grey cap, "PUT IT
+    /// BACK" printed beside it. Pressed, the cap sits lower and darker.
+    /// </summary>
+    private static void DrawPutBack(Graphics g, RectangleF r, bool pressed, float scale)
+    {
+        using var pad = new SolidBrush(Copper);
+        float leg = 3 * scale;
+        foreach (var (x, y) in new[] { (r.Left - leg, r.Top + 2 * scale), (r.Right, r.Top + 2 * scale), (r.Left - leg, r.Bottom - 5 * scale), (r.Right, r.Bottom - 5 * scale) })
+            g.FillRectangle(pad, x, y, leg, 3 * scale);
+        using (var body = new SolidBrush(Chip)) g.FillRectangle(body, r);
+        using (var rim = new Pen(Color.FromArgb(255, 70, 70, 74), 1 * scale)) g.DrawRectangle(rim, r.X, r.Y, r.Width, r.Height);
+
+        float cap = r.Width * 0.62f, sink = pressed ? 1.2f * scale : 0;
+        var c = new RectangleF(r.X + (r.Width - cap) / 2, r.Y + (r.Height - cap) / 2 + sink, cap, cap);
+        using (var capFill = new LinearGradientBrush(c, pressed ? Color.FromArgb(255, 120, 120, 118) : Color.FromArgb(255, 205, 205, 200),
+                   Color.FromArgb(255, 95, 95, 94), LinearGradientMode.Vertical))
+            g.FillEllipse(capFill, c);
+
+        using var small = new Font(OverlayTheme.Roulette.Font, 10 * OverlayTheme.Roulette.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var silk = new SolidBrush(Silk);
+        float h = small.GetHeight(96f);
+        g.DrawString("PUT IT BACK", small, silk, r.Right + 6 * scale, r.Y + (r.Height - h) / 2);
     }
 
     // ---- the board itself ----

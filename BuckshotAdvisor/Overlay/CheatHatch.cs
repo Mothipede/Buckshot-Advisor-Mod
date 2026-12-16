@@ -11,7 +11,7 @@ internal enum HatchPhase
     Hanging,
     /// <summary>No screws left: the panel fell off the screen.</summary>
     Open,
-    /// <summary>The switch was flipped: the lever moves, then the board goes dark.</summary>
+    /// <summary>The switch was flipped, or the put-back button pressed: the board goes dark.</summary>
     Flipping,
     /// <summary>Back together: the panel fades in from black.</summary>
     FadingIn,
@@ -25,7 +25,8 @@ internal enum ScrewTurn { None, Turned, Out, PlateHangs, PlateFalls }
 /// <see cref="TurnsToRemove"/> clicks, turning <see cref="TurnDegrees"/> each time, then drops out.
 /// With three out the panel hangs on the last one (<see cref="HatchPhase.Hanging"/>) and the circuit
 /// board behind it shows, with the switch; take the last one out too and the panel falls away.
-/// Flipping the switch puts everything back (<see cref="Reset"/>) after the fade.
+/// Flipping the switch puts everything back (<see cref="Reset"/>) after the fade; so does the board's
+/// put-back button, for a player who only wanted a look, without changing the mode.
 ///
 /// Only the state: no WinForms here, so the tests can use it. Screws are numbered like the frame's
 /// corners: 0 top left, 1 top right, 2 bottom left, 3 bottom right.
@@ -89,7 +90,7 @@ internal sealed class CheatHatch
         }
     }
 
-    /// <summary>The switch was flipped: only while the board shows.</summary>
+    /// <summary>The switch was flipped, or the put-back button pressed: only while the board shows.</summary>
     public bool Flip()
     {
         if (Phase is not (HatchPhase.Hanging or HatchPhase.Open)) return false;

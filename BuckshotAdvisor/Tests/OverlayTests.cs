@@ -220,6 +220,12 @@ public class OverlayTests
         Assert.Equal("New items.\nTake your items from the box.", AdviceText.OneSentencePerLine("New items. Take your items from the box."));
         Assert.Equal("Dealer's turn...\n2 live, 2 blank.\nNext shell 50% live.", AdviceText.OneSentencePerLine("Dealer's turn...\n2 live, 2 blank. Next shell 50% live."));
         Assert.Equal("Use Beer: 87.5 win, then decide...", AdviceText.OneSentencePerLine("Use Beer: 87.5 win, then decide..."));
+
+        // On the panel: no full stop at the end of a line, but waits keep their dots.
+        Assert.Equal("New items\nTake your items from the box\n1 of 2 picked", AdviceText.ForDisplay("New items. Take your items from the box.\n1 of 2 picked."));
+        Assert.Equal("Dealer's turn...\n2 live, 2 blank\nNext shell 50% live", AdviceText.ForDisplay("Dealer's turn...\n2 live, 2 blank. Next shell 50% live."));
+        Assert.Equal("Steady your nerves\nWalking to the table...", AdviceText.ForDisplay("Steady your nerves.\nWalking to the table..."));
+        Assert.Equal("Lucky", AdviceText.ForDisplay("Lucky."));
     }
 
 }

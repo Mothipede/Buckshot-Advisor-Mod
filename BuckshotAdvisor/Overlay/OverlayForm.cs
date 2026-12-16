@@ -76,6 +76,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private HatchStage? _stage;
     private bool _cheat;
     private float _leverFrom;      // the switch's position when it was flipped (1: was on)
+    private bool _puttingBack;     // the put-back button, not the switch: the mode stays as it is
     private Size _boardSize;
     private PointF _pivotOnScreen; // the screw the panel hangs on
     private long _flipStart, _fadeInStart;
@@ -438,6 +439,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_hatch.BoardShown)
         {
             if (OverSwitch(e.Location)) FlipSwitch();
+            else if (OverPutBack(e.Location)) PutBack();
             return; // nothing else on the board to click
         }
         if (_hatch.Phase == HatchPhase.FadingIn) return;
@@ -458,7 +460,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        bool clickable = _hatch.BoardShown ? OverSwitch(e.Location) : ButtonAt(e.Location) != null || ScrewAt(e.Location) != null;
+        bool clickable = _hatch.BoardShown ? OverSwitch(e.Location) || OverPutBack(e.Location) : ButtonAt(e.Location) != null || ScrewAt(e.Location) != null;
         Cursor = clickable ? Cursors.Hand : Cursors.Default;
     }
 
@@ -548,6 +550,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private void FlipSwitch()
     {
         if (!_hatch.Flip()) return;
+        _puttingBack = false;
         _leverFrom = _cheat ? 1 : 0;
         _cheat = !_cheat;
         try
@@ -560,6 +563,23 @@ internal sealed class OverlayForm : Form, IAdviceSink
         Tick();
     }
 
+    private bool OverPutBack(Point p) =>
+        _hatch.Phase is HatchPhase.Hanging or HatchPhase.Open
+        && RectangleF.Inflate(HatchPainter.PutBackRect(_boardSize, _hatch.SwitchOnRight, _cheat, DpiScale), 4 * DpiScale, 4 * DpiScale).Contains(p);
+
+    /// <summary>
+    /// The put-back button, for a look behind the panel without changing anything: the same fade
+    /// through the dark as the switch, and the panel comes back in the mode it was in.
+    /// </summary>
+    private void PutBack()
+    {
+        if (!_hatch.Flip()) return;
+        _puttingBack = true;
+        _leverFrom = _cheat ? 1 : 0;
+        _flipStart = _clock.ElapsedMilliseconds;
+        Tick();
+    }
+
     /// <summary>
     /// One frame of the board: still while the panel hangs or is gone; after a flip, the lever moves,
     /// then the board (and a hanging panel) go dark, and the panel is put back together to fade in.
@@ -568,7 +588,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         bool flipping = _hatch.Phase == HatchPhase.Flipping;
         long t = flipping ? _clock.ElapsedMilliseconds - _flipStart : 0;
-        float lever = flipping ? Lerp(_leverFrom, 1 - _leverFrom, EaseOut(t / (float)LeverMs)) : _cheat ? 1 : 0;
+        float lever = flipping && !_puttingBack ? Lerp(_leverFrom, 1 - _leverFrom, EaseOut(t / (float)LeverMs)) : _cheat ? 1 : 0;
         float dark = flipping ? Math.Clamp((t - LeverMs - HoldMs) / (float)DarkMs, 0, 1) : 0;
 
         if (flipping && dark >= 1)
@@ -586,7 +606,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
 
         bool wasOn = flipping ? _leverFrom > 0.5f : _cheat; // the words stay put until it's dark
-        using (var board = HatchPainter.Paint(_boardSize, _hatch.SwitchOnRight, wasOn, lever, DpiScale, OverlayPainter.Theme))
+        using (var board = HatchPainter.Paint(_boardSize, _hatch.SwitchOnRight, wasOn, lever, DpiScale, OverlayPainter.Theme, pressed: flipping && _puttingBack))
         {
             if (dark > 0)
             {

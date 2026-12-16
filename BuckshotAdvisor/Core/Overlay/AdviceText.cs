@@ -14,6 +14,18 @@ public static class AdviceText
     /// a break goes after . ! or ? where a space and a capital follow. "..." at the end, decimals and
     /// "50% live" stay as they are.
     /// </summary>
+    /// <summary>
+    /// A status as the overlay prints it: one sentence per line (see <see cref="OneSentencePerLine"/>)
+    /// and no full stop at the end of a line, the panel's house style. "..." (a wait, with hopping
+    /// dots), "?" and "!" stay. Paragraphs, such as the info view's, keep their punctuation.
+    /// </summary>
+    public static string ForDisplay(string status) =>
+        string.Join("\n", OneSentencePerLine(status).Split('\n').Select(DropFullStop));
+
+    /// <summary>A line without its closing full stop; "..." is left alone.</summary>
+    public static string DropFullStop(string line) =>
+        line.EndsWith('.') && !line.EndsWith("...", StringComparison.Ordinal) ? line[..^1] : line;
+
     public static string OneSentencePerLine(string status) =>
         System.Text.RegularExpressions.Regex.Replace(status, @"(?<=[.!?]) +(?=[A-Z])", "\n");
 
@@ -80,13 +92,13 @@ public static class AdviceText
     public static string CheatSwitchTitle(bool on) => on ? "Disable cheat mode" : "Enable cheat mode";
 
     /// <summary>What cheat mode does, in brackets under the switch's title.</summary>
-    public const string CheatSwitchWhat = "(The advisor also sees what the dealer knows: the real shells in the gun.)";
+    public const string CheatSwitchWhat = "(The advisor also sees what the dealer knows: the real shells in the gun)";
 
     /// <summary>
     /// How much it helps, from the bench's 5,000 simulated matches per mode (see the README's "How well
     /// it plays"). Update with the README when the numbers are run again.
     /// </summary>
-    public const string CheatSwitchNote = "Note: in testing it won 99.8% of normal matches instead of 96.7%, and 98.6% of double or nothing runs instead of 80.0%.";
+    public const string CheatSwitchNote = "Note: in testing it won 99.8% of normal matches instead of 96.7%, and 98.6% of double or nothing runs instead of 80.0%";
 
     /// <summary>How many letters the game's waiver takes (SignatureManager has six slots).</summary>
     public const int WaiverNameSlots = 6;
