@@ -58,7 +58,7 @@ public sealed record Advice
     private static bool IsEitherShot(GameState s, IReadOnlyList<MoveValue> ranked, Move m)
     {
         if (s.Turn != Side.Player || s.ChanceCurrentLive() != 0
-            || m is not { Kind: MoveKind.ShootSelf or MoveKind.ShootOpponent, WithSaw: false, WithCuffs: false }) return false;
+            || m is not { Kind: MoveKind.ShootSelf or MoveKind.ShootOpponent, WithSaw: false, WithCuffs: false, WithSmoke: false }) return false;
         if (s.Remaining == 1) return true;
         double? Plain(MoveKind k) => ranked.Where(v => v.Move == new Move(k)).Select(v => (double?)v.WinChance).FirstOrDefault();
         return Plain(MoveKind.ShootSelf) is double self && Plain(MoveKind.ShootOpponent) is double dealer && Math.Abs(self - dealer) < 1e-9;

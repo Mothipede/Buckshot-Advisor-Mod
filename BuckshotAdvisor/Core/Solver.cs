@@ -9,11 +9,11 @@ public enum MoveKind { ShootSelf, ShootOpponent, UseItem }
 /// moves they ride along with a shot (WithSaw / WithCuffs). That gives the same answers with
 /// far fewer orderings to search.
 /// </summary>
-public readonly record struct Move(MoveKind Kind, Item? Item = null, Item? Stolen = null, bool WithSaw = false, bool WithCuffs = false)
+public readonly record struct Move(MoveKind Kind, Item? Item = null, Item? Stolen = null, bool WithSaw = false, bool WithCuffs = false, bool WithSmoke = false)
 {
     public override string ToString()
     {
-        string extras = (WithCuffs ? "Use Handcuffs, then " : "") + (WithSaw ? "use Handsaw, then " : "");
+        string extras = (WithSmoke ? "Use Cigarettes, then " : "") + (WithCuffs ? "use Handcuffs, then " : "") + (WithSaw ? "use Handsaw, then " : "");
         string main = Kind switch
         {
             MoveKind.ShootSelf => "shoot yourself",
@@ -53,8 +53,7 @@ public enum DealerModel
 /// horizon the answer is exact for this load. Positions past the horizon, or with an empty gun (the
 /// reload with new items isn't modelled yet), are scored by <see cref="Heuristic"/>.
 ///
-/// Known simplifications (see README): the perfect dealer is assumed to know what the player knows; the
-/// final-round "no healing" rule is not modelled.
+/// Known simplification (see README): the perfect dealer is assumed to know what the player knows.
 /// </summary>
 public sealed class Solver
 {
@@ -82,6 +81,13 @@ public sealed class Solver
     public List<MoveValue> Analyze(GameState state, int timeBudgetMs = 1500)
     {
         state.Normalize();
+        // Nothing to decide with an empty gun (the reload comes next) or once someone is dead.
+        if (state.Remaining == 0 || state.PlayerHp <= 0 || state.DealerHp <= 0)
+        {
+            DepthReached = 0;
+            Exact = true;
+            return [];
+        }
         _clock = System.Diagnostics.Stopwatch.StartNew();
         _budgetMs = timeBudgetMs;
         _table.Clear();
@@ -225,12 +231,17 @@ public sealed class Solver
 
     /// <summary>
     /// Below max HP with cigarettes (and no medicine to save them for), smoking first is never worse:
-    /// it keeps the turn and the shot is still there after it.
+    /// it keeps the turn and the shot is still there after it. Not when either side holds adrenaline:
+    /// stealing the other side's cigarettes first (and keeping your own for later) can be better, and
+    /// what the other side may steal depends on what you still hold. The search weighs those cases.
     /// </summary>
     private static bool SmokingIsFree(GameState s)
     {
         var mine = s.ItemsOf(s.Turn);
-        return mine[(int)Item.Cigarettes] > 0 && s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn) && mine[(int)Item.ExpiredMedicine] == 0;
+        var theirs = s.ItemsOf(Rules.Other(s.Turn));
+        return mine[(int)Item.Cigarettes] > 0 && s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn)
+               && mine[(int)Item.ExpiredMedicine] == 0
+               && mine[(int)Item.Adrenaline] == 0 && theirs[(int)Item.Adrenaline] == 0;
     }
 
     /// <summary>Puts "use Cigarettes" first when smoking is free; the numbers can only tie it, never beat it.</summary>
@@ -264,34 +275,48 @@ public sealed class Solver
         bool canSaw = mine[(int)Item.Handsaw] > 0 && !s.SawActive;
         bool canCuff = mine[(int)Item.Handcuffs] > 0 && !s.IsCuffed(Rules.Other(s.Turn)) && !s.CuffsOn;
         // MoveFilter drops shots and item uses that some kept move always matches or beats.
+        bool canSmokeSpare = mine[(int)Item.Cigarettes] > 0 && theirs[(int)Item.Adrenaline] > 0 && !Rules.IsUseful(s, Item.Cigarettes);
+        foreach (bool smoke in canSmokeSpare ? new[] { false, true } : [false])
         foreach (bool cuff in canCuff ? new[] { false, true } : [false])
         {
             foreach (var shot in new[]
             {
-                new Move(MoveKind.ShootOpponent, WithCuffs: cuff),
-                new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: cuff),
-                new Move(MoveKind.ShootSelf, WithCuffs: cuff),
+                new Move(MoveKind.ShootOpponent, WithCuffs: cuff, WithSmoke: smoke),
+                new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: cuff, WithSmoke: smoke),
+                new Move(MoveKind.ShootSelf, WithCuffs: cuff, WithSmoke: smoke),
+                // Sawing a shot at yourself only spends the saw, which is worth it when the other side
+                // could otherwise steal it with adrenaline (denial).
+                new Move(MoveKind.ShootSelf, WithSaw: true, WithCuffs: cuff, WithSmoke: smoke),
             })
             {
                 if (shot.WithSaw && !canSaw) continue;
+                if (shot is { Kind: MoveKind.ShootSelf, WithSaw: true } && theirs[(int)Item.Adrenaline] == 0) continue;
                 if (!MoveFilter.IsDominated(s, shot)) yield return shot;
             }
         }
 
+        // An item whose effect does nothing now can still be worth using up when the other side holds
+        // adrenaline: then it can't be stolen (denial). The search decides whether that beats keeping it.
+        // Spare cigarettes (no healing possible) ride along with a shot instead (WithSmoke): smoking
+        // them changes nothing until the turn passes, so that gives the same answers with fewer orderings.
+        bool theyCanSteal = theirs[(int)Item.Adrenaline] > 0;
         for (int i = 0; i < GameState.ItemKinds; i++)
         {
             var item = (Item)i;
             if (item is Item.Adrenaline or Item.Handsaw or Item.Handcuffs) continue;
-            if (mine[i] > 0 && Rules.IsUseful(s, item) && !MoveFilter.IsDominated(s, new Move(MoveKind.UseItem, item)))
+            if (mine[i] > 0 && (Rules.IsUseful(s, item) || (theyCanSteal && item is Item.MagnifyingGlass or Item.Beer && Rules.CanUse(s, item)))
+                && !MoveFilter.IsDominated(s, new Move(MoveKind.UseItem, item)))
                 yield return new Move(MoveKind.UseItem, item);
         }
         if (mine[(int)Item.Adrenaline] > 0)
         {
+            // Every steal at least takes the item off the other side, so any steal the game allows is
+            // searched, not only ones whose effect helps right now (e.g. their cigarettes at full HP).
             for (int i = 0; i < GameState.ItemKinds; i++)
             {
                 var item = (Item)i;
                 if (item == Item.Adrenaline || theirs[i] == 0) continue;
-                if (Rules.IsUseful(s, item))
+                if (Rules.CanUse(s, item))
                     yield return new Move(MoveKind.UseItem, Item.Adrenaline, item);
             }
         }

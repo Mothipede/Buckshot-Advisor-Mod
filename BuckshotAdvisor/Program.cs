@@ -81,6 +81,12 @@ var sw = System.Diagnostics.Stopwatch.StartNew();
 var moves = solver.Analyze(state);
 sw.Stop();
 
+if (moves.Count == 0)
+{
+    Console.WriteLine(state.Remaining == 0 ? "The shotgun is empty: nothing to decide until the reload." : "The round is over: nothing to decide.");
+    return 0;
+}
+
 Console.WriteLine(state.Turn == Side.Player ? "Your options, best first (chance you win):" : "Dealer's options, worst for you first (chance you win):");
 foreach (var mv in Recommender.Rank(state, moves))
     Console.WriteLine($"  {Percent(mv.WinChance),7}  {Recommender.Describe(mv.Move, state.Turn)}");

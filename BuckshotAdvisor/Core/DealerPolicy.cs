@@ -39,10 +39,7 @@ public static class DealerPolicy
         Move Steal(Item i) => new(MoveKind.UseItem, Item.Adrenaline, i);
         bool moreThanOne = s.Remaining > 1;
 
-        // It only "knows" a shell it looked at, or the last one; two lives left is still a coin flip.
-        // In double or nothing it also knows when the counts settle it (FigureOutShell).
-        bool settled = s.DoubleOrNothing && !s.CurrentInverted && (s.Live == 0 || s.Blank == 0);
-        bool knows = s.Remaining == 1 || settled || (s.DealerKnowsCurrent && s.Known[0] != ShellKnowledge.Unknown);
+        bool knows = KnowsShell(s);
         double pLive = DealerChanceLive(s);
         bool knowsLive = knows && pLive == 1, knowsBlank = knows && pLive == 0;
 
@@ -84,6 +81,20 @@ public static class DealerPolicy
         if (pYou >= 1) return [(1, shootYou)];
         if (pYou <= 0) return [(1, shootSelf)];
         return [(pYou, shootYou), (1 - pYou, shootSelf)];
+    }
+
+    /// <summary>
+    /// Whether the dealer is sure what the chambered shell is. It only "knows" a shell it looked at (its
+    /// magnifier, or one it inverted after knowing it), or the last one; two lives left is still a coin
+    /// flip. In double or nothing it also knows when the counts settle it (FigureOutShell), and an
+    /// inverter on such a shell doesn't make it unsure: all lives left means it now fires blank.
+    /// </summary>
+    public static bool KnowsShell(GameState s)
+    {
+        if (s.Remaining == 0) return false;
+        if (s.Remaining == 1) return true;
+        if (s.DealerKnowsCurrent && s.Known[0] != ShellKnowledge.Unknown) return true;
+        return s.DoubleOrNothing && (s.Live == 0 || s.Blank == 0);
     }
 
     /// <summary>

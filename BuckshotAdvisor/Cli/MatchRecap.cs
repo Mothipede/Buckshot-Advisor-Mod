@@ -20,6 +20,7 @@ public sealed class MatchRecap
     {
         { Kind: MoveKind.UseItem, Item: Item.Adrenaline } => [Steal(move.Stolen)],
         { Kind: MoveKind.UseItem } => [Step(move.Item)],
+        { WithSmoke: true } => [Step(Item.Cigarettes)],
         { WithCuffs: true, WithSaw: true } => [Step(Item.Handcuffs), Step(Item.Handsaw)],
         { WithCuffs: true } => [Step(Item.Handcuffs)],
         { WithSaw: true } => [Step(Item.Handsaw)],
