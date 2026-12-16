@@ -62,6 +62,30 @@ public class RulesTests
     }
 
     [Fact]
+    public void BeerDuringSkippedTurnKeepsTheExtraShot()
+    {
+        // The dealer's cuffed turn was just skipped: racks and self-blanks keep the extra shot (the
+        // game's cuffs stay on, so no recuffing), and the first shot at him hands the turn over.
+        var s = State(2, 2);
+        s.CuffsOn = true;
+        s.PlayerItems[(int)Item.Beer] = 1;
+        foreach (var (_, n) in Rules.Apply(s, new Move(MoveKind.UseItem, Item.Beer)))
+        {
+            Assert.Equal(Side.Player, n.Turn);
+            Assert.True(n.CuffsOn);
+            Assert.False(Rules.IsUseful(n, Item.Handcuffs));
+            var known = n.Clone();
+            known.Known[0] = ShellKnowledge.Blank;
+            var (_, self) = Assert.Single(Rules.Apply(known, new Move(MoveKind.ShootSelf)));
+            Assert.Equal(Side.Player, self.Turn);
+            Assert.True(self.CuffsOn);
+            var (_, at) = Assert.Single(Rules.Apply(known, new Move(MoveKind.ShootOpponent)));
+            Assert.Equal(Side.Dealer, at.Turn);
+            Assert.False(at.CuffsOn);
+        }
+    }
+
+    [Fact]
     public void SawDoublesDamage()
     {
         var s = State(1, 0, dhp: 3);
