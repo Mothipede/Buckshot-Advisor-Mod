@@ -383,10 +383,15 @@ func _ejected_colour(manager: Node):
 	var mesh = manager.get("mesh")
 	if not (mesh is MeshInstance3D):
 		return null
+	return _shell_colour(mesh, manager)
+
+
+# "Live" or "Blank" by the material the shell's mesh is drawn with (source's mat_live / mat_blank), or null.
+func _shell_colour(mesh: MeshInstance3D, source: Node):
 	var shown = mesh.get_surface_override_material(1)
-	if shown != null and shown == manager.get("mat_live"):
+	if shown != null and shown == source.get("mat_live"):
 		return "Live"
-	if shown != null and shown == manager.get("mat_blank"):
+	if shown != null and shown == source.get("mat_blank"):
 		return "Blank"
 	return null
 
@@ -497,12 +502,7 @@ func _examined_colour(examiner: Node):
 	var mesh = examiner.get("mesh")
 	if not (shell_parent is Node3D and shell_parent.visible and mesh is MeshInstance3D):
 		return null
-	var shown = mesh.get_surface_override_material(1)
-	if shown != null and shown == examiner.get("mat_live"):
-		return "Live"
-	if shown != null and shown == examiner.get("mat_blank"):
-		return "Blank"
-	return null
+	return _shell_colour(mesh, examiner)
 
 
 # The burner phone puts "<Nth shell>\n... <live/blank>" on screen (BurnerPhone.SendDialogue).
@@ -635,7 +635,7 @@ func _match_phase() -> String:
 	if _hp("Player") <= 0:
 		return "Lost" if _rm.get("wireIsCut_player") == true or _rm.get("endless") == true else "Died"
 	if _hp("Dealer") <= 0:
-		_spent_shells = _spawner.get("sequenceArray") if is_instance_valid(_spawner) else null
+		_spent_shells = _sequence()
 		# "Yes" to double or nothing starts over at round 1 at once; "no" leaves the index alone.
 		if _phase == "DoubleOrNothing" and _batch_index() == 0:
 			return "Loading"
@@ -767,14 +767,19 @@ func _shown(node) -> bool:
 
 # --- small helpers ---------------------------------------------------------------------------
 
+# ShellSpawner.sequenceArray (the shells in the gun), or null.
+func _sequence():
+	return _spawner.get("sequenceArray") if is_instance_valid(_spawner) else null
+
+
 func _sequence_size() -> int:
-	var sequence = _spawner.get("sequenceArray") if is_instance_valid(_spawner) else null
+	var sequence = _sequence()
 	return sequence.size() if sequence is Array else 0
 
 
 # Shells in the gun that belong to the round being played (see _spent_shells).
 func _shells_in_play() -> bool:
-	var sequence = _spawner.get("sequenceArray") if is_instance_valid(_spawner) else null
+	var sequence = _sequence()
 	return sequence is Array and sequence.size() > 0 and not is_same(sequence, _spent_shells)
 
 

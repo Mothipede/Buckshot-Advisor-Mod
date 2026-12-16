@@ -221,7 +221,7 @@ public static class OverrideCfg
         var lines = cfg.Length == 0 ? new List<string>() : cfg.Replace("\r\n", "\n").Split('\n').ToList();
         if (lines.Count > 0 && lines[^1] == "") lines.RemoveAt(lines.Count - 1);
 
-        int section = lines.FindIndex(l => l.Trim() == "[autoload]");
+        var (section, end, existing) = FindAutoload(lines, key);
         if (section < 0)
         {
             if (lines.Count > 0) lines.Add("");
@@ -231,9 +231,6 @@ public static class OverrideCfg
             return string.Join("\n", lines) + "\n";
         }
 
-        int end = lines.FindIndex(section + 1, l => l.TrimStart().StartsWith('['));
-        if (end < 0) end = lines.Count;
-        int existing = lines.FindIndex(section + 1, end - section - 1, l => IsKey(l, key));
         if (existing >= 0) lines[existing] = line;
         else
         {
@@ -250,14 +247,23 @@ public static class OverrideCfg
     {
         if (cfg.Length == 0) return cfg;
         var lines = cfg.Replace("\r\n", "\n").Split('\n').ToList();
-        int section = lines.FindIndex(l => l.Trim() == "[autoload]");
-        if (section < 0) return cfg;
-        int end = lines.FindIndex(section + 1, l => l.TrimStart().StartsWith('['));
-        if (end < 0) end = lines.Count;
-        int existing = lines.FindIndex(section + 1, end - section - 1, l => IsKey(l, key));
+        int existing = FindAutoload(lines, key).Existing;
         if (existing < 0) return cfg;
         lines.RemoveAt(existing);
         return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// Line indexes: the [autoload] header, the first line past its section, and the
+    /// "<paramref name="key"/>=..." line in it. -1 for what isn't there (all three with no section).
+    /// </summary>
+    private static (int Section, int End, int Existing) FindAutoload(List<string> lines, string key)
+    {
+        int section = lines.FindIndex(l => l.Trim() == "[autoload]");
+        if (section < 0) return (-1, -1, -1);
+        int end = lines.FindIndex(section + 1, l => l.TrimStart().StartsWith('['));
+        if (end < 0) end = lines.Count;
+        return (section, end, lines.FindIndex(section + 1, end - section - 1, l => IsKey(l, key)));
     }
 
     private static bool IsKey(string line, string key)

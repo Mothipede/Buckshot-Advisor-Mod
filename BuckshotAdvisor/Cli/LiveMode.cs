@@ -81,10 +81,7 @@ public sealed class LiveMode(IAdviceSink sink)
 
         IAdviceSink sink = window != null ? new MultiAdviceSink(console, window) : console;
 
-        var live = new LiveMode(sink);
-        listener.Disconnected += () => sink.ShowStatus(WaitingForGame);
-        listener.BadLine += (_, error) => console.ShowStatus($"Skipped an unreadable game message ({error}).");
-        listener.MessageReceived += live.OnMessage;
+        new LiveMode(sink).Attach(listener, console);
 
         try { listener.Start(); }
         catch (SocketException e)
@@ -109,6 +106,17 @@ public sealed class LiveMode(IAdviceSink sink)
         await quit.Task;
         Console.WriteLine("Buckshot Advisor closed.");
         return 0;
+    }
+
+    /// <summary>
+    /// Takes the game's messages from <paramref name="listener"/>. Unreadable lines are only
+    /// mentioned on <paramref name="console"/>; a lost game shows "waiting" everywhere.
+    /// </summary>
+    public void Attach(BridgeListener listener, IAdviceSink console)
+    {
+        listener.Disconnected += () => sink.ShowStatus(WaitingForGame);
+        listener.BadLine += (_, error) => console.ShowStatus($"Skipped an unreadable game message ({error}).");
+        listener.MessageReceived += OnMessage;
     }
 
     /// <summary>Called on the listener's thread, one message at a time.</summary>

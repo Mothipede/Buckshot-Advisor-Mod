@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using BuckshotAdvisor.Installer;
 
 namespace BuckshotAdvisor.Core.Overlay;
 
@@ -129,22 +130,12 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
 
     /// <summary>
     /// Next to this app when published together; otherwise, when run from Visual Studio, the overlay
-    /// project's own output folder for the same configuration (bin/Debug/net10.0 -> Overlay/bin/Debug/net10.0-windows).
+    /// project's own output folder (see <see cref="AppFolder.DevOverlayFolder"/>).
     /// </summary>
     private static string FindExe()
     {
         string here = AppContext.BaseDirectory;
-        string beside = Path.Combine(here, ExeName);
-        if (File.Exists(beside)) return beside;
-        var tfm = new DirectoryInfo(here.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-        var config = tfm.Parent;
-        var projectDir = config?.Parent?.Parent;
-        if (config != null && projectDir != null)
-        {
-            string dev = Path.Combine(projectDir.FullName, "Overlay", "bin", config.Name, tfm.Name + "-windows", ExeName);
-            if (File.Exists(dev)) return dev;
-        }
-        return beside;
+        return Path.Combine(AppFolder.DevOverlayFolder(here) ?? here, ExeName);
     }
 
     public void ShowAdvice(Advice advice) => Send(OverlayMessage.ForAdvice(advice));

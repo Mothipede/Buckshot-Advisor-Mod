@@ -49,10 +49,7 @@ public static class GameSession
             console.ShowStatus($"No overlay: {problem}");
         IAdviceSink sink = new MultiAdviceSink(console, window);
 
-        var live = new LiveMode(sink);
-        listener.Disconnected += () => sink.ShowStatus(LiveMode.WaitingForGame);
-        listener.BadLine += (_, error) => console.ShowStatus($"Skipped an unreadable game message ({error}).");
-        listener.MessageReceived += live.OnMessage;
+        new LiveMode(sink).Attach(listener, console);
         sink.ShowStatus(LiveMode.WaitingForGame);
         // An overlay that crashed comes back within a couple of seconds, showing what it showed.
         using var keepAlive = new Timer(_ => window.KeepRunning(), null, 2000, 2000);
@@ -97,13 +94,11 @@ public static class GameSession
     {
         while (!ended.IsCompleted)
         {
-            if (Process.GetProcessesByName(GameProcessName).FirstOrDefault() is { } game) return game;
+            if (Process.GetProcessesByName(GameWindowPolicy.GameProcessName).FirstOrDefault() is { } game) return game;
             await Task.WhenAny(ended, Task.Delay(TimeSpan.FromSeconds(2)));
         }
         return null;
     }
-
-    public const string GameProcessName = "Buckshot Roulette";
 
     /// <summary>
     /// The game starts us as a console app. If the console is ours alone (nobody typed the command),

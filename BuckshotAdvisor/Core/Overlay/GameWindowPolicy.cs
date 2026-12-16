@@ -29,6 +29,9 @@ public readonly record struct GameWindowSnapshot(bool GamePresent, bool GameHidd
 /// </summary>
 public static class GameWindowPolicy
 {
+    /// <summary>The game's process name, without ".exe".</summary>
+    public const string GameProcessName = "Buckshot Roulette";
+
     /// <summary>True to show, false to hide, null to leave it as it is (no foreground window for a moment).</summary>
     public static bool? ShouldShow(GameWindowSnapshot s)
     {

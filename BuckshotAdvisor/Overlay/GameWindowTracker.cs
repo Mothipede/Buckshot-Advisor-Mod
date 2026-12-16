@@ -14,7 +14,6 @@ namespace BuckshotAdvisor.Overlay;
 /// </summary>
 internal sealed class GameWindowTracker : IDisposable
 {
-    private const string GameProcessName = "Buckshot Roulette";
     private const int BackstopMs = 500, SearchEveryMs = 2000;
 
     private readonly Action<bool> _apply;
@@ -98,7 +97,7 @@ internal sealed class GameWindowTracker : IDisposable
 
         if (_sinceSearch.IsRunning && _sinceSearch.ElapsedMilliseconds < SearchEveryMs) return IntPtr.Zero;
         _sinceSearch.Restart();
-        Process[] found = Process.GetProcessesByName(GameProcessName);
+        Process[] found = Process.GetProcessesByName(GameWindowPolicy.GameProcessName);
         try
         {
             foreach (var p in found)
@@ -125,7 +124,7 @@ internal sealed class GameWindowTracker : IDisposable
         try
         {
             using var p = Process.GetProcessById((int)pid);
-            return string.Equals(p.ProcessName, GameProcessName, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(p.ProcessName, GameWindowPolicy.GameProcessName, StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {

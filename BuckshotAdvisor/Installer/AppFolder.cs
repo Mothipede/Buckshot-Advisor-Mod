@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using BuckshotAdvisor.Core.Overlay;
 
 namespace BuckshotAdvisor.Installer;
 
@@ -12,7 +13,6 @@ namespace BuckshotAdvisor.Installer;
 public static class AppFolder
 {
     public const string AdvisorExeName = "BuckshotAdvisor.exe";
-    public const string OverlayExeName = "BuckshotAdvisor.Overlay.exe";
     private static readonly string[] ProcessNames = ["BuckshotAdvisor", "BuckshotAdvisor.Overlay", "BuckshotAdvisor.Launcher"];
     private static readonly string[] AppExtensions = [".exe", ".dll", ".json", ".pdb", ".txt"];
 
@@ -75,13 +75,13 @@ public static class AppFolder
     /// </summary>
     public static string? DevOverlayFolder(string appDir)
     {
-        if (File.Exists(Path.Combine(appDir, OverlayExeName))) return null;
+        if (File.Exists(Path.Combine(appDir, OverlayProcessSink.ExeName))) return null;
         var tfm = new DirectoryInfo(Path.TrimEndingDirectorySeparator(Path.GetFullPath(appDir)));
         var config = tfm.Parent;
         var project = config?.Parent?.Parent;
         if (config == null || project == null) return null;
         string dev = Path.Combine(project.FullName, "Overlay", "bin", config.Name, tfm.Name + "-windows");
-        return File.Exists(Path.Combine(dev, OverlayExeName)) ? dev : null;
+        return File.Exists(Path.Combine(dev, OverlayProcessSink.ExeName)) ? dev : null;
     }
 
     /// <summary>
