@@ -187,7 +187,7 @@ public class LiveModeTests
         // The main menu says hello "unsupported"; its phase must still get through.
         live.OnMessage(new HelloMessage(2, "unsupported"));
         live.OnMessage(new PhaseMessage("Splash"));
-        Assert.Equal("Buckshot Roulette by Mike Klubnika. Loading...", sink.Status[^1]);
+        Assert.Equal("Buckshot Advisor by Mothapede. Loading...", sink.Status[^1]);
         live.OnMessage(new PhaseMessage("Menu"));
         Assert.Equal("Waiting for a singleplayer game...", sink.Status[^1]);
 
