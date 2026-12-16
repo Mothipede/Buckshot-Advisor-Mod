@@ -111,7 +111,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (key == _shownKey) return;
         _shownKey = key;
         _view = _viewLock.OnMessage(_view, null);
-        _infoBloom.OnAdvice(AdviceText.Headline(advice), _clock.ElapsedMilliseconds, quiet: _view.Info);
+        _infoBloom.OnAdvice(AdviceText.Headline(advice), _clock.ElapsedMilliseconds, quiet: _view.Info || advice.DealerPlaying); // no reasons for the dealer's turn
         _advice = advice;
         _explanations = [];
         Render(Animate.Change);
@@ -220,7 +220,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         long t = _clock.ElapsedMilliseconds - _animStart;
         double seconds = _clock.Elapsed.TotalSeconds;
 
-        bool dots = _advice == null && !_view.Minimized && !_view.Info && OverlayPainter.HasWaitingDots(_status);
+        bool dots = !_view.Minimized && !_view.Info && (_advice == null ? OverlayPainter.HasWaitingDots(_status) : _advice.DealerPlaying);
         if (dots && t > RevealMs) Repaint();
 
         // Charges: a slow breathe all the time, plus a flare right after expanding.

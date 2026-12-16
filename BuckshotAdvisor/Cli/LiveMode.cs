@@ -17,7 +17,8 @@ namespace BuckshotAdvisor.Cli;
 public sealed class LiveMode(IAdviceSink sink)
 {
     private const int SolveBudgetMs = 1000;
-    private const int ExplainBudgetMs = 150; // per outcome; small loads are exact well within it
+    private const int ExplainBudgetMs = 150;
+    private const int DealerTurnBudgetMs = 300; // the dealer's turn card: he acts again within a second or two // per outcome; small loads are exact well within it
 
     /// <summary>
     /// Runs the "why" for each advice off the listener's thread, so the next game message isn't
@@ -336,7 +337,7 @@ public sealed class LiveMode(IAdviceSink sink)
                 break;
             case ShotMessage or ItemMessage or EjectMessage or InvertMessage
                 when InPlay() && Active.State.Turn == Side.Dealer && Active.State.Remaining > 0:
-                ShowStatus(DealerTurnStatus(Active.State));
+                ShowDealerTurn();
                 break;
         }
 
@@ -347,10 +348,6 @@ public sealed class LiveMode(IAdviceSink sink)
                 ShowStatus($"Shells don't add up ({_lastProblem}). Advice is back at the next load.");
         }
     }
-
-    /// <summary>The dealer is playing: the shells left and the chance his next one is live, no win odds.</summary>
-    public static string DealerTurnStatus(GameState s) =>
-        $"Dealer's turn...\n{s.Live} live, {s.Blank} blank. Next shell {Math.Round(s.ChanceCurrentLive() * 100)}% live.";
 
     /// <summary>
     /// A load is being played and both are alive. The bridge sends the new health before the shot
@@ -431,6 +428,24 @@ public sealed class LiveMode(IAdviceSink sink)
                 _held.Clear();
             }
         });
+    }
+
+    /// <summary>
+    /// The dealer is playing: "Dealer's turn..." with your chance to win as things stand, the shells
+    /// and the health, updated after each thing he does. A short search: he acts again soon.
+    /// </summary>
+    private void ShowDealerTurn()
+    {
+        var state = Active.State.Clone();
+        state.Normalize();
+        var key = state.Key();
+        if (key == _lastAdvised) return;
+
+        var solver = new Solver();
+        solver.Analyze(state, DealerTurnBudgetMs);
+        var advice = Advice.ForDealerTurn(state, solver.ValueOf(state), solver.DepthReached, solver.Exact);
+        Show(() => sink.ShowAdvice(advice));
+        _lastAdvised = key;
     }
 
     private void ShowAdvice()

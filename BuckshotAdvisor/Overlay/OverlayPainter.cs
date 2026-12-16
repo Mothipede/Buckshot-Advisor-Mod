@@ -89,10 +89,10 @@ internal static class OverlayPainter
         var t = Theme;
         if (view.Minimized) return PaintTab(t, scale);
         if (view.Info) return PaintInfo(view, t, scale, advice != null ? why : null);
-        return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale) : PaintStatus(status, view, t, scale, fx, waiverName);
+        return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale, fx) : PaintStatus(status, view, t, scale, fx, waiverName);
     }
 
-    public static PanelImage PaintCard(AdviceCard c, PanelView view, OverlayTheme t, float scale)
+    public static PanelImage PaintCard(AdviceCard c, PanelView view, OverlayTheme t, float scale, Effects fx = default)
     {
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
@@ -103,7 +103,10 @@ internal static class OverlayPainter
 
         // The move is the one bold thing on the panel. On the dealer's turn the colour marks it as theirs.
         rows.Add(TextRow(Caps(t, c.HeadlineLabel), fonts.Small, c.DealersTurn ? t.DealerAccent : t.Dim));
-        rows.Add(HeadlineRow(Caps(t, c.Headline), fonts.Head, c.DealersTurn ? t.DealerAccent : t.Text, t, inner, scale));
+        rows.Add(c.DealerPlaying
+            // "Dealer's turn..." with the hopping dots, as on the other waiting lines.
+            ? HoppingDotsRow(Caps(t, c.Headline[..^3]), fonts.Head, t.DealerAccent, scale, fx, glow: t)
+            : HeadlineRow(Caps(t, c.Headline), fonts.Head, c.DealersTurn ? t.DealerAccent : t.Text, t, inner, scale));
 
         if (c.WinChance is { } win)
         {
@@ -112,6 +115,7 @@ internal static class OverlayPainter
         }
 
         if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, t, fonts, scale));
+        if (c.DealerPlaying) rows.Add(TextRow(c.CountLine, fonts.Body, t.Text));
         rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
         if (!view.Expanded) return Compose(rows, view, PanelWidth, t, scale, bolts);
 
@@ -163,18 +167,22 @@ internal static class OverlayPainter
             bool dots = EndsInDots(line);
             var wrapped = WrapLines(Shout(t, dots ? line[..^3] : line), font, inner - 4 * MeasureWidth(".", font));
             rows.AddRange(wrapped.SkipLast(dots ? 1 : 0).Select(l => TextRow(l, font, t.Text)));
-            if (dots) rows.Add(HoppingDotsRow(wrapped[^1], font, t, scale, fx));
+            if (dots) rows.Add(HoppingDotsRow(wrapped[^1], font, t.Text, scale, fx));
         }
         if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale)); }
         return Compose(rows, view, PanelWidth, t, scale);
     }
 
-    /// <summary>One line of text with three dots after it that hop one after the other, then all rest.</summary>
-    private static Row HoppingDotsRow(string text, Font font, OverlayTheme t, float scale, Effects fx) =>
-        new(font.GetHeight(96f), (g, r) =>
+    /// <summary>
+    /// One line of text with three dots after it that hop one after the other, then all rest. With
+    /// <paramref name="glow"/> the text gets the headline's phosphor glow.
+    /// </summary>
+    private static Row HoppingDotsRow(string text, Font font, Color color, float scale, Effects fx, OverlayTheme? glow = null) =>
+        new(font.GetHeight(96f) + (glow != null ? 2 * scale : 0), (g, r) =>
         {
-            using var brush = new SolidBrush(t.Text);
-            g.DrawString(text, font, brush, r, OneLine);
+            using var brush = new SolidBrush(color);
+            if (glow != null) GlowText(g, text, font, color, r, OneLine, glow, scale, bold: true);
+            else g.DrawString(text, font, brush, r, OneLine);
             float x = r.X + g.MeasureString(text, font, (int)r.Width, OneLine).Width - 3 * scale;
             float step = g.MeasureString(".", font).Width * 0.55f;
             for (int i = 0; i < 3; i++)
