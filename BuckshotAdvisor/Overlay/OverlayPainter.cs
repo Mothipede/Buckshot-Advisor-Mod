@@ -492,6 +492,32 @@ internal static class OverlayPainter
         DrawScreen(g, ScreenRect(size, tab, scale), t, scale);
     }
 
+    /// <summary>
+    /// How far down the content the title bar reaches: when a panel is taller than the screen, the
+    /// rows below scroll under it and the title bar with its buttons stays put.
+    /// </summary>
+    public static float HeaderHeight(float scale)
+    {
+        var t = Theme;
+        return (t.HasFrame ? FrameInset * scale : 0) + Padding * scale + TitleHeight * scale;
+    }
+
+    /// <summary>
+    /// A slim bar at the right of the screen showing which part of a scrolled panel is in view:
+    /// <paramref name="from"/> and <paramref name="to"/> run 0 to 1 over the whole content.
+    /// </summary>
+    public static void DrawScrollThumb(Graphics g, RectangleF screen, float top, float from, float to, float scale)
+    {
+        var t = Theme;
+        float track = screen.Bottom - top - 4 * scale;
+        if (track <= 0) return;
+        float w = 3 * scale, x = screen.Right - w - 2 * scale;
+        var thumb = new RectangleF(x, top + 2 * scale + from * track, w, Math.Max(8 * scale, (to - from) * track));
+        using var path = Rounded(thumb, w / 2);
+        using var brush = new SolidBrush(Color.FromArgb(150, t.Dim));
+        g.FillPath(brush, path);
+    }
+
     /// <summary>Where the screen sits inside a panel of <paramref name="size"/>; content outside it is hidden.</summary>
     public static RectangleF ScreenRect(Size size, bool tab, float scale)
     {

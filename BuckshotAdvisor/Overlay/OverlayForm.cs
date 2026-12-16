@@ -18,6 +18,8 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// text wavering slightly and a faint scan bar rolling, like an old screen. Only the frame is
 /// recomposed for that: the text is painted once per change and the frame/screen once per size.
 /// Minimized to its tab or hidden, the timer stops.
+/// A panel taller than the screen's working area (the info view, on a small or zoomed screen) is
+/// cut to fit and scrolls with the mouse wheel under a fixed title bar; the text is never shrunk.
 /// Its buttons (info, expand, minimize to a small tab) can be clicked without taking focus from the game; everything
 /// else is on global hotkeys. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus"/> and <see cref="Post"/> may be called from any thread.
@@ -50,6 +52,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private long _animStart = -1_000_000;
     private SizeF _fromSize, _shownSize;
     private bool _bloom;
+
+    // ---- scrolling a panel taller than the screen (the info view) ----
+    private const float WheelStep96 = 48;
+    private int _scroll; // pixels of content scrolled up under the title bar
 
     // ---- following the game window ----
     private GameWindowTracker? _tracker;
@@ -155,7 +161,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (animate == Animate.None || !wasShown)
         {
             _animStart = -1_000_000;
-            _shownSize = _panel!.Size;
+            _shownSize = WindowSize();
         }
         else
         {
@@ -169,6 +175,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private void Repaint()
     {
         _panel?.Dispose();
+        if (!_view.Info) _scroll = 0; // only the info view keeps its place while it updates
         _panel = OverlayPainter.Paint(_advice, _status, _explanations, _view, DpiScale, new Effects(_clock.Elapsed.TotalSeconds));
     }
 
@@ -199,7 +206,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
             : Random.Shared.NextDouble() < 0.03 ? 0.78f : 0.94f + 0.06f * Random.Shared.NextSingle();
 
         float glide = EaseOut(t / (float)GlideMs);
-        _shownSize = new SizeF(Lerp(_fromSize.Width, _panel.Size.Width, glide), Lerp(_fromSize.Height, _panel.Size.Height, glide));
+        var target = WindowSize();
+        _shownSize = new SizeF(Lerp(_fromSize.Width, target.Width, glide), Lerp(_fromSize.Height, target.Height, glide));
         float reveal = EaseOut(t / (float)RevealMs);
         float scanBar = (float)(seconds / ScanBarSeconds % 1.0);
 
@@ -231,13 +239,26 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_panel.Tab) { g.DrawImageUnscaled(_panel.Content, 0, 0); return frame; }
 
         var screen = OverlayPainter.ScreenRect(size, false, DpiScale);
-        if (reveal < 1) screen.Height = Math.Clamp(_panel.Size.Height * reveal - screen.Y, 0, screen.Height); // prints in, top to bottom
+        if (reveal < 1) screen.Height = Math.Clamp(WindowSize().Height * reveal - screen.Y, 0, screen.Height); // prints in, top to bottom
         g.SetClip(screen);
         using (var fade = new ImageAttributes())
         {
             fade.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Clamp(reveal * 1.5f, 0, 1) * _flicker });
-            var all = new Rectangle(Point.Empty, _panel.Size);
-            g.DrawImage(_panel.Content, all, 0, 0, all.Width, all.Height, GraphicsUnit.Pixel, fade);
+            int width = _panel.Size.Width, height = _panel.Size.Height, scroll = Math.Clamp(_scroll, 0, MaxScroll());
+            if (scroll == 0)
+                g.DrawImage(_panel.Content, new Rectangle(0, 0, width, height), 0, 0, width, height, GraphicsUnit.Pixel, fade);
+            else
+            {
+                // The title bar stays; the rows scroll up beneath it.
+                int header = (int)Math.Ceiling(OverlayPainter.HeaderHeight(DpiScale));
+                g.DrawImage(_panel.Content, new Rectangle(0, 0, width, header), 0, 0, width, header, GraphicsUnit.Pixel, fade);
+                g.SetClip(RectangleF.FromLTRB(screen.Left, header, screen.Right, screen.Bottom));
+                g.DrawImage(_panel.Content, new Rectangle(0, header, width, height - header - scroll), 0, header + scroll, width, height - header - scroll, GraphicsUnit.Pixel, fade);
+            }
+            if (MaxScroll() > 0)
+                OverlayPainter.DrawScrollThumb(g, screen, OverlayPainter.HeaderHeight(DpiScale),
+                    scroll / (float)height, (scroll + size.Height) / (float)height, DpiScale);
+            g.SetClip(screen);
         }
         OverlayPainter.DrawBolts(g, _panel.Bolts, bloom, _lastChargeOn, DpiScale);
         OverlayPainter.DrawScanBar(g, screen, scanBar, DpiScale);
@@ -258,6 +279,38 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
         _chromeKey = (size, tab);
         return _chrome;
+    }
+
+    /// <summary>
+    /// The window's size for the current panel: the panel's own size, but never taller than the
+    /// screen's working area (less the margins). What doesn't fit scrolls with the mouse wheel.
+    /// </summary>
+    private Size WindowSize()
+    {
+        if (_panel == null) return Size.Empty;
+        if (_panel.Tab) return _panel.Size;
+        var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
+        int room = area.Height - 2 * (int)(Margin96 * DpiScale);
+        int minimum = (int)(OverlayPainter.HeaderHeight(DpiScale) * 3);
+        return new Size(_panel.Size.Width, PanelScroll.VisibleHeight(_panel.Size.Height, room, minimum));
+    }
+
+    /// <summary>How far the panel on screen can scroll: 0 when it fits.</summary>
+    private int MaxScroll() => _panel == null ? 0 : PanelScroll.Max(_panel.Size.Height, WindowSize().Height);
+
+    /// <summary>
+    /// The wheel scrolls a panel that doesn't fit on the screen. Windows sends it to the window
+    /// under the mouse, so the overlay still never needs the focus.
+    /// </summary>
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        int max = MaxScroll();
+        if (max <= 0) return;
+        int scroll = PanelScroll.Wheel(_scroll, e.Delta, WheelStep96 * DpiScale, max);
+        if (scroll == _scroll) return;
+        _scroll = scroll;
+        Tick();
     }
 
     private static float EaseOut(float p) { p = Math.Clamp(p, 0, 1); return 1 - (1 - p) * (1 - p) * (1 - p); }
@@ -377,7 +430,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         base.OnMouseUp(e);
         if (e.Button != MouseButtons.Left) return;
-        switch (ButtonAt(e.Location))
+        var button = ButtonAt(e.Location);
+        if (button != null) _scroll = 0; // a new view starts at its top
+        switch (button)
         {
             case PanelButton.Info: _view = _view with { Info = !_view.Info }; Render(Animate.Change); break;
             case PanelButton.Expand:
