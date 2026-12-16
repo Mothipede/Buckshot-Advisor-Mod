@@ -200,6 +200,8 @@ internal static class OverlayPainter
             rows.Add(Spacer(5 * scale));
         }
         rows.Add(TextRow(Caps(t, "Press i again to go back"), fonts.Small, t.Text));
+        rows.Add(Divider(t, scale));
+        rows.Add(TextRow(Caps(t, AdviceText.CloseHotkey), fonts.Small, t.Text));
         return Compose(rows, view, InfoWidth, t, scale);
     }
 
