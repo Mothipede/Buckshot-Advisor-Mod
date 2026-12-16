@@ -57,6 +57,55 @@ public class UserPositions(ITestOutputHelper output)
     [MemberData(nameof(Cases))]
     public void GivesSaneNumbersInDoubleOrNothing(string name, string json) => Check(name, json, doubleOrNothing: true);
 
+    /// <summary>
+    /// g: double or nothing, the dealer is cuffed and the player just shot and goes again (the
+    /// skipped turn: <see cref="GameState.CuffsOn"/>, no cuffing him again). Advice was "shoot the
+    /// dealer"; the player asked about beer first. Shells and health are guesses, so several variants.
+    /// The player is at full health in all of them: below it the advice is to smoke first, and the
+    /// question is what to do after. The dealer's tray (smoke, cuffs, saw, adrenaline, medicine) is
+    /// also a guess at "and more".
+    /// </summary>
+    public static readonly TheoryData<string, string> CuffedCases = new()
+    {
+        { "g1: 3L/4B, 4 v 4", CuffedJson(3, 4, 4, 4) },
+        { "g2: 3L/4B, 4 v 3", CuffedJson(3, 4, 4, 3) },
+        { "g3: 3L/4B, 4 v 2", CuffedJson(3, 4, 4, 2) },
+        { "g4: 3L/4B, 4 v 1", CuffedJson(3, 4, 4, 1) },
+        { "g5: 2L/3B, 4 v 4", CuffedJson(2, 3, 4, 4) },
+        { "g6: 3L/3B, 4 v 4", CuffedJson(3, 3, 4, 4) },
+        { "g7: 4L/4B, 4 v 4", CuffedJson(4, 4, 4, 4) },
+    };
+
+    private static string CuffedJson(int live, int blank, int playerHp, int dealerHp) =>
+        $$"""{ "live": {{live}}, "blank": {{blank}}, "playerHp": {{playerHp}}, "dealerHp": {{dealerHp}}, "maxHp": 4, "playerItems": { "Beer": 2, "Handcuffs": 2, "Cigarettes": 2 }, "dealerItems": { "Cigarettes": 1, "Handcuffs": 1, "Handsaw": 1, "Adrenaline": 1, "ExpiredMedicine": 1 } }""";
+
+    [Theory]
+    [MemberData(nameof(CuffedCases))]
+    public void CuffedDealerBeerOrShoot(string name, string json)
+    {
+        var state = StateDto.Parse(json);
+        state.DoubleOrNothing = true;
+        state.CuffsOn = true; // his skipped turn is the one just taken: this is the extra shot
+        var solver = new Solver();
+        var ranked = Recommender.Rank(state, solver.Analyze(state.Clone(), 3000));
+
+        output.WriteLine($"{name} [double or nothing, cuffs on] (depth {solver.DepthReached}{(solver.Exact ? ", exact" : "")})");
+        foreach (var line in Top(ranked, 6)) output.WriteLine(line);
+
+        // The beer line, split on what it racks: the best follow-up in each case.
+        foreach (var (p, after) in Rules.Apply(state, new Move(MoveKind.UseItem, Item.Beer)))
+        {
+            var next = new Solver();
+            var best = Recommender.Rank(after, next.Analyze(after.Clone(), 3000));
+            output.WriteLine($"    beer racks {(after.Live < state.Live ? "live " : "blank")} ({p * 100:0}%):{string.Join(",", Top(best, 2))}");
+            Assert.Equal(Side.Player, after.Turn);
+            Assert.True(after.CuffsOn);
+        }
+
+        Assert.NotEmpty(ranked);
+        Assert.All(ranked, m => Assert.InRange(m.WinChance, 0, 1));
+    }
+
     private void Check(string name, string json, bool doubleOrNothing)
     {
         var ranked = Advise(json, 1500, out var solver, doubleOrNothing);
