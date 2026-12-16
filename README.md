@@ -24,8 +24,16 @@ also puts the game folder back exactly as it was. (Verifying the game files in S
 remove the mod, so use this.)
 
 **Don't want an installer?** Download `BuckshotAdvisor-portable.zip` instead, unzip it anywhere and
-double-click `BuckshotAdvisor.exe`. A small window installs the mod; double-click it again later to
-update or uninstall. Keep the folder where it is: the game starts the advisor from there.
+double-click `BuckshotAdvisor.exe`. A small window installs the mod: it copies the app to
+`%LocalAppData%\Programs\Buckshot Advisor` (the game starts it from there, so you can delete the
+unzipped folder afterwards). Double-click it again to update or uninstall; uninstalling removes
+that folder too.
+
+**Updating:** run the newer `BuckshotAdvisorSetup.exe` (or double-click the newer portable
+`BuckshotAdvisor.exe`) with the game closed. Every run brings everything up to that version: the app
+in `%LocalAppData%\Programs\Buckshot Advisor` and the scripts in the game folder. It says what it
+updated, or that everything was already up to date. If the game is still open, it changes nothing
+and asks you to close it first.
 
 Windows may show "Windows protected your PC" the first time, because the download isn't signed by a
 company. Click *More info* > *Run anyway*.
@@ -51,7 +59,7 @@ BuckshotAdvisor/                  <- open BuckshotAdvisor.slnx in Visual Studio 
   Core/StateJson.cs               the JSON format for a hand-written state
   Core/Bridge/                    live mode: bridge messages, knowledge tracker, localhost listener
   Core/Overlay/                   what the overlay shows (Advice) and how live mode feeds it (IAdviceSink)
-  Installer/                      puts the bridge into the game (override.cfg) and takes it out
+  Installer/                      puts the bridge into the game (override.cfg) and takes it out; keeps the app folder current
   Cli/                            the live, session, simulate, setup, install and uninstall commands
   Samples/demo-game.jsonl         a recorded game for `simulate`
   Overlay/                        the in-game overlay window (Windows only)
@@ -118,12 +126,16 @@ dotnet build BuckshotAdvisor.slnx
 dotnet run -- install
 ```
 
-`install` also adds a launcher, so the game starts this exe in `session` mode (overlay only, ends
-when the game or the overlay closes). Use `install --no-autostart` if you'd rather start `live` by
-hand while developing. It finds the game through Steam's library list. If it can't, pass the game folder:
+`install` also adds a launcher, so the game starts the advisor in `session` mode (overlay only, ends
+when the game or the overlay closes). For that it first copies the build (the advisor's `bin` folder
+plus the overlay's, which a build from source keeps apart) to `%LocalAppData%\Programs\Buckshot
+Advisor`, the same folder the installer uses, and points the game there; so run `install` again
+after each build to try it in the game. Use `install --no-autostart` if you'd rather start `live` by
+hand while developing (nothing is copied then). It finds the game through Steam's library list. If
+it can't, pass the game folder:
 `dotnet run -- install "D:\SteamLibrary\steamapps\common\Buckshot Roulette"`. Running it again is
-harmless (it updates the script). If you already had an `override.cfg`, it is backed up and merged,
-not replaced.
+harmless: it rewrites only what differs and says "already up to date" otherwise. If you already had
+an `override.cfg`, it is backed up and merged, not replaced.
 
 ### Play
 
@@ -171,7 +183,8 @@ dotnet run -- uninstall
 ```
 
 This deletes the script and puts `override.cfg` back exactly as it was (or removes it if there
-wasn't one). If the game ever misbehaves, this is the first thing to do; verifying the game files in
+wasn't one), and deletes the app folder `install` copied (the installer's own is left to Windows'
+uninstall). If the game ever misbehaves, this is the first thing to do; verifying the game files in
 Steam does not remove `override.cfg`.
 
 ### Making a release

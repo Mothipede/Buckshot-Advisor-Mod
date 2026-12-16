@@ -36,6 +36,21 @@ public sealed class BridgeInstallerTests : IDisposable
     }
 
     [Fact]
+    public void InstallSaysWhetherAnythingChanged()
+    {
+        const string exe = @"C:\Apps\Buckshot Advisor\BuckshotAdvisor.Launcher.exe";
+        var installer = new BridgeInstaller(_game);
+
+        Assert.True(installer.Install("v1", exe));
+        Assert.False(installer.Install("v1", exe)); // the same build again: nothing to do
+        Assert.True(installer.Install("v2", exe)); // a newer bridge script
+        Assert.True(installer.Install("v2", @"D:\Elsewhere\BuckshotAdvisor.exe")); // the app moved
+        Assert.Contains("D:/Elsewhere/BuckshotAdvisor.exe", File.ReadAllText(installer.LauncherPath));
+        Assert.True(installer.Install("v2")); // launcher dropped
+        Assert.False(installer.Install("v2"));
+    }
+
+    [Fact]
     public void UninstallWithoutAnOriginalLeavesNothingBehind()
     {
         string[] before = GameFiles();
