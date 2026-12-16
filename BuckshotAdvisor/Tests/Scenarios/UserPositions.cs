@@ -36,9 +36,10 @@ public class UserPositions(ITestOutputHelper output)
     };
 
     /// <summary>The advised moves for a position, best first, as the player sees them.</summary>
-    public static List<MoveValue> Advise(string json, int budgetMs, out Solver solver)
+    public static List<MoveValue> Advise(string json, int budgetMs, out Solver solver, bool doubleOrNothing = false)
     {
         var state = StateDto.Parse(json);
+        state.DoubleOrNothing = doubleOrNothing;
         solver = new Solver();
         return Recommender.Rank(state, solver.Analyze(state.Clone(), budgetMs));
     }
@@ -49,11 +50,18 @@ public class UserPositions(ITestOutputHelper output)
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void GivesSaneNumbers(string name, string json)
-    {
-        var ranked = Advise(json, 1500, out var solver);
+    public void GivesSaneNumbers(string name, string json) => Check(name, json, doubleOrNothing: false);
 
-        output.WriteLine($"{name} (depth {solver.DepthReached}{(solver.Exact ? ", exact" : "")})");
+    /// <summary>The same positions against double or nothing's count-reading dealer.</summary>
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void GivesSaneNumbersInDoubleOrNothing(string name, string json) => Check(name, json, doubleOrNothing: true);
+
+    private void Check(string name, string json, bool doubleOrNothing)
+    {
+        var ranked = Advise(json, 1500, out var solver, doubleOrNothing);
+
+        output.WriteLine($"{name}{(doubleOrNothing ? " [double or nothing]" : "")} (depth {solver.DepthReached}{(solver.Exact ? ", exact" : "")})");
         foreach (var line in Top(ranked)) output.WriteLine(line);
 
         Assert.NotEmpty(ranked);
