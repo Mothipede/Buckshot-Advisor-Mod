@@ -117,6 +117,13 @@ public static class InstallCommands
             Console.WriteLine($"The app itself is in {target}; delete that folder once this window is closed.");
             return;
         }
+        var running = AppFolder.RunningFrom(target);
+        foreach (var p in running) p.Dispose();
+        if (running.Count > 0)
+        {
+            Console.WriteLine($"The advisor is still running from {target}; delete that folder once the game is closed.");
+            return;
+        }
         if (AppFolder.Remove(target)) Console.WriteLine($"Removed the app from {target}.");
         else Console.WriteLine($"Some files in {target} are in use; delete that folder once the game is closed.");
     }
