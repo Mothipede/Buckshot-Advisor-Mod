@@ -47,7 +47,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public static string? PhaseStatus(string? phase, int? round = null) => phase switch
     {
-        "Splash" => "Buckshot Advisor by Mothipede. Loading...",
+        "Splash" => "Buckshot Advisor by Møth. Loading...",
         "Menu" => "Waiting for a singleplayer game...",
         "Door" => "Get yourself ready, then go through the door.",
         "Pills" => "Take the pills or not, get yourself ready, then go through the door.",
