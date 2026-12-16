@@ -119,6 +119,7 @@ internal static class OverlayPainter
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
         if (status.EndsWith('…')) status = status[..^1] + "...";
+        status = AdviceText.OneSentencePerLine(status);
         bool dots = HasWaitingDots(status);
         string text = Shout(t, dots ? status[..^3] : status);
         if (!dots)

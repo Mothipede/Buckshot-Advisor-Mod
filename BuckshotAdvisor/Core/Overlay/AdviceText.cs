@@ -9,6 +9,14 @@ public enum Outlook { Bad, Even, Good }
 /// </summary>
 public static class AdviceText
 {
+    /// <summary>
+    /// A status with each sentence on its own line, so it reads as a short list instead of a paragraph:
+    /// a break goes after . ! or ? where a space and a capital follow. "..." at the end, decimals and
+    /// "50% live" stay as they are.
+    /// </summary>
+    public static string OneSentencePerLine(string status) =>
+        System.Text.RegularExpressions.Regex.Replace(status, @"(?<=[.!?]) +(?=[A-Z])", "\n");
+
     public static string Percent(double p) => Odds.Percent(p);
 
     public static Outlook OutlookOf(double winChance) =>

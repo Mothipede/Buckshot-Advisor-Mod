@@ -209,4 +209,13 @@ public class OverlayTests
         multi.ShowExplanations([new MoveExplanation("Shoot yourself", "60%", ["x"])]);
         Assert.Equal(1, recorder.Explained);
     }
+
+    [Fact]
+    public void EachSentenceOfAStatusGetsItsOwnLine()
+    {
+        Assert.Equal("New items.\nTake yours from the box.", AdviceText.OneSentencePerLine("New items. Take yours from the box."));
+        Assert.Equal("Dealer's turn...\n2 live, 2 blank.\nNext shell 50% live.", AdviceText.OneSentencePerLine("Dealer's turn...\n2 live, 2 blank. Next shell 50% live."));
+        Assert.Equal("Use Beer: 87.5 win, then decide...", AdviceText.OneSentencePerLine("Use Beer: 87.5 win, then decide..."));
+    }
+
 }
