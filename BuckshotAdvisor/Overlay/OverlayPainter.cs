@@ -201,14 +201,17 @@ internal static class OverlayPainter
     private static List<string> WrapLines(string text, Font font, float width)
     {
         var lines = new List<string>();
-        string line = "";
-        foreach (string word in text.Split(' '))
+        foreach (string paragraph in text.Split('\n')) // a status may set its own line breaks
         {
-            string tryLine = line.Length == 0 ? word : line + " " + word;
-            if (line.Length > 0 && MeasureWidth(tryLine, font) > width) { lines.Add(line); line = word; }
-            else line = tryLine;
+            string line = "";
+            foreach (string word in paragraph.Split(' '))
+            {
+                string tryLine = line.Length == 0 ? word : line + " " + word;
+                if (line.Length > 0 && MeasureWidth(tryLine, font) > width) { lines.Add(line); line = word; }
+                else line = tryLine;
+            }
+            lines.Add(line);
         }
-        lines.Add(line);
         return lines;
     }
 
@@ -246,9 +249,13 @@ internal static class OverlayPainter
             rows.Add(Paragraph(paragraph, fonts.Small, t.Dim, inner));
             rows.Add(Spacer(5 * scale));
         }
-        rows.Add(TextRow(Caps(t, "Press i again to go back"), fonts.Small, t.Text));
         rows.Add(Divider(t, scale));
-        rows.Add(TextRow(Caps(t, AdviceText.CloseHotkey), fonts.Small, t.Text));
+        rows.Add(TextRow(Caps(t, "Hotkeys"), fonts.Body, t.Text));
+        rows.Add(Spacer(2 * scale));
+        foreach (var (keys, what) in AdviceText.Hotkeys)
+            rows.Add(SplitRow(keys, what, fonts.Small, t.Text, t.Dim));
+        rows.Add(Spacer(5 * scale));
+        rows.Add(TextRow(Caps(t, "Press i again to go back"), fonts.Small, t.Text));
         return Compose(rows, view, InfoWidth, t, scale);
     }
 

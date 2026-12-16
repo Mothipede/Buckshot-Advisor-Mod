@@ -148,7 +148,7 @@ with `--no-autostart` and:
 3. Until the first load it walks you through the intro, one step at a time: "Buckshot Roulette by
    Mike Klubnika. Loading..." during the opening logo, "Waiting for a singleplayer game..." on
    the menu, "Get yourself ready, then go through the door." (or, once double or nothing is
-   unlocked, the pills), "Build up some courage..." in the hallway, "Walking to the table...",
+   unlocked, the pills), "Build up some courage, then go through the door." in the hallway, "Steady your nerves. Walking to the table...",
    "Sign the waiver." (first game only), "Looking at the rounds...", "New items. Take yours from
    the box." when the box comes out ("Out of space. The rest stays in the box." once your slots are
    full), and "The dealer checks the charges...".

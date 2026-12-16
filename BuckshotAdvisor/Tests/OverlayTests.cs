@@ -78,11 +78,10 @@ public class OverlayTests
     }
 
     [Fact]
-    public void TheCloseHotkeyHasTheLastLineToItself()
+    public void TheHotkeysAreListedOnTheirOwn()
     {
-        Assert.Contains("Ctrl+Alt+Q", AdviceText.CloseHotkey);
-        Assert.DoesNotContain(AdviceText.HowItWorks, p => p.Contains("Ctrl+Alt+Q"));
-        Assert.Contains(AdviceText.HowItWorks, p => p.Contains("Ctrl+Alt+O") && p.Contains("Ctrl+Alt+P"));
+        Assert.Equal(["Ctrl+Alt+O", "Ctrl+Alt+P", "Ctrl+Alt+Q"], AdviceText.Hotkeys.Select(h => h.Keys));
+        Assert.DoesNotContain(AdviceText.HowItWorks, p => p.Contains("Ctrl+Alt+"));
     }
 
     [Fact]
