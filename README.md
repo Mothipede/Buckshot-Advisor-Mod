@@ -145,13 +145,12 @@ with `--no-autostart` and:
 1. Start the advisor first: `dotnet run -- live`. It shows "Waiting for the game to start...".
 2. Start Buckshot Roulette from Steam and begin a singleplayer game. The bridge retries every 2
    seconds, so the order doesn't really matter.
-3. Until the first load it walks you through the intro, one step at a time: "Start a singleplayer
-   game.", "Get yourself ready, then go through the door." (or, once double or nothing is
+3. Until the first load it walks you through the intro, one step at a time: "Buckshot Roulette by
+   Mike Klubnika. Loading..." during the opening logo, "Waiting for a singleplayer game..." on
+   the menu, "Get yourself ready, then go through the door." (or, once double or nothing is
    unlocked, the pills), "Build up some courage..." in the hallway, "Walking to the table...",
-   "Sign the
-   waiver." (first game only), "Looking at the rounds...", the box, "The dealer checks the
-   charges...", and
-   "New items. Take yours from the box." when the box comes out.
+   "Sign the waiver." (first game only), "Looking at the rounds...", "New items. Take yours from
+   the box." when the box comes out, and "The dealer checks the charges...".
 4. When the shells are shown it prints the counts, then "The dealer is loading the shotgun...",
    and once the shotgun is back on the table your best first move. Then again on each of your
    turns (and after each item you use).
@@ -168,7 +167,7 @@ When one of your shots goes the unlikely way (a 3 in 10 chance or less), the ove
 "Lucky." or "Unlucky." for two seconds, then shows what came next.
 
 To stop, press Ctrl+Alt+Q (or Ctrl+C in the advisor's window). Back at the main menu it shows
-"Start a singleplayer game." again and picks up the next game.
+"Waiting for a singleplayer game..." again and picks up the next game.
 
 If the advisor starts after a load has begun, the bridge re-sends everything since that load, so it
 catches up. If the shells ever stop adding up (it prints why), advice is back at the next load.

@@ -98,7 +98,7 @@ const MATCH_NEXT := {
 	"Savor": ["Ending"],
 	"Ending": [], "Lost": [], "Died": [],
 }
-var _phase := ""              # last phase sent: "Menu", a TABLE_PHASES or match name, or "" (nothing known)
+var _phase := ""              # last phase sent: "Splash", "Menu", a TABLE_PHASES or match name, or "" (nothing known)
 var _phase_round := 0         # the round (1-3) sent with it, or 0
 var _phase_in := 0.0
 var _intro: Node              # IntroManager: the restroom and the two doors
@@ -218,8 +218,13 @@ func _update_game_nodes(delta: float) -> void:
 			_queue(_hello())
 	if rm == null:
 		# No table: the main menu, or a scene with nothing to say (death screen, multiplayer).
+		# "Splash" while the menu plays its opening logo (MenuManager.viewing_intro, until
+		# FinishIntro), then "Menu".
 		var menu := _find_by_script(root, "res://scripts/MenuManager.gd")
-		_set_phase("Menu" if menu != null else "")
+		if menu == null:
+			_set_phase("")
+		else:
+			_set_phase("Splash" if menu.get("viewing_intro") == true else "Menu")
 		return
 
 	_rm = rm

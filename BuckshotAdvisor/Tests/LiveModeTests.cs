@@ -134,8 +134,10 @@ public class LiveModeTests
 
         // The main menu says hello "unsupported"; its phase must still get through.
         live.OnMessage(new HelloMessage(2, "unsupported"));
+        live.OnMessage(new PhaseMessage("Splash"));
+        Assert.Equal("Buckshot Roulette by Mike Klubnika. Loading...", sink.Status[^1]);
         live.OnMessage(new PhaseMessage("Menu"));
-        Assert.Equal("Start a singleplayer game.", sink.Status[^1]);
+        Assert.Equal("Waiting for a singleplayer game...", sink.Status[^1]);
 
         live.OnMessage(new HelloMessage(2, "singleplayer"));
         foreach (var (phase, status) in new[]
@@ -452,7 +454,7 @@ public class LiveModeTests
             "Savor it.",
             "You made it out with the cash. Well played. Recap: you followed the advice on 1 of 1 moves. "
                 + "Lucky 0, unlucky 0. Dealer lucky 0, unlucky 0.",
-            "Start a singleplayer game.",
+            "Waiting for a singleplayer game...",
         }, sink.Status);
         Assert.Single(sink.Advice);
     }
@@ -484,7 +486,7 @@ public class LiveModeTests
     [Fact]
     public void EveryPhaseSoundsLikeAFriendNotABot()
     {
-        string[] phases = ["Menu", "Door", "Pills", "Revived", "Hallway", "Seat", "Waiver", "Rounds", "Items", "Loading",
+        string[] phases = ["Splash", "Menu", "Door", "Pills", "Revived", "Hallway", "Seat", "Waiver", "Rounds", "Items", "Loading",
             "Reload", "FinalRound", "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing", "CashOut", "Savor", "Ending"];
         foreach (var phase in phases)
         foreach (int? round in new int?[] { null, 1 })
