@@ -29,7 +29,7 @@ internal static class HatchPainter
 
     /// <summary>
     /// The smallest panel the board fits behind: wide and tall enough for the switch, its words (in
-    /// either mode) and the put-back button. Once a screw is touched the panel grows to at least this,
+    /// either mode) and the put-back button. When the plate starts to hang the panel grows to at least this,
     /// so the board behind it is always exactly the panel's size.
     /// </summary>
     public static Size BoardNeeds(float scale)
