@@ -207,6 +207,9 @@ public sealed class LiveMode(IAdviceSink sink)
                 _tracker = new KnowledgeTracker();
                 _lastAdvised = null;
                 _lastProblem = null;
+                // Left mid-match (quit to the menu): that match's recap is dropped, so it doesn't
+                // add to the next one. After a death the match goes on after the revive: keep it.
+                if (!_matchEnded) _recap.Take();
                 // After a death or the ending the game passes through scenes with no table: keep
                 // saying what happened rather than "waiting".
                 if (!_matchEnded) ShowStatus(WaitingForGame);
@@ -383,17 +386,17 @@ public sealed class LiveMode(IAdviceSink sink)
         _lastAdvised = key; // only once it's really on screen, so a failure is retried
         var ranked = Recommender.Rank(state, moves);
         if (ranked.Count > 0) _recap.OnAdvice(ranked[0].Move, eitherShot: advice.Best?.Move == Advice.EitherShot);
-        ExplainLater(state, ranked.Take(Advice.MaxOptions).ToArray(), key);
+        ExplainLater(state, ranked.Take(Advice.MaxOptions).ToArray(), advice.Labels, key);
     }
 
     /// <summary>Works out why each shown move scores what it does, and shows it if still current.</summary>
-    private void ExplainLater(GameState state, IReadOnlyList<MoveValue> shown, UInt128 key) => RunInBackground(() =>
+    private void ExplainLater(GameState state, IReadOnlyList<MoveValue> shown, IReadOnlyDictionary<Move, string> labels, UInt128 key) => RunInBackground(() =>
     {
         try
         {
             // Its own solver: the advice's one isn't safe to share across threads.
             var why = MoveExplanation.From(
-                Explainer.ExplainTop(state, new Solver(), shown, shown.Count, ExplainBudgetMs), state.Turn);
+                Explainer.ExplainTop(state, new Solver(), shown, shown.Count, ExplainBudgetMs), state.Turn, labels);
             lock (_gate)
             {
                 if (_lastAdvised == key) Show(() => sink.ShowExplanations(why), adds: true); // otherwise the game has moved on

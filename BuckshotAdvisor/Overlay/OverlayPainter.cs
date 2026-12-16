@@ -362,12 +362,15 @@ internal static class OverlayPainter
             g.DrawString(text, font, brush, r, OneLine);
         });
 
-    /// <summary>The move: big, up to three lines, with a phosphor glow if the theme has one.</summary>
+    /// <summary>
+    /// The move: big, on as many lines as it takes (an adrenaline steal with its follow-up can need
+    /// four or five), with a phosphor glow if the theme has one. Never cut: its last words say who to shoot.
+    /// </summary>
     private static Row HeadlineRow(string text, Font font, Color color, OverlayTheme t, float width, float scale)
     {
         float line = font.GetHeight(96f);
         using var measure = Measurer();
-        float h = Math.Min(3 * line, measure.MeasureString(text, font, (int)width, Wrapped).Height);
+        float h = measure.MeasureString(text, font, (int)width, Wrapped).Height;
         return new(Math.Max(line, h) + 2 * scale, (g, r) => GlowText(g, text, font, color, r, Wrapped, t, scale, bold: true));
     }
 

@@ -696,4 +696,68 @@ public class LiveModeTests
         var (sink, _) = Play(new HelloMessage(2, "singleplayer"), new PhaseMessage("Items"), new PicksMessage("0/4"), new PicksMessage("1/4"));
         Assert.Equal("New items. Take yours from the box.\n1 of 4 picked", sink.Status[^1]);
     }
+
+    [Fact]
+    public void QuittingToTheMenuMidMatchDropsItsRecap()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(3, "singleplayer"),
+            Load(1, 1, 2, 2), PlayerTurn,
+            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0), // counted as an advised move
+            new HelloMessage(3, "unsupported"),                         // quit to the menu
+            new HelloMessage(3, "singleplayer"),                        // a new match
+            new PhaseMessage("Lost"));
+
+        Assert.Equal("The dealer got you this time.", sink.Status[^1]); // nothing from the old match
+    }
+
+    [Fact]
+    public void ARevivedMatchKeepsItsRecap()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(3, "singleplayer"),
+            Load(1, 1, 2, 2), PlayerTurn,
+            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
+            new PhaseMessage("Died", 1),
+            new HelloMessage(3, "unsupported"),  // the death scene
+            new HelloMessage(3, "singleplayer"), // back at the table
+            new PhaseMessage("Lost"));
+
+        Assert.StartsWith("The dealer got you this time. Recap: you followed the advice on", sink.Status[^1]);
+    }
+
+    [Fact]
+    public void TheReasonsCarryTheSameWordsAsTheAdvice()
+    {
+        // A known blank, the last shell: "Shoot yourself / the dealer". Its reasons must match it, or
+        // the overlay drops them.
+        var sink = new RecordingSink();
+        var later = new List<Action>();
+        var live = NewLive(sink, later);
+        live.OnMessage(new HelloMessage(3, "singleplayer"));
+        live.OnMessage(new LoadMessage(0, 1, 2, 2, 4, new(), new()));
+        live.OnMessage(PlayerTurn);
+        foreach (var work in later) work();
+
+        Assert.Equal(Advice.EitherShot, sink.Advice[^1].Best!.Move);
+        Assert.Equal(Advice.EitherShot, sink.Explained[^1][0].Move);
+        Assert.Single(sink.Explained[^1]); // both shots read the same: shown once
+    }
+
+    [Fact]
+    public void AnAdrenalineStealsReasonsCarryItsFollowUp()
+    {
+        // A known live, the dealer has a saw to steal: the advice reads "Adrenaline: steal Handsaw, then ...".
+        var sink = new RecordingSink();
+        var later = new List<Action>();
+        var live = NewLive(sink, later);
+        live.OnMessage(new HelloMessage(3, "singleplayer"));
+        live.OnMessage(new LoadMessage(2, 0, 2, 2, 4, new() { [Item.Adrenaline] = 1 }, new() { [Item.Handsaw] = 1 }));
+        live.OnMessage(PlayerTurn);
+        foreach (var work in later) work();
+
+        string best = sink.Advice[^1].Best!.Move;
+        Assert.StartsWith("Adrenaline: steal Handsaw, then", best);
+        Assert.Equal(best, sink.Explained[^1][0].Move);
+    }
 }

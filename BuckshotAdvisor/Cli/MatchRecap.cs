@@ -18,6 +18,7 @@ public sealed class MatchRecap
     /// </summary>
     public void OnAdvice(Move move, bool eitherShot = false) => _expected = eitherShot ? [Shot(Side.Player), Shot(Side.Dealer)] : move switch
     {
+        { Kind: MoveKind.UseItem, Item: Item.Adrenaline } => [Steal(move.Stolen)],
         { Kind: MoveKind.UseItem } => [Step(move.Item)],
         { WithCuffs: true, WithSaw: true } => [Step(Item.Handcuffs), Step(Item.Handsaw)],
         { WithCuffs: true } => [Step(Item.Handcuffs)],
@@ -31,6 +32,7 @@ public sealed class MatchRecap
         string? step = message switch
         {
             ShotMessage { Shooter: Side.Player } shot => Shot(shot.Target),
+            ItemMessage { By: Side.Player, Item: Item.Adrenaline } item => Steal(item.Stolen), // the advised item, not just any steal
             ItemMessage { By: Side.Player } item => Step(item.Item),
             _ => null,
         };
@@ -65,5 +67,6 @@ public sealed class MatchRecap
     }
 
     private static string Step(Item? item) => $"item:{item}";
+    private static string Steal(Item? stolen) => $"steal:{stolen}"; // nothing taken: "steal:"
     private static string Shot(Side target) => $"shot:{target}";
 }
