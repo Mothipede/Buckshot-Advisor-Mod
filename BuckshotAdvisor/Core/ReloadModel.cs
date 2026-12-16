@@ -44,12 +44,12 @@ public static class ReloadModel
     /// which the search already counts, and crediting them here made keeping one look better than using it.
     /// Copies of the same item count less and less (see <see cref="Stacked"/>).
     /// </summary>
-    public static double ItemHealth(int[] items, int hp, int maxHp)
+    public static double ItemHealth(int[] items, int hp, int maxHp, bool canHeal = true)
     {
         int room = Math.Max(0, maxHp - hp);
-        double cigs = Math.Min(items[(int)Item.Cigarettes], room) + 0.2 * Math.Max(0, items[(int)Item.Cigarettes] - room);
+        double cigs = !canHeal ? 0 : Math.Min(items[(int)Item.Cigarettes], room) + 0.2 * Math.Max(0, items[(int)Item.Cigarettes] - room);
         return cigs
-               + Stacked(items[(int)Item.ExpiredMedicine], 0.4)
+               + (canHeal ? Stacked(items[(int)Item.ExpiredMedicine], 0.4) : 0)
                + Stacked(items[(int)Item.Handcuffs], 0.25)
                + Stacked(items[(int)Item.Beer], 0.2)
                + Stacked(items[(int)Item.Inverter], 0.2)
@@ -68,13 +68,25 @@ public static class ReloadModel
     /// </summary>
     public static double Stacked(int count, double first) => first * 2 * (1 - Math.Pow(0.5, count));
 
+    /// <summary>
+    /// Hits a side can take, with its items as health. In sudden death the hit that brings it to 2 or
+    /// less leaves it on 1, so it takes one hit fewer than its health; once cut, nothing heals it.
+    /// </summary>
+    private static double Lasting(GameState s, Side side)
+    {
+        int hp = s.HpOf(side);
+        if (!s.SuddenDeath) return hp + ItemHealth(s.ItemsOf(side), hp, s.MaxHp);
+        if (s.CannotHeal(side)) return 1 + ItemHealth(s.ItemsOf(side), hp, s.MaxHp, canHeal: false);
+        return hp - 1 + ItemHealth(s.ItemsOf(side), hp, s.MaxHp);
+    }
+
     /// <summary>Chance the player wins, scoring held items as health.</summary>
     public static double Evaluate(GameState s)
     {
         if (s.PlayerHp <= 0) return 0;
         if (s.DealerHp <= 0) return 1;
-        double p = AfterSaws(s.PlayerHp + ItemHealth(s.PlayerItems, s.PlayerHp, s.MaxHp), s.DealerItems);
-        double d = AfterSaws(s.DealerHp + ItemHealth(s.DealerItems, s.DealerHp, s.MaxHp), s.PlayerItems);
+        double p = AfterSaws(Lasting(s, Side.Player), s.DealerItems);
+        double d = AfterSaws(Lasting(s, Side.Dealer), s.PlayerItems);
         // Items help but can't take a side below one point or make a win certain.
         var table = s.DoubleOrNothing ? FreshLoadDoubleOrNothing : FreshLoad;
         return Interpolate(table, Math.Clamp(p, 0.5, MaxHp), Math.Clamp(d, 0.5, MaxHp));

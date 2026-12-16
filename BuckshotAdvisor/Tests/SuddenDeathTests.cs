@@ -1,0 +1,52 @@
+using BuckshotAdvisor.Core;
+
+namespace BuckshotAdvisor.Tests;
+
+/// <summary>The final round of a normal match: at 2 HP or less a side's wire is cut, it drops to 1 and can't heal.</summary>
+public class SuddenDeathTests
+{
+    [Fact]
+    public void AHitToTwoOrLessLeavesOnePointThatNothingHeals()
+    {
+        var s = new GameState { PlayerHp = 4, DealerHp = 3, MaxHp = 4, SuddenDeath = true };
+        s.AddHp(Side.Dealer, -1);
+        Assert.Equal(1, s.DealerHp);
+        Assert.True(s.CannotHeal(Side.Dealer));
+        s.AddHp(Side.Dealer, 1);
+        Assert.Equal(1, s.DealerHp);
+
+        s.AddHp(Side.Player, -2); // a sawed hit from 4
+        Assert.Equal(1, s.PlayerHp);
+        s.PlayerItems[(int)Item.Cigarettes] = 1;
+        Assert.False(Rules.IsUseful(s, Item.Cigarettes));
+    }
+
+    [Fact]
+    public void OutsideTheFinalRoundHealthCountsAsUsual()
+    {
+        var s = new GameState { PlayerHp = 4, DealerHp = 3, MaxHp = 4 };
+        s.AddHp(Side.Dealer, -1);
+        Assert.Equal(2, s.DealerHp);
+        s.AddHp(Side.Dealer, 1);
+        Assert.Equal(3, s.DealerHp);
+    }
+
+    [Fact]
+    public void AKnownLiveIsCuffedBeforeItIsShot()
+    {
+        // You on your last point, the dealer on 3 with saws and smokes; the chambered shell is live.
+        var s = new GameState { Live = 4, Blank = 2, PlayerHp = 1, DealerHp = 3, MaxHp = 4, SuddenDeath = true };
+        s.Normalize();
+        s.Known[0] = ShellKnowledge.Live;
+        s.PlayerItems[(int)Item.Handcuffs] = 3;
+        s.PlayerItems[(int)Item.Handsaw] = 2;
+        s.DealerItems[(int)Item.Cigarettes] = 2;
+        s.DealerItems[(int)Item.Handsaw] = 3;
+        s.DealerItems[(int)Item.Handcuffs] = 1;
+        s.DealerItems[(int)Item.MagnifyingGlass] = 1;
+        s.DealerItems[(int)Item.Beer] = 1;
+
+        var ranked = Recommender.Rank(s, new Solver().Analyze(s, 4000));
+        Assert.True(ranked[0].Move.WithCuffs || ranked[0].Move.Item == Item.Handcuffs, ranked[0].Move.ToString());
+    }
+}

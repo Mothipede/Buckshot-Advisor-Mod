@@ -23,6 +23,7 @@ public sealed class StateDto
     public bool PlayerCuffed { get; set; }
     public bool DealerCuffed { get; set; }
     public bool DoubleOrNothing { get; set; }
+    public bool SuddenDeath { get; set; }
 
     public static readonly JsonSerializerOptions Options = new()
     {
@@ -49,6 +50,7 @@ public sealed class StateDto
             Turn = Turn, SawActive = SawActive,
             PlayerCuffed = PlayerCuffed, DealerCuffed = DealerCuffed,
             DoubleOrNothing = DoubleOrNothing,
+            SuddenDeath = SuddenDeath,
         };
         s.Normalize();
         if (s.KnownLiveCount() > s.Live || s.KnownBlankCount() > s.Blank)

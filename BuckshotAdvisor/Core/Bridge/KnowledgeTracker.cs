@@ -56,6 +56,7 @@ public sealed class KnowledgeTracker
             DealerItems = ToCounts(m.DealerItems),
             Turn = Side.Player, // the player always acts first after the dealer loads
             DoubleOrNothing = State.DoubleOrNothing, // the mode lasts the whole match
+            SuddenDeath = State.SuddenDeath,
         };
         HasLoad = true;
         OutOfSyncReason = null;
@@ -74,6 +75,7 @@ public sealed class KnowledgeTracker
         State.CuffsOn = (m.DealerCuffsOn && !m.DealerCuffed) || (m.PlayerCuffsOn && !m.PlayerCuffed);
         State.SawActive = m.SawActive;
         State.DoubleOrNothing = m.DoubleOrNothing;
+        State.SuddenDeath = m.SuddenDeath;
     }
 
     private void UseItem(ItemMessage m)

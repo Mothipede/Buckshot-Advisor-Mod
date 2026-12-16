@@ -10,7 +10,7 @@ public static class Rules
     {
         // Pointless when the counts already settle the chambered shell.
         Item.MagnifyingGlass => s.Remaining > 0 && s.ChanceCurrentLive() is > 0 and < 1,
-        Item.Cigarettes => s.HpOf(s.Turn) < s.MaxHp,
+        Item.Cigarettes => s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn),
         // Racking a known blank on your own turn does what shooting yourself does (pop it, keep the turn)
         // but costs the beer. Unless a handsaw is primed: the beer keeps it primed, the blank would waste it.
         Item.Beer => s.Remaining > 0 && (s.Known[0] != ShellKnowledge.Blank || s.SawActive),
@@ -19,7 +19,7 @@ public static class Rules
         Item.BurnerPhone => AnyUnknownAfterCurrent(s) && UnknownShellsAreMixed(s),
         Item.Inverter => s.Remaining > 0,
         // At full HP the heal does nothing and the 50% chance of losing 1 HP remains: strictly worse than waiting.
-        Item.ExpiredMedicine => s.HpOf(s.Turn) < s.MaxHp,
+        Item.ExpiredMedicine => s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn),
         _ => false,
     };
 

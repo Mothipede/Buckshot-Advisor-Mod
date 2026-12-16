@@ -79,6 +79,16 @@ public sealed class GameState
     /// </summary>
     public bool DoubleOrNothing { get; set; }
 
+    /// <summary>
+    /// The final round of a normal match (not double or nothing): when a side drops to 2 HP or less
+    /// its defibrillator wire is cut, its health is set to 1 and it can't heal any more (the game's
+    /// HealthCounter and RoundManager.wireIsCut_*). In this mode a side at 2 or less is always cut.
+    /// </summary>
+    public bool SuddenDeath { get; set; }
+
+    /// <summary>The side's wire is cut: it is on its last point and nothing heals it.</summary>
+    public bool CannotHeal(Side s) => SuddenDeath && HpOf(s) <= 2;
+
     public int Remaining => Live + Blank;
 
     public GameState()
@@ -109,6 +119,7 @@ public sealed class GameState
         DealerKnowsCurrent = o.DealerKnowsCurrent;
         DealerTookMedicine = o.DealerTookMedicine;
         DoubleOrNothing = o.DoubleOrNothing;
+        SuddenDeath = o.SuddenDeath;
     }
 
     /// <summary>A fully independent copy.</summary>
@@ -142,8 +153,10 @@ public sealed class GameState
 
     public void AddHp(Side s, int delta)
     {
-        if (s == Side.Player) PlayerHp = Math.Clamp(PlayerHp + delta, 0, MaxHp);
-        else DealerHp = Math.Clamp(DealerHp + delta, 0, MaxHp);
+        if (delta > 0 && CannotHeal(s)) return;
+        int hp = Math.Clamp(HpOf(s) + delta, 0, MaxHp);
+        if (SuddenDeath && hp is 1 or 2) hp = 1; // the wire is cut
+        if (s == Side.Player) PlayerHp = hp; else DealerHp = hp;
     }
 
     public bool IsCuffed(Side s) => s == Side.Player ? PlayerCuffed : DealerCuffed;
@@ -205,8 +218,9 @@ public sealed class GameState
                      | (DealerKnowsCurrent ? 32u : 0u)
                      | (CuffsOn ? 64u : 0u)
                      | (DealerTookMedicine ? 128u : 0u)
-                     | (DoubleOrNothing ? 256u : 0u);
-        k = (k << 9) | flags;
-        return k; // 4+4+16+12+72+9 = 117 bits
+                     | (DoubleOrNothing ? 256u : 0u)
+                     | (SuddenDeath ? 512u : 0u);
+        k = (k << 10) | flags;
+        return k; // 4+4+16+12+72+10 = 118 bits
     }
 }

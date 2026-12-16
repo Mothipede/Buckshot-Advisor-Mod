@@ -555,6 +555,8 @@ func _state_message() -> Dictionary:
 		"sawActive": bool(_rm.get("barrelSawedOff")),
 		# Double or nothing: its dealer shoots by the shell counts instead of a coin flip.
 		"doubleOrNothing": _rm.get("endless") == true,
+		# The final round of a normal match: at 2 HP or less a side's wire is cut and it can't heal.
+		"suddenDeath": _batch_index() == LAST_ROUND and _rm.get("endless") != true,
 	}
 
 

@@ -234,7 +234,7 @@ public sealed class Solver
     private static bool SmokingIsFree(GameState s)
     {
         var mine = s.ItemsOf(s.Turn);
-        return mine[(int)Item.Cigarettes] > 0 && s.HpOf(s.Turn) < s.MaxHp && mine[(int)Item.ExpiredMedicine] == 0;
+        return mine[(int)Item.Cigarettes] > 0 && s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn) && mine[(int)Item.ExpiredMedicine] == 0;
     }
 
     /// <summary>Puts "use Cigarettes" first when smoking is free; the numbers can only tie it, never beat it.</summary>

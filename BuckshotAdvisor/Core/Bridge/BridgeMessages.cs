@@ -111,7 +111,8 @@ public sealed record StateMessage(
     int PlayerHp, int DealerHp, int MaxHp,
     Dictionary<Item, int> PlayerItems, Dictionary<Item, int> DealerItems,
     bool PlayerCuffed, bool DealerCuffed, bool SawActive,
-    bool PlayerCuffsOn = false, bool DealerCuffsOn = false, bool DoubleOrNothing = false) : BridgeMessage;
+    bool PlayerCuffsOn = false, bool DealerCuffsOn = false, bool DoubleOrNothing = false,
+    bool SuddenDeath = false) : BridgeMessage;
 
 /// <summary>Reads and writes bridge messages as single JSON lines.</summary>
 public static class BridgeJson
