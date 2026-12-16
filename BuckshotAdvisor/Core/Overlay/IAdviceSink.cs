@@ -26,6 +26,12 @@ public interface IAdviceSink
     /// don't draw the slots just show the status.
     /// </summary>
     void ShowWaiver(string status, string name) => ShowStatus(status);
+
+    /// <summary>
+    /// Cheat mode was switched on or off (by the switch behind the overlay's screws). The overlay
+    /// shows that it is on; sinks with nothing to show for it can ignore it.
+    /// </summary>
+    void ShowCheat(bool on) { }
 }
 
 /// <summary>Sends to several sinks at once, e.g. the console and the overlay.</summary>
@@ -35,4 +41,5 @@ public sealed class MultiAdviceSink(params IAdviceSink[] sinks) : IAdviceSink
     public void ShowStatus(string message) { foreach (var s in sinks) s.ShowStatus(message); }
     public void ShowExplanations(IReadOnlyList<MoveExplanation> e) { foreach (var s in sinks) s.ShowExplanations(e); }
     public void ShowWaiver(string status, string name) { foreach (var s in sinks) s.ShowWaiver(status, name); }
+    public void ShowCheat(bool on) { foreach (var s in sinks) s.ShowCheat(on); }
 }

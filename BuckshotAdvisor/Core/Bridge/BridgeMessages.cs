@@ -13,8 +13,10 @@ public enum MedicineResult { Healed, Hurt }
 /// One message from the in-game bridge. On the wire each message is one line of JSON whose
 /// "type" field says which kind it is, e.g. {"type":"turn","side":"Player"}.
 ///
-/// The bridge only ever sends what the player can see on screen. There is deliberately no
-/// message that could carry the hidden shell order, and reveals are always the player's own.
+/// In fair play the bridge only sends what the player can see on screen, and reveals are always
+/// the player's own. The one exception is cheat mode: only after the advisor sends
+/// <see cref="CheatMessage"/> with On = true does the bridge send <see cref="ShellsMessage"/> (the
+/// real shell order).
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(HelloMessage), "hello")]
@@ -29,6 +31,8 @@ public enum MedicineResult { Healed, Hurt }
 [JsonDerivedType(typeof(PhaseMessage), "phase")]
 [JsonDerivedType(typeof(NameMessage), "name")]
 [JsonDerivedType(typeof(PicksMessage), "picks")]
+[JsonDerivedType(typeof(CheatMessage), "cheat")]
+[JsonDerivedType(typeof(ShellsMessage), "shells")]
 public abstract record BridgeMessage;
 
 /// <summary>
@@ -113,6 +117,20 @@ public sealed record StateMessage(
     bool PlayerCuffed, bool DealerCuffed, bool SawActive,
     bool PlayerCuffsOn = false, bool DealerCuffsOn = false, bool DoubleOrNothing = false,
     bool SuddenDeath = false) : BridgeMessage;
+
+/// <summary>
+/// The only message that goes the other way, from the advisor to the bridge: cheat mode was switched
+/// on or off. The bridge forgets it on every new connection (it starts fair), so the advisor sends it
+/// again after each hello while cheat mode is on.
+/// </summary>
+public sealed record CheatMessage(bool On) : BridgeMessage;
+
+/// <summary>
+/// Cheat mode only: the shells still in the gun as they really are, chambered shell first (the
+/// game's ShellSpawner.sequenceArray). Sent right after the advisor switches cheat mode on, and
+/// again whenever the order changes (a load, a shell leaving, an inverter).
+/// </summary>
+public sealed record ShellsMessage(List<Shell> Order) : BridgeMessage;
 
 /// <summary>Reads and writes bridge messages as single JSON lines.</summary>
 public static class BridgeJson

@@ -8,6 +8,11 @@ namespace BuckshotAdvisor.Cli;
 /// <summary>
 /// `BuckshotAdvisor live`: waits for the game, tracks what the player can see, and shows the best
 /// moves (in the console and the overlay) every time it is the player's turn to act.
+///
+/// Cheat mode (<see cref="SetCheat"/>, switched from the overlay): two trackers see every message, a
+/// fair one and a cheat one that also uses the real shell order (see <see cref="KnowledgeTracker"/>).
+/// The advice comes from the cheat one while cheat mode is on, so switching it off goes straight back
+/// to exactly the fair advice. The luck flashes always use the fair odds: what the shot looked like.
 /// </summary>
 public sealed class LiveMode(IAdviceSink sink)
 {
@@ -21,7 +26,10 @@ public sealed class LiveMode(IAdviceSink sink)
     public Action<Action> RunInBackground { get; init; } = work => Task.Run(work);
 
     private readonly object _gate = new();
-    private KnowledgeTracker _tracker = new();
+    private KnowledgeTracker _tracker = new();                  // what the player can see
+    private KnowledgeTracker _cheatTracker = new(cheat: true);  // the same, plus the real shell order
+    private bool _cheat;            // cheat mode is on: advise from _cheatTracker
+    private bool _oldBridge;        // the game's bridge is older than cheat mode (protocol < 4)
     private string? _lastProblem;
     private UInt128? _lastAdvised;
     private bool _atTable = true; // until the bridge says otherwise
@@ -38,6 +46,45 @@ public sealed class LiveMode(IAdviceSink sink)
     private string _picks = "";      // items taken from the box so far, "1/4"
 
     public const string WaitingForGame = "Waiting for the game to start...";
+
+    /// <summary>The first bridge protocol that can send the real shell order (see <see cref="ShellsMessage"/>).</summary>
+    public const int CheatBridgeVersion = 4;
+
+    /// <summary>Shown when cheat mode is on but the game still has a bridge from before it.</summary>
+    public const string OldBridgeStatus = "Cheat mode needs the newer game bridge. Run the advisor's setup again, then restart the game.";
+
+    /// <summary>
+    /// Sends a message to the game's bridge (the cheat switch); false when no game is connected.
+    /// <see cref="RunAsync"/> points it at the listener; tests watch it.
+    /// </summary>
+    public Func<BridgeMessage, bool> SendToGame { get; init; } = _ => false;
+
+    /// <summary>The tracker the advice comes from: the cheat one while cheat mode is on.</summary>
+    private KnowledgeTracker Active => _cheat ? _cheatTracker : _tracker;
+
+    /// <summary>True while cheat mode is on.</summary>
+    public bool Cheat { get { lock (_gate) return _cheat; } }
+
+    /// <summary>
+    /// Switches cheat mode on or off: tells the game's bridge (which only sends the real shell order
+    /// while it is on), the sinks, and the recap, then gives the advice again from the other tracker
+    /// if it is the player's turn. Safe from any thread.
+    /// </summary>
+    public void SetCheat(bool on)
+    {
+        lock (_gate)
+        {
+            if (_cheat == on) return;
+            _cheat = on;
+            SendToGame(new CheatMessage(on));
+            sink.ShowCheat(on);
+            _recap.OnCheat(on);
+            _lastAdvised = null;
+            _lastProblem = Active.OutOfSyncReason;
+            if (on && _oldBridge) ShowStatus(OldBridgeStatus);
+            else ShowAdvice();
+        }
+    }
 
     /// <summary>What to say at the first item box of a new round.</summary>
     public const string FirstBoxStatus = "Take your items from the box.";
@@ -139,7 +186,10 @@ public sealed class LiveMode(IAdviceSink sink)
 
         IAdviceSink sink = window != null ? new MultiAdviceSink(console, window) : console;
 
-        new LiveMode(sink).Attach(listener, console);
+        var live = new LiveMode(sink) { SendToGame = listener.Send };
+        live.Attach(listener, console);
+        // The switch behind the overlay's screws.
+        if (window != null) window.CheatSwitched += live.SetCheat;
 
         try { listener.Start(); }
         catch (SocketException e)
@@ -202,9 +252,13 @@ public sealed class LiveMode(IAdviceSink sink)
             // last match and ignore what follows (the bridge replays that old match after it) until
             // a singleplayer table appears.
             bool atTable = hello.Mode == "singleplayer";
+            // A new connection starts fair: tell this bridge again that cheat mode is on.
+            _oldBridge = hello.Version < CheatBridgeVersion;
+            if (_cheat) SendToGame(new CheatMessage(true));
             if (!atTable && _atTable)
             {
                 _tracker = new KnowledgeTracker();
+                _cheatTracker = new KnowledgeTracker(cheat: true);
                 _lastAdvised = null;
                 _lastProblem = null;
                 // Left mid-match (quit to the menu): that match's recap is dropped, so it doesn't
@@ -262,6 +316,7 @@ public sealed class LiveMode(IAdviceSink sink)
 
         _recap.OnAction(message);
         _tracker.Apply(message);
+        _cheatTracker.Apply(message);
         if (luck != null && _tracker.IsReady)
         {
             _recap.OnLuck(luck);
@@ -280,14 +335,14 @@ public sealed class LiveMode(IAdviceSink sink)
                 ShowAdvice();
                 break;
             case ShotMessage or ItemMessage or EjectMessage or InvertMessage
-                when InPlay() && _tracker.State.Turn == Side.Dealer && _tracker.State.Remaining > 0:
-                ShowStatus(DealerTurnStatus(_tracker.State));
+                when InPlay() && Active.State.Turn == Side.Dealer && Active.State.Remaining > 0:
+                ShowStatus(DealerTurnStatus(Active.State));
                 break;
         }
 
-        if (_tracker.OutOfSyncReason != _lastProblem)
+        if (Active.OutOfSyncReason != _lastProblem)
         {
-            _lastProblem = _tracker.OutOfSyncReason;
+            _lastProblem = Active.OutOfSyncReason;
             if (_lastProblem != null)
                 ShowStatus($"Shells don't add up ({_lastProblem}). Advice is back at the next load.");
         }
@@ -302,7 +357,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// that changed it, so a killing shot never reads as the next turn.
     /// </summary>
     private bool InPlay() =>
-        !_waitForLoad && _tracker.IsReady && _tracker.State.PlayerHp > 0 && _tracker.State.DealerHp > 0;
+        !_waitForLoad && Active.IsReady && Active.State.PlayerHp > 0 && Active.State.DealerHp > 0;
 
     /// <summary>A status replaces the advice on screen, and any reasons still on their way for it.</summary>
     private void ShowStatus(string status)
@@ -372,9 +427,9 @@ public sealed class LiveMode(IAdviceSink sink)
         // Before the first load (the game is starting, or it was already mid-load) there are no
         // shell counts to work from: keep waiting quietly for the next load. Nor once the round
         // is over.
-        if (!InPlay() || _tracker.State.Remaining == 0 || _tracker.State.Turn != Side.Player) return;
+        if (!InPlay() || Active.State.Remaining == 0 || Active.State.Turn != Side.Player) return;
 
-        var state = _tracker.State.Clone();
+        var state = Active.State.Clone();
         state.Normalize();
         var key = state.Key();
         if (key == _lastAdvised) return; // same position as the advice already on screen

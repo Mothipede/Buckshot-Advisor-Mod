@@ -52,6 +52,18 @@ public sealed class Table
     /// <summary>What the player can see: the state the advisor gets from the game.</summary>
     public GameState PlayerView() => View(_playerKnows, _playerInverted);
 
+    /// <summary>
+    /// What the player sees with cheat mode on: every shell as it really is (the game's shell order),
+    /// plus whether the dealer has looked at the chambered one, as the bridge reports them.
+    /// </summary>
+    public GameState CheatView()
+    {
+        var v = Truth.Clone();
+        v.CurrentInverted = false;
+        v.DealerKnowsCurrent = _dealerKnows.Length > 0 && _dealerKnows[0];
+        return v;
+    }
+
     /// <summary>What the dealer can see: its own looks only.</summary>
     public GameState DealerView() => View(_dealerKnows, _dealerInverted);
 

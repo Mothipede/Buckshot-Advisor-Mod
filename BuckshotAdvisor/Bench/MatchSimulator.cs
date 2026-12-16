@@ -34,12 +34,15 @@ public sealed class MatchSimulator
     private readonly Random _rng;
     private readonly Func<GameState, Move> _advisor;
     private readonly Action<GameState>? _onPlayerPosition;
+    private readonly bool _cheat;
     private int _playerMoves;
 
     /// <param name="advisor">Picks the player's move from the player's view.</param>
     /// <param name="onPlayerPosition">Sees every position where the player is to move (for sampling).</param>
-    public MatchSimulator(Random rng, Func<GameState, Move> advisor, Action<GameState>? onPlayerPosition = null)
+    /// <param name="cheat">The player plays with cheat mode on: it sees every shell (see <see cref="Table.CheatView"/>).</param>
+    public MatchSimulator(Random rng, Func<GameState, Move> advisor, Action<GameState>? onPlayerPosition = null, bool cheat = false)
     {
+        _cheat = cheat;
         _rng = rng;
         _advisor = advisor;
         _onPlayerPosition = onPlayerPosition;
@@ -130,7 +133,7 @@ public sealed class MatchSimulator
             Move move;
             if (table.Truth.Turn == Side.Player)
             {
-                var view = table.PlayerView();
+                var view = _cheat ? table.CheatView() : table.PlayerView();
                 _onPlayerPosition?.Invoke(view.Clone());
                 move = _advisor(view);
                 _playerMoves++;

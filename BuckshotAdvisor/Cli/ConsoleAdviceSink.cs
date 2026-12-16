@@ -24,6 +24,9 @@ public sealed class ConsoleAdviceSink : IAdviceSink
         }
     }
 
+    public void ShowCheat(bool on) =>
+        ShowStatus(on ? "Cheat mode on: the advice now uses the real shell order." : "Cheat mode off: back to what you can see.");
+
     public void ShowStatus(string message)
     {
         lock (_gate)

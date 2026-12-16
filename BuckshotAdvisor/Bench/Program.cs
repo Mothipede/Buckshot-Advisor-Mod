@@ -4,10 +4,11 @@ using BuckshotAdvisor.Core;
 
 // Usage (from the repository root, Release build recommended):
 //   dotnet run -c Release --project BuckshotAdvisor/Bench -- success [--mode normal|don] [--matches N]
-//        [--budget ms] [--threads N] [--seed N] [--player advisor|naive]
+//        [--budget ms] [--threads N] [--seed N] [--player advisor|naive] [--cheat yes]
 //     Plays N full matches with the advisor's pick on every move, against the dealer model.
 //     "--player naive" is a baseline for comparison: no items, shoot the dealer when a live is at
-//     least as likely as a blank, else yourself.
+//     least as likely as a blank, else yourself. "--cheat yes" plays with cheat mode on: the advisor
+//     sees every shell and what the dealer has looked at.
 //   dotnet run -c Release --project BuckshotAdvisor/Bench -- accuracy [--positions N] [--budget ms]
 //        [--reference ms] [--mode normal|don] [--threads N] [--seed N] [--hard yes]
 //     Samples positions from simulated matches and compares the live pick (budget) with a deeper search.
@@ -19,6 +20,7 @@ int Int(string name, int fallback) => opts.TryGetValue(name, out var v) && int.T
 var mode = opts.GetValueOrDefault("mode", "normal") is "don" or "double" ? MatchMode.DoubleOrNothing : MatchMode.Normal;
 int threads = Int("threads", Environment.ProcessorCount);
 bool naive = opts.GetValueOrDefault("player") == "naive";
+bool cheat = opts.GetValueOrDefault("cheat") == "yes";
 int seed = Int("seed", 1);
 
 switch (args.FirstOrDefault())
@@ -40,14 +42,14 @@ int Success(int matches, int budgetMs)
     Parallel.For(0, matches, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
     {
         Func<GameState, Move> player = naive ? MatchSimulator.NaivePick : v => MatchSimulator.AdvisorPick(v, budgetMs);
-        var sim = new MatchSimulator(new Random(HashCode.Combine(seed, i)), player);
+        var sim = new MatchSimulator(new Random(HashCode.Combine(seed, i)), player, cheat: cheat);
         results[i] = sim.Play(mode);
         int d = Interlocked.Increment(ref done);
         if (d % 50 == 0) Console.Error.WriteLine($"{d}/{matches} matches, {clock.Elapsed:hh\\:mm\\:ss}");
     });
 
     int won = results.Count(r => r.Won);
-    Console.WriteLine($"Mode: {mode}, {matches} matches, {(naive ? "naive player" : $"advisor budget {budgetMs} ms")}, seed {seed}");
+    Console.WriteLine($"Mode: {mode}, {matches} matches, {(naive ? "naive player" : $"advisor budget {budgetMs} ms")}{(cheat ? ", cheat mode" : "")}, seed {seed}");
     Console.WriteLine($"Matches won: {won} = {Stats.Format(won, matches)}");
     for (int r = 0; r < 3; r++)
     {

@@ -9,7 +9,10 @@
 #     (a shot's result is read from the health counter, a beer's from the ejected shell)
 #   - the player's OWN magnifier and burner phone results, read from what is drawn on screen
 #   - HP, items on the table, handcuffs, sawed-off barrel, whose turn it is
-# It never sends the hidden shell order or what the dealer learns with his own items.
+# It never sends the hidden shell order or what the dealer learns with his own items, with one
+# exception the player has to ask for: cheat mode. Only after the advisor sends
+# {"type":"cheat","on":true} does the bridge send the real shell order ({"type":"shells",...}, see
+# _watch_cheat). Every new connection starts with cheat mode off.
 #
 # Singleplayer only. Multiplayer uses different scripts (and up to 4 players); there the bridge
 # says hello with mode "unsupported" and stays quiet.
@@ -18,8 +21,8 @@
 # {"type":"phase","phase":"RoundWon","round":1}, see _watch_phase), so the advisor can keep them
 # company from the menu to the cash.
 #
-# It only sends: it draws nothing in the game and reads nothing back. The advice shows in the
-# advisor's own overlay window.
+# It draws nothing in the game. The only thing it reads back is the cheat switch above. The advice
+# shows in the advisor's own overlay window.
 #
 # Safety: GDScript has no try/catch, so every lookup goes through get() and is_instance_valid(),
 # nothing here calls game functions that change state, and sending never blocks the game.
@@ -28,7 +31,8 @@ extends Node
 const HOST := "127.0.0.1"
 const PORT := 47615
 const RETRY_SECONDS := 2.0
-const PROTOCOL_VERSION := 3     # 3: phases with round; no in-game panel (reads nothing back)
+const PROTOCOL_VERSION := 4     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells")
+const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
 
@@ -51,6 +55,11 @@ var _retry_in := 0.0
 var _was_connected := false
 var _outbox := PackedByteArray()        # bytes waiting to be sent, flushed a bit every frame
 var _since_load: Array[String] = []     # replayed on reconnect so the advisor catches up
+var _inbox := ""                        # what the advisor sent, up to the next newline
+
+# ---- cheat mode (asked for by the advisor; off on every new connection) ----
+var _cheat := false
+var _cheat_order = null       # the shell order last sent, so it is only sent when it changes
 
 # ---- game nodes (found at runtime by script path) ----
 var _rm: Node            # RoundManager: HP, cuffs, saw, rounds, the desk UI
@@ -150,6 +159,9 @@ func _update_connection(delta: float) -> void:
 			_picks = ""
 			_waiver_name = ""       # and the name on the waiver, if one is being typed
 			_desk_visible = false
+			_cheat = false          # a new connection starts fair; the advisor asks again
+			_inbox = ""
+		_read_inbox()
 		return
 	if status == StreamPeerTCP.STATUS_CONNECTING:
 		return
@@ -160,6 +172,28 @@ func _update_connection(delta: float) -> void:
 		_retry_in = RETRY_SECONDS
 		_peer.disconnect_from_host()
 		_peer.connect_to_host(HOST, PORT)
+
+
+# Reads what the advisor sent, without waiting. Only {"type":"cheat","on":true|false} means anything.
+func _read_inbox() -> void:
+	var available := _peer.get_available_bytes()
+	if available <= 0:
+		return
+	var result: Array = _peer.get_partial_data(available)
+	if result[0] != OK:
+		return
+	_inbox += (result[1] as PackedByteArray).get_string_from_utf8()
+	if _inbox.length() > MAX_INBOX:
+		_inbox = ""  # not something the advisor sends; drop it
+		return
+	while _inbox.contains("\n"):
+		var at := _inbox.find("\n")
+		var line := _inbox.substr(0, at)
+		_inbox = _inbox.substr(at + 1)
+		var message = JSON.parse_string(line)
+		if message is Dictionary and message.get("type") == "cheat":
+			_cheat = message.get("on") == true
+			_cheat_order = null  # switched on: send the order at once (see _watch_cheat)
 
 
 func _hello() -> String:
@@ -305,6 +339,7 @@ func _node(value) -> Node:
 
 func _observe(delta: float) -> void:
 	_watch_shells()
+	_watch_cheat()
 	_watch_items(delta)
 	_watch_reveals(delta)
 	_watch_state()
@@ -352,6 +387,25 @@ func _watch_shells() -> void:
 	elif count == _shell_count - 1:
 		_shell_left()
 	_shell_count = count
+
+
+# Cheat mode only: the real shells in the gun, chambered first, whenever they change (a load, a
+# shell leaving, an inverter flipping the chambered one). Queued straight to the advisor and kept
+# out of the reconnect replay, so a fair connection never gets an old order.
+func _watch_cheat() -> void:
+	if not _cheat or not _was_connected:
+		return
+	var sequence = _sequence()
+	if not (sequence is Array) or not _shells_in_play():
+		_cheat_order = null  # the next load is sent even if it happens to match the last one
+		return
+	var order: Array = []
+	for shell in sequence:
+		order.append("Live" if str(shell).to_lower() == "live" else "Blank")
+	if order == _cheat_order:
+		return
+	_cheat_order = order
+	_queue(JSON.stringify({"type": "shells", "order": order}))
 
 
 func _send_load() -> void:

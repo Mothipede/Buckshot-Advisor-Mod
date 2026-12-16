@@ -13,6 +13,10 @@ namespace BuckshotAdvisor.Core.Overlay;
 ///   {"type":"explain","explanations":[{"move":"...","winPercent":"74%","lines":["..."]}]}
 ///                                      why each move of the advice just sent gets its win chance
 ///   {"type":"quit"}                    close the overlay
+///   {"type":"cheat","on":true}         cheat mode is on (or off): the overlay looks the part
+///
+/// The cheat line also goes the other way, on the overlay's standard output: the player flipped the
+/// switch behind the screws, and the advisor should start (or stop) using the real shell order.
 /// </summary>
 public sealed record OverlayMessage
 {
@@ -22,13 +26,16 @@ public sealed record OverlayMessage
     /// <summary>With a status: the name typed on the waiver so far, drawn in its slots under it.</summary>
     public string? Name { get; init; }
     public IReadOnlyList<MoveExplanation>? Explanations { get; init; }
+    /// <summary>With a cheat message: whether cheat mode is on.</summary>
+    public bool? On { get; init; }
 
-    public const string AdviceType = "advice", StatusType = "status", QuitType = "quit", ExplainType = "explain";
+    public const string AdviceType = "advice", StatusType = "status", QuitType = "quit", ExplainType = "explain", CheatType = "cheat";
 
     public static OverlayMessage ForAdvice(Advice a) => new() { Type = AdviceType, Advice = a };
     public static OverlayMessage ForStatus(string s, string? name = null) => new() { Type = StatusType, Status = s, Name = name };
     public static OverlayMessage ForExplanations(IReadOnlyList<MoveExplanation> e) => new() { Type = ExplainType, Explanations = e };
     public static OverlayMessage Quit() => new() { Type = QuitType };
+    public static OverlayMessage ForCheat(bool on) => new() { Type = CheatType, On = on };
 
     public static readonly JsonSerializerOptions Options = new()
     {

@@ -11,6 +11,8 @@ public sealed class MatchRecap
 {
     private string[]? _expected; // the advised move's possible first steps, until the player acts
     private int _advised, _followed, _lucky, _unlucky, _dealerLucky, _dealerUnlucky;
+    private bool _cheated; // cheat mode was on at some point in this match
+    private bool _cheatOn; // cheat mode is on now, so the next match starts with it
 
     /// <summary>
     /// The advice now on screen. With <paramref name="eitherShot"/> ("Shoot yourself / the dealer")
@@ -43,6 +45,13 @@ public sealed class MatchRecap
         _expected = null;
     }
 
+    /// <summary>Cheat mode was switched on or off. A match played with it on for any time says so.</summary>
+    public void OnCheat(bool on)
+    {
+        _cheatOn = on;
+        _cheated |= on;
+    }
+
     public void OnLuck(string word)
     {
         switch (word)
@@ -62,7 +71,9 @@ public sealed class MatchRecap
             : $"Recap: you followed the advice on {_followed} of {_advised} moves."
               + $"\n\nYou\nLucky {_lucky}\nUnlucky {_unlucky}"
               + $"\n\nDealer\nLucky {_dealerLucky}\nUnlucky {_dealerUnlucky}";
+        if (recap != null && _cheated) recap += "\n\nPlayed with cheat mode on.";
         _expected = null;
+        _cheated = _cheatOn;
         _advised = _followed = _lucky = _unlucky = _dealerLucky = _dealerUnlucky = 0;
         return recap;
     }

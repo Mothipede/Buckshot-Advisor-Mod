@@ -1,0 +1,203 @@
+using BuckshotAdvisor.Cli;
+using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Core.Bridge;
+using BuckshotAdvisor.Core.Overlay;
+
+namespace BuckshotAdvisor.Tests;
+
+/// <summary>
+/// Cheat mode: the real shell order from the bridge, laid over what the player knows
+/// (<see cref="KnowledgeTracker"/> with cheat on), the switch in live mode, and above all that fair
+/// play is left exactly as it was.
+/// </summary>
+public class CheatModeTests
+{
+    private static LoadMessage Load(int live, int blank, int hp = 4) =>
+        new(live, blank, hp, hp, hp,
+            new() { [Item.MagnifyingGlass] = 1, [Item.Inverter] = 1 },
+            new() { [Item.MagnifyingGlass] = 1 });
+
+    private static ShellsMessage Order(params Shell[] shells) => new([.. shells]);
+    private const Shell L = Shell.Live, B = Shell.Blank;
+
+    private static KnowledgeTracker Replay(bool cheat, params BridgeMessage[] messages)
+    {
+        var t = new KnowledgeTracker(cheat);
+        foreach (var m in messages) t.Apply(m);
+        return t;
+    }
+
+    [Fact]
+    public void TheRealOrderMakesEveryShellKnown()
+    {
+        var t = Replay(true, Load(2, 2), Order(B, L, B, L));
+
+        Assert.Equal([ShellKnowledge.Blank, ShellKnowledge.Live, ShellKnowledge.Blank, ShellKnowledge.Live], t.State.Known);
+        Assert.Equal((2, 2), (t.State.Live, t.State.Blank));
+        Assert.Equal(0.0, t.State.ChanceCurrentLive());
+    }
+
+    [Fact]
+    public void TheFairTrackerIgnoresTheRealOrder()
+    {
+        BridgeMessage[] game = [Load(2, 2), new TurnMessage(Side.Player), new ShotMessage(Side.Player, Side.Player, B, 0)];
+        var plain = Replay(false, game);
+        var withOrders = Replay(false, [Load(2, 2), Order(B, L, B, L), new TurnMessage(Side.Player), Order(L, B, L), new ShotMessage(Side.Player, Side.Player, B, 0)]);
+
+        Assert.Equal(plain.State.Key(), withOrders.State.Key());
+        Assert.All(withOrders.State.Known, k => Assert.Equal(ShellKnowledge.Unknown, k));
+    }
+
+    // The game takes a fired shell off its list a moment before the bridge sees the shot: the shorter
+    // order must wait for the shot rather than be laid over the shells before it.
+    [Fact]
+    public void AnOrderThatComesBeforeItsShotWaitsForIt()
+    {
+        var t = Replay(true, Load(2, 1), Order(B, L, L), Order(L, L));
+        Assert.Equal(ShellKnowledge.Blank, t.State.Known[0]); // still three shells: the old order stands
+
+        t.Apply(new ShotMessage(Side.Player, Side.Player, B, 0));
+        Assert.True(t.IsReady);
+        Assert.Equal([ShellKnowledge.Live, ShellKnowledge.Live], t.State.Known);
+    }
+
+    // Either way round, an inverter ends with the shell the game really has.
+    [Fact]
+    public void AnInverterEndsWithTheRealShellWhicheverComesFirst()
+    {
+        var orderFirst = Replay(true, Load(1, 1), Order(L, B), Order(B, B), new InvertMessage(Side.Player));
+        var eventFirst = Replay(true, Load(1, 1), Order(L, B), new InvertMessage(Side.Player), Order(B, B));
+
+        foreach (var t in new[] { orderFirst, eventFirst })
+        {
+            Assert.Equal([ShellKnowledge.Blank, ShellKnowledge.Blank], t.State.Known);
+            Assert.Equal((0, 2), (t.State.Live, t.State.Blank));
+            Assert.False(t.State.CurrentInverted);
+        }
+    }
+
+    [Fact]
+    public void AShotThatContradictsTheRealOrderStopsTheAdvice()
+    {
+        var t = Replay(true, Load(1, 1), Order(L, B), new ShotMessage(Side.Player, Side.Dealer, B, 0));
+        Assert.False(t.IsReady);
+    }
+
+    [Fact]
+    public void TheDealersLookLastsUntilTheShellLeaves()
+    {
+        var t = Replay(true, Load(1, 2), Order(B, L, B), new TurnMessage(Side.Dealer),
+            new ItemMessage(Side.Dealer, Item.MagnifyingGlass));
+        Assert.True(t.State.DealerKnowsCurrent);
+
+        t.Apply(new ShotMessage(Side.Dealer, Side.Dealer, B, 0));
+        Assert.False(t.State.DealerKnowsCurrent);
+
+        // The fair tracker leaves it alone: the player doesn't know the shell either.
+        var fair = Replay(false, Load(1, 2), new ItemMessage(Side.Dealer, Item.MagnifyingGlass));
+        Assert.False(fair.State.DealerKnowsCurrent);
+    }
+
+    [Fact]
+    public void ANewLoadForgetsTheLastOrder()
+    {
+        var t = Replay(true, Load(1, 1), Order(L, B), Load(1, 1));
+        Assert.All(t.State.Known, k => Assert.Equal(ShellKnowledge.Unknown, k));
+    }
+
+    [Fact]
+    public void TheSwitchAndTheOrderSurviveTheWire()
+    {
+        Assert.Equal("""{"type":"cheat","on":true}""", BridgeJson.Serialize(new CheatMessage(true)));
+        var order = Assert.IsType<ShellsMessage>(BridgeJson.Parse("""{"type":"shells","order":["Live","Blank"]}"""));
+        Assert.Equal([L, B], order.Order);
+
+        var line = OverlayMessage.ForCheat(true).ToLine();
+        Assert.Equal("""{"type":"cheat","on":true}""", line);
+        Assert.Equal(true, OverlayMessage.TryParse(line)!.On);
+    }
+
+    // ---- live mode ----
+
+    private sealed class RecordingSink : IAdviceSink
+    {
+        public List<Advice> Advice { get; } = [];
+        public List<string> Status { get; } = [];
+        public List<bool> Cheat { get; } = [];
+        public void ShowAdvice(Advice advice) => Advice.Add(advice);
+        public void ShowStatus(string message) => Status.Add(message);
+        public void ShowCheat(bool on) => Cheat.Add(on);
+    }
+
+    private static (LiveMode Live, RecordingSink Sink, List<BridgeMessage> ToGame) NewLive()
+    {
+        var sink = new RecordingSink();
+        var toGame = new List<BridgeMessage>();
+        var live = new LiveMode(sink)
+        {
+            RunInBackground = _ => { },
+            Schedule = (_, work) => work(),
+            SendToGame = m => { toGame.Add(m); return true; },
+        };
+        return (live, sink, toGame);
+    }
+
+    [Fact]
+    public void SwitchingOnAdvisesAgainFromTheRealShells()
+    {
+        var (live, sink, toGame) = NewLive();
+        live.OnMessage(new HelloMessage(LiveMode.CheatBridgeVersion, "singleplayer"));
+        live.OnMessage(Load(1, 1));
+        live.OnMessage(Order(L, B)); // a stray order while fair: ignored
+        live.OnMessage(new TurnMessage(Side.Player));
+        Assert.Equal(0.5, sink.Advice[^1].ChanceLive, 6);
+
+        live.SetCheat(true);
+        Assert.Equal([new CheatMessage(true)], toGame);
+        Assert.Equal([true], sink.Cheat);
+        live.OnMessage(Order(L, B)); // the bridge answers with the order
+        live.OnMessage(new TurnMessage(Side.Player));
+        Assert.Equal(1.0, sink.Advice[^1].ChanceLive, 6);
+
+        // Off again: straight back to the fair advice, with nothing left over.
+        live.SetCheat(false);
+        Assert.Equal(new CheatMessage(false), toGame[^1]);
+        Assert.Equal(0.5, sink.Advice[^1].ChanceLive, 6);
+    }
+
+    [Fact]
+    public void ANewConnectionIsToldAgainThatCheatModeIsOn()
+    {
+        var (live, _, toGame) = NewLive();
+        live.SetCheat(true);
+        toGame.Clear();
+        live.OnMessage(new HelloMessage(LiveMode.CheatBridgeVersion, "singleplayer"));
+        Assert.Equal([new CheatMessage(true)], toGame);
+    }
+
+    [Fact]
+    public void AnOldBridgeIsReportedWhenCheatModeIsSwitchedOn()
+    {
+        var (live, sink, _) = NewLive();
+        live.OnMessage(new HelloMessage(3, "singleplayer"));
+        live.SetCheat(true);
+        Assert.Equal(LiveMode.OldBridgeStatus, sink.Status[^1]);
+    }
+
+    [Fact]
+    public void TheRecapSaysCheatModeWasOn()
+    {
+        var recap = new MatchRecap();
+        recap.OnLuck(LiveMode.LuckyStatus);
+        recap.OnCheat(true);
+        Assert.EndsWith("Played with cheat mode on.", recap.Take());
+
+        // Still on as the next match starts, so it counts even if switched off halfway; the match
+        // after that is clean.
+        recap.OnCheat(false);
+        recap.OnLuck(LiveMode.LuckyStatus);
+        Assert.EndsWith("Played with cheat mode on.", recap.Take());
+        recap.OnLuck(LiveMode.LuckyStatus);
+        Assert.DoesNotContain("cheat", recap.Take());
+    }
+}
