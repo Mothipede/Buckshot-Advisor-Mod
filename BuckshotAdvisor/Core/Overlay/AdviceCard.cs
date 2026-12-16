@@ -1,15 +1,11 @@
 namespace BuckshotAdvisor.Core.Overlay;
 
-/// <summary>
-/// What any advice display shows, already worded: the desktop overlay paints it today, and an
-/// in-game renderer (e.g. drawn by the bridge script inside Buckshot Roulette) can draw the same
-/// card from its JSON without knowing anything about the solver. Only words and numbers live here;
-/// colours, fonts and shapes belong to whoever draws it.
-/// </summary>
+/// <summary>A runner-up move and the win chance it would give, as <see cref="AdviceCard"/> shows it.</summary>
 public sealed record AdviceAlternative(string Move, string WinPercent);
 
 /// <summary>
-/// The display-ready advice (see the summary above <see cref="AdviceCard"/>'s members).
+/// What the overlay shows, already worded, so the painter needs nothing from the solver. Only
+/// words and numbers live here; colours, fonts and shapes belong to the painter.
 /// </summary>
 public sealed record AdviceCard
 {

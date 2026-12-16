@@ -29,7 +29,10 @@ public enum MedicineResult { Healed, Hurt }
 [JsonDerivedType(typeof(PhaseMessage), "phase")]
 public abstract record BridgeMessage;
 
-/// <summary>Sent once per connection. Mode is "singleplayer", or "unsupported" (menus, multiplayer).</summary>
+/// <summary>
+/// Sent once per connection. Mode is "singleplayer", or "unsupported" (menus, multiplayer).
+/// Version is the bridge's protocol version (3: phases carry the round).
+/// </summary>
 public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 
 /// <summary>
@@ -94,11 +97,6 @@ public sealed record StateMessage(
 /// <summary>Reads and writes bridge messages as single JSON lines.</summary>
 public static class BridgeJson
 {
-    /// <summary>
-    /// The bridge's version. 3: phases carry the round; the bridge only sends (no in-game panel).
-    /// </summary>
-    public const int ProtocolVersion = 3;
-
     public static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

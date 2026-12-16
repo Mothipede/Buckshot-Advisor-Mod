@@ -62,7 +62,7 @@ BuckshotAdvisor/                  <- open BuckshotAdvisor.slnx in Visual Studio 
   Installer/                      puts the bridge into the game (override.cfg) and takes it out; keeps the app folder current
   Cli/                            the live, session, simulate, setup, install and uninstall commands
   Samples/demo-game.jsonl         a recorded game for `simulate`
-  Overlay/                        the in-game overlay window (Windows only)
+  Overlay/                        the overlay window on top of the game (Windows only)
   Tests/                          xUnit tests (Test Explorer in VS)
 bridge/advisor_bridge.gd          the script that runs inside the game (Godot 4.1)
 packaging/                        the Windows installer (Inno Setup) and the release build script
@@ -233,8 +233,6 @@ plus light animation (see Look below) that stops when it's minimized or hidden.
   a faint scan bar rolls down like an old CRT; "Waiting..." dots hop in turn; the corner screws are
   turned every which way. That runs at about 14 frames a second and stops when minimized or hidden.
   Add `--theme plain` for the original flat panel.
-- **Other renderers:** `AdviceCard` (in `Core/Overlay/`) is the advice already worded, with no
-  colours or fonts. The overlay paints it; an in-game display could draw the same card.
 
 ## Current limits
 
