@@ -24,6 +24,7 @@ with the reasons.
 - [Building from source](#building-from-source)
 - [Project layout](#project-layout)
 - [Limits](#limits)
+- [License](#license)
 
 ---
 
@@ -229,3 +230,12 @@ Every file starts with a comment saying what it does and how it fits the rest.
   numbers are rougher. Small loads are exact.
 - After the gun empties, the next load is scored from HP and items, not searched shell by shell.
 - Multiplayer isn't supported.
+
+## License
+
+Buckshot Advisor is free software under the [GNU General Public License v3.0](LICENSE): you can
+use, change and share it, as long as anything you share that's built from it stays open under the
+same license and keeps the credit. Copyright © 2026 Møth.
+
+The VT323 font is under the SIL Open Font License (`BuckshotAdvisor/Overlay/Fonts/VT323-OFL.txt`).
+Buckshot Roulette belongs to its developers; no game files are included.

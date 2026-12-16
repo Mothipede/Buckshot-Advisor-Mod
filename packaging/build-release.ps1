@@ -21,6 +21,9 @@ if ($LASTEXITCODE) { throw "publishing the launcher failed" }
 dotnet publish (Join-Path $root "BuckshotAdvisor/BuckshotAdvisor.csproj") @common
 if ($LASTEXITCODE) { throw "publishing the advisor failed" }
 
+# The GPL travels with the app, so both downloads carry it.
+Copy-Item (Join-Path $root "LICENSE") (Join-Path $app "LICENSE.txt")
+
 Compress-Archive -Path (Join-Path $app "*") -DestinationPath (Join-Path $out "BuckshotAdvisor-portable.zip")
 
 $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
