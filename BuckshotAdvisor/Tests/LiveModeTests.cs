@@ -132,6 +132,7 @@ public class LiveModeTests
         live.OnMessage(new HelloMessage(2, "singleplayer"));
         foreach (var (phase, status) in new[]
         {
+            ("Pills", "Take the pills to play double or nothing, or go through the door."),
             ("Door", "Go through the door."),
             ("Seat", "Walking to the table..."),
             ("Waiver", "Sign the waiver."),
@@ -293,7 +294,7 @@ public class LiveModeTests
         {
             "New load: 1 live, 1 blank.",
             "Shot down in round 2. The defibrillator will bring you back.",
-            "The defibrillator brought you back. Through the door for another go at round 2.",
+            "The defibrillator brought you back. Go through the door for another go at round 2.",
             "Walking to the table...",
             "The dealer is loading the shotgun...",
             "New load: 2 live, 2 blank.",
@@ -338,6 +339,50 @@ public class LiveModeTests
             "New items. Take yours from the box.",
         }, sink.Status);
     }
+
+    // What the bridge sends across round wins: the win holds until the next round's box (the shells
+    // left in the gun don't count as a "Table"), and the last round warns before its box.
+    [Fact]
+    public void EachRoundWonIsFollowedByTakeYourItems()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(2, "singleplayer"),
+            Load(2, 1, 3, 1),
+            new PhaseMessage("Table"),
+            Health(3, 0), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
+            new PhaseMessage("RoundWon", 1),
+            new PhaseMessage("Items"),
+            new PhaseMessage("Loading"),
+            Load(1, 1, 4, 4),
+            new PhaseMessage("Table"),
+            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
+            Health(4, 3), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
+            new PhaseMessage("Loading"),
+            new PhaseMessage("Items"),
+            Load(1, 0, 4, 1),
+            new PhaseMessage("Table"),
+            Health(4, 0), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
+            new PhaseMessage("RoundWon", 2),
+            new PhaseMessage("FinalRound"),
+            new PhaseMessage("Items"));
+
+        Assert.Equal(
+        new string[]
+        {
+            "New load: 2 live, 1 blank.",
+            "Round 1 won. On to round 2.",
+            LiveMode.FirstBoxStatus,
+            "The dealer is loading the shotgun...",
+            "New load: 1 live, 1 blank.",
+            "The dealer is loading the shotgun...",
+            "New items. Take yours from the box.",
+            "New load: 1 live, 0 blank.",
+            "Round 2 won. On to round 3.",
+            "Final round. At 2 health or less the defibrillator is cut: no more healing.",
+            LiveMode.FirstBoxStatus,
+        }, sink.Status);
+    }
+
     [Fact]
     public void FromTheFinalRoundToTheCashAndBackToTheMenu()
     {
@@ -397,7 +442,7 @@ public class LiveModeTests
     [Fact]
     public void EveryPhaseSoundsLikeAFriendNotABot()
     {
-        string[] phases = ["Menu", "Door", "Revived", "Seat", "Waiver", "Items", "Loading", "FinalRound",
+        string[] phases = ["Menu", "Door", "Pills", "Revived", "Seat", "Waiver", "Items", "Loading", "FinalRound",
             "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing", "CashOut", "Ending"];
         foreach (var phase in phases)
         foreach (int? round in new int?[] { null, 1 })
