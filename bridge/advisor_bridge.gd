@@ -84,16 +84,17 @@ var _medicine := {}           # message, hp_before, wait
 const PHASE_SECONDS := 0.25   # how often to look
 # The intro's phases, in the order they happen. Rounds, Items and Charges share a rank: the health
 # counter shows the round, then the box comes, then the counter boots up again for the charges.
-const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Hallway": 1, "Seat": 2, "Waiver": 3, "God": 3, "Rounds": 4, "Items": 4, "Charges": 4, "Loading": 5, "Table": 6}
+const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Hallway": 1, "Seat": 2, "Waiver": 3, "God": 3, "Rounds": 4, "Items": 4, "ItemsFull": 4, "Charges": 4, "Loading": 5, "Table": 6}
 const LAST_ROUND := 2         # PlayerData.currentBatchIndex of the third and final round
+const PLAYER_SLOTS := 8       # the player's item grid (ItemManager.GrabItem checks for 8)
 # Once the match reaches one of these, only the phases listed may follow it at this table.
 const MATCH_NEXT := {
 	# Between a round won and the next round's box the game sets the new health with the camera
 	# away from the counter: hold the win until the counter, the box or the shells.
-	"RoundWon": ["FinalRound", "Rounds", "Items", "God", "Charges", "Loading", "Table"],
-	"FinalRound": ["Rounds", "Items", "God", "Charges", "Loading", "Table"],
+	"RoundWon": ["FinalRound", "Rounds", "Items", "ItemsFull", "God", "Charges", "Loading", "Table"],
+	"FinalRound": ["Rounds", "Items", "ItemsFull", "God", "Charges", "Loading", "Table"],
 	"Won": ["DoubleOrNothing", "CashOut", "Savor", "Ending"],
-	"DoubleOrNothing": ["Won", "Rounds", "Items", "Charges", "Loading", "Table", "CashOut", "Savor", "Ending"],
+	"DoubleOrNothing": ["Won", "Rounds", "Items", "ItemsFull", "Charges", "Loading", "Table", "CashOut", "Savor", "Ending"],
 	"CashOut": ["Savor", "Ending"],
 	"Savor": ["Ending"],
 	"Ending": [], "Lost": [], "Died": [],
@@ -579,7 +580,8 @@ func _watch_turn() -> void:
 #   Charges  the round is being set up (RoundManager.lerping, or the waiver just signed): the camera
 #            is on the health counter (RoundManager.RoundIndicator, HealthCounter.Bootup); it holds
 #            until the box or the shells (see _setup_phase)
-#   Items    the item briefcase is out (CompartmentManager "show briefcase")
+#   Items    the item briefcase is out (CompartmentManager "show briefcase"); ItemsFull while the
+#            player's slots are all taken (see _items_phase)
 #   Loading  the shells shown are put away (ShellSpawner "hide shells") and the dealer loads them
 #            (ShellLoader.LoadShells), until the shotgun is back on the table (see _shells_phase)
 #   Table    the player's first turn with those shells (RoundManager.SetupDeskUI): the advice
@@ -728,10 +730,15 @@ func _congrats_shown() -> bool:
 
 
 # "Items", or "God" while the rare form from the item box is in the player's hands
-# (ItemManager.GrabSpook plays speaker_god for those few seconds).
+# (ItemManager.GrabSpook plays speaker_god for those few seconds), or "ItemsFull" once all the
+# player's slots are taken (ItemManager.numberOfOccupiedGrids == 8: GrabItem puts the next item
+# back, says "NO SPACE" and ends the handout).
 func _items_phase() -> String:
 	var god = _items.get("speaker_god") if is_instance_valid(_items) else null
-	return "God" if god is AudioStreamPlayer2D and god.playing else "Items"
+	if god is AudioStreamPlayer2D and god.playing:
+		return "God"
+	var used = _items.get("numberOfOccupiedGrids") if is_instance_valid(_items) else null
+	return "ItemsFull" if used is int and used >= PLAYER_SLOTS else "Items"
 
 
 func _cash_lid_open() -> bool:

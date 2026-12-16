@@ -372,6 +372,32 @@ public class LiveModeTests
         }, sink.Status);
     }
 
+    [Fact]
+    public void AFullTableSaysOutOfSpaceUntilTheBoxIsDone()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(2, "singleplayer"),
+            new PhaseMessage("Items"),
+            new PhaseMessage("ItemsFull"),
+            new PhaseMessage("Charges"),
+            new PhaseMessage("RoundWon", 1),
+            new PhaseMessage("Items"),
+            new PhaseMessage("ItemsFull"),
+            new PhaseMessage("Items"));
+
+        Assert.Equal(
+        new string[]
+        {
+            "New items. Take yours from the box.",
+            "Out of space. Place or skip the rest.",
+            "The dealer checks the charges...",
+            "Round 1 won. On to round 2.",
+            LiveMode.FirstBoxStatus,
+            "Out of space. Place or skip the rest.",
+            LiveMode.FirstBoxStatus, // still the first box of the round
+        }, sink.Status);
+    }
+
     // What the bridge sends across round wins: the win holds until the next round's health
     // counter or box (the shells left in the gun don't count as a "Table"), the gun running dry
     // mid-round is a "Reload", and the last round warns before its box.
@@ -486,8 +512,8 @@ public class LiveModeTests
     [Fact]
     public void EveryPhaseSoundsLikeAFriendNotABot()
     {
-        string[] phases = ["Splash", "Menu", "Door", "Pills", "Revived", "Hallway", "Seat", "Waiver", "Rounds", "Items", "Loading",
-            "Reload", "FinalRound", "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing", "CashOut", "Savor", "Ending"];
+        string[] phases = ["Splash", "Menu", "Door", "Pills", "Revived", "Hallway", "Seat", "Waiver", "Rounds", "Items", "ItemsFull",
+            "Loading", "Reload", "FinalRound", "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing", "CashOut", "Savor", "Ending"];
         foreach (var phase in phases)
         foreach (int? round in new int?[] { null, 1 })
         {

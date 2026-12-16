@@ -40,7 +40,8 @@ public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 /// (the game's opening logo, before the menu), "Menu",
 /// "Door" ("Pills" while double or nothing can be picked; "Revived" after dying), "Hallway"
 /// (through the restroom door, before the backroom door), "Seat" (walking to the table), "Waiver"
-/// ("God" while the typed name is GOD), "Rounds" (the health counter shows the round), "Items", "Charges" (the counter boots up after the box), then,
+/// ("God" while the typed name is GOD), "Rounds" (the health counter shows the round), "Items"
+/// ("ItemsFull" once the player's item slots are all taken), "Charges" (the counter boots up after the box), then,
 /// after the load message, "Loading" (the dealer loads the shells shown) and "Table" (the shotgun
 /// is back for the player's turn). The match: "Table", "Reload" (the gun ran dry), "Rounds", "Charges",
 /// "Items", "Loading", "FinalRound", "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing",
