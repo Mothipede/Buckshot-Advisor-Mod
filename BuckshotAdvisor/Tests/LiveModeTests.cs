@@ -293,7 +293,7 @@ public class LiveModeTests
         {
             "New load: 1 live, 1 blank.",
             "Shot down in round 2. The defibrillator will bring you back.",
-            "The defibrillator brought you back. Through the door for another go at round 2.",
+            "The defibrillator brought you back. Go through the door for another go at round 2.",
             "Walking to the table...",
             "The dealer is loading the shotgun...",
             "New load: 2 live, 2 blank.",
