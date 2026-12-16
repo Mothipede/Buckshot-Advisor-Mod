@@ -61,32 +61,44 @@ public sealed class BridgeInstaller
     /// <summary>
     /// Installs the bridge. With <paramref name="advisorExe"/>, also installs a second, tiny autoload
     /// that starts that exe ("session" mode) whenever the game starts; without it, removes that
-    /// launcher if an earlier install added one.
+    /// launcher if an earlier install added one. Every run writes this build's scripts; a file that
+    /// already says exactly that is left alone. Returns false when nothing needed changing.
     /// </summary>
-    public void Install(string scriptSource, string? advisorExe = null)
+    public bool Install(string scriptSource, string? advisorExe = null)
     {
+        bool changed = false;
         // Only the first install decides what "before" looked like; later ones just refresh.
         if (!IsInstalled)
         {
             bool existed = File.Exists(OverridePath);
             if (existed) File.Copy(OverridePath, BackupPath, overwrite: true);
             File.WriteAllText(RecordPath, JsonSerializer.Serialize(new InstallRecord(existed)));
+            changed = true;
         }
 
-        File.WriteAllText(ScriptPath, scriptSource);
-        string current = File.Exists(OverridePath) ? File.ReadAllText(OverridePath) : "";
-        current = OverrideCfg.SetAutoload(current, AutoloadName, AutoloadLine);
+        changed |= WriteIfChanged(ScriptPath, scriptSource);
+        string before = File.Exists(OverridePath) ? File.ReadAllText(OverridePath) : "";
+        string cfg = OverrideCfg.SetAutoload(before, AutoloadName, AutoloadLine);
         if (advisorExe != null)
         {
-            File.WriteAllText(LauncherPath, LauncherScript(advisorExe));
-            current = OverrideCfg.SetAutoload(current, LauncherAutoloadName, LauncherAutoloadLine);
+            changed |= WriteIfChanged(LauncherPath, LauncherScript(advisorExe));
+            cfg = OverrideCfg.SetAutoload(cfg, LauncherAutoloadName, LauncherAutoloadLine);
         }
         else
         {
+            changed |= File.Exists(LauncherPath);
             File.Delete(LauncherPath);
-            current = OverrideCfg.RemoveAutoload(current, LauncherAutoloadName);
+            cfg = OverrideCfg.RemoveAutoload(cfg, LauncherAutoloadName);
         }
-        File.WriteAllText(OverridePath, current);
+        changed |= WriteIfChanged(OverridePath, cfg);
+        return changed;
+    }
+
+    private static bool WriteIfChanged(string path, string text)
+    {
+        if (File.Exists(path) && File.ReadAllText(path) == text) return false;
+        File.WriteAllText(path, text);
+        return true;
     }
 
     /// <summary>
