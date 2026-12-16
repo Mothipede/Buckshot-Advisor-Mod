@@ -225,6 +225,19 @@ public class ReloadModelTests
         }
     }
 
+    // Shooting with the majority beats a coin flip in an even fight, so that mode scores lower there.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void TheCountReadingDealerIsTougherInAnEvenFight(int hp)
+    {
+        Assert.True(ReloadModel.FreshLoadWinChance(hp, hp, doubleOrNothing: true) < ReloadModel.FreshLoadWinChance(hp, hp));
+        var normal = new GameState { PlayerHp = hp, DealerHp = hp, MaxHp = 4 };
+        var don = new GameState { PlayerHp = hp, DealerHp = hp, MaxHp = 4, DoubleOrNothing = true };
+        Assert.True(Solver.Heuristic(don) < Solver.Heuristic(normal));
+    }
+
     [Fact]
     public void MovingFirstAfterTheReloadIsAnEdgeAtEvenHealth()
     {

@@ -12,7 +12,8 @@ namespace BuckshotAdvisor.Core;
 /// <item>each new load has 2 to 8 shells, equally likely, with max(1, n/2) lives (the game's Double or
 /// Nothing rule; the campaign uses fixed loads of a similar shape),</item>
 /// <item>the player plays perfectly on the counts, the dealer shoots by its own rule (a coin flip on an
-/// unknown shell, the obvious shot when the counts settle it).</item>
+/// unknown shell, the obvious shot when the counts settle it; in double or nothing it follows the
+/// majority, so that mode has its own table).</item>
 /// </list>
 /// Items still in hand are then counted as extra health, roughly what each is worth over a load: a
 /// cigarette is a point of health, a handsaw is about half a point of damage to the other side, and so on.
@@ -24,14 +25,17 @@ public static class ReloadModel
     public const int MaxHp = 15;
     private const int MinShells = 2, MaxShells = 8;
 
-    private static readonly double[,] FreshLoad = Solve();
+    private static readonly double[,] FreshLoad = Solve(countReadingDealer: false);
+    /// <summary>The same for double or nothing, whose dealer shoots by the counts (see <see cref="DealerPolicy"/>).</summary>
+    private static readonly double[,] FreshLoadDoubleOrNothing = Solve(countReadingDealer: true);
 
     /// <summary>Chance the player wins from a fresh load with these health totals, player first, no items.</summary>
-    public static double FreshLoadWinChance(int playerHp, int dealerHp)
+    public static double FreshLoadWinChance(int playerHp, int dealerHp, bool doubleOrNothing = false)
     {
         if (playerHp <= 0) return 0;
         if (dealerHp <= 0) return 1;
-        return FreshLoad[Math.Min(playerHp, MaxHp), Math.Min(dealerHp, MaxHp)];
+        var table = doubleOrNothing ? FreshLoadDoubleOrNothing : FreshLoad;
+        return table[Math.Min(playerHp, MaxHp), Math.Min(dealerHp, MaxHp)];
     }
 
     /// <summary>
@@ -72,7 +76,8 @@ public static class ReloadModel
         double p = AfterSaws(s.PlayerHp + ItemHealth(s.PlayerItems, s.PlayerHp, s.MaxHp), s.DealerItems);
         double d = AfterSaws(s.DealerHp + ItemHealth(s.DealerItems, s.DealerHp, s.MaxHp), s.PlayerItems);
         // Items help but can't take a side below one point or make a win certain.
-        return Interpolate(Math.Clamp(p, 0.5, MaxHp), Math.Clamp(d, 0.5, MaxHp));
+        var table = s.DoubleOrNothing ? FreshLoadDoubleOrNothing : FreshLoad;
+        return Interpolate(table, Math.Clamp(p, 0.5, MaxHp), Math.Clamp(d, 0.5, MaxHp));
     }
 
     /// <summary>
@@ -83,8 +88,8 @@ public static class ReloadModel
     private static double AfterSaws(double health, int[] otherItems) =>
         health - Math.Min(ItemDamage(otherItems), Math.Max(0, health - 1));
 
-    /// <summary>Bilinear interpolation of the fresh-load table at fractional health.</summary>
-    private static double Interpolate(double p, double d)
+    /// <summary>Bilinear interpolation of a fresh-load table at fractional health.</summary>
+    private static double Interpolate(double[,] fresh, double p, double d)
     {
         int p0 = (int)Math.Floor(p), d0 = (int)Math.Floor(d);
         int p1 = Math.Min(p0 + 1, MaxHp), d1 = Math.Min(d0 + 1, MaxHp);
@@ -94,13 +99,13 @@ public static class ReloadModel
 
         // At zero health the table's 0/1 endpoints would make half a point of health look decisive;
         // 0.5 effective health is still alive, so treat 0 as "half of 1".
-        static double At(int ph, int dh) =>
+        double At(int ph, int dh) =>
             ph == 0 ? 0.5 * At(1, dh) :
             dh == 0 ? 0.5 + 0.5 * At(ph, 1) :
-            FreshLoad[ph, dh];
+            fresh[ph, dh];
     }
 
-    private static double[,] Solve()
+    private static double[,] Solve(bool countReadingDealer)
     {
         var fresh = new double[MaxHp + 1, MaxHp + 1];
         // A load always fires at least one live shell, so it always lowers the total health:
@@ -114,15 +119,15 @@ public static class ReloadModel
             for (int n = MinShells; n <= MaxShells; n++)
             {
                 int lives = Math.Max(1, n / 2);
-                sum += Load(lives, n - lives, ph, dh, true, fresh, memo);
+                sum += Load(lives, n - lives, ph, dh, true, countReadingDealer, fresh, memo);
             }
             fresh[ph, dh] = sum / (MaxShells - MinShells + 1);
         }
         return fresh;
     }
 
-    private static double Load(int live, int blank, int ph, int dh, bool playerTurn, double[,] fresh,
-                               Dictionary<(int, int, int, int, bool), double> memo)
+    private static double Load(int live, int blank, int ph, int dh, bool playerTurn, bool countReading,
+                               double[,] fresh, Dictionary<(int, int, int, int, bool), double> memo)
     {
         if (ph <= 0) return 0;
         if (dh <= 0) return 1;
@@ -135,11 +140,11 @@ public static class ReloadModel
         {
             double r = 0;
             if (live > 0)
-                r += p * Load(live - 1, blank, atPlayer ? ph - 1 : ph, atPlayer ? dh : dh - 1, !playerTurn, fresh, memo);
+                r += p * Load(live - 1, blank, atPlayer ? ph - 1 : ph, atPlayer ? dh : dh - 1, !playerTurn, countReading, fresh, memo);
             if (blank > 0)
             {
                 bool shooterIsTarget = atPlayer == playerTurn;
-                r += (1 - p) * Load(live, blank - 1, ph, dh, shooterIsTarget ? playerTurn : !playerTurn, fresh, memo);
+                r += (1 - p) * Load(live, blank - 1, ph, dh, shooterIsTarget ? playerTurn : !playerTurn, countReading, fresh, memo);
             }
             return r;
         }
@@ -147,8 +152,8 @@ public static class ReloadModel
         double value;
         if (playerTurn)
             value = Math.Max(Shot(atPlayer: false), Shot(atPlayer: true));
-        else if (p == 1) value = Shot(atPlayer: true);
-        else if (p == 0) value = Shot(atPlayer: false);
+        else if (p == 1 || (countReading && live > blank)) value = Shot(atPlayer: true);
+        else if (p == 0 || (countReading && live < blank)) value = Shot(atPlayer: false);
         else value = 0.5 * Shot(atPlayer: true) + 0.5 * Shot(atPlayer: false);
         memo[key] = value;
         return value;

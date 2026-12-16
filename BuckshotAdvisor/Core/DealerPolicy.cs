@@ -1,13 +1,14 @@
 namespace BuckshotAdvisor.Core;
 
 /// <summary>
-/// How the game's own dealer plays a normal (not endless) match, for <see cref="DealerModel.Realistic"/>.
+/// How the game's own dealer plays, for <see cref="DealerModel.Realistic"/>.
 ///
 /// Checked against the game's dealer script. It decides from what IT knows, never the player's looks:
 /// <list type="bullet">
-/// <item>An unknown shell is a plain coin flip between you and itself, whatever the counts say (the
-/// counts only steer it in endless mode). With a handsaw the flip is "saw and shoot you" or "shoot
-/// itself".</item>
+/// <item>An unknown shell is a plain coin flip between you and itself, whatever the counts say. In
+/// double or nothing (<see cref="GameState.DoubleOrNothing"/>) the counts decide instead: more lives
+/// left, it shoots you; more blanks, itself; a tie, the coin. There it also knows a shell the counts
+/// settle. With a handsaw the choice is "saw and shoot you" or "shoot itself".</item>
 /// <item>A known live (its magnifier, or the last shell): saw if it can, shoot you. A known blank:
 /// invert it if it can, else shoot itself.</item>
 /// <item>Items, before the shot: heal when hurt (medicine only without cigarettes, above 1 HP and
@@ -39,7 +40,9 @@ public static class DealerPolicy
         bool moreThanOne = s.Remaining > 1;
 
         // It only "knows" a shell it looked at, or the last one; two lives left is still a coin flip.
-        bool knows = s.Remaining == 1 || (s.DealerKnowsCurrent && s.Known[0] != ShellKnowledge.Unknown);
+        // In double or nothing it also knows when the counts settle it (FigureOutShell).
+        bool settled = s.DoubleOrNothing && !s.CurrentInverted && (s.Live == 0 || s.Blank == 0);
+        bool knows = s.Remaining == 1 || settled || (s.DealerKnowsCurrent && s.Known[0] != ShellKnowledge.Unknown);
         double pLive = DealerChanceLive(s);
         bool knowsLive = knows && pLive == 1, knowsBlank = knows && pLive == 0;
 
@@ -76,11 +79,30 @@ public static class DealerPolicy
         var shootYou = !canSaw && CanSteal(Item.Handsaw) && !s.SawActive
             ? Steal(Item.Handsaw) // then, with the barrel sawn off, it shoots you
             : new Move(MoveKind.ShootOpponent, WithSaw: canSaw, WithCuffs: cuff);
-        return
-        [
-            (0.5, shootYou),
-            (0.5, new Move(MoveKind.ShootSelf, WithCuffs: cuff)),
-        ];
+        var shootSelf = new Move(MoveKind.ShootSelf, WithCuffs: cuff);
+        double pYou = ChanceItShootsYou(s);
+        if (pYou >= 1) return [(1, shootYou)];
+        if (pYou <= 0) return [(1, shootSelf)];
+        return [(pYou, shootYou), (1 - pYou, shootSelf)];
+    }
+
+    /// <summary>
+    /// The game's CoinFlip on a shell the dealer doesn't know. Normally a fair coin. In double or
+    /// nothing it shoots you when more lives than blanks are left, itself when fewer, and only flips
+    /// on a tie. It counts real shell types: when an unknown shell was inverted, those counts depend
+    /// on what the shell was, and if the two cases disagree it is taken as a coin flip.
+    /// </summary>
+    private static double ChanceItShootsYou(GameState s)
+    {
+        if (!s.DoubleOrNothing) return 0.5;
+        static double Rule(int live, int blank) => live > blank ? 1 : live < blank ? 0 : 0.5;
+        if (!s.CurrentInverted || s.Known[0] != ShellKnowledge.Unknown) return Rule(s.Live, s.Blank);
+        // Counts hold the original type; the inverter turned one live into a blank or one blank into a live.
+        double asLive = s.Live > 0 ? Rule(s.Live - 1, s.Blank + 1) : -1;
+        double asBlank = s.Blank > 0 ? Rule(s.Live + 1, s.Blank - 1) : -1;
+        if (asLive < 0) return asBlank;
+        if (asBlank < 0 || asLive == asBlank) return asLive;
+        return 0.5;
     }
 
     /// <summary>

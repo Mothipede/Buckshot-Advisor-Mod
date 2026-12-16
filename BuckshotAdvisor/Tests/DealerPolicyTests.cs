@@ -20,6 +20,40 @@ public class DealerPolicyTests
         Assert.Contains(choices, c => c.M.Kind == MoveKind.ShootSelf);
     }
 
+    // Double or nothing: the game's CoinFlip compares the live and blank shells left.
+    [Theory]
+    [InlineData(3, 1, MoveKind.ShootOpponent)]
+    [InlineData(1, 3, MoveKind.ShootSelf)]
+    [InlineData(3, 2, MoveKind.ShootOpponent)]
+    public void InDoubleOrNothingTheCountsDecide(int live, int blank, MoveKind expected)
+    {
+        var s = DealerTurn(live, blank);
+        s.DoubleOrNothing = true;
+        var (p, m) = Assert.Single(DealerPolicy.Choose(s));
+        Assert.Equal(expected, m.Kind);
+    }
+
+    [Fact]
+    public void InDoubleOrNothingATieIsStillACoin()
+    {
+        var s = DealerTurn(2, 2);
+        s.DoubleOrNothing = true;
+        Assert.All(DealerPolicy.Choose(s), c => Assert.Equal(0.5, c.P));
+    }
+
+    // FigureOutShell: only blanks left means it knows a blank, and turns it with its inverter.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void InDoubleOrNothingItKnowsAShellTheCountsSettle(bool doubleOrNothing, bool inverts)
+    {
+        var s = DealerTurn(0, 3);
+        s.DoubleOrNothing = doubleOrNothing;
+        s.DealerItems[(int)Item.Inverter] = 1;
+        var choices = DealerPolicy.Choose(s);
+        Assert.Equal(inverts, choices.Any(c => c.M.Item == Item.Inverter));
+    }
+
     // The game's dealer sets usingMedicine on its first pill and only clears it when a new turn begins.
     [Fact]
     public void TakesMedicineAtMostOncePerTurn()

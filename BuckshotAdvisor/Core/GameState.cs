@@ -73,6 +73,12 @@ public sealed class GameState
     /// </summary>
     public bool DealerTookMedicine { get; set; }
 
+    /// <summary>
+    /// The match is double or nothing (the game's RoundManager.endless). Its dealer reads the shell
+    /// counts instead of flipping a coin: see <see cref="DealerPolicy"/>.
+    /// </summary>
+    public bool DoubleOrNothing { get; set; }
+
     public int Remaining => Live + Blank;
 
     public GameState()
@@ -102,6 +108,7 @@ public sealed class GameState
         CuffsOn = o.CuffsOn;
         DealerKnowsCurrent = o.DealerKnowsCurrent;
         DealerTookMedicine = o.DealerTookMedicine;
+        DoubleOrNothing = o.DoubleOrNothing;
     }
 
     /// <summary>A fully independent copy.</summary>
@@ -197,8 +204,9 @@ public sealed class GameState
                      | (CurrentInverted ? 16u : 0u)
                      | (DealerKnowsCurrent ? 32u : 0u)
                      | (CuffsOn ? 64u : 0u)
-                     | (DealerTookMedicine ? 128u : 0u);
-        k = (k << 8) | flags;
-        return k; // 4+4+16+12+72+8 = 116 bits
+                     | (DealerTookMedicine ? 128u : 0u)
+                     | (DoubleOrNothing ? 256u : 0u);
+        k = (k << 9) | flags;
+        return k; // 4+4+16+12+72+9 = 117 bits
     }
 }
