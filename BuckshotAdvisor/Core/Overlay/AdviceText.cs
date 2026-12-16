@@ -53,6 +53,7 @@ public static class AdviceText
         "The next load isn't played out: when the gun runs empty the position is judged by health and items left.",
         "The lines under \"If you do this instead\" are not advice: they show your win % if you picked that move.",
         "Lucky / Unlucky: a shot that went a way it had a 30% chance or less of going (from the next-shell % before it). \"Lucky.\" or \"Unlucky.\" for yours, \"Dealer got lucky.\" or \"Dealer got unlucky.\" for his. Above 30%, nothing shows.",
+        "Hotkeys: Ctrl+Alt+O hides or shows this panel, Ctrl+Alt+P moves it to the next corner, Ctrl+Alt+Q quits the advisor.",
     ];
 
     private static string Lower(string s) => s.Length == 0 ? s : char.ToLower(s[0]) + s[1..];
