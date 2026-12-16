@@ -204,9 +204,9 @@ public class LiveModeTests
             ("Seat", "Steady your nerves.\nWalking to the table..."),
             ("Waiver", "Sign the waiver."),
             ("God", "GOD"),
-            ("Rounds", "Looking at the rounds..."),
+            ("Rounds", "Looking at the rounds and health..."),
             ("Items", "New items. Take your items from the box."),
-            ("Rounds", "Looking at the rounds..."),
+            ("Rounds", "Looking at the rounds and health..."),
         })
         {
             live.OnMessage(new PhaseMessage(phase));
@@ -329,7 +329,7 @@ public class LiveModeTests
             "New load: 3 live, 0 blank.",
             "The dealer is loading the shotgun...",
             "Round 1 won. On to round 2.",
-            "Looking at the rounds...",
+            "Looking at the rounds and health...",
             LiveMode.FirstBoxStatus,
             "New load: 1 live, 2 blank.",
             "The dealer is loading the shotgun...",
@@ -383,7 +383,7 @@ public class LiveModeTests
             "The defibrillator brought you back. Move through the door for another go at round 2.",
             "Build up some courage, then go through the next door.",
             "Steady your nerves.\nWalking to the table...",
-            "Looking at the rounds...",
+            "Looking at the rounds and health...",
             "New load: 2 live, 2 blank.",
         }, sink.Status);
         Assert.Equal(3, sink.Advice.Count);
@@ -420,7 +420,7 @@ public class LiveModeTests
         new string[]
         {
             "Round 1 won. On to round 2.",
-            "Looking at the rounds...",
+            "Looking at the rounds and health...",
             LiveMode.FirstBoxStatus,
             "GOD",
             LiveMode.FirstBoxStatus,

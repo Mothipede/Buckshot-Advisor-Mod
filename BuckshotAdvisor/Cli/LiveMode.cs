@@ -108,7 +108,7 @@ public sealed class LiveMode(IAdviceSink sink)
         "Seat" => "Steady your nerves.\nWalking to the table...",
         "Waiver" => "Sign the waiver.",
         "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
-        "Rounds" => "Looking at the rounds...",
+        "Rounds" => "Looking at the rounds and health...", // the counter shows the round, then the charges
         "Charges" => "The dealer checks the charges...",
         "Items" => "New items. Take your items from the box.",
         "ItemsFull" => "Out of space. The rest stays in the box.",

@@ -17,7 +17,8 @@ namespace BuckshotAdvisor.Overlay;
 /// </summary>
 internal static class HatchPainter
 {
-    private const float MinWidth = 340, Margin = 16, LabelWidth = 236, LabelPad = 8, SwitchWidth = 56, SwitchHeight = 22;
+    // MinWidth is the panel's own width: the label, a gap and the chips' column (70) between the margins.
+    private const float MinWidth = 320, Margin = 16, LabelWidth = 212, LabelPad = 8, SwitchWidth = 56, SwitchHeight = 22;
 
     private static readonly Color BoardTop = Color.FromArgb(255, 16, 66, 38), BoardBottom = Color.FromArgb(255, 9, 44, 25);
     private static readonly Color Trace = Color.FromArgb(255, 34, 104, 56);       // copper under the green solder mask
@@ -27,14 +28,19 @@ internal static class HatchPainter
     private static readonly Color Chip = Color.FromArgb(255, 22, 22, 24);
 
     /// <summary>
-    /// The board's size: at least the panel's (so it fills the hole the panel left), and big enough
-    /// for the switch and its words.
+    /// The smallest panel the board fits behind: wide and tall enough for the switch, its words (in
+    /// either mode) and the put-back button. Once a screw is touched the panel grows to at least this,
+    /// so the board behind it is always exactly the panel's size.
     /// </summary>
-    public static Size BoardSize(Size panel, bool on, float scale)
+    public static Size BoardNeeds(float scale)
     {
-        var label = MeasureLabel(on, scale);
-        float needed = 2 * Margin * scale + label.Height + 14 * scale + SwitchHeight * scale + 22 * scale + PutBackSize * scale + 6 * scale;
-        return new Size(Math.Max(panel.Width, (int)Math.Ceiling(MinWidth * scale)), Math.Max(panel.Height, (int)Math.Ceiling(needed)));
+        float needed = 0;
+        foreach (bool on in new[] { false, true })
+        {
+            var label = MeasureLabel(on, scale);
+            needed = Math.Max(needed, 2 * Margin * scale + label.Height + 14 * scale + SwitchHeight * scale + 22 * scale + PutBackSize * scale + 6 * scale);
+        }
+        return new Size((int)Math.Ceiling(MinWidth * scale), (int)Math.Ceiling(needed));
     }
 
     /// <summary>Where the switch is on a board of <paramref name="size"/>, for clicks.</summary>
