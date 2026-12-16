@@ -626,7 +626,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
 
         bool wasOn = flipping ? _leverFrom > 0.5f : _cheat; // the words stay put until it's dark
-        using (var board = HatchPainter.Paint(_boardSize, _hatch.SwitchOnRight, wasOn, lever, DpiScale, OverlayPainter.Theme, pressed: flipping && _puttingBack))
+        // The words on the switch and the button breathe like the charges, so they read as the parts to click.
+        float pulse = (float)(0.5 + 0.5 * Math.Sin(2 * Math.PI * _clock.Elapsed.TotalSeconds / PulseSeconds));
+        using (var board = HatchPainter.Paint(_boardSize, _hatch.SwitchOnRight, wasOn, lever, DpiScale, OverlayPainter.Theme, pressed: flipping && _puttingBack, pulse: pulse))
         {
             if (dark > 0)
             {
@@ -636,8 +638,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
             }
             else Present(board, CornerPosition(board.Size));
         }
-        if (flipping) { _timer.Interval = FastFrameMs; _timer.Start(); }
-        else _timer.Stop();
+        _timer.Interval = flipping ? FastFrameMs : IdleFrameMs; // the pulse keeps it going while the board shows
+        _timer.Start();
     }
 
     /// <summary>Cheat mode as the advisor says it is (at start-up, after a restart of this window).</summary>
