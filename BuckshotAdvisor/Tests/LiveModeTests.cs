@@ -196,7 +196,7 @@ public class LiveModeTests
         {
             ("Pills", "Take the pills or not, get yourself ready, then go through the door."),
             ("Door", "Get yourself ready, then go through the door."),
-            ("Hallway", "Build up some courage, then go through the door."),
+            ("Hallway", "Build up some courage, then go through the next door."),
             ("Seat", "Steady your nerves.\nWalking to the table..."),
             ("Waiver", "Sign the waiver."),
             ("God", "GOD"),
@@ -375,8 +375,8 @@ public class LiveModeTests
         {
             "New load: 1 live, 1 blank.",
             "Shot down in round 2. The defibrillator will bring you back.",
-            "The defibrillator brought you back. Go through the door for another go at round 2.",
-            "Build up some courage, then go through the door.",
+            "The defibrillator brought you back. Move through the door for another go at round 2.",
+            "Build up some courage, then go through the next door.",
             "Steady your nerves.\nWalking to the table...",
             "Looking at the rounds...",
             "New load: 2 live, 2 blank.",

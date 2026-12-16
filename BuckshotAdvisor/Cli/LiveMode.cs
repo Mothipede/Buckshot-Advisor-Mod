@@ -54,9 +54,9 @@ public sealed class LiveMode(IAdviceSink sink)
         "Door" => "Get yourself ready, then go through the door.",
         "Pills" => "Take the pills or not, get yourself ready, then go through the door.",
         "Revived" => round is { } n
-            ? $"The defibrillator brought you back. Go through the door for another go at round {n}."
+            ? $"The defibrillator brought you back. Move through the door for another go at round {n}."
             : "The defibrillator brought you back. Go through the door.",
-        "Hallway" => "Build up some courage, then go through the door.",
+        "Hallway" => "Build up some courage, then go through the next door.",
         "Seat" => "Steady your nerves.\nWalking to the table...",
         "Waiver" => "Sign the waiver.",
         "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
