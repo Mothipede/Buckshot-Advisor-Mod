@@ -75,6 +75,51 @@ public class DealerPolicyTests
     }
 
     [Fact]
+    public void WithAdrenalineItUsesYourItemsAfterItsOwn()
+    {
+        var s = DealerTurn(2, 2);
+        s.DealerItems[(int)Item.Adrenaline] = 1;
+        s.PlayerItems[(int)Item.MagnifyingGlass] = 1;
+        s.DealerItems[(int)Item.Beer] = 1;
+        var (_, own) = Assert.Single(DealerPolicy.Choose(s));
+        Assert.Equal(new Move(MoveKind.UseItem, Item.Beer), own);
+
+        s.DealerItems[(int)Item.Beer] = 0;
+        var (_, steal) = Assert.Single(DealerPolicy.Choose(s));
+        Assert.Equal(new Move(MoveKind.UseItem, Item.Adrenaline, Item.MagnifyingGlass), steal);
+        var after = Rules.Apply(s, steal)[0].S;
+        Assert.Equal(0, after.PlayerItems[(int)Item.MagnifyingGlass]);
+        Assert.True(after.DealerKnowsCurrent);
+    }
+
+    [Fact]
+    public void YourHandsawCountsForItsCoinFlip()
+    {
+        var s = DealerTurn(2, 2);
+        s.DealerItems[(int)Item.Adrenaline] = 1;
+        s.PlayerItems[(int)Item.Handsaw] = 1;
+        var choices = DealerPolicy.Choose(s);
+        Assert.Contains(choices, c => c.P == 0.5 && c.M == new Move(MoveKind.UseItem, Item.Adrenaline, Item.Handsaw));
+        Assert.Contains(choices, c => c.P == 0.5 && c.M == new Move(MoveKind.ShootSelf));
+
+        // Having sawn the barrel off, it shoots you.
+        var sawn = Rules.Apply(s, new Move(MoveKind.UseItem, Item.Adrenaline, Item.Handsaw))[0].S;
+        var (_, shot) = Assert.Single(DealerPolicy.Choose(sawn));
+        Assert.Equal(MoveKind.ShootOpponent, shot.Kind);
+    }
+
+    [Fact]
+    public void ItsBurnerPhoneTeachesThePlayerNothing()
+    {
+        var s = DealerTurn(2, 2);
+        s.DealerItems[(int)Item.BurnerPhone] = 1;
+        var (_, call) = Assert.Single(DealerPolicy.Choose(s));
+        Assert.Equal(Item.BurnerPhone, call.Item);
+        var (_, after) = Assert.Single(Rules.Apply(s, call));
+        Assert.All(after.Known, k => Assert.Equal(ShellKnowledge.Unknown, k));
+    }
+
+    [Fact]
     public void RealisticDealerIsNoHarderThanPerfect()
     {
         var s = StateDto.Parse("""{ "live": 2, "blank": 2, "playerHp": 2, "dealerHp": 2, "maxHp": 2, "playerItems": { "MagnifyingGlass": 1 }, "dealerItems": { "Handsaw": 1 } }""");

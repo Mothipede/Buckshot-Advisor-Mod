@@ -11,8 +11,10 @@ namespace BuckshotAdvisor.Core;
 /// <item>A known live (its magnifier, or the last shell): saw if it can, shoot you. A known blank:
 /// invert it if it can, else shoot itself.</item>
 /// <item>Items, before the shot: heal when hurt (medicine only without cigarettes and above 1 HP),
-/// look when it doesn't know, rack with beer unless it knows a live, cuff you whenever more than one
-/// shell is left.</item>
+/// look when it doesn't know, rack with beer unless it knows a live, use a burner phone when more
+/// than two shells are left, cuff you whenever more than one shell is left.</item>
+/// <item>Holding adrenaline, it treats your items as its own, after its own ones: the same rules
+/// pick what it steals, and a handsaw it could steal counts for the coin flip.</item>
 /// </list>
 /// The real dealer goes through its items in inventory order, which isn't sent; this uses one fixed
 /// order. The dealer's moves are returned one at a time (one item use, or a shot); the solver calls
@@ -20,34 +22,62 @@ namespace BuckshotAdvisor.Core;
 /// </summary>
 public static class DealerPolicy
 {
+    /// <summary>The items it uses before shooting, in the order this model checks them.</summary>
+    private static readonly Item[] UseOrder =
+    [
+        Item.Cigarettes, Item.ExpiredMedicine, Item.MagnifyingGlass, Item.Beer, Item.Inverter, Item.BurnerPhone,
+    ];
+
     public static List<(double P, Move M)> Choose(GameState s)
     {
-        var items = s.DealerItems;
-        bool Has(Item i) => items[(int)i] > 0;
-        Move Use(Item i) => new(MoveKind.UseItem, i);
+        var own = s.DealerItems;
+        var yours = s.PlayerItems;
+        bool Has(Item i) => own[(int)i] > 0;
+        bool CanSteal(Item i) => Has(Item.Adrenaline) && yours[(int)i] > 0;
+        Move Steal(Item i) => new(MoveKind.UseItem, Item.Adrenaline, i);
         bool moreThanOne = s.Remaining > 1;
-
-        if (Has(Item.Cigarettes) && s.DealerHp < s.MaxHp) return [(1, Use(Item.Cigarettes))];
-        if (Has(Item.ExpiredMedicine) && !Has(Item.Cigarettes) && s.DealerHp > 1 && s.DealerHp < s.MaxHp)
-            return [(1, Use(Item.ExpiredMedicine))];
 
         // It only "knows" a shell it looked at, or the last one; two lives left is still a coin flip.
         bool knows = s.Remaining == 1 || (s.DealerKnowsCurrent && s.Known[0] != ShellKnowledge.Unknown);
         double pLive = DealerChanceLive(s);
         bool knowsLive = knows && pLive == 1, knowsBlank = knows && pLive == 0;
 
-        if (!knowsLive && !knowsBlank && moreThanOne && Has(Item.MagnifyingGlass)) return [(1, Use(Item.MagnifyingGlass))];
-        if (!knowsLive && moreThanOne && Has(Item.Beer)) return [(1, Use(Item.Beer))];
-        if (knowsBlank && Has(Item.Inverter)) return [(1, Use(Item.Inverter))];
+        bool Wants(Item i) => i switch
+        {
+            Item.Cigarettes => s.DealerHp < s.MaxHp,
+            Item.ExpiredMedicine => !Has(Item.Cigarettes) && s.DealerHp > 1 && s.DealerHp < s.MaxHp,
+            Item.MagnifyingGlass => !knows && moreThanOne,
+            Item.Beer => !knowsLive && moreThanOne,
+            Item.Inverter => knowsBlank,
+            Item.BurnerPhone => s.Remaining > 2,
+            Item.Handcuffs => !s.PlayerCuffed && !s.CuffsOn && moreThanOne,
+            Item.Handsaw => !s.SawActive && knowsLive,
+            _ => false,
+        };
 
-        bool cuff = Has(Item.Handcuffs) && !s.PlayerCuffed && !s.CuffsOn && moreThanOne;
+        foreach (var item in UseOrder)
+            if (Has(item) && Wants(item)) return [(1, new Move(MoveKind.UseItem, item))];
+
+        bool cuff = Has(Item.Handcuffs) && Wants(Item.Handcuffs);
         bool canSaw = Has(Item.Handsaw) && !s.SawActive;
 
-        if (knowsLive) return [(1, new Move(MoveKind.ShootOpponent, WithSaw: canSaw, WithCuffs: cuff))];
+        // Its own items come first; then yours, when it has adrenaline to take them with. Its own
+        // cuffs and saw ride along with the shot instead.
+        foreach (var item in UseOrder)
+            if (CanSteal(item) && Wants(item)) return [(1, Steal(item))];
+        if (!cuff && CanSteal(Item.Handcuffs) && Wants(Item.Handcuffs)) return [(1, Steal(Item.Handcuffs))];
+        if (!canSaw && CanSteal(Item.Handsaw) && Wants(Item.Handsaw)) return [(1, Steal(Item.Handsaw))];
+
+        // A sawn-off barrel means it chose to shoot you: it only saws for that.
+        if (knowsLive || s.SawActive) return [(1, new Move(MoveKind.ShootOpponent, WithSaw: canSaw, WithCuffs: cuff))];
         if (knowsBlank) return [(1, new Move(MoveKind.ShootSelf, WithCuffs: cuff))];
+
+        var shootYou = !canSaw && CanSteal(Item.Handsaw) && !s.SawActive
+            ? Steal(Item.Handsaw) // then, with the barrel sawn off, it shoots you
+            : new Move(MoveKind.ShootOpponent, WithSaw: canSaw, WithCuffs: cuff);
         return
         [
-            (0.5, new Move(MoveKind.ShootOpponent, WithSaw: canSaw, WithCuffs: cuff)),
+            (0.5, shootYou),
             (0.5, new Move(MoveKind.ShootSelf, WithCuffs: cuff)),
         ];
     }
