@@ -98,7 +98,40 @@ public class RecommenderTests
         Assert.Empty(state.Known); // not normalized behind the caller's back
     }
 
+    private static readonly Move CuffShootDealer = new(MoveKind.ShootOpponent, WithCuffs: true);
     private static readonly Move Smoke = new(MoveKind.UseItem, Item.Cigarettes);
+
+    [Fact]
+    public void ANearTiedShotAtADealerOnOneHpGoesFirst()
+    {
+        var state = State("""{ "live": 1, "blank": 2, "playerHp": 2, "dealerHp": 1, "maxHp": 4 }""");
+
+        Assert.Equal(ShootDealer, Recommender.Rank(state, [new(ShootSelf, 0.80), new(ShootDealer, 0.795)])[0].Move);
+        Assert.Equal(ShootSelf, Recommender.Rank(state, [new(ShootSelf, 0.80), new(ShootDealer, 0.75)])[0].Move);
+    }
+
+    [Fact]
+    public void NoKillShotPreferenceOnASureBlank()
+    {
+        var state = State("""{ "live": 0, "blank": 2, "playerHp": 2, "dealerHp": 1, "maxHp": 4 }""");
+        var moves = new List<MoveValue> { new(ShootSelf, 0.80), new(ShootDealer, 0.795) };
+
+        Assert.Equal(moves, Recommender.Rank(state, moves));
+    }
+
+    [Fact]
+    public void SpareCuffsGoOnANearTiedShot()
+    {
+        var spare = State("""{ "live": 2, "blank": 1, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "Handcuffs": 2 } }""");
+        var single = State("""{ "live": 2, "blank": 1, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "Handcuffs": 1 } }""");
+        var moves = new List<MoveValue> { new(ShootDealer, 0.80), new(CuffShootDealer, 0.792), new(ShootSelf, 0.5) };
+
+        Assert.Equal([CuffShootDealer, ShootDealer, ShootSelf], Recommender.Rank(spare, moves).Select(m => m.Move));
+        Assert.Equal(moves, Recommender.Rank(single, moves));
+        // Clearly worse with cuffs: the numbers win.
+        var apart = new List<MoveValue> { new(ShootDealer, 0.80), new(CuffShootDealer, 0.75) };
+        Assert.Equal(apart, Recommender.Rank(spare, apart));
+    }
 
     [Fact]
     public void ItemAdviceAlwaysShowsWhatShootingWouldGive()

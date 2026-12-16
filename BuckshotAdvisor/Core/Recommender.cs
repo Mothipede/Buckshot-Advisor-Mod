@@ -7,7 +7,8 @@ namespace BuckshotAdvisor.Core;
 /// equal, looking first (magnifying glass, burner phone) is the better play: it costs nothing now,
 /// the item is worth no more later, and acting on what you saw beats acting on odds. So a look
 /// within <see cref="NearTie"/> of the best move is put first and shown as "…, then decide".
-/// An item-use advice always keeps the best plain shot
+/// Without such a look, near ties go to the move that presses: shooting a dealer on 1 HP, and
+/// cuffing the shot when you hold spare cuffs. An item-use advice always keeps the best plain shot
 /// among the shown alternatives. Win chances are never changed, only the order.
 /// </summary>
 public static partial class Recommender
@@ -29,12 +30,28 @@ public static partial class Recommender
         normal.Normalize();
         double chance = normal.ChanceCurrentLive();
 
+        bool looked = false;
         foreach (var item in new[] { Item.MagnifyingGlass, Item.BurnerPhone })
         {
             int i = ranked.FindIndex(m => IsLook(m.Move, item));
             if (i < 0 || ranked[i].WinChance < best - NearTie || !LookHelps(state, item)) continue;
             MoveTo(ranked, i, 0);
+            looked = true;
             break;
+        }
+
+        if (!looked)
+        {
+            // Near ties the numbers can't separate (they lean on the rough item worths at the reload),
+            // so take the move that cashes in now:
+            // 1. A dealer on 1 HP dies to any live at him, ending the match before his items come out.
+            if (normal.DealerHp == 1 && chance > 0 && ranked[0].Move.Kind != MoveKind.ShootOpponent)
+                PromoteNearTie(ranked, best, m => m.Kind == MoveKind.ShootOpponent);
+            // 2. With 2+ cuffs in hand one costs little, and skipping the dealer's turn denies him his
+            //    items; so cuff the advised shot.
+            var top = ranked[0].Move;
+            if (normal.PlayerItems[(int)Item.Handcuffs] >= 2 && top.Kind != MoveKind.UseItem && !top.WithCuffs)
+                PromoteNearTie(ranked, best, m => m.Kind == top.Kind && m.WithSaw == top.WithSaw && m.WithCuffs);
         }
 
         // A shell you know the type of: when the solver scores shooting yourself and the dealer the
@@ -59,6 +76,13 @@ public static partial class Recommender
 
     /// <summary>How many runner-up moves a display shows under the advice.</summary>
     public const int ShownAlternatives = 2;
+
+    /// <summary>Moves the best move matching <paramref name="wanted"/> to the front if it is within <see cref="NearTie"/> of <paramref name="best"/>.</summary>
+    private static void PromoteNearTie(List<MoveValue> ranked, double best, Func<Move, bool> wanted)
+    {
+        int i = ranked.FindIndex(m => wanted(m.Move));
+        if (i > 0 && ranked[i].WinChance >= best - NearTie) MoveTo(ranked, i, 0);
+    }
 
     private static void MoveTo(List<MoveValue> ranked, int from, int to)
     {
