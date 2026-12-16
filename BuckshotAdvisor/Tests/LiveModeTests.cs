@@ -2,6 +2,7 @@ using BuckshotAdvisor.Cli;
 using BuckshotAdvisor.Core;
 using BuckshotAdvisor.Core.Bridge;
 using BuckshotAdvisor.Core.Overlay;
+using BuckshotAdvisor.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
@@ -17,8 +18,13 @@ public class LiveModeTests
         public void ShowExplanations(IReadOnlyList<MoveExplanation> e) => Explained.Add(e);
     }
 
-    private static LiveMode NewLive(RecordingSink sink, List<Action>? later = null) =>
-        new(sink) { RunInBackground = later != null ? later.Add : _ => { } };
+    /// <summary>A flash ends at once, unless the test keeps its end in <paramref name="flashEnds"/>.</summary>
+    private static LiveMode NewLive(RecordingSink sink, List<Action>? later = null, List<Action>? flashEnds = null) =>
+        new(sink)
+        {
+            RunInBackground = later != null ? later.Add : _ => { },
+            Schedule = flashEnds != null ? (_, work) => flashEnds.Add(work) : (_, work) => work(),
+        };
 
     [Fact]
     public void AdvisesOnEveryPlayerTurnOfTheDemoGame()
@@ -510,4 +516,88 @@ public class LiveModeTests
         Assert.Single(sink.Explained);
     }
 
+    // --- Lucky / Unlucky ---------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(Side.Player, Shell.Live, 0.3, "Unlucky.")]  // shot themselves at 30% live: live
+    [InlineData(Side.Player, Shell.Blank, 0.8, "Lucky.")]   // at 80% live: blank
+    [InlineData(Side.Dealer, Shell.Live, 0.2, "Lucky.")]    // the dealer at 20% live: live
+    [InlineData(Side.Dealer, Shell.Blank, 0.75, "Unlucky.")]
+    [InlineData(Side.Player, Shell.Live, 0.5, null)]        // a coin flip is neither
+    [InlineData(Side.Dealer, Shell.Live, 0.34, null)]
+    [InlineData(Side.Dealer, Shell.Blank, 0.2, null)]       // the likely result
+    [InlineData(Side.Dealer, Shell.Live, 0.0, null)]        // impossible: the shells don't add up
+    public void LuckIsAnUnlikelyResultOfThePlayersShot(Side target, Shell result, double chanceLive, string? word) =>
+        Assert.Equal(word, LiveMode.LuckFor(new ShotMessage(Side.Player, target, result, 0), chanceLive));
+
+    [Fact]
+    public void TheDealersShotsAreNeverLuck() =>
+        Assert.Null(LiveMode.LuckFor(new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1), 0.1));
+
+    [Fact]
+    public void TheFlashWordsLockThePanelLikeGod()
+    {
+        Assert.Contains(LiveMode.LuckyStatus, PanelViewLock.FlashStatuses);
+        Assert.Contains(LiveMode.UnluckyStatus, PanelViewLock.FlashStatuses);
+    }
+
+    [Fact]
+    public void AnUnluckyShotFlashesThenTheNextAdviceShows()
+    {
+        var sink = new RecordingSink();
+        var flashEnds = new List<Action>();
+        var live = NewLive(sink, flashEnds: flashEnds);
+        live.OnMessage(new HelloMessage(2, "singleplayer"));
+        live.OnMessage(Load(1, 4, 4, 4)); // 20% live
+        live.OnMessage(PlayerTurn);
+        Assert.Single(sink.Advice);
+
+        live.OnMessage(Health(3, 4));
+        live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Live, 1));
+        Assert.Equal("Unlucky.", sink.Status[^1]);
+
+        // The dealer's turn waits for the flash to end, then shows.
+        int shown = sink.Status.Count;
+        Assert.Single(flashEnds)();
+        Assert.Equal("Dealer's turn...", sink.Status[^1]);
+        Assert.Equal(shown + 1, sink.Status.Count);
+    }
+
+    [Fact]
+    public void AdviceDuringAFlashWaitsForIt()
+    {
+        var sink = new RecordingSink();
+        var flashEnds = new List<Action>();
+        var later = new List<Action>();
+        var live = NewLive(sink, later, flashEnds);
+        live.OnMessage(new HelloMessage(2, "singleplayer"));
+        live.OnMessage(Load(4, 1, 4, 4)); // 80% live
+        live.OnMessage(PlayerTurn);
+        live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0)); // 20%: lucky
+        Assert.Equal("Lucky.", sink.Status[^1]);
+
+        live.OnMessage(PlayerTurn); // the next advice comes during the flash: it waits
+        Assert.Single(sink.Advice);
+        later[^1](); // so do its reasons
+        Assert.Empty(sink.Explained);
+
+        flashEnds[0]();
+        Assert.Equal(2, sink.Advice.Count);
+        Assert.Equal((4, 0), (sink.Advice[1].Live, sink.Advice[1].Blank));
+        Assert.Single(sink.Explained);
+    }
+
+    [Fact]
+    public void LikelyShotsDoNotFlash()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(2, "singleplayer"),
+            Load(1, 1, 4, 4),
+            PlayerTurn,
+            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
+            PlayerTurn,
+            Health(4, 3), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1)); // known live
+
+        Assert.DoesNotContain(sink.Status, s => s is "Lucky." or "Unlucky.");
+    }
 }

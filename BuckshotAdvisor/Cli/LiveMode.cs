@@ -28,6 +28,9 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _waitForLoad;     // a phase is on screen: whatever advice was current is stale
     private bool _matchEnded;      // its status stays up while the game changes scenes
     private bool _afterRoundWon;   // the next item box is the first of a new round
+    private int _flash;            // the flash on screen (0: none); a later one cancels its end
+    private int _flashCount;
+    private readonly List<Action> _held = []; // what comes during a flash, shown once it ends
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
@@ -76,6 +79,37 @@ public sealed class LiveMode(IAdviceSink sink)
     /// <summary>Phases that come after the load they belong to, so its advice is still to come.</summary>
     private static bool KeepsTheLoad(string phase) => phase is "Loading" or "Table";
 
+    /// <summary>Flashed for <see cref="FlashTime"/> after the player's shot went the unlikely way.</summary>
+    public const string LuckyStatus = "Lucky.";
+    public const string UnluckyStatus = "Unlucky.";
+
+    /// <summary>How unlikely the result of a shot must have been to earn a flash (3 in 10 or less).</summary>
+    public const double FlashAtMost = 0.3;
+
+    public static readonly TimeSpan FlashTime = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Runs <c>work</c> after a delay, off the listener's thread (the end of a flash). Tests swap
+    /// in one they trigger themselves.
+    /// </summary>
+    public Action<TimeSpan, Action> Schedule { get; init; } =
+        (delay, work) => Task.Delay(delay).ContinueWith(_ => work(), TaskScheduler.Default);
+
+    /// <summary>
+    /// "Lucky." / "Unlucky." for a shot of the player's whose result had at most
+    /// <see cref="FlashAtMost"/> chance, from the chance the chambered shell was live just before it.
+    /// Good for the player: live at the dealer, blank at themselves.
+    /// </summary>
+    public static string? LuckFor(ShotMessage shot, double chanceLive)
+    {
+        if (shot.Shooter != Side.Player) return null;
+        bool live = shot.Result == Shell.Live;
+        double chance = live ? chanceLive : 1 - chanceLive;
+        if (chance <= 0 || chance > FlashAtMost) return null; // 0: the shells don't add up
+        bool good = live == (shot.Target == Side.Dealer);
+        return good ? LuckyStatus : UnluckyStatus;
+    }
+
     /// <param name="overlay">Show advice in the separate overlay window.</param>
     public static async Task<int> RunAsync(int port, bool overlay)
     {
@@ -120,7 +154,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public void Attach(BridgeListener listener, IAdviceSink console)
     {
-        listener.Disconnected += () => sink.ShowStatus(WaitingForGame);
+        listener.Disconnected += () => { lock (_gate) ShowStatus(WaitingForGame); };
         listener.BadLine += (_, error) => console.ShowStatus($"Skipped an unreadable game message ({error}).");
         listener.MessageReceived += OnMessage;
     }
@@ -137,7 +171,7 @@ public sealed class LiveMode(IAdviceSink sink)
             catch (Exception e)
             {
                 // A bug in here must not take the listener down with it.
-                sink.ShowStatus($"Error reading the game ({message.GetType().Name}: {e.Message}).");
+                ShowStatus($"Error reading the game ({message.GetType().Name}: {e.Message}).");
             }
         }
     }
@@ -182,7 +216,14 @@ public sealed class LiveMode(IAdviceSink sink)
         }
         if (!_atTable) return;
 
+        // The odds the player shot at, before the shot is counted. Not InPlay(): the new health of
+        // a killing shot comes before it.
+        string? luck = message is ShotMessage shot && !_waitForLoad && _tracker.IsReady && _tracker.State.Remaining > 0
+            ? LuckFor(shot, _tracker.State.ChanceCurrentLive())
+            : null;
+
         _tracker.Apply(message);
+        if (luck != null && _tracker.IsReady) Flash(luck);
 
         switch (message)
         {
@@ -219,7 +260,45 @@ public sealed class LiveMode(IAdviceSink sink)
     private void ShowStatus(string status)
     {
         _lastAdvised = null;
-        sink.ShowStatus(status);
+        Show(() => sink.ShowStatus(status));
+    }
+
+    /// <summary>
+    /// Puts something on the panel: in place of what is there, or added to it (the reasons for the
+    /// advice). During a flash it waits for the flash to end.
+    /// </summary>
+    private void Show(Action show, bool adds = false)
+    {
+        if (_flash == 0)
+        {
+            show();
+            return;
+        }
+        if (!adds) _held.Clear();
+        _held.Add(show);
+    }
+
+    /// <summary>
+    /// Shows <paramref name="word"/> for <see cref="FlashTime"/> at least, then whatever came
+    /// meanwhile. The advice before it was for the shell just fired: it doesn't come back.
+    /// </summary>
+    private void Flash(string word)
+    {
+        int flash = ++_flashCount;
+        _flash = flash;
+        _held.Clear();
+        _lastAdvised = null;
+        sink.ShowStatus(word);
+        Schedule(FlashTime, () =>
+        {
+            lock (_gate)
+            {
+                if (_flash != flash) return; // a later flash ends itself
+                _flash = 0;
+                foreach (var show in _held) show();
+                _held.Clear();
+            }
+        });
     }
 
     private void ShowAdvice()
@@ -236,7 +315,8 @@ public sealed class LiveMode(IAdviceSink sink)
 
         var solver = new Solver();
         var moves = solver.Analyze(state, SolveBudgetMs);
-        sink.ShowAdvice(Advice.From(state, moves, solver));
+        var advice = Advice.From(state, moves, solver);
+        Show(() => sink.ShowAdvice(advice));
         _lastAdvised = key; // only once it's really on screen, so a failure is retried
         ExplainLater(state, Recommender.Rank(state, moves).Take(Advice.MaxOptions).ToArray(), key);
     }
@@ -251,7 +331,7 @@ public sealed class LiveMode(IAdviceSink sink)
                 Explainer.ExplainTop(state, new Solver(), shown, shown.Count, ExplainBudgetMs), state.Turn);
             lock (_gate)
             {
-                if (_lastAdvised == key) sink.ShowExplanations(why); // otherwise the game has moved on
+                if (_lastAdvised == key) Show(() => sink.ShowExplanations(why), adds: true); // otherwise the game has moved on
             }
         }
         catch (Exception)

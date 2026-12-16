@@ -30,5 +30,17 @@ public class PanelViewLockTests
         var viewLock = new PanelViewLock();
         Assert.Equal(view, viewLock.OnMessage(view, "God"));
         Assert.Equal(view, viewLock.OnMessage(view, "GOD typed"));
+        Assert.Equal(view, viewLock.OnMessage(view, "Lucky"));
+    }
+
+    [Theory]
+    [InlineData("Lucky.")]
+    [InlineData("Unlucky.")]
+    public void LuckFlashesLockLikeGod(string word)
+    {
+        var chosen = new PanelView(Expanded: true);
+        var viewLock = new PanelViewLock();
+        Assert.Equal(new PanelView(Locked: true), viewLock.OnMessage(chosen, word));
+        Assert.Equal(chosen, viewLock.OnMessage(new PanelView(Locked: true), "Dealer's turn..."));
     }
 }

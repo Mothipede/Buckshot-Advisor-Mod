@@ -162,6 +162,9 @@ When moves are within one point of each other and you hold a magnifying glass or
 would tell you something, the advice is to look first ("Use Magnifying Glass, then decide"). Looking
 costs nothing and is worth no more later.
 
+When one of your shots goes the unlikely way (a 3 in 10 chance or less), the overlay flashes
+"Lucky." or "Unlucky." for two seconds, then shows what came next.
+
 To stop, press Ctrl+Alt+Q (or Ctrl+C in the advisor's window). Back at the main menu it shows
 "Start a singleplayer game." again and picks up the next game.
 
