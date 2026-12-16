@@ -2,17 +2,30 @@ using BuckshotAdvisor.Installer;
 
 namespace BuckshotAdvisor.Cli;
 
-/// <summary>`BuckshotAdvisor install [gamePath] [--no-autostart]` and `BuckshotAdvisor uninstall [gamePath]`.</summary>
+/// <summary>
+/// `BuckshotAdvisor install [gamePath] [--no-autostart]` and `BuckshotAdvisor uninstall [gamePath]`.
+/// Install can be run any number of times: each run brings the app folder
+/// (<see cref="AppFolder.DefaultPath"/>) and the game's scripts up to this build, and says what changed.
+/// </summary>
 public static class InstallCommands
 {
     public static int Install(string? gamePath, bool autostart = true)
     {
         var installer = Locate(gamePath);
         if (installer == null) return 1;
-        string? exe = autostart ? AdvisorExe() : null;
+
+        string? exe = null;
+        if (autostart && RunningAppFolder() is { } here)
+        {
+            string? app = UpdateAppFolder(here);
+            if (app == null) return 1;
+            exe = AdvisorExe(app);
+        }
+
+        bool wasInstalled = installer.IsInstalled, changed;
         try
         {
-            installer.Install(ReadBridgeScript(), exe);
+            changed = installer.Install(ReadBridgeScript(), exe);
             GameFolderMemory.Save(installer.GameFolder);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -20,17 +33,59 @@ public static class InstallCommands
             Console.Error.WriteLine($"Couldn't install: {e.Message}");
             return 1;
         }
-        Console.WriteLine($"Installed the bridge into {installer.GameFolder}");
+        Console.WriteLine(!wasInstalled ? $"Installed the bridge into {installer.GameFolder}"
+            : changed ? $"Updated the bridge in {installer.GameFolder}"
+            : $"The bridge in {installer.GameFolder} is already up to date.");
         Console.WriteLine($"  {installer.ScriptPath}");
         Console.WriteLine($"  override.cfg: {installer.AutoloadLine}");
         if (exe != null)
         {
             Console.WriteLine($"  override.cfg: {installer.LauncherAutoloadLine}");
+            Console.WriteLine($"  the game starts: {exe}");
             Console.WriteLine("Next: start Buckshot Roulette from Steam. The advisor starts with it and closes with it.");
         }
         else
             Console.WriteLine("Next: run `BuckshotAdvisor live`, then start the game from Steam.");
         return 0;
+    }
+
+    /// <summary>
+    /// Copies this build into the app folder unless it is running from there already. Returns the
+    /// app folder, or null (and says why) when it is in use: the game started a session from it.
+    /// </summary>
+    private static string? UpdateAppFolder(string here)
+    {
+        string target = AppFolder.DefaultPath;
+        if (AppFolder.SameFolder(here, target)) return target;
+
+        const string closeGame = "Close Buckshot Roulette (and the advisor's overlay), then run this again.";
+        var running = AppFolder.RunningFrom(target);
+        foreach (var p in running) p.Dispose();
+        if (running.Count > 0)
+        {
+            Console.Error.WriteLine($"The advisor is running from {target}, so it can't be updated now.");
+            Console.Error.WriteLine(closeGame);
+            return null;
+        }
+        try
+        {
+            var result = AppFolder.Sync(here, target);
+            if (result.Locked.Count > 0)
+            {
+                Console.Error.WriteLine($"Files in {target} are in use: {string.Join(", ", result.Locked.Take(3))}");
+                Console.Error.WriteLine(closeGame);
+                return null;
+            }
+            Console.WriteLine(result.UpToDate
+                ? $"The app in {target} is already up to date."
+                : $"Updated the app in {target} ({result.Changed} file(s) copied, {result.Removed} old one(s) removed).");
+            return target;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Couldn't copy the app to {target}: {e.Message}");
+            return null;
+        }
     }
 
     public static int Uninstall(string? gamePath)
@@ -48,24 +103,47 @@ public static class InstallCommands
         }
         GameFolderMemory.Forget();
         Console.WriteLine($"Removed the bridge from {installer.GameFolder}; the game's files are as they were.");
+        RemoveAppFolder();
         return 0;
+    }
+
+    /// <summary>Deletes the app folder `install` copied; the Windows installer's own is left to its uninstaller.</summary>
+    private static void RemoveAppFolder()
+    {
+        string target = AppFolder.DefaultPath;
+        if (!Directory.Exists(target) || AppFolder.IsSetupManaged(target)) return;
+        if (RunningAppFolder() is { } here && AppFolder.SameFolder(here, target))
+        {
+            Console.WriteLine($"The app itself is in {target}; delete that folder once this window is closed.");
+            return;
+        }
+        if (AppFolder.Remove(target)) Console.WriteLine($"Removed the app from {target}.");
+        else Console.WriteLine($"Some files in {target} are in use; delete that folder once the game is closed.");
     }
 
     /// <summary>The windowless exe built beside ours that starts us without a console window.</summary>
     public const string LauncherExeName = "BuckshotAdvisor.Launcher.exe";
 
     /// <summary>
-    /// What the game should start: the windowless launcher beside this app's exe (so no console
-    /// window ever opens), or else this exe itself. Null when running through "dotnet x.dll" (then
-    /// there is no exe of ours the game could start; use `live` by hand instead).
+    /// The folder of the running BuckshotAdvisor.exe. Null when running through "dotnet x.dll" (then
+    /// there is no exe of ours the game could start; use `live` by hand instead) or not on Windows.
     /// </summary>
-    public static string? AdvisorExe()
+    private static string? RunningAppFolder()
     {
         string? exe = Environment.ProcessPath;
         if (exe == null || !OperatingSystem.IsWindows()) return null;
         if (Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) return null;
-        string launcher = Path.Combine(Path.GetDirectoryName(exe)!, LauncherExeName);
-        return File.Exists(launcher) ? launcher : exe;
+        return Path.GetDirectoryName(exe);
+    }
+
+    /// <summary>
+    /// What the game should start: the windowless launcher in <paramref name="appFolder"/> (so no
+    /// console window ever opens), or else the advisor's exe there.
+    /// </summary>
+    public static string AdvisorExe(string appFolder)
+    {
+        string launcher = Path.Combine(appFolder, LauncherExeName);
+        return File.Exists(launcher) ? launcher : Path.Combine(appFolder, AppFolder.AdvisorExeName);
     }
 
     internal static BridgeInstaller? Locate(string? gamePath)
