@@ -37,7 +37,7 @@ public abstract record BridgeMessage;
 
 /// <summary>
 /// Sent once per connection. Mode is "singleplayer", or "unsupported" (menus, multiplayer).
-/// Version is the bridge's protocol version (3: phases carry the round).
+/// Version is the bridge's protocol version (3: phases carry the round; 4: the cheat switch).
 /// </summary>
 public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 

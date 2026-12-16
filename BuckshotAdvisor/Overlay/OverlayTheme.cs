@@ -11,6 +11,7 @@ namespace BuckshotAdvisor.Overlay;
 /// with a green phosphor screen like the defibrillator display, scanlines, charges as lightning
 /// bolts and shells drawn as shotgun shells. Everything is drawn here; no game assets are used.
 /// <see cref="Plain"/> is the original flat dark panel, kept for anyone who prefers it.
+/// <see cref="Rigged"/> turns either one red for cheat mode, with a RIGGED tag in the title bar.
 /// </summary>
 internal sealed record OverlayTheme
 {
@@ -45,6 +46,9 @@ internal sealed record OverlayTheme
     public Color Brass { get; init; }
     public Color Charge { get; init; }
     public Color ChargeOff { get; init; }
+
+    /// <summary>Cheat mode is on: the title bar says RIGGED (see <see cref="Rigged"/>).</summary>
+    public bool IsRigged { get; init; }
 
     public static OverlayTheme Roulette { get; } = new()
     {
@@ -93,6 +97,31 @@ internal sealed record OverlayTheme
         Charge = Color.FromArgb(240, 240, 240),
         ChargeOff = Color.FromArgb(70, 70, 75),
     };
+
+    /// <summary>
+    /// The same theme for cheat mode: the phosphor turns red, as if the screen were running hot, and
+    /// the title bar says RIGGED, so it is never on without the player seeing it. The outlook colours
+    /// (good, even, bad) keep their meaning.
+    /// </summary>
+    public OverlayTheme Rigged() => IsRigged ? this : HasFrame
+        ? this with
+        {
+            IsRigged = true,
+            Screen = Color.FromArgb(235, 16, 6, 6),
+            ScreenTop = Color.FromArgb(235, 36, 11, 10),
+            Text = Color.FromArgb(255, 135, 110),
+            Dim = Color.FromArgb(160, 64, 52),
+            Charge = Color.FromArgb(255, 135, 110),
+            ChargeOff = Color.FromArgb(66, 24, 22),
+            UnknownShell = Color.FromArgb(64, 50, 48),
+        }
+        : this with
+        {
+            IsRigged = true,
+            Screen = Color.FromArgb(200, 26, 12, 12),
+            ScreenTop = Color.FromArgb(200, 26, 12, 12),
+            Dim = Color.FromArgb(190, 150, 145),
+        };
 
     /// <summary>"roulette" or "plain"; anything else gets the default.</summary>
     public static OverlayTheme Named(string? name) =>

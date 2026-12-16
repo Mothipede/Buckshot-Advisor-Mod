@@ -1,0 +1,229 @@
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using static BuckshotAdvisor.Overlay.NativeMethods;
+
+namespace BuckshotAdvisor.Overlay;
+
+/// <summary>
+/// A see-through window above the overlay where the cheat hatch's loose parts move: screws dropping
+/// to the bottom of the screen, and the panel swinging on its last screw, then falling away.
+///
+/// Light on purpose. The window is only as big as the box around what is moving, sized again each
+/// frame, and the timer stops once nothing moves (a panel hanging still stays drawn, at no cost).
+/// Clear pixels let clicks through to the game; the panel itself catches them, and a click on the
+/// screw it hangs on raises <see cref="PivotClicked"/>.
+/// </summary>
+internal sealed class HatchStage : Form
+{
+    private const int FrameMs = 15;
+
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = FrameMs };
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    private readonly List<FallingScrew> _screws = [];
+    private readonly float _scale;
+    private long _lastTick;
+
+    private SwingingPlate? _plate;
+    private Bitmap? _plateImage;
+    private float _pivotAngle;    // the slot of the screw it hangs on, drawn on top
+    private float _fade = 1;      // the panel's opacity, for the switch's fade to black
+
+    /// <summary>The screw the panel hangs on was clicked.</summary>
+    public event Action? PivotClicked;
+
+    public HatchStage(Form owner, float scale)
+    {
+        Owner = owner; // always above the overlay
+        _scale = scale;
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        AutoScaleMode = AutoScaleMode.None;
+        _timer.Tick += (_, _) => Tick();
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+            return cp;
+        }
+    }
+
+    protected override bool ShowWithoutActivation => true;
+
+    /// <summary>The bottom of the screen the overlay is on: loose parts fall past it and are gone.</summary>
+    private float ScreenBottom => (Owner != null ? Screen.FromHandle(Owner.Handle) : Screen.PrimaryScreen)!.Bounds.Bottom;
+
+    /// <summary>A screw came out at <paramref name="at"/> (screen pixels): it hops and drops.</summary>
+    public void DropScrew(PointF at, float angle)
+    {
+        float drift = (Random.Shared.NextSingle() - 0.5f) * 160 * _scale;
+        _screws.Add(new FallingScrew(at, angle, drift, _scale));
+        Start();
+    }
+
+    /// <summary>
+    /// The panel now hangs on one screw. <paramref name="image"/> is the panel as it was (the stage
+    /// owns it from here), <paramref name="topLeft"/> where it was on screen.
+    /// </summary>
+    public void Hang(Bitmap image, Point topLeft, PointF pivotInPlate, float pivotAngle)
+    {
+        _plateImage?.Dispose();
+        _plateImage = image;
+        _plate = new SwingingPlate(image.Size, topLeft, pivotInPlate, _scale);
+        _pivotAngle = pivotAngle;
+        _fade = 1;
+        Start();
+    }
+
+    /// <summary>The screw it hangs on was turned again.</summary>
+    public void TurnPivot(float angle)
+    {
+        _pivotAngle = angle;
+        Start();
+    }
+
+    /// <summary>The last screw is out: the panel falls with the speed it had.</summary>
+    public void DropPlate()
+    {
+        if (_plate == null) return;
+        _plate.Drop();
+        Start();
+    }
+
+    /// <summary>The switch was flipped: a hanging panel fades along with the board (0 gone, 1 solid).</summary>
+    public void SetFade(float opacity)
+    {
+        if (Math.Abs(opacity - _fade) < 0.01f) return;
+        _fade = opacity;
+        if (_plate != null) Draw();
+    }
+
+    /// <summary>Takes everything off the stage at once.</summary>
+    public void Clear()
+    {
+        _timer.Stop();
+        _screws.Clear();
+        _plate = null;
+        _plateImage?.Dispose();
+        _plateImage = null;
+        if (Visible) Hide();
+    }
+
+    private void Start()
+    {
+        _lastTick = _clock.ElapsedMilliseconds;
+        if (!Visible) Show();
+        _timer.Start();
+        Draw();
+    }
+
+    private void Tick()
+    {
+        long now = _clock.ElapsedMilliseconds;
+        float dt = (now - _lastTick) / 1000f;
+        _lastTick = now;
+
+        float bottom = ScreenBottom;
+        foreach (var s in _screws) s.Step(dt);
+        _screws.RemoveAll(s => s.Gone(bottom));
+        _plate?.Step(dt);
+        if (_plate != null && _plate.Gone(bottom))
+        {
+            _plate = null;
+            _plateImage?.Dispose();
+            _plateImage = null;
+        }
+
+        if (_plate == null && _screws.Count == 0) { Clear(); return; }
+        Draw();
+        if (_screws.Count == 0 && _plate is { AtRest: true }) _timer.Stop(); // hangs still: nothing to redo
+    }
+
+    /// <summary>Draws what is on stage into a window just big enough for it.</summary>
+    private void Draw()
+    {
+        if (!IsHandleCreated) return;
+        var points = new List<PointF>();
+        float pad = 12 * _scale;
+        foreach (var s in _screws) points.Add(s.Position);
+        if (_plate != null) points.AddRange(_plate.Corners());
+        if (points.Count == 0) return;
+
+        var box = Rectangle.FromLTRB(
+            (int)Math.Floor(points.Min(p => p.X) - pad), (int)Math.Floor(points.Min(p => p.Y) - pad),
+            (int)Math.Ceiling(points.Max(p => p.X) + pad), (int)Math.Ceiling(points.Max(p => p.Y) + pad));
+        // Never bigger than the screen: what falls past the bottom is gone anyway.
+        var screen = (Owner != null ? Screen.FromHandle(Owner.Handle) : Screen.PrimaryScreen)!.Bounds;
+        box.Intersect(Rectangle.Inflate(screen, (int)(200 * _scale), 0));
+        if (box.Width <= 0 || box.Height <= 0) return;
+
+        using var frame = new Bitmap(box.Width, box.Height, PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(frame))
+        {
+            g.Clear(Color.Transparent);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.Bilinear;
+            g.TranslateTransform(-box.X, -box.Y);
+            if (_plate != null && _plateImage != null)
+            {
+                var c = _plate.Centre;
+                var saved = g.Transform;
+                g.TranslateTransform(c.X, c.Y);
+                g.RotateTransform(_plate.Angle * 180 / MathF.PI);
+                using (var alpha = new ImageAttributes())
+                {
+                    alpha.SetColorMatrix(new ColorMatrix { Matrix33 = _fade });
+                    var size = _plate.Size;
+                    g.DrawImage(_plateImage, new Rectangle((int)(-size.Width / 2), (int)(-size.Height / 2), (int)size.Width, (int)size.Height),
+                        0, 0, _plateImage.Width, _plateImage.Height, GraphicsUnit.Pixel, alpha);
+                }
+                g.Transform = saved;
+                if (!_plate.Falling && _fade > 0.5f) OverlayPainter.DrawScrew(g, _plate.Pivot, _pivotAngle, OverlayPainter.Theme, _scale);
+            }
+            foreach (var s in _screws) OverlayPainter.DrawScrew(g, s.Position, s.Angle, OverlayPainter.Theme, _scale);
+        }
+        LayeredWindow.Present(Handle, frame, box.Location);
+    }
+
+    // ---- the screw it hangs on is the only thing to click here ----
+
+    private bool OverPivot()
+    {
+        if (_plate == null || _plate.Falling) return false;
+        var m = MousePosition;
+        float dx = m.X - _plate.Pivot.X, dy = m.Y - _plate.Pivot.Y, r = 9 * _scale;
+        return dx * dx + dy * dy <= r * r;
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.Button == MouseButtons.Left && OverPivot()) PivotClicked?.Invoke();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        Cursor = OverPivot() ? Cursors.Hand : Cursors.Default;
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WM_MOUSEACTIVATE) { m.Result = MA_NOACTIVATE; return; } // never take focus from the game
+        base.WndProc(ref m);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _timer.Dispose();
+            _plateImage?.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}

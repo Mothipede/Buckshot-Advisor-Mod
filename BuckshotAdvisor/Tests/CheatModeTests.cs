@@ -165,6 +165,31 @@ public class CheatModeTests
         Assert.Equal(0.5, sink.Advice[^1].ChanceLive, 6);
     }
 
+    // The promise that matters most: with the switch off, nothing changes, even if shell orders were
+    // to arrive. The demo game is played twice, once with a (made-up) order after every message.
+    [Fact]
+    public void WithTheSwitchOffTheAdviceIsExactlyTheSame()
+    {
+        string demo = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Samples", "demo-game.jsonl");
+        var messages = SimulateCommand.Parse(File.ReadLines(demo)).OfType<SimulateCommand.SendStep>().Select(s => BridgeJson.Parse(s.Line)).ToList();
+
+        var (plain, plainSink, _) = NewLive();
+        foreach (var m in messages) plain.OnMessage(m);
+
+        var (withOrders, ordersSink, toGame) = NewLive();
+        foreach (var m in messages)
+        {
+            withOrders.OnMessage(m);
+            withOrders.OnMessage(Order(L, B, L, B, L, B, L, B));
+        }
+
+        Assert.NotEmpty(plainSink.Advice);
+        Assert.Equal(plainSink.Advice.Select(OverlayMessage.ForAdvice).Select(m => m.ToLine()),
+            ordersSink.Advice.Select(OverlayMessage.ForAdvice).Select(m => m.ToLine()));
+        Assert.Equal(plainSink.Status, ordersSink.Status);
+        Assert.Empty(toGame); // and the game is never asked for the shells
+    }
+
     [Fact]
     public void ANewConnectionIsToldAgainThatCheatModeIsOn()
     {
