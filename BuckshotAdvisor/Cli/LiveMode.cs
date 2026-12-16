@@ -50,8 +50,10 @@ public sealed class LiveMode(IAdviceSink sink)
         "Seat" => "Walking to the table...",
         "Waiver" => "Sign the waiver.",
         "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
+        "Charges" => "Watch your charges...",
         "Items" => "New items. Take yours from the box.",
         "Loading" => "The dealer is loading the shotgun...",
+        "Reload" => "Out of shells. A new load is coming...",
         "FinalRound" => "Final round. At 2 health or less the defibrillator is cut: no more healing.",
         "RoundWon" => round is { } n and >= 1 and <= 2
             ? $"Round {n} won. On to round {n + 1}."
@@ -69,6 +71,9 @@ public sealed class LiveMode(IAdviceSink sink)
 
     /// <summary>Phases after which the game changes scene: their status stays up meanwhile.</summary>
     private static bool EndsTheMatch(string phase) => phase is "Died" or "Lost" or "Ending";
+
+    /// <summary>Phases that come after the load they belong to, so its advice is still to come.</summary>
+    private static bool KeepsTheLoad(string phase) => phase is "Loading" or "Table";
 
     /// <param name="overlay">Show advice in the separate overlay window.</param>
     public static async Task<int> RunAsync(int port, bool overlay)
@@ -160,14 +165,16 @@ public sealed class LiveMode(IAdviceSink sink)
         {
             // Checked before the "unsupported" gate: the first step happens on the main menu.
             // The first box of a new round gets its own words; later boxes are "new items". The
-            // last round's warning comes between the win and its box.
+            // last round's warning and the health counter come between the win and its box.
             bool firstBox = _afterRoundWon && phase.Phase is "Items" or "God";
             _afterRoundWon = phase.Phase == "RoundWon" || firstBox
-                || (_afterRoundWon && phase.Phase == "FinalRound");
+                || (_afterRoundWon && phase.Phase is "FinalRound" or "Charges");
             if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
             {
                 ShowStatus(status);
-                _waitForLoad = true; // the round, the match or the load is over: so is its advice
+                // The round, the match or the load is over: so is its advice. Not while the dealer
+                // loads the shells just counted: their advice comes with the player's turn.
+                if (!KeepsTheLoad(phase.Phase)) _waitForLoad = true;
                 _matchEnded = EndsTheMatch(phase.Phase);
             }
             return;
@@ -181,10 +188,8 @@ public sealed class LiveMode(IAdviceSink sink)
             case LoadMessage load:
                 _waitForLoad = false;
                 _matchEnded = false;
+                // The advice waits for the player's turn: the dealer loads these shells first.
                 ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
-                // The player always acts first after a load, so advise now rather than relying on
-                // the turn signal alone; the turn signal that follows won't repeat the same advice.
-                ShowAdvice();
                 break;
             case TurnMessage { Side: Side.Player }:
                 ShowAdvice();

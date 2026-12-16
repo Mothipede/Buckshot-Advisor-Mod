@@ -82,18 +82,18 @@ var _medicine := {}           # message, hp_before, wait
 
 # ---- walkthrough: the intro, then the match (see _watch_phase) ----
 const PHASE_SECONDS := 0.25   # how often to look
-# The intro's phases, in the order they happen. Loading and Items share a rank: in a game that
-# starts with items, the briefcase comes out between "round starting" and the shells.
-const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Seat": 1, "Waiver": 2, "God": 2, "Loading": 3, "Items": 3, "Table": 4}
+# The intro's phases, in the order they happen. Charges and Items share a rank: the health counter
+# boots up again after the box when the round asks for it.
+const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Seat": 1, "Waiver": 2, "God": 2, "Charges": 3, "Items": 3, "Loading": 4, "Table": 5}
 const LAST_ROUND := 2         # PlayerData.currentBatchIndex of the third and final round
 # Once the match reaches one of these, only the phases listed may follow it at this table.
 const MATCH_NEXT := {
-	# Between a round won and the next round's box the game sets the new health first: hold the
-	# win until the box (or, with no items, the shells) instead of a "loading" that isn't happening.
-	"RoundWon": ["FinalRound", "Items", "God", "Table"],
-	"FinalRound": ["Items", "God", "Table"],
+	# Between a round won and the next round's box the game sets the new health with the camera
+	# away from the counter: hold the win until the counter, the box or the shells.
+	"RoundWon": ["FinalRound", "Charges", "Items", "God", "Loading", "Table"],
+	"FinalRound": ["Charges", "Items", "God", "Loading", "Table"],
 	"Won": ["DoubleOrNothing", "CashOut", "Ending"],
-	"DoubleOrNothing": ["Won", "Loading", "Items", "Table", "CashOut", "Ending"],
+	"DoubleOrNothing": ["Won", "Charges", "Items", "Loading", "Table", "CashOut", "Ending"],
 	"CashOut": ["Ending"],
 	"Ending": [], "Lost": [], "Died": [],
 }
@@ -108,6 +108,7 @@ var _round := 0               # PlayerData.currentBatchIndex of the round being 
 # (not in play) until the next round's MainShellRoutine replaces the array.
 var _spent_shells = null
 var _saw_cash_lid := false    # the cash briefcase's lid could be opened
+var _desk_since_load := false # the player has had a turn with the shells of the last load
 
 
 func _ready() -> void:
@@ -222,6 +223,7 @@ func _update_game_nodes(delta: float) -> void:
 	_intro = _find_by_script(root, "res://scripts/IntroManager.gd")
 	_saw_backroom_door = false
 	_saw_cash_lid = false
+	_desk_since_load = false
 	_past_intro = false
 	_spent_shells = null
 	_phase = ""          # a new table: the walkthrough starts again (sent by _watch_phase)
@@ -343,6 +345,7 @@ func _send_load() -> void:
 	_read_table()
 	_pending_shot = {}
 	_beer_by = ""
+	_desk_since_load = false
 	_send({
 		"type": "load", "live": int(current.get("amountLive")), "blank": int(current.get("amountBlank")),
 		"playerHp": _hp("Player"), "dealerHp": _hp("Dealer"), "maxHp": _max_hp(),
@@ -548,6 +551,8 @@ func _watch_turn() -> void:
 	if visible and not _desk_visible:
 		_send({"type": "turn", "side": "Player"})
 	_desk_visible = visible
+	if visible:
+		_desk_since_load = true
 
 
 # --- the intro, step by step -------------------------------------------------------------------
@@ -559,10 +564,13 @@ func _watch_turn() -> void:
 #   Waiver   Signature (RoundManager.sign) offers the waiver (intrbranch_waiver clickable) or shows
 #            the name machine (btnParent_signature / parent_signatureMachineMainParent)
 #   God      the same, while the letters typed spell GOD (the game refuses it, with an achievement)
-#   Loading  RoundManager.lerping: MainBatchSetup is past the greeting and the round is starting
-#            (also right after the waiver is signed, since that is what comes next)
-#   Items    while loading, the item briefcase is out (CompartmentManager "show briefcase")
-#   Table    the shells are on the table (ShellSpawner.sequenceArray): the advisor takes over
+#   Charges  the round is being set up (RoundManager.lerping, or the waiver just signed): the camera
+#            is on the health counter (RoundManager.RoundIndicator, HealthCounter.Bootup); it holds
+#            until the box or the shells (see _setup_phase)
+#   Items    the item briefcase is out (CompartmentManager "show briefcase")
+#   Loading  the shells shown are put away (ShellSpawner "hide shells") and the dealer loads them
+#            (ShellLoader.LoadShells), until the shotgun is back on the table (see _shells_phase)
+#   Table    the player's first turn with those shells (RoundManager.SetupDeskUI): the advice
 #   Revived  instead of Door after dying in round 1 or 2 (PlayerData.playerEnteringFromDeath, the
 #            same flag IntroManager uses to play the defibrillator revival), with the round number
 # Intro phases only move forward at one table (a new table starts over), so a step that briefly
@@ -586,7 +594,7 @@ func _watch_phase(delta: float) -> void:
 	if _past_intro:
 		var phase := _match_phase()
 		var allowed = MATCH_NEXT.get(_phase)
-		if allowed == null or phase in allowed:
+		if phase != "" and (allowed == null or phase in allowed):
 			var number := 0
 			if phase == "RoundWon" or phase == "Died":
 				number = _round + 1
@@ -595,7 +603,7 @@ func _watch_phase(delta: float) -> void:
 	var detected := _table_phase(_saw_backroom_door and not door_open)
 	var rank: int = TABLE_PHASES.get(detected, -1)
 	var current: int = TABLE_PHASES.get(_phase, -1)
-	if rank >= current:
+	if detected != "" and rank >= current:
 		if detected == "Table":
 			_past_intro = true
 			_round = _batch_index()
@@ -604,11 +612,10 @@ func _watch_phase(delta: float) -> void:
 
 func _table_phase(through_backroom_door: bool) -> String:
 	if _sequence_size() > 0:
-		return "Table"
-	if _rm.get("lerping") == true:
-		return _items_phase() if _briefcase_out() else "Loading"
-	if (_phase == "Waiver" or _phase == "God") and _waiver_signed():
-		return "Loading"
+		return _shells_phase()
+	if _rm.get("lerping") == true or _camera_socket() == "health counter" \
+			or ((_phase == "Waiver" or _phase == "God") and _waiver_signed()):
+		return _setup_phase()
 	if _waiver_open(through_backroom_door):
 		return "God" if _typed_name() == "god" else "Waiver"
 	if through_backroom_door:
@@ -626,11 +633,11 @@ func _table_phase(through_backroom_door: bool) -> String:
 #     Ending           BriefcaseMachine.intbranch_lid was clickable and no longer is (OpenLid)
 #     CashOut          the cash briefcase's latches or lid are clickable (BriefcaseMachine.MainRoutine)
 #     DoubleOrNothing  RoundManager.intbranch_yes is clickable (BeginScoreLerp until Response)
-#   Table            shells in the gun, both alive: the advice takes over. Not the shells left over
-#                    from a round won: they stay in ShellSpawner.sequenceArray through the next box
+#   Loading / Table  shells in the gun, both alive, as in the intro. Not the shells left over from a
+#                    round won: they stay in ShellSpawner.sequenceArray through the next box
 #   FinalRound       between loads of the last round, before the defibrillator cutter is set up
 #                    (RoundManager.defibCutterReady), not in double or nothing (RoundManager.endless)
-#   Items / Loading  as in the intro
+#   Items / Charges  as in the intro; Reload when the gun runs dry mid-round
 func _match_phase() -> String:
 	if _hp("Player") <= 0:
 		return "Lost" if _rm.get("wireIsCut_player") == true or _rm.get("endless") == true else "Died"
@@ -638,7 +645,7 @@ func _match_phase() -> String:
 		_spent_shells = _sequence()
 		# "Yes" to double or nothing starts over at round 1 at once; "no" leaves the index alone.
 		if _phase == "DoubleOrNothing" and _batch_index() == 0:
-			return "Loading"
+			return "Charges"
 		if _round < LAST_ROUND:
 			return "RoundWon"
 		if _saw_cash_lid and not _cash_lid_open():
@@ -655,10 +662,42 @@ func _match_phase() -> String:
 	# next box (RoundManager.MainBatchSetup), the new shells after it.
 	_round = _batch_index()
 	if _shells_in_play():
-		return "Table"
+		return _shells_phase()
 	if _round == LAST_ROUND and _rm.get("endless") != true and _rm.get("defibCutterReady") != true:
 		return "FinalRound"
-	return _items_phase() if _briefcase_out() else "Loading"
+	return _setup_phase()
+
+
+# Before the shells, in the intro and between loads: "Items" / "God" while the box is out,
+# "Charges" while the camera is on the health counter, then (or right after the waiver) held
+# until the box or the shells. "Reload" when the gun ran dry mid-round; "" for no change.
+func _setup_phase() -> String:
+	if _briefcase_out():
+		return _items_phase()
+	if _past_intro and _phase == "Table":
+		return "Reload"  # first, as a last live shot also shows on the health counter
+	if _camera_socket() == "health counter" or (not _past_intro and _phase in ["Waiver", "God"]):
+		return "Charges"
+	return ""
+
+
+# With shells in play: "Loading" once the shells shown are put away (ShellSpawner.anim_compartment
+# "hide shells", then ShellLoader.LoadShells), "Table" from the player's first turn with them
+# (ShellLoader ends in RoundManager.SetupDeskUI), "" while they are still on show.
+func _shells_phase() -> String:
+	if _desk_since_load:
+		return "Table"
+	var anim = _spawner.get("anim_compartment") if is_instance_valid(_spawner) else null
+	if anim is AnimationPlayer and anim.assigned_animation == "hide shells":
+		return "Loading"
+	return ""
+
+
+# CameraManager.activeSocket: where RoundManager last sent the camera (BeginLerp), or "".
+func _camera_socket() -> String:
+	var camera = _rm.get("camera")
+	var socket = camera.get("activeSocket") if is_instance_valid(camera) else null
+	return socket if socket is String else ""
 
 
 # "Items", or "God" while the rare form from the item box is in the player's hands

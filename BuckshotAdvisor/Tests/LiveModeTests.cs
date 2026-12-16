@@ -17,11 +17,14 @@ public class LiveModeTests
         public void ShowExplanations(IReadOnlyList<MoveExplanation> e) => Explained.Add(e);
     }
 
+    private static LiveMode NewLive(RecordingSink sink, List<Action>? later = null) =>
+        new(sink) { RunInBackground = later != null ? later.Add : _ => { } };
+
     [Fact]
     public void AdvisesOnEveryPlayerTurnOfTheDemoGame()
     {
         var sink = new RecordingSink();
-        var live = new LiveMode(sink);
+        var live = NewLive(sink);
         string demo = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Samples", "demo-game.jsonl");
 
         foreach (var step in SimulateCommand.Parse(File.ReadLines(demo)).OfType<SimulateCommand.SendStep>())
@@ -38,57 +41,54 @@ public class LiveModeTests
     private static LoadMessage Load(int live, int blank) => new(live, blank, 2, 2, 4,
         new() { [Item.MagnifyingGlass] = 1 }, new());
 
+    private static readonly TurnMessage PlayerTurn = new(Side.Player);
+
     [Fact]
     public void WaitsQuietlyWhenTheGameIsAlreadyMidLoad()
     {
         var sink = new RecordingSink();
-        var live = new LiveMode(sink);
+        var live = NewLive(sink);
         live.OnMessage(new HelloMessage(1, "singleplayer"));
-        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(PlayerTurn);
 
         Assert.Empty(sink.Advice);
         Assert.Empty(sink.Status);
     }
 
     [Fact]
-    public void AdvisesTheFirstTurnAsSoonAsTheShotgunIsLoaded()
+    public void AdvisesTheFirstTurnOnceTheShotgunIsBackOnTheTable()
     {
         var sink = new RecordingSink();
-        var live = new LiveMode(sink);
+        var live = NewLive(sink);
         live.OnMessage(new HelloMessage(1, "singleplayer"));
         live.OnMessage(Load(1, 2));
+        live.OnMessage(new PhaseMessage("Loading"));
+        Assert.Empty(sink.Advice); // the dealer is still loading the shells just counted
+        Assert.Equal(["New load: 1 live, 2 blank.", "The dealer is loading the shotgun..."], sink.Status);
 
+        live.OnMessage(PlayerTurn);
         var first = Assert.Single(sink.Advice);
         Assert.Equal((1, 2), (first.Live, first.Blank));
 
         // The turn signal for the same position doesn't repeat it...
-        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(PlayerTurn);
         Assert.Single(sink.Advice);
 
-        // ...but the next load advises again, even when it looks the same.
+        // ...but the next load's turn advises again, even when it looks the same.
         live.OnMessage(Load(1, 2));
+        live.OnMessage(PlayerTurn);
         Assert.Equal(2, sink.Advice.Count);
-    }
-
-    [Fact]
-    public void AdvisesTheFirstTurnEvenWhenTheTurnSignalComesFirst()
-    {
-        var sink = new RecordingSink();
-        var live = new LiveMode(sink);
-        live.OnMessage(new TurnMessage(Side.Player));
-        live.OnMessage(Load(1, 2));
-
-        Assert.Single(sink.Advice);
     }
 
     [Fact]
     public void AdvisesAgainAfterYouActAndKeepTheTurn()
     {
         var sink = new RecordingSink();
-        var live = new LiveMode(sink);
+        var live = NewLive(sink);
         live.OnMessage(Load(1, 2));
+        live.OnMessage(PlayerTurn);
         live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0));
-        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(PlayerTurn);
 
         Assert.Equal(2, sink.Advice.Count);
         Assert.Equal((1, 1), (sink.Advice[1].Live, sink.Advice[1].Blank));
@@ -98,15 +98,16 @@ public class LiveModeTests
     public void BackAtTheMenuItWaitsAndIgnoresTheReplayedOldMatch()
     {
         var sink = new RecordingSink();
-        var live = new LiveMode(sink);
+        var live = NewLive(sink);
         live.OnMessage(new HelloMessage(1, "singleplayer"));
         live.OnMessage(Load(1, 2));
+        live.OnMessage(PlayerTurn);
         Assert.Single(sink.Advice);
 
         // Back at the main menu, the bridge says "unsupported" and then replays the old load.
         live.OnMessage(new HelloMessage(1, "unsupported"));
         live.OnMessage(Load(1, 2));
-        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(PlayerTurn);
 
         Assert.Single(sink.Advice);
         Assert.Equal(LiveMode.WaitingForGame, sink.Status[^1]);
@@ -114,15 +115,16 @@ public class LiveModeTests
         // A new singleplayer game advises again.
         live.OnMessage(new HelloMessage(1, "singleplayer"));
         live.OnMessage(Load(2, 2));
+        live.OnMessage(PlayerTurn);
         Assert.Equal(2, sink.Advice.Count);
         Assert.Equal((2, 2), (sink.Advice[1].Live, sink.Advice[1].Blank));
     }
 
     [Fact]
-    public void WalksThePlayerThroughTheIntroUntilTheFirstLoad()
+    public void WalksThePlayerThroughTheIntroUntilTheFirstTurn()
     {
         var sink = new RecordingSink();
-        var live = new LiveMode(sink);
+        var live = NewLive(sink);
 
         // The main menu says hello "unsupported"; its phase must still get through.
         live.OnMessage(new HelloMessage(2, "unsupported"));
@@ -137,9 +139,9 @@ public class LiveModeTests
             ("Seat", "Walking to the table..."),
             ("Waiver", "Sign the waiver."),
             ("God", "GOD"),
-            ("Loading", "The dealer is loading the shotgun..."),
+            ("Charges", "Watch your charges..."),
             ("Items", "New items. Take yours from the box."),
-            ("Loading", "The dealer is loading the shotgun..."),
+            ("Charges", "Watch your charges..."),
         })
         {
             live.OnMessage(new PhaseMessage(phase));
@@ -147,9 +149,15 @@ public class LiveModeTests
         }
 
         live.OnMessage(Load(1, 2));
+        Assert.Equal("New load: 1 live, 2 blank.", sink.Status[^1]);
+        live.OnMessage(new PhaseMessage("Loading"));
+        Assert.Equal("The dealer is loading the shotgun...", sink.Status[^1]);
+        Assert.Empty(sink.Advice);
+
+        // Once the shotgun is back the advice takes over: "Table" adds nothing.
         int shown = sink.Status.Count;
-        // Once the shells are out the advice takes over: "Table" adds nothing.
         live.OnMessage(new PhaseMessage("Table"));
+        live.OnMessage(PlayerTurn);
         Assert.Equal(shown, sink.Status.Count);
         Assert.Single(sink.Advice);
     }
@@ -163,7 +171,7 @@ public class LiveModeTests
     public void PhasesWithNothingToSayAreIgnored(string? phase)
     {
         var sink = new RecordingSink();
-        var live = new LiveMode(sink);
+        var live = NewLive(sink);
         live.OnMessage(new HelloMessage(2, "singleplayer"));
         live.OnMessage(new PhaseMessage(phase!));
 
@@ -175,12 +183,14 @@ public class LiveModeTests
     public void PhasesDoNotDisturbTheGame()
     {
         var sink = new RecordingSink();
-        var live = new LiveMode(sink);
+        var live = NewLive(sink);
         live.OnMessage(new HelloMessage(2, "singleplayer"));
         live.OnMessage(Load(1, 2));
+        live.OnMessage(new PhaseMessage("Loading"));
         live.OnMessage(new PhaseMessage("Table"));
+        live.OnMessage(PlayerTurn);
         live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0));
-        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(PlayerTurn);
 
         Assert.Equal(2, sink.Advice.Count);
         Assert.DoesNotContain(sink.Status, s => s.StartsWith("Error") || s.StartsWith("Shells don't add up"));
@@ -190,14 +200,16 @@ public class LiveModeTests
     public void StatusLinesSoundLikeTheGameNotABot()
     {
         var sink = new RecordingSink();
-        var live = new LiveMode(sink);
+        var live = NewLive(sink);
         live.OnMessage(new HelloMessage(1, "unsupported"));
         live.OnMessage(new PhaseMessage("Menu"));
         live.OnMessage(new HelloMessage(1, "singleplayer"));
-        foreach (var phase in new[] { "Door", "Seat", "Waiver", "Items", "Loading" })
+        foreach (var phase in new[] { "Door", "Seat", "Waiver", "Charges", "Items" })
             live.OnMessage(new PhaseMessage(phase));
-        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(PlayerTurn);
         live.OnMessage(Load(1, 1));
+        live.OnMessage(new PhaseMessage("Loading"));
+        live.OnMessage(PlayerTurn);
         live.OnMessage(new RevealMessage(0, Shell.Live, Item.MagnifyingGlass));
         live.OnMessage(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0)); // contradicts the reveal
 
@@ -219,7 +231,7 @@ public class LiveModeTests
     private static (RecordingSink Sink, LiveMode Live) Play(params BridgeMessage[] script)
     {
         var sink = new RecordingSink();
-        var live = new LiveMode(sink) { RunInBackground = _ => { } };
+        var live = NewLive(sink);
         foreach (var message in script) live.OnMessage(message);
         return (sink, live);
     }
@@ -230,29 +242,33 @@ public class LiveModeTests
         var (sink, _) = Play(
             new HelloMessage(2, "singleplayer"),
             Load(3, 0, 2, 2),
+            new PhaseMessage("Loading"),
             new PhaseMessage("Table"),
+            PlayerTurn,
             Health(2, 1), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
             Health(1, 1), new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1),
-            new TurnMessage(Side.Player),
+            PlayerTurn,
             Health(1, 0), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1), // the dealer is dead
             new PhaseMessage("RoundWon", 1),
-            new TurnMessage(Side.Player), // stale: nothing to advise
-            new PhaseMessage("Loading"),
+            PlayerTurn, // stale: nothing to advise
+            new PhaseMessage("Charges"),
             new PhaseMessage("Items"),
-            new PhaseMessage("Loading"),
             Load(1, 2, 4, 4),
-            new PhaseMessage("Table"));
+            new PhaseMessage("Loading"),
+            new PhaseMessage("Table"),
+            PlayerTurn);
 
         Assert.Equal(
         new string[]
         {
             "New load: 3 live, 0 blank.",
+            "The dealer is loading the shotgun...",
             "Dealer's turn...",
             "Round 1 won. On to round 2.",
-            "The dealer is loading the shotgun...",
-            "New items. Take yours from the box.",
-            "The dealer is loading the shotgun...",
+            "Watch your charges...",
+            LiveMode.FirstBoxStatus,
             "New load: 1 live, 2 blank.",
+            "The dealer is loading the shotgun...",
         }, sink.Status);
         Assert.Equal(3, sink.Advice.Count); // first turn, the turn after the dealer's shot, round 2
         Assert.Equal((1, 2), (sink.Advice[^1].Live, sink.Advice[^1].Blank));
@@ -264,8 +280,9 @@ public class LiveModeTests
         // An older bridge that sends no match phases.
         var (sink, _) = Play(
             Load(2, 1, 1, 2),
+            PlayerTurn,
             Health(0, 2), new ShotMessage(Side.Player, Side.Player, Shell.Live, 1),
-            new TurnMessage(Side.Player));
+            PlayerTurn);
 
         Assert.Single(sink.Advice);
         Assert.DoesNotContain("Dealer's turn...", sink.Status);
@@ -278,16 +295,18 @@ public class LiveModeTests
             new HelloMessage(2, "singleplayer"),
             Load(1, 1, 1, 2),
             new PhaseMessage("Table"),
+            PlayerTurn,
             Health(1, 2), new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
-            new TurnMessage(Side.Player),
+            PlayerTurn,
             Health(0, 2), new ShotMessage(Side.Player, Side.Player, Shell.Live, 1),
             new PhaseMessage("Died", 2),
             new HelloMessage(2, "unsupported"), // the death scene: no table for a moment
             new HelloMessage(2, "singleplayer"),
             new PhaseMessage("Revived", 2),
             new PhaseMessage("Seat"),
-            new PhaseMessage("Loading"),
-            Load(2, 2, 4, 4));
+            new PhaseMessage("Charges"),
+            Load(2, 2, 4, 4),
+            PlayerTurn);
 
         Assert.Equal(
         new string[]
@@ -296,7 +315,7 @@ public class LiveModeTests
             "Shot down in round 2. The defibrillator will bring you back.",
             "The defibrillator brought you back. Go through the door for another go at round 2.",
             "Walking to the table...",
-            "The dealer is loading the shotgun...",
+            "Watch your charges...",
             "New load: 2 live, 2 blank.",
         }, sink.Status);
         Assert.Equal(3, sink.Advice.Count);
@@ -322,26 +341,29 @@ public class LiveModeTests
         var (sink, _) = Play(
             new HelloMessage(2, "singleplayer"),
             new PhaseMessage("RoundWon", 1),
+            new PhaseMessage("Charges"),
             new PhaseMessage("Items"),
             new PhaseMessage("God"),
             new PhaseMessage("Items"),
-            new PhaseMessage("Loading"),
+            new PhaseMessage("Reload"),
             new PhaseMessage("Items"));
 
         Assert.Equal(
         new string[]
         {
             "Round 1 won. On to round 2.",
+            "Watch your charges...",
             LiveMode.FirstBoxStatus,
             "GOD",
             LiveMode.FirstBoxStatus,
-            "The dealer is loading the shotgun...",
+            "Out of shells. A new load is coming...",
             "New items. Take yours from the box.",
         }, sink.Status);
     }
 
-    // What the bridge sends across round wins: the win holds until the next round's box (the shells
-    // left in the gun don't count as a "Table"), and the last round warns before its box.
+    // What the bridge sends across round wins: the win holds until the next round's health
+    // counter or box (the shells left in the gun don't count as a "Table"), the gun running dry
+    // mid-round is a "Reload", and the last round warns before its box.
     [Fact]
     public void EachRoundWonIsFollowedByTakeYourItems()
     {
@@ -349,18 +371,23 @@ public class LiveModeTests
             new HelloMessage(2, "singleplayer"),
             Load(2, 1, 3, 1),
             new PhaseMessage("Table"),
+            PlayerTurn,
             Health(3, 0), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
             new PhaseMessage("RoundWon", 1),
             new PhaseMessage("Items"),
-            new PhaseMessage("Loading"),
             Load(1, 1, 4, 4),
-            new PhaseMessage("Table"),
-            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
-            Health(4, 3), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
             new PhaseMessage("Loading"),
+            new PhaseMessage("Table"),
+            PlayerTurn,
+            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
+            PlayerTurn,
+            Health(4, 3), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
+            new PhaseMessage("Reload"),
             new PhaseMessage("Items"),
             Load(1, 0, 4, 1),
+            new PhaseMessage("Loading"),
             new PhaseMessage("Table"),
+            PlayerTurn,
             Health(4, 0), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
             new PhaseMessage("RoundWon", 2),
             new PhaseMessage("FinalRound"),
@@ -372,11 +399,12 @@ public class LiveModeTests
             "New load: 2 live, 1 blank.",
             "Round 1 won. On to round 2.",
             LiveMode.FirstBoxStatus,
-            "The dealer is loading the shotgun...",
             "New load: 1 live, 1 blank.",
             "The dealer is loading the shotgun...",
+            "Out of shells. A new load is coming...",
             "New items. Take yours from the box.",
             "New load: 1 live, 0 blank.",
+            "The dealer is loading the shotgun...",
             "Round 2 won. On to round 3.",
             "Final round. At 2 health or less the defibrillator is cut: no more healing.",
             LiveMode.FirstBoxStatus,
@@ -392,9 +420,10 @@ public class LiveModeTests
             new PhaseMessage("Items"),
             Load(1, 0, 4, 1),
             new PhaseMessage("Table"),
+            PlayerTurn,
             Health(4, 0), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
             new PhaseMessage("Won"),
-            new TurnMessage(Side.Player),
+            PlayerTurn,
             new PhaseMessage("DoubleOrNothing"),
             new PhaseMessage("CashOut"),
             new PhaseMessage("Ending"),
@@ -421,8 +450,9 @@ public class LiveModeTests
     {
         var sink = new RecordingSink();
         var later = new List<Action>();
-        var live = new LiveMode(sink) { RunInBackground = later.Add };
+        var live = NewLive(sink, later);
         live.OnMessage(Load(1, 2));
+        live.OnMessage(PlayerTurn);
         live.OnMessage(new PhaseMessage("Won"));
         later[0]();
 
@@ -442,8 +472,8 @@ public class LiveModeTests
     [Fact]
     public void EveryPhaseSoundsLikeAFriendNotABot()
     {
-        string[] phases = ["Menu", "Door", "Pills", "Revived", "Seat", "Waiver", "Items", "Loading", "FinalRound",
-            "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing", "CashOut", "Ending"];
+        string[] phases = ["Menu", "Door", "Pills", "Revived", "Seat", "Waiver", "Charges", "Items", "Loading",
+            "Reload", "FinalRound", "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing", "CashOut", "Ending"];
         foreach (var phase in phases)
         foreach (int? round in new int?[] { null, 1 })
         {
@@ -459,9 +489,10 @@ public class LiveModeTests
     {
         var sink = new RecordingSink();
         var later = new List<Action>();
-        var live = new LiveMode(sink) { RunInBackground = later.Add };
+        var live = NewLive(sink, later);
         live.OnMessage(new HelloMessage(1, "singleplayer"));
         live.OnMessage(Load(1, 2));
+        live.OnMessage(PlayerTurn);
 
         var advice = Assert.Single(sink.Advice);
         Assert.Empty(sink.Explained); // not before the advice is out
@@ -471,8 +502,10 @@ public class LiveModeTests
 
         // A new load before the reasons are ready: the old ones are dropped.
         live.OnMessage(Load(2, 2));
+        live.OnMessage(PlayerTurn);
         live.OnMessage(Load(1, 3));
         later[1]();
         Assert.Single(sink.Explained);
     }
+
 }
