@@ -20,6 +20,7 @@ with the reasons.
 - [Hotkeys and buttons](#hotkeys-and-buttons)
 - [How it works](#how-it-works)
 - [The brain](#the-brain)
+- [How well it plays](#how-well-it-plays)
 - [Fair play](#fair-play)
 - [Building from source](#building-from-source)
 - [Project layout](#project-layout)
@@ -145,6 +146,56 @@ with, the community mod loaders that patch the game's exe.
   other, it looks first if a magnifier or phone would tell you something, smokes first when you're
   hurt, and on a sure win takes the fastest kill.
 
+## How well it plays
+
+**These numbers are simulated, not from real games.** The player follows the advisor on every move,
+against the advisor's own copy of the game's dealer logic (`Core/DealerPolicy.cs`). So they show how
+well the advice works if that copy matches the real dealer. Shells and items are dealt at random the
+way the game deals them. The measuring tool is `BuckshotAdvisor/Bench` (commands below).
+
+**Success rate:** the share of whole matches won when you always follow the advice.
+
+| Mode | Matches played | Won | 95 % range |
+|---|---|---|---|
+| Normal | 5,000 | **96.7 %** | 96.1-97.1 % |
+| Double or nothing | 5,000 | **80.0 %** | 78.8-81.0 % |
+
+- **Normal:** a lost round 1 or 2 is just replayed (the defibrillator brings you back), so the
+  match is decided in round 3. First-try round wins: round 1 77.9 %, round 2 94.0 %, round 3 96.7 %.
+  Round 1 has no items, so it's mostly luck.
+- **Double or nothing:** you have to win all three rounds in a row (92.4 %, 93.2 % and 92.9 %).
+- **For comparison,** a player who uses no items and just shoots whoever the odds favour wins
+  20.1 % of normal matches and 0.8 % of double or nothing runs (4,000 each).
+
+**Accuracy:** how often the live pick, made in its usual 1 second, is the best move according to a
+search with 20 seconds per position. A pick counts as right when it scores within 0.3 points of the
+best move, which is closer than the search can tell apart. The positions come from simulated
+matches.
+
+| Positions | Mode | Tested | Right | 95 % range | Win chance lost when it differs |
+|---|---|---|---|---|---|
+| Everyday | Normal | 2,000 | **98.3 %** | 97.6-98.8 % | 0.67 points on average (at most 0.98) |
+| Everyday | Double or nothing | 2,000 | **98.5 %** | 97.8-98.9 % | 0.58 points on average (at most 0.93) |
+| Hard | Normal | 100 | **84 %** | 76-90 % | 1.35 points on average (at most 5.35) |
+| Hard | Double or nothing | 100 | **90 %** | 83-95 % | 0.63 points on average (at most 1.61) |
+
+- **Everyday positions:** in more than 99.7 % of them, 1 second is enough to solve the load to the
+  end. Every miss here is on purpose: when looking (magnifier or phone) scores within 1 point of the
+  best move, the advisor looks first.
+- **Hard positions:** the rare ones (fewer than 3 in 1,000) where 1 second isn't enough to search to the end
+  of the load, such as 5 to 8 shells with full trays. The live pick is still right most of the time,
+  and when it isn't, it costs about 1 point of win chance on average.
+- **On average** the live pick gives up less than 0.02 points of win chance per move.
+
+**What the simulation leaves out**
+
+- The campaign's own shell counts for each load. They aren't in the game's scripts, so every load
+  uses the double or nothing rule: 2 to 8 shells, half of them live, rounded down, but at least one.
+- Any limits on how many of one item can be dealt. Each item is equally likely, up to the 8 slots.
+- Round health: 2, 4 and 5 in normal mode. In double or nothing, each round starts at 2 to 4 at random.
+- The numbers were measured on a slower machine than most gaming PCs. With more speed per second,
+  hard positions only get better.
+
 ## Fair play
 
 - **Single player only.** In multiplayer the bridge stays quiet.
@@ -176,6 +227,17 @@ Run `install` again after each build to try it in the game. Close the game first
 | `dotnet run -- install --no-autostart` | Installs only the bridge, so you can start `live` by hand |
 | `dotnet run -- simulate Samples/demo-game.jsonl` | Plays a recorded game into a running `live` |
 | `dotnet run -- uninstall` | Puts the game folder back exactly as it was |
+
+To measure the advisor (see [How well it plays](#how-well-it-plays)):
+
+```powershell
+dotnet run -c Release --project Bench -- success --mode normal --matches 5000
+dotnet run -c Release --project Bench -- success --mode don --matches 5000
+dotnet run -c Release --project Bench -- accuracy --mode normal --positions 2000
+dotnet run -c Release --project Bench -- accuracy --mode normal --hard yes --positions 100
+```
+
+Add `--player naive` to `success` for the no-items comparison player.
 
 Set `BuckshotAdvisor.Overlay` as the start-up project to see the overlay cycle through example
 positions, or run it with `--file state.json` to watch a file.
@@ -215,6 +277,7 @@ BuckshotAdvisor/                 open BuckshotAdvisor.slnx in Visual Studio
   Cli/                           live mode, the game session, the recap, setup and simulate
   Installer/                     puts the bridge in the game and takes it out exactly
   Overlay/                       the overlay window (WinForms): painter, animations, fonts
+  Bench/                         measures the advisor: simulated matches and accuracy checks
   Tests/                         xUnit tests
   Samples/demo-game.jsonl        a recorded game for simulate
 bridge/advisor_bridge.gd         the script that runs inside the game
