@@ -47,7 +47,8 @@ internal static class HatchPainter
     public static RectangleF SwitchRect(Size size, bool right, bool on, float scale)
     {
         var label = LabelRect(size, right, on, scale);
-        return new RectangleF(label.Right - SwitchWidth * scale - 6 * scale, label.Bottom + 14 * scale, SwitchWidth * scale, SwitchHeight * scale);
+        // Room on its right for ON and the LED.
+        return new RectangleF(label.Right - SwitchWidth * scale - 36 * scale, label.Bottom + 14 * scale, SwitchWidth * scale, SwitchHeight * scale);
     }
 
     private const float PutBackSize = 18;
@@ -71,7 +72,9 @@ internal static class HatchPainter
     /// <paramref name="lever"/> runs 0 (off) to 1 (on) and moves the switch's knob.
     /// </summary>
     /// <param name="pressed">The put-back button is held down (its cap drawn sunk in).</param>
-    public static Bitmap Paint(Size size, bool right, bool on, float lever, float scale, OverlayTheme t, bool pressed = false)
+    /// <param name="pulse">How bright the words on the parts you can click glow now, 0 to 1: they
+    /// breathe like the charges, so they stand out from the rest of the board.</param>
+    public static Bitmap Paint(Size size, bool right, bool on, float lever, float scale, OverlayTheme t, bool pressed = false, float pulse = 0)
     {
         var bmp = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), PixelFormat.Format32bppPArgb);
         using var g = Graphics.FromImage(bmp);
@@ -97,8 +100,8 @@ internal static class HatchPainter
         foreach (var c in OverlayPainter.ScrewCentres(size, scale)) MountingHole(g, c, scale);
 
         DrawLabel(g, LabelRect(size, right, on, scale), on, t, scale);
-        DrawSwitch(g, SwitchRect(size, right, on, scale), lever, scale);
-        DrawPutBack(g, PutBackRect(size, right, on, scale), pressed, scale);
+        DrawSwitch(g, SwitchRect(size, right, on, scale), lever, scale, t, pulse);
+        DrawPutBack(g, PutBackRect(size, right, on, scale), pressed, scale, t, pulse);
         return bmp;
     }
 
@@ -156,7 +159,7 @@ internal static class HatchPainter
     /// A slide switch soldered to the board: black body, a pale knob that rides from OFF to ON, three
     /// gold legs and a red LED that lights when it is on.
     /// </summary>
-    private static void DrawSwitch(Graphics g, RectangleF r, float lever, float scale)
+    private static void DrawSwitch(Graphics g, RectangleF r, float lever, float scale, OverlayTheme t, float pulse)
     {
         using var small = new Font(OverlayTheme.Roulette.Font, 10 * OverlayTheme.Roulette.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         using var silk = new SolidBrush(Silk);
@@ -184,10 +187,15 @@ internal static class HatchPainter
         using (var knobFill = new LinearGradientBrush(knob, Color.FromArgb(255, 225, 225, 220), Color.FromArgb(255, 150, 150, 148), LinearGradientMode.Vertical))
             g.FillPath(knobFill, knobPath);
 
-        // Silkscreen around it: OFF / ON, the part number, and the LED.
-        g.DrawString("OFF", small, silk, r.X - g.MeasureString("OFF", small).Width - 3 * scale, r.Y + 3 * scale);
+        // Silkscreen around it: OFF on its left and ON on its right, level with it and glowing; the
+        // part number under it; the LED after ON.
+        float textY = r.Y + (r.Height - small.GetHeight(96f)) / 2;
+        var offAt = new PointF(r.X - g.MeasureString("OFF", small).Width - 3 * scale, textY);
+        var onAt = new PointF(r.Right + 3 * scale, textY);
+        GlowingText(g, "OFF", small, offAt, t, pulse, scale);
+        GlowingText(g, "ON", small, onAt, t, pulse, scale);
         g.DrawString("SW1", small, silk, r.X, r.Bottom + 6 * scale);
-        float led = 6 * scale, lx = r.Right + 6 * scale, ly = r.Y + (r.Height - led) / 2;
+        float led = 6 * scale, lx = onAt.X + g.MeasureString("ON", small).Width + 2 * scale, ly = r.Y + (r.Height - led) / 2;
         bool lit = lever > 0.5f;
         if (lit)
         {
@@ -196,14 +204,34 @@ internal static class HatchPainter
         }
         using (var ledFill = new SolidBrush(lit ? Color.FromArgb(255, 255, 60, 45) : Color.FromArgb(255, 70, 20, 18)))
             g.FillEllipse(ledFill, lx, ly, led, led);
-        g.DrawString("ON", small, silk, lx, r.Y - small.GetHeight(96f));
     }
+
+    /// <summary>
+    /// Silkscreen words on a part you can click: white, with a halo in the panel's charge colour
+    /// that breathes with <paramref name="pulse"/> like the charges do.
+    /// </summary>
+    private static void GlowingText(Graphics g, string text, Font font, PointF at, OverlayTheme t, float pulse, float scale)
+    {
+        using var path = new GraphicsPath();
+        using (var format = StringFormat.GenericTypographic)
+            path.AddString(text, font.FontFamily, (int)font.Style, font.Size, new PointF(at.X + 1 * scale, at.Y + 1 * scale), format);
+        int alpha = Math.Clamp(60 + (int)(170 * pulse), 0, 255);
+        using (var wide = new Pen(Color.FromArgb(alpha / 3, t.Charge), (3 + 4 * pulse) * scale) { LineJoin = LineJoin.Round })
+            g.DrawPath(wide, path);
+        using (var near = new Pen(Color.FromArgb(alpha, t.Charge), (1.2f + 1.2f * pulse) * scale) { LineJoin = LineJoin.Round })
+            g.DrawPath(near, path);
+        using var fill = new SolidBrush(Blend(Silk, t.Charge, 0.35f * pulse));
+        g.FillPath(fill, path);
+    }
+
+    private static Color Blend(Color a, Color b, float by) => Color.FromArgb(255,
+        (int)(a.R + (b.R - a.R) * by), (int)(a.G + (b.G - a.G) * by), (int)(a.B + (b.B - a.B) * by));
 
     /// <summary>
     /// A tactile push button: a square black body on four gold legs with a round grey cap, "PUT IT
     /// BACK" printed beside it. Pressed, the cap sits lower and darker.
     /// </summary>
-    private static void DrawPutBack(Graphics g, RectangleF r, bool pressed, float scale)
+    private static void DrawPutBack(Graphics g, RectangleF r, bool pressed, float scale, OverlayTheme t, float pulse)
     {
         using var pad = new SolidBrush(Copper);
         float leg = 3 * scale;
@@ -219,9 +247,8 @@ internal static class HatchPainter
             g.FillEllipse(capFill, c);
 
         using var small = new Font(OverlayTheme.Roulette.Font, 10 * OverlayTheme.Roulette.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-        using var silk = new SolidBrush(Silk);
         float h = small.GetHeight(96f);
-        g.DrawString("PUT IT BACK", small, silk, r.Right + 6 * scale, r.Y + (r.Height - h) / 2);
+        GlowingText(g, "PUT IT BACK", small, new PointF(r.Right + 6 * scale, r.Y + (r.Height - h) / 2), t, pulse, scale);
     }
 
     // ---- the board itself ----
