@@ -39,7 +39,20 @@ public sealed class StateDto
     public GameState ToState()
     {
         if (Live < 0 || Blank < 0) throw new ArgumentException("Shell counts can't be negative.");
+        if (Live + Blank > 8) throw new ArgumentException("The shotgun holds at most 8 shells.");
+        if (PlayerHp < 0 || DealerHp < 0) throw new ArgumentException("Health can't be negative.");
         if (MaxHp <= 0) MaxHp = Math.Max(PlayerHp, DealerHp);
+        if (MaxHp > 15) throw new ArgumentException("Max health above 15 isn't supported.");
+        if (PlayerHp > MaxHp || DealerHp > MaxHp) throw new ArgumentException("Health can't be above max health.");
+        if (!Enum.IsDefined(Turn)) throw new ArgumentException("Turn must be Player or Dealer.");
+        if (Known != null && Known.Any(k => !Enum.IsDefined(k))) throw new ArgumentException("Unknown shell knowledge value.");
+        foreach (var items in new[] { PlayerItems, DealerItems })
+            if (items != null)
+                foreach (var (item, n) in items)
+                {
+                    if (!Enum.IsDefined(item)) throw new ArgumentException($"Unknown item {(int)item}.");
+                    if (n < 0 || n > 8) throw new ArgumentException($"Item count for {item} must be 0 to 8.");
+                }
         var s = new GameState
         {
             Live = Live, Blank = Blank,

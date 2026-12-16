@@ -42,7 +42,7 @@ public static partial class Recommender
             else if (FastestSureKill(normal, ranked) is int kill and >= 0) MoveTo(ranked, kill, 0);
             if (chance == 0 && ranked[0].Move.Kind == MoveKind.ShootOpponent)
             {
-                int self = ranked.FindIndex(m => m.Move.Kind == MoveKind.ShootSelf && !m.Move.WithCuffs && !m.Move.WithSaw);
+                int self = ranked.FindIndex(m => m.Move.Kind == MoveKind.ShootSelf && !m.Move.WithCuffs && !m.Move.WithSaw && !m.Move.WithSmoke);
                 if (self > 0 && ranked[self].WinChance >= 1 - 1e-9) MoveTo(ranked, self, 0);
             }
             return WithBestShotShown(SmokeFirst(normal, ranked, best));
@@ -70,7 +70,7 @@ public static partial class Recommender
             //    items; so cuff the advised shot.
             var top = ranked[0].Move;
             if (normal.PlayerItems[(int)Item.Handcuffs] >= 2 && top.Kind != MoveKind.UseItem && !top.WithCuffs)
-                cuffed = PromoteNearTie(ranked, best, m => m.Kind == top.Kind && m.WithSaw == top.WithSaw && m.WithCuffs);
+                cuffed = PromoteNearTie(ranked, best, m => m.Kind == top.Kind && m.WithSaw == top.WithSaw && m.WithSmoke == top.WithSmoke && m.WithCuffs);
         }
 
         // A shell you know the type of: when the solver scores shooting yourself and the dealer the
@@ -80,7 +80,7 @@ public static partial class Recommender
         if (!cuffed && chance is 0 or 1 && ranked[0].Move.Kind is MoveKind.ShootSelf or MoveKind.ShootOpponent)
         {
             var natural = chance == 0 ? MoveKind.ShootSelf : MoveKind.ShootOpponent;
-            int j = ranked.FindIndex(m => m.Move.Kind == natural && !m.Move.WithCuffs && !m.Move.WithSaw);
+            int j = ranked.FindIndex(m => m.Move.Kind == natural && !m.Move.WithCuffs && !m.Move.WithSaw && !m.Move.WithSmoke);
             if (j > 0 && ranked[j].WinChance >= ranked[0].WinChance - 1e-9) MoveTo(ranked, j, 0);
         }
 

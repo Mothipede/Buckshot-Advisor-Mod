@@ -38,13 +38,14 @@ public static class MoveFilter
             // One shell left means its type is known from the counts (pLive is 0 or 1), the gun is empty after
             // this shot, and nobody moves again. Shoot a live at the opponent, a blank at yourself, and spend
             // nothing extra.
-            if (m.WithCuffs || (m.WithSaw && pLive == 0)) return true;
+            if (m.WithCuffs || m.WithSmoke || (m.WithSaw && pLive == 0)) return true;
             if (pLive == 1 && atSelf) return true;
             if (pLive == 0 && !atSelf) return true;
         }
 
-        // A blank at yourself keeps your turn, so cuffs now do nothing that cuffs on your next shot can't do.
-        if (m.WithCuffs && atSelf && pLive == 0) return true;
+        // A blank at yourself keeps your turn, so cuffs (or a spare cigarette) now do nothing that the
+        // same on your next shot can't do.
+        if ((m.WithCuffs || m.WithSmoke) && atSelf && pLive == 0) return true;
 
         if (pLive == 1 && !atSelf)
         {
@@ -54,7 +55,7 @@ public static class MoveFilter
             if (s.HpOf(them) <= dmg && m.WithCuffs) return true;
         }
 
-        // (The solver never offers a saw on a shot at yourself.) A saw only helps a live shot at the opponent
+        // (The solver only offers a saw on a shot at yourself while the opponent holds adrenaline, to deny it.) A saw only helps a live shot at the opponent
         // that wouldn't kill anyway. On a sure blank, or an opponent on 1 HP, it's just a spent item, which is
         // safe to call worse only while the opponent can't steal it.
         if (m.WithSaw && s.ItemsOf(them)[(int)Item.Adrenaline] == 0)

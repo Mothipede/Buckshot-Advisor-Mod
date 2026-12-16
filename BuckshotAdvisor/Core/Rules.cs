@@ -23,6 +23,20 @@ public static class Rules
         _ => false,
     };
 
+    /// <summary>
+    /// Whether the game lets the side to move use <paramref name="item"/> at all, even to no effect.
+    /// Wider than <see cref="IsUseful"/>: used for item uses whose only point is that the other side
+    /// can't steal the item, and for steals, which always take the item off the other side.
+    /// </summary>
+    public static bool CanUse(GameState s, Item item) => item switch
+    {
+        Item.MagnifyingGlass or Item.Beer or Item.Inverter or Item.BurnerPhone => s.Remaining > 0,
+        Item.Cigarettes or Item.ExpiredMedicine => true,
+        Item.Handsaw => !s.SawActive,
+        Item.Handcuffs => !s.IsCuffed(Other(s.Turn)) && !s.CuffsOn,
+        _ => false,
+    };
+
     /// <summary>True when the shells the player hasn't identified could still be either type.</summary>
     private static bool UnknownShellsAreMixed(GameState s)
     {
@@ -112,13 +126,15 @@ public static class Rules
 
     private static List<(double P, GameState S)> Shoot(GameState s, Move m, Side target)
     {
-        // Handsaw / Handcuffs ride along with the shot: pay for them once; the outcomes share the tray.
+        // Handsaw / Handcuffs (and spare cigarettes) ride along with the shot: pay for them once; the outcomes share the tray.
         int[]? mine = null;
-        if (m.WithSaw || m.WithCuffs)
+        if (m.WithSaw || m.WithCuffs || m.WithSmoke)
         {
             mine = (int[])s.ItemsOf(s.Turn).Clone();
             if (m.WithSaw) mine[(int)Item.Handsaw]--;
             if (m.WithCuffs) mine[(int)Item.Handcuffs]--;
+            // Only offered when the cigarette can't heal: it's smoked so it can't be stolen.
+            if (m.WithSmoke) mine[(int)Item.Cigarettes]--;
         }
 
         var known = s.Known[0];
@@ -218,6 +234,20 @@ public static class Rules
                 return [(1, n)];
 
             case Item.Inverter:
+                // A dealer that knew the shell (it only inverts a known blank) knows it after the swap
+                // too, and shoots accordingly. Its next move shows what the shell is, so the player may
+                // as well know it here: the shell is fired or racked before the player moves again.
+                if (n.Turn == Side.Dealer && n.Known[0] == ShellKnowledge.Unknown && DealerPolicy.KnowsShell(n))
+                {
+                    bool wasLive = DealerPolicy.DealerChanceLive(n) >= 1;
+                    n.Known = (ShellKnowledge[])n.Known.Clone();
+                    // Counts hold the original type (an earlier, unknown inversion is folded in first).
+                    if (n.CurrentInverted) { if (wasLive) { n.Blank--; n.Live++; } else { n.Live--; n.Blank++; } }
+                    n.CurrentInverted = false;
+                    n.Known[0] = wasLive ? ShellKnowledge.Live : ShellKnowledge.Blank;
+                }
+                if (n.Turn == Side.Dealer && n.Known[0] != ShellKnowledge.Unknown && DealerPolicy.KnowsShell(n))
+                    n.DealerKnowsCurrent = true;
                 switch (n.Known[0])
                 {
                     case ShellKnowledge.Live:

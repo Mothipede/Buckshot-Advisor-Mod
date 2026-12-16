@@ -138,9 +138,17 @@ public sealed class GameState
     /// </summary>
     internal GameState ShallowClone() => new(this);
 
-    /// <summary>Makes sure Known has one entry per remaining shell.</summary>
+    /// <summary>
+    /// Makes sure Known has one entry per remaining shell, and that in the final round a side on 2 HP
+    /// counts as cut (1 HP): the game can show 2 for a moment before the wire is cut.
+    /// </summary>
     public void Normalize()
     {
+        if (SuddenDeath)
+        {
+            if (PlayerHp == 2) PlayerHp = 1;
+            if (DealerHp == 2) DealerHp = 1;
+        }
         if (Known.Length != Remaining)
         {
             var k = new ShellKnowledge[Remaining];
