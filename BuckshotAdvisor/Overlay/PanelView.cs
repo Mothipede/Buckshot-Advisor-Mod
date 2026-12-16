@@ -32,12 +32,12 @@ internal static class PanelScroll
 
 /// <summary>
 /// The info button blooms in and out a few times when the best move changes, a quiet hint that
-/// the reasons for the new move are behind it. Clicking it, or <see cref="Pulses"/> pulses, ends it.
+/// the reasons for the new move are behind it: a soft swell and fade, a pause, again, until clicked.
 /// Times are in milliseconds on any steady clock. No WinForms here, so the tests can use it.
 /// </summary>
 internal sealed class InfoBloom
 {
-    public const int Pulses = 3, PulseMs = 1100, DelayMs = 300; // the delay lets the new advice print in first
+    public const int PulseMs = 1100, PauseMs = 2000, DelayMs = 300; // the delay lets the new advice print in first
 
     private string? _headline;
     private long _start = -1;
@@ -56,7 +56,7 @@ internal sealed class InfoBloom
     /// <summary>The player clicked the button: no need to point at it any more.</summary>
     public void Stop() => _start = -1;
 
-    public bool Active(long now) => _start >= 0 && now - _start < DelayMs + Pulses * PulseMs;
+    public bool Active(long now) => _start >= 0;
 
     /// <summary>How strongly it blooms right now, 0 to 1: each pulse swells and fades smoothly.</summary>
     public float Amount(long now)
@@ -64,7 +64,9 @@ internal sealed class InfoBloom
         if (!Active(now)) return 0;
         long t = now - _start - DelayMs;
         if (t < 0) return 0;
-        double s = Math.Sin(Math.PI * (t % PulseMs) / PulseMs);
+        long c = t % (PulseMs + PauseMs);
+        if (c >= PulseMs) return 0; // resting between blooms
+        double s = Math.Sin(Math.PI * c / PulseMs);
         return (float)(s * s);
     }
 }
