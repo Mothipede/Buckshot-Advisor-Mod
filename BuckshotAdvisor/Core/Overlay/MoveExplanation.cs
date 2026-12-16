@@ -6,8 +6,16 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// </summary>
 public sealed record MoveExplanation(string Move, string WinPercent, IReadOnlyList<string> Lines)
 {
-    /// <summary>Converts the explainer's output, wording moves the same way <see cref="Advice"/> does.</summary>
-    public static IReadOnlyList<MoveExplanation> From(IEnumerable<Explanation> explanations, Side turn) =>
+    /// <summary>
+    /// Converts the explainer's output, wording moves the same way <see cref="Advice"/> does. Pass the
+    /// advice's <see cref="Advice.Labels"/> so a move reads exactly as its line on the panel (an
+    /// adrenaline steal with its follow-up, "Shoot yourself / the dealer"); the overlay matches the
+    /// reasons to the advice by that text. Moves that end up with the same words are shown once.
+    /// </summary>
+    public static IReadOnlyList<MoveExplanation> From(IEnumerable<Explanation> explanations, Side turn,
+        IReadOnlyDictionary<Move, string>? labels = null) =>
         explanations.Select(e => new MoveExplanation(
-            Recommender.Describe(e.Move, turn), AdviceText.Percent(e.WinChance), e.Lines)).ToArray();
+                labels != null && labels.TryGetValue(e.Move, out var label) ? label : Recommender.Describe(e.Move, turn),
+                AdviceText.Percent(e.WinChance), e.Lines))
+            .DistinctBy(e => e.Move).ToArray();
 }

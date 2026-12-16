@@ -83,6 +83,9 @@ public class OverlayTests
     {
         Assert.Equal(["Ctrl+Alt+O", "Ctrl+Alt+P", "Ctrl+Alt+Q"], AdviceText.Hotkeys.Select(h => h.Keys));
         Assert.DoesNotContain(AdviceText.HowItWorks, p => p.Contains("Ctrl+Alt+"));
+        // The solver plays the game-like dealer (Solver.Dealer defaults to Realistic), not the worst case.
+        Assert.Equal(DealerModel.Realistic, new Solver().Dealer);
+        Assert.DoesNotContain(AdviceText.HowItWorks, p => p.Contains("worst case"));
     }
 
     [Fact]

@@ -37,4 +37,20 @@ public class MatchRecapTests
 
         Assert.StartsWith("Recap: you followed the advice on 2 of 3 moves.", recap.Take());
     }
+
+    [Fact]
+    public void AnAdrenalineStealIsFollowedOnlyByTakingTheAdvisedItem()
+    {
+        var recap = new MatchRecap();
+        recap.OnAdvice(new Move(MoveKind.UseItem, Item.Adrenaline, Item.Handsaw));
+        recap.OnAction(new ItemMessage(Side.Player, Item.Adrenaline, Item.Handsaw)); // followed
+        recap.OnAdvice(new Move(MoveKind.UseItem, Item.Adrenaline, Item.Handsaw));
+        recap.OnAction(new ItemMessage(Side.Player, Item.Adrenaline, Item.Beer));    // took the wrong item
+        recap.OnAdvice(new Move(MoveKind.UseItem, Item.Adrenaline, Item.Handsaw));
+        recap.OnAction(new ItemMessage(Side.Player, Item.Adrenaline));               // took nothing
+        recap.OnAdvice(new Move(MoveKind.UseItem, Item.Beer));
+        recap.OnAction(new ItemMessage(Side.Player, Item.Beer));                     // other items as before
+
+        Assert.StartsWith("Recap: you followed the advice on 2 of 4 moves.", recap.Take());
+    }
 }

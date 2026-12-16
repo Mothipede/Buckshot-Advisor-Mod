@@ -46,6 +46,12 @@ public sealed record Advice
     [JsonIgnore] public AdviceOption? Best => Options.Count > 0 ? Options[0] : null;
 
     /// <summary>
+    /// The words each shown move got on the panel, by move, so its reasons can carry the same words
+    /// (see <see cref="MoveExplanation.From"/>). Not sent to the overlay.
+    /// </summary>
+    [JsonIgnore] public IReadOnlyDictionary<Move, string> Labels { get; init; } = new Dictionary<Move, string>();
+
+    /// <summary>
     /// A known blank where who the player shoots makes no difference: the last shell, or shooting
     /// yourself and the dealer score the same (the turn doesn't matter, e.g. he is cuffed).
     /// </summary>
@@ -63,12 +69,16 @@ public sealed record Advice
     {
         state.Normalize();
         var ranked = Recommender.Rank(state, moves);
+        var labels = new Dictionary<Move, string>();
+        foreach (var m in ranked.Take(MaxOptions))
+            labels[m.Move] = IsEitherShot(state, ranked, m.Move) ? EitherShot
+                : Recommender.Describe(m.Move, state.Turn) + Recommender.FollowUp(state, m.Move);
         return new Advice
         {
             Turn = state.Turn,
             Options = ranked.Take(MaxOptions)
-                .Select(m => new AdviceOption(IsEitherShot(state, ranked, m.Move) ? EitherShot
-                    : Recommender.Describe(m.Move, state.Turn) + Recommender.FollowUp(state, m.Move), m.WinChance)).DistinctBy(o => o.Move).ToArray(),
+                .Select(m => new AdviceOption(labels[m.Move], m.WinChance)).DistinctBy(o => o.Move).ToArray(),
+            Labels = labels,
             ChanceLive = state.ChanceCurrentLive(),
             Live = state.Live,
             Blank = state.Blank,
