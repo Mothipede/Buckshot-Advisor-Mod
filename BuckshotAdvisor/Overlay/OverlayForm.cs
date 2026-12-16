@@ -55,7 +55,6 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private readonly System.Windows.Forms.Timer _timer = new();
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private long _animStart = -1_000_000;
-    private long _glideStart = -1_000_000; // the size glide: with _animStart, or on its own (see GlideOnly)
     private SizeF _fromSize, _shownSize;
     private bool _bloom;
     private readonly InfoBloom _infoBloom = new(); // the i button, when the best move changes
@@ -196,13 +195,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
         Repaint();
         if (animate == Animate.None || !wasShown)
         {
-            _animStart = _glideStart = -1_000_000;
+            _animStart = -1_000_000;
             _shownSize = WindowSize();
         }
         else
         {
             _fromSize = _shownSize;
-            _animStart = _glideStart = _clock.ElapsedMilliseconds;
+            _animStart = _clock.ElapsedMilliseconds;
             _bloom = animate == Animate.Expand;
         }
         Tick();
@@ -225,7 +224,6 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_panel == null || !Visible) { _timer.Stop(); return; }
         if (_hatch.BoardShown) { TickBoard(); return; }
         long t = _clock.ElapsedMilliseconds - _animStart;
-        long tGlide = _clock.ElapsedMilliseconds - _glideStart;
         double seconds = _clock.Elapsed.TotalSeconds;
 
         bool dots = !_view.Minimized && !_view.Info && (_advice == null ? OverlayPainter.HasWaitingDots(_status) : _advice.DealerPlaying);
@@ -243,7 +241,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _flicker = OverlayPainter.Theme.ScanlineAlpha <= 0 ? 1f // the plain theme stays steady
             : Random.Shared.NextDouble() < 0.03 ? 0.78f : 0.94f + 0.06f * Random.Shared.NextSingle();
 
-        float glide = EaseOut(tGlide / (float)GlideMs);
+        float glide = EaseOut(t / (float)GlideMs);
         var target = WindowSize();
         _shownSize = new SizeF(Lerp(_fromSize.Width, target.Width, glide), Lerp(_fromSize.Height, target.Height, glide));
         float reveal = EaseOut(t / (float)RevealMs);
@@ -264,7 +262,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (_hatch.Phase == HatchPhase.FadingIn && light >= 1) _hatch.Settle();
         }
 
-        bool moving = t < RevealMs || tGlide < GlideMs || _bloom || infoBloom || _hatch.Phase == HatchPhase.FadingIn;
+        bool moving = t < Math.Max(GlideMs, RevealMs) || _bloom || infoBloom || _hatch.Phase == HatchPhase.FadingIn;
         bool alive = !_panel.Tab;
         if (moving || alive || dots)
         {
@@ -344,9 +342,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         int room = area.Height - 2 * (int)(Margin96 * DpiScale);
         int minimum = (int)(OverlayPainter.HeaderHeight(DpiScale) * 3);
         var size = new Size(_panel.Size.Width, PanelScroll.VisibleHeight(_panel.Size.Height, room, minimum));
-        if (!_hatch.Touched || _hatch.Phase == HatchPhase.FadingIn) return size; // put back: its own size again
-        // Being unscrewed: the plate is at least as big as the board behind it, whatever shows on it
-        // meanwhile, so the board never sticks out from under a smaller panel.
+        if (!_hatch.BoardShown) return size; // screws in, or put back: its own size
+        // Hanging or gone: the plate is at least as big as the board behind it, so the board never
+        // sticks out from under a smaller panel.
         var board = HatchPainter.BoardNeeds(DpiScale);
         return new Size(Math.Max(size.Width, board.Width), Math.Max(size.Height, Math.Min(board.Height, room)));
     }
@@ -514,13 +512,15 @@ internal sealed class OverlayForm : Form, IAdviceSink
         var at = CornerPosition(size);
         var centre = OverlayPainter.ScrewCentres(size, DpiScale)[screw];
         var onScreen = new PointF(at.X + centre.X, at.Y + centre.Y);
-        bool first = !_hatch.Touched;
         var turn = _hatch.Turn(screw);
-        if (first && WindowSize() != size) GlideOnly(); // grows to fit the board; the screw goes with its corner
         _sound.Play(turn == ScrewTurn.Turned ? SoundCue.ScrewTurn : SoundCue.ScrewOut);
         if (turn is ScrewTurn.Out or ScrewTurn.PlateHangs) Stage.DropScrew(onScreen, _hatch.Angle(screw));
         if (turn == ScrewTurn.PlateHangs && _hatch.Pivot is { } pivot)
         {
+            // Only now, with the board about to show, does the panel grow to the board's size (if it
+            // is smaller): the plate that swings is the panel at that size.
+            size = WindowSize();
+            at = CornerPosition(size);
             // The panel as it looks now becomes the swinging plate; its last screw is drawn by the
             // stage on top, so the plate gets a bare hole there (it would fall with the plate otherwise).
             var pivotCentre = OverlayPainter.ScrewCentres(size, DpiScale)[pivot];
@@ -539,13 +539,6 @@ internal sealed class OverlayForm : Form, IAdviceSink
             Stage.Hang(plate, at, pivotCentre, _hatch.Angle(pivot));
         }
         Tick();
-    }
-
-    /// <summary>The box glides from its size on screen to <see cref="WindowSize"/>; the text stays as it is.</summary>
-    private void GlideOnly()
-    {
-        _fromSize = _shownSize;
-        _glideStart = _clock.ElapsedMilliseconds;
     }
 
     /// <summary>A click on the screw the panel hangs from: it turns, and on its last turn the panel falls.</summary>
@@ -626,7 +619,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             _fadeInStart = _clock.ElapsedMilliseconds;
             ApplyTheme();
             Repaint();
-            _animStart = _glideStart = -1_000_000;
+            _animStart = -1_000_000;
             _shownSize = WindowSize();
             Tick();
             return;
