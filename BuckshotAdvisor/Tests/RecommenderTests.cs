@@ -134,6 +134,33 @@ public class RecommenderTests
     }
 
     [Fact]
+    public void SpareCuffsStayOnAKnownLiveShot()
+    {
+        var known = State("""{ "live": 2, "blank": 1, "known": ["Live", "Unknown", "Unknown"], "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "Handcuffs": 2 } }""");
+        var moves = new List<MoveValue> { new(ShootDealer, 0.80), new(CuffShootDealer, 0.795), new(ShootSelf, 0.5) };
+
+        Assert.Equal(CuffShootDealer, Recommender.Rank(known, moves)[0].Move);
+    }
+
+    [Fact]
+    public void AKillShotDoesNotJumpAheadOfAnItemUse()
+    {
+        // Smoking keeps the turn, so the shot at a dealer on 1 HP is still there right after.
+        var state = State("""{ "live": 2, "blank": 1, "playerHp": 2, "dealerHp": 1, "maxHp": 4, "playerItems": { "Cigarettes": 1 } }""");
+        var moves = new List<MoveValue> { new(Smoke, 0.90), new(ShootDealer, 0.90), new(ShootSelf, 0.5) };
+
+        Assert.Equal(Smoke, Recommender.Rank(state, moves)[0].Move);
+    }
+
+    [Fact]
+    public void FreeSmokingStaysTheAdviceAtTheRoot()
+    {
+        var state = State("""{ "live": 2, "blank": 1, "playerHp": 1, "dealerHp": 1, "maxHp": 4, "playerItems": { "Cigarettes": 1 } }""");
+        var moves = new Solver().Analyze(state, 5000);
+
+        Assert.Equal(Smoke, moves[0].Move);
+    }
+    [Fact]
     public void ItemAdviceAlwaysShowsWhatShootingWouldGive()
     {
         var state = State("""{ "live": 2, "blank": 1, "playerHp": 2, "dealerHp": 3, "maxHp": 4 }""");

@@ -104,6 +104,7 @@ public sealed class Solver
                 bool maximise = state.Turn == Side.Player;
                 result.Sort((a, b) => maximise ? b.WinChance.CompareTo(a.WinChance) : a.WinChance.CompareTo(b.WinChance));
                 best = maximise ? PreferPressOnNearTies(state, result) : result;
+                if (SmokingIsFree(state)) SmokeFirst(best);
                 DepthReached = depth;
                 Exact = !_hitHorizon;
             }
@@ -226,6 +227,26 @@ public sealed class Solver
     /// is never worse than any other (smoking below max HP) is returned alone; without it every move is
     /// listed, for rating the alternatives at the root.
     /// </summary>
+    /// <summary>
+    /// Below max HP with cigarettes (and no medicine to save them for), smoking first is never worse:
+    /// it keeps the turn and the shot is still there after it.
+    /// </summary>
+    private static bool SmokingIsFree(GameState s)
+    {
+        var mine = s.ItemsOf(s.Turn);
+        return mine[(int)Item.Cigarettes] > 0 && s.HpOf(s.Turn) < s.MaxHp && mine[(int)Item.ExpiredMedicine] == 0;
+    }
+
+    /// <summary>Puts "use Cigarettes" first when smoking is free; the numbers can only tie it, never beat it.</summary>
+    private static void SmokeFirst(List<MoveValue> ranked)
+    {
+        int i = ranked.FindIndex(m => m.Move.Kind == MoveKind.UseItem && m.Move.Item == Item.Cigarettes);
+        if (i <= 0) return;
+        var smoke = ranked[i];
+        ranked.RemoveAt(i);
+        ranked.Insert(0, smoke);
+    }
+
     public static IEnumerable<Move> LegalMoves(GameState s, bool forceObvious = true)
     {
         var mine = s.ItemsOf(s.Turn);
@@ -233,7 +254,7 @@ public sealed class Solver
 
         // Cigarettes below max HP are never worse now than later (they could be stolen, and the HP
         // could save you), so just smoke. Exception: holding Expired Medicine, where the order matters.
-        if (forceObvious && mine[(int)Item.Cigarettes] > 0 && s.HpOf(s.Turn) < s.MaxHp && mine[(int)Item.ExpiredMedicine] == 0)
+        if (forceObvious && SmokingIsFree(s))
         {
             yield return new Move(MoveKind.UseItem, Item.Cigarettes);
             yield break;

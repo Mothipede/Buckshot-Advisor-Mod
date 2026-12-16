@@ -30,7 +30,7 @@ public static partial class Recommender
         normal.Normalize();
         double chance = normal.ChanceCurrentLive();
 
-        bool looked = false;
+        bool looked = false, cuffed = false;
         foreach (var item in new[] { Item.MagnifyingGlass, Item.BurnerPhone })
         {
             int i = ranked.FindIndex(m => IsLook(m.Move, item));
@@ -45,19 +45,21 @@ public static partial class Recommender
             // Near ties the numbers can't separate (they lean on the rough item worths at the reload),
             // so take the move that cashes in now:
             // 1. A dealer on 1 HP dies to any live at him, ending the match before his items come out.
-            if (normal.DealerHp == 1 && chance > 0 && ranked[0].Move.Kind != MoveKind.ShootOpponent)
+            //    (Not over an item use: that keeps the turn, so the shot is still there right after.)
+            if (normal.DealerHp == 1 && chance > 0 && ranked[0].Move.Kind is not (MoveKind.ShootOpponent or MoveKind.UseItem))
                 PromoteNearTie(ranked, best, m => m.Kind == MoveKind.ShootOpponent);
             // 2. With 2+ cuffs in hand one costs little, and skipping the dealer's turn denies him his
             //    items; so cuff the advised shot.
             var top = ranked[0].Move;
             if (normal.PlayerItems[(int)Item.Handcuffs] >= 2 && top.Kind != MoveKind.UseItem && !top.WithCuffs)
-                PromoteNearTie(ranked, best, m => m.Kind == top.Kind && m.WithSaw == top.WithSaw && m.WithCuffs);
+                cuffed = PromoteNearTie(ranked, best, m => m.Kind == top.Kind && m.WithSaw == top.WithSaw && m.WithCuffs);
         }
 
         // A shell you know the type of: when the solver scores shooting yourself and the dealer the
         // same (it happens when that shot ends the load), take the shot a player would: yourself on a
         // blank (you keep the turn), the dealer on a live round.
-        if (chance is 0 or 1 && ranked[0].Move.Kind is MoveKind.ShootSelf or MoveKind.ShootOpponent)
+        // (Not when spare cuffs were just put on the shot: that is the same shot, cuffed.)
+        if (!cuffed && chance is 0 or 1 && ranked[0].Move.Kind is MoveKind.ShootSelf or MoveKind.ShootOpponent)
         {
             var natural = chance == 0 ? MoveKind.ShootSelf : MoveKind.ShootOpponent;
             int j = ranked.FindIndex(m => m.Move.Kind == natural && !m.Move.WithCuffs && !m.Move.WithSaw);
@@ -78,10 +80,12 @@ public static partial class Recommender
     public const int ShownAlternatives = 2;
 
     /// <summary>Moves the best move matching <paramref name="wanted"/> to the front if it is within <see cref="NearTie"/> of <paramref name="best"/>.</summary>
-    private static void PromoteNearTie(List<MoveValue> ranked, double best, Func<Move, bool> wanted)
+    private static bool PromoteNearTie(List<MoveValue> ranked, double best, Func<Move, bool> wanted)
     {
         int i = ranked.FindIndex(m => wanted(m.Move));
-        if (i > 0 && ranked[i].WinChance >= best - NearTie) MoveTo(ranked, i, 0);
+        if (i <= 0 || ranked[i].WinChance < best - NearTie) return false;
+        MoveTo(ranked, i, 0);
+        return true;
     }
 
     private static void MoveTo(List<MoveValue> ranked, int from, int to)
