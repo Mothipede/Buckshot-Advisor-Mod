@@ -646,7 +646,7 @@ func _match_phase() -> String:
 	if _hp("Dealer") <= 0:
 		_spent_shells = _sequence()
 		# "Yes" to double or nothing starts over at round 1 at once; "no" leaves the index alone.
-		if _phase == "DoubleOrNothing" and _batch_index() == 0:
+		if _phase in ["DoubleOrNothing", "Charges"] and _batch_index() == 0:
 			return "Charges"
 		if _round < LAST_ROUND:
 			return "RoundWon"
@@ -676,7 +676,7 @@ func _match_phase() -> String:
 func _setup_phase() -> String:
 	if _briefcase_out():
 		return _items_phase()
-	if _past_intro and _phase == "Table":
+	if _past_intro and _phase in ["Table", "Reload"]:
 		return "Reload"  # first, as a last live shot also shows on the health counter
 	if _camera_socket() == "health counter" or (not _past_intro and _phase in ["Waiver", "God"]):
 		return "Charges"
