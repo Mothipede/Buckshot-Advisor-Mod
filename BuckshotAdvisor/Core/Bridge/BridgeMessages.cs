@@ -27,6 +27,7 @@ public enum MedicineResult { Healed, Hurt }
 [JsonDerivedType(typeof(TurnMessage), "turn")]
 [JsonDerivedType(typeof(StateMessage), "state")]
 [JsonDerivedType(typeof(PhaseMessage), "phase")]
+[JsonDerivedType(typeof(NameMessage), "name")]
 public abstract record BridgeMessage;
 
 /// <summary>
@@ -48,6 +49,13 @@ public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 /// "unsupported" hello (the main menu). Names this version doesn't know are ignored.
 /// </summary>
 public sealed record PhaseMessage(string Phase, int? Round = null) : BridgeMessage;
+
+/// <summary>
+/// The name on the waiver machine so far, as the player types it (up to
+/// <see cref="Overlay.AdviceText.WaiverNameSlots"/> letters), sent when it changes while the machine
+/// is up, then "" once it is put away. Like the phase, not part of the load replay.
+/// </summary>
+public sealed record NameMessage(string Name) : BridgeMessage;
 
 /// <summary>
 /// The shotgun was loaded. Live/Blank are the counts the game shows the player before the shells
