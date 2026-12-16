@@ -102,6 +102,8 @@ public sealed class MatchSimulator
             bool noSaw = load == 0 && hp == 2;
             Deal(carry.PlayerItems, count, noSaw);
             Deal(carry.DealerItems, count, noSaw);
+            // What the bridge reports: this load's box, which the advisor takes as the next one's too.
+            carry.ItemsPerBox = count;
 
             int total = _rng.Next(2, 9);
             int live = Math.Max(1, total / 2);

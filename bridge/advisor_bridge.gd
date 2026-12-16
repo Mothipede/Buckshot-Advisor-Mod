@@ -414,6 +414,7 @@ func _send_load() -> void:
 	if not (rounds is Array) or not (index is int) or index >= rounds.size() or rounds[index] == null:
 		return
 	var current = rounds[index]  # RoundClass: the counts the game announces at load
+	var per_box = current.get("numberOfItemsToGrab")  # this load's box, which the next load repeats
 	_read_table()
 	_pending_shot = {}
 	_beer_by = ""
@@ -422,6 +423,7 @@ func _send_load() -> void:
 		"type": "load", "live": int(current.get("amountLive")), "blank": int(current.get("amountBlank")),
 		"playerHp": _hp("Player"), "dealerHp": _hp("Dealer"), "maxHp": _max_hp(),
 		"playerItems": _inventory.get("Player", {}), "dealerItems": _inventory.get("Dealer", {}),
+		"itemsPerBox": int(per_box) if per_box is int else 0,
 	})
 
 

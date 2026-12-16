@@ -100,6 +100,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
             Turn = Side.Player, // the player always acts first after the dealer loads
             DoubleOrNothing = State.DoubleOrNothing, // the mode lasts the whole match
             SuddenDeath = State.SuddenDeath,
+            ItemsPerBox = m.ItemsPerBox ?? 0, // an older bridge doesn't say: no restock counted
         };
         HasLoad = true;
         OutOfSyncReason = null;
