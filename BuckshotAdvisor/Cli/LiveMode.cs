@@ -150,9 +150,11 @@ public sealed class LiveMode(IAdviceSink sink)
         if (message is PhaseMessage phase)
         {
             // Checked before the "unsupported" gate: the first step happens on the main menu.
-            // The first box of a new round gets its own words; later boxes are "new items".
+            // The first box of a new round gets its own words; later boxes are "new items". The
+            // last round's warning comes between the win and its box.
             bool firstBox = _afterRoundWon && phase.Phase is "Items" or "God";
-            _afterRoundWon = phase.Phase == "RoundWon" || firstBox;
+            _afterRoundWon = phase.Phase == "RoundWon" || firstBox
+                || (_afterRoundWon && phase.Phase == "FinalRound");
             if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
             {
                 ShowStatus(status);
