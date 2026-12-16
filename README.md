@@ -1,14 +1,14 @@
 # Buckshot Advisor Mod
 
-**A card-counting coach for Buckshot Roulette.** It reads what you can see on the table, works out
+**A 'card-counting' coach for Buckshot Roulette.** It reads what you can see on the table, works out
 every line of play to the end of the load, and tells you the move with the best chance of winning,
 with the reasons.
 
 *By Møth.* Single player, Steam version, Windows.
 
 ```
-> USE HANDSAW, THEN SHOOT THE DEALER        WIN 82.0 %
-  Next shell: 67 % live   [?][L][?]
+> SHOOT YOURSELF, THEN USE HANDSAW, THEN SHOOT THE DEALER        WIN 82.0 %
+  Next shell: 32 % live   [?][L][?]
 ```
 
 ---
@@ -77,7 +77,7 @@ None of the game's own files. It adds three files next to `Buckshot Roulette.exe
 | `advisor_bridge.gd` | Reads what's on the table and sends it to the advisor. |
 | `advisor_launcher.gd` | Starts the advisor with the game. |
 
-The app itself lives in `%LocalAppData%\Programs\Buckshot Advisor`. It doesn't need, or conflict
+The app itself lives in `%LocalAppData%\Programs\Buckshot Advisor`. It shouldn't need, or conflict
 with, the community mod loaders that patch the game's exe.
 
 ## Hotkeys and buttons
@@ -95,7 +95,7 @@ with, the community mod loaders that patch the game's exe.
 ## How it works
 
 ```
- ┌───────────── Buckshot Roulette (Godot 4.1) ─────────────┐
+ ┌───────────── Buckshot Roulette (Godot 4.1) ──────────────┐
  │  override.cfg autoloads                                  │
  │   advisor_bridge.gd   watches the table each frame       │
  │   advisor_launcher.gd starts the advisor with the game   │
@@ -111,7 +111,7 @@ with, the community mod loaders that patch the game's exe.
        │ one JSON line per update (stdin)
        ▼
  ┌──────────── BuckshotAdvisor.Overlay (WinForms) ──────────┐
- │  OverlayForm + OverlayPainter: the CRT panel on top       │
+ │  OverlayForm + OverlayPainter: the CRT panel on top      │
  └──────────────────────────────────────────────────────────┘
 ```
 
