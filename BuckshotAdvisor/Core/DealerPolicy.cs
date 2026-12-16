@@ -10,7 +10,8 @@ namespace BuckshotAdvisor.Core;
 /// itself".</item>
 /// <item>A known live (its magnifier, or the last shell): saw if it can, shoot you. A known blank:
 /// invert it if it can, else shoot itself.</item>
-/// <item>Items, before the shot: heal when hurt (medicine only without cigarettes and above 1 HP),
+/// <item>Items, before the shot: heal when hurt (medicine only without cigarettes, above 1 HP and
+/// once per turn, its own or a stolen one),
 /// look when it doesn't know, rack with beer unless it knows a live, use a burner phone when more
 /// than two shells are left, cuff you whenever more than one shell is left.</item>
 /// <item>Holding adrenaline, it treats your items as its own, after its own ones: the same rules
@@ -45,7 +46,7 @@ public static class DealerPolicy
         bool Wants(Item i) => i switch
         {
             Item.Cigarettes => s.DealerHp < s.MaxHp,
-            Item.ExpiredMedicine => !Has(Item.Cigarettes) && s.DealerHp > 1 && s.DealerHp < s.MaxHp,
+            Item.ExpiredMedicine => !Has(Item.Cigarettes) && s.DealerHp > 1 && s.DealerHp < s.MaxHp && !s.DealerTookMedicine,
             Item.MagnifyingGlass => !knows && moreThanOne,
             Item.Beer => !knowsLive && moreThanOne,
             Item.Inverter => knowsBlank,

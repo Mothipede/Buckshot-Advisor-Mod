@@ -20,6 +20,27 @@ public class DealerPolicyTests
         Assert.Contains(choices, c => c.M.Kind == MoveKind.ShootSelf);
     }
 
+    // The game's dealer sets usingMedicine on its first pill and only clears it when a new turn begins.
+    [Fact]
+    public void TakesMedicineAtMostOncePerTurn()
+    {
+        var s = DealerTurn(2, 2);
+        s.DealerHp = 2;
+        s.DealerItems[(int)Item.ExpiredMedicine] = 1;
+        s.DealerItems[(int)Item.Adrenaline] = 1;
+        s.PlayerItems[(int)Item.ExpiredMedicine] = 1;
+
+        var (_, pill) = Assert.Single(DealerPolicy.Choose(s));
+        Assert.Equal(Item.ExpiredMedicine, pill.Item);
+        foreach (var (_, after) in Rules.Apply(s, pill))
+        {
+            Assert.All(DealerPolicy.Choose(after), c => Assert.NotEqual(Item.ExpiredMedicine, c.M.Stolen));
+            // Once it has shot, a new turn may take one again.
+            var shot = Rules.Apply(after, new Move(MoveKind.ShootSelf)).First(o => o.S.Turn == Side.Dealer).S;
+            Assert.False(shot.DealerTookMedicine);
+        }
+    }
+
     [Fact]
     public void KnowsTheLastShell()
     {

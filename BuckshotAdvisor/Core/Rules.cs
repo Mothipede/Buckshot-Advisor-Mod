@@ -142,6 +142,7 @@ public static class Rules
         }
         int dmg = s.SawActive || m.WithSaw ? 2 : 1;
         n.SawActive = false;
+        n.DealerTookMedicine = false;
         if (live) n.AddHp(target, -dmg);
 
         bool keepTurn = !live && target == n.Turn;
@@ -233,6 +234,7 @@ public static class Rules
 
             case Item.ExpiredMedicine:
             {
+                if (n.Turn == Side.Dealer) n.DealerTookMedicine = true;
                 var heal = n.ShallowClone();
                 heal.AddHp(heal.Turn, 2);
                 n.AddHp(n.Turn, -1);

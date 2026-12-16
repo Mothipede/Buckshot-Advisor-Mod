@@ -67,6 +67,12 @@ public sealed class GameState
     /// </summary>
     public bool DealerKnowsCurrent { get; set; }
 
+    /// <summary>
+    /// The dealer has taken Expired Medicine since its last shot. The game's dealer takes at most one
+    /// per turn (its own or one stolen with adrenaline), so it won't take another until it has shot.
+    /// </summary>
+    public bool DealerTookMedicine { get; set; }
+
     public int Remaining => Live + Blank;
 
     public GameState()
@@ -95,6 +101,7 @@ public sealed class GameState
         DealerCuffed = o.DealerCuffed;
         CuffsOn = o.CuffsOn;
         DealerKnowsCurrent = o.DealerKnowsCurrent;
+        DealerTookMedicine = o.DealerTookMedicine;
     }
 
     /// <summary>A fully independent copy.</summary>
@@ -189,8 +196,9 @@ public sealed class GameState
                      | (DealerCuffed ? 8u : 0u)
                      | (CurrentInverted ? 16u : 0u)
                      | (DealerKnowsCurrent ? 32u : 0u)
-                     | (CuffsOn ? 64u : 0u);
-        k = (k << 7) | flags;
-        return k; // 4+4+16+12+72+7 = 115 bits
+                     | (CuffsOn ? 64u : 0u)
+                     | (DealerTookMedicine ? 128u : 0u);
+        k = (k << 8) | flags;
+        return k; // 4+4+16+12+72+8 = 116 bits
     }
 }
