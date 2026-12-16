@@ -353,6 +353,25 @@ internal static class OverlayPainter
         }
     }
 
+    /// <summary>
+    /// A soft glow around a title-bar button, drawn each frame over the content like the charges'
+    /// bloom. <paramref name="amount"/> (0 to 1) is how strong; kept faint so it hints, not nags.
+    /// </summary>
+    public static void DrawButtonBloom(Graphics g, PanelButton button, int bitmapWidth, float amount, float scale)
+    {
+        if (amount <= 0) return;
+        var t = Theme;
+        var r = ButtonRect(button, bitmapWidth, t, scale);
+        using var path = Rounded(r, 3 * scale);
+        foreach (var (width, alpha) in new[] { (7f, 40), (4f, 70), (1.6f, 150) })
+        {
+            using var halo = new Pen(Color.FromArgb((int)(alpha * amount), t.Text), width * scale) { LineJoin = LineJoin.Round };
+            g.DrawPath(halo, path);
+        }
+        using var lift = new SolidBrush(Color.FromArgb((int)(45 * amount), t.Text));
+        g.FillPath(lift, path);
+    }
+
     /// <summary>A lightning bolt filling the box.</summary>
     private static GraphicsPath Bolt(RectangleF b)
     {

@@ -52,6 +52,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private long _animStart = -1_000_000;
     private SizeF _fromSize, _shownSize;
     private bool _bloom;
+    private readonly InfoBloom _infoBloom = new(); // the i button, when the best move changes
 
     // ---- scrolling a panel taller than the screen (the info view) ----
     private const float WheelStep96 = 48;
@@ -93,6 +94,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (key == _shownKey) return;
         _shownKey = key;
         _view = _viewLock.OnMessage(_view, null);
+        _infoBloom.OnAdvice(AdviceText.Headline(advice), _clock.ElapsedMilliseconds, quiet: _view.Info);
         _advice = advice;
         _explanations = [];
         Render(Animate.Change);
@@ -211,10 +213,12 @@ internal sealed class OverlayForm : Form, IAdviceSink
         float reveal = EaseOut(t / (float)RevealMs);
         float scanBar = (float)(seconds / ScanBarSeconds % 1.0);
 
-        using (var frame = ComposeFrame(Size.Round(_shownSize), reveal, bloom, scanBar))
+        long now = _clock.ElapsedMilliseconds;
+        bool infoBloom = _infoBloom.Active(now) && !_view.Info && !_view.Locked && !_view.Minimized;
+        using (var frame = ComposeFrame(Size.Round(_shownSize), reveal, bloom, scanBar, infoBloom ? _infoBloom.Amount(now) : 0))
             Present(frame, CornerPosition(frame.Size));
 
-        bool moving = t < Math.Max(GlideMs, RevealMs) || _bloom;
+        bool moving = t < Math.Max(GlideMs, RevealMs) || _bloom || infoBloom;
         bool alive = !_panel.Tab;
         if (moving || alive || dots)
         {
@@ -228,7 +232,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// The frame and screen at <paramref name="size"/>, the content printed in up to
     /// <paramref name="reveal"/> and flickering slightly, then the glowing charges and the scan bar.
     /// </summary>
-    private Bitmap ComposeFrame(Size size, float reveal, float bloom, float scanBar)
+    private Bitmap ComposeFrame(Size size, float reveal, float bloom, float scanBar, float infoBloom = 0)
     {
         size = new Size(Math.Max(1, size.Width), Math.Max(1, size.Height));
         var frame = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
@@ -260,6 +264,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
                     scroll / (float)height, (scroll + size.Height) / (float)height, DpiScale);
             g.SetClip(screen);
         }
+        OverlayPainter.DrawButtonBloom(g, PanelButton.Info, _panel.Size.Width, infoBloom * Math.Clamp(reveal * 1.5f, 0, 1), DpiScale);
         OverlayPainter.DrawBolts(g, _panel.Bolts, bloom, _lastChargeOn, DpiScale);
         OverlayPainter.DrawScanBar(g, screen, scanBar, DpiScale);
         return frame;
@@ -434,7 +439,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (button != null) _scroll = 0; // a new view starts at its top
         switch (button)
         {
-            case PanelButton.Info: _view = _view with { Info = !_view.Info }; Render(Animate.Change); break;
+            case PanelButton.Info: _infoBloom.Stop(); _view = _view with { Info = !_view.Info }; Render(Animate.Change); break;
             case PanelButton.Expand:
                 _view = new PanelView(Expanded: !_view.Expanded);
                 Render(_view.Expanded ? Animate.Expand : Animate.Change);
