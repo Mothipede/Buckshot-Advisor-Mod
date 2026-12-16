@@ -17,12 +17,18 @@ namespace BuckshotAdvisor.Core;
 /// </list>
 /// Items still in hand are then counted as extra health, roughly what each is worth over a load: a
 /// cigarette is a point of health, a handsaw is about half a point of damage to the other side, and so on.
-/// Those item weights are estimates, not solved values. The table is solved for health 0..15, and
+/// Those item weights are estimates, not solved values. So are the items still to come: each new load
+/// deals <see cref="GameState.ItemsPerBox"/> random items to each side, but only into empty slots of
+/// its 8, so a full tray loses them (<see cref="RestockHealth"/>). That is what makes using up a cheap
+/// item before a restock worth something. The table is solved for health 0..15, and
 /// fractional "effective health" is interpolated.
 /// </summary>
 public static class ReloadModel
 {
     public const int MaxHp = 15;
+
+    /// <summary>Item slots on each side of the table (the game's ItemManager checks for 8).</summary>
+    public const int Slots = 8;
     private const int MinShells = 2, MaxShells = 8;
 
     private static readonly double[,] FreshLoad = Solve(countReadingDealer: false);
@@ -69,15 +75,53 @@ public static class ReloadModel
     public static double Stacked(int count, double first) => first * 2 * (1 - Math.Pow(0.5, count));
 
     /// <summary>
+    /// What the next box is worth to a side, as health: the items it can still fit (free slots, up
+    /// to <paramref name="perBox"/>), each a random kind, at what one more of that kind adds to what
+    /// it holds (<see cref="ItemHealth"/>, so copies still count less). A full tray gets nothing.
+    /// Handsaws are left out here: they count against the other side (<see cref="RestockDamage"/>).
+    /// </summary>
+    public static double RestockHealth(int[] items, int hp, int maxHp, int perBox, bool canHeal = true)
+    {
+        int fits = Fits(items, perBox);
+        if (fits == 0) return 0;
+        int room = Math.Max(0, maxHp - hp);
+        double cig = !canHeal ? 0 : items[(int)Item.Cigarettes] < room ? 1 : 0.2;
+        double gain = cig
+                      + (canHeal ? Next(items[(int)Item.ExpiredMedicine], 0.4) : 0)
+                      + Next(items[(int)Item.Handcuffs], 0.25)
+                      + Next(items[(int)Item.Beer], 0.2)
+                      + Next(items[(int)Item.Inverter], 0.2)
+                      + Next(items[(int)Item.Adrenaline], 0.25);
+        return fits * gain / GameState.ItemKinds;
+    }
+
+    /// <summary>Like <see cref="RestockHealth"/>, the next box's handsaws: damage to the other side.</summary>
+    public static double RestockDamage(int[] items, int perBox) =>
+        Fits(items, perBox) * Next(items[(int)Item.Handsaw], 0.5) / GameState.ItemKinds;
+
+    /// <summary>How many of the next box's items fit on a side's tray.</summary>
+    public static int Fits(int[] items, int perBox)
+    {
+        if (perBox <= 0) return 0;
+        int held = 0;
+        foreach (var n in items) held += n;
+        return Math.Clamp(Slots - held, 0, perBox);
+    }
+
+    /// <summary>What one more copy adds when the side already holds <paramref name="count"/> (see <see cref="Stacked"/>).</summary>
+    private static double Next(int count, double first) => Stacked(count + 1, first) - Stacked(count, first);
+
+    /// <summary>
     /// Hits a side can take, with its items as health. In sudden death the hit that brings it to 2 or
     /// less leaves it on 1, so it takes one hit fewer than its health; once cut, nothing heals it.
     /// </summary>
     private static double Lasting(GameState s, Side side)
     {
         int hp = s.HpOf(side);
-        if (!s.SuddenDeath) return hp + ItemHealth(s.ItemsOf(side), hp, s.MaxHp);
-        if (s.CannotHeal(side)) return 1 + ItemHealth(s.ItemsOf(side), hp, s.MaxHp, canHeal: false);
-        return hp - 1 + ItemHealth(s.ItemsOf(side), hp, s.MaxHp);
+        var items = s.ItemsOf(side);
+        if (!s.SuddenDeath) return hp + ItemHealth(items, hp, s.MaxHp) + RestockHealth(items, hp, s.MaxHp, s.ItemsPerBox);
+        if (s.CannotHeal(side)) return 1 + ItemHealth(items, hp, s.MaxHp, canHeal: false) + RestockHealth(items, hp, s.MaxHp, s.ItemsPerBox, canHeal: false);
+        return hp - 1 + ItemHealth(items, hp, s.MaxHp) + RestockHealth(items, hp, s.MaxHp, s.ItemsPerBox);
     }
 
     /// <summary>Chance the player wins, scoring held items as health.</summary>
@@ -85,8 +129,8 @@ public static class ReloadModel
     {
         if (s.PlayerHp <= 0) return 0;
         if (s.DealerHp <= 0) return 1;
-        double p = AfterSaws(Lasting(s, Side.Player), s.DealerItems);
-        double d = AfterSaws(Lasting(s, Side.Dealer), s.PlayerItems);
+        double p = AfterSaws(Lasting(s, Side.Player), s.DealerItems, s.ItemsPerBox);
+        double d = AfterSaws(Lasting(s, Side.Dealer), s.PlayerItems, s.ItemsPerBox);
         // Items help but can't take a side below one point or make a win certain.
         var table = s.DoubleOrNothing ? FreshLoadDoubleOrNothing : FreshLoad;
         return Interpolate(table, Math.Clamp(p, 0.5, MaxHp), Math.Clamp(d, 0.5, MaxHp));
@@ -97,8 +141,8 @@ public static class ReloadModel
     /// hit, so it can't take more than the health above the last point: against a side on 1 HP any live
     /// round already kills, and the saw adds nothing.
     /// </summary>
-    private static double AfterSaws(double health, int[] otherItems) =>
-        health - Math.Min(ItemDamage(otherItems), Math.Max(0, health - 1));
+    private static double AfterSaws(double health, int[] otherItems, int perBox) =>
+        health - Math.Min(ItemDamage(otherItems) + RestockDamage(otherItems, perBox), Math.Max(0, health - 1));
 
     /// <summary>Bilinear interpolation of a fresh-load table at fractional health.</summary>
     private static double Interpolate(double[,] fresh, double p, double d)

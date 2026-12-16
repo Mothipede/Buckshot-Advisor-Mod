@@ -71,11 +71,14 @@ public sealed record PicksMessage(string Picks) : BridgeMessage;
 /// <summary>
 /// The shotgun was loaded. Live/Blank are the counts the game shows the player before the shells
 /// go in. Includes a full snapshot so the tracker starts every load from a clean slate.
+/// ItemsPerBox is how many items each side took from the box for this load (0 when there was no
+/// box; missing from bridges before protocol 4), which the next load of the round repeats.
 /// </summary>
 public sealed record LoadMessage(
     int Live, int Blank,
     int PlayerHp, int DealerHp, int MaxHp,
-    Dictionary<Item, int> PlayerItems, Dictionary<Item, int> DealerItems) : BridgeMessage;
+    Dictionary<Item, int> PlayerItems, Dictionary<Item, int> DealerItems,
+    int? ItemsPerBox = null) : BridgeMessage;
 
 /// <summary>A shot was fired. Result is what fired (after any inverter). Damage is 0 for a blank.</summary>
 public sealed record ShotMessage(Side Shooter, Side Target, Shell Result, int Damage) : BridgeMessage;

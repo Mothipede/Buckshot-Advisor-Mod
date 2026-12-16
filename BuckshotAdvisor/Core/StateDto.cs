@@ -24,6 +24,8 @@ public sealed class StateDto
     public bool DealerCuffed { get; set; }
     public bool DoubleOrNothing { get; set; }
     public bool SuddenDeath { get; set; }
+    /// <summary>Items each side takes from the next box (0: unknown or none). See <see cref="GameState.ItemsPerBox"/>.</summary>
+    public int ItemsPerBox { get; set; }
 
     public static readonly JsonSerializerOptions Options = new()
     {
@@ -66,6 +68,7 @@ public sealed class StateDto
             PlayerCuffed = PlayerCuffed, DealerCuffed = DealerCuffed,
             DoubleOrNothing = DoubleOrNothing,
             SuddenDeath = SuddenDeath,
+            ItemsPerBox = ItemsPerBox,
         };
         s.Normalize();
         if (s.KnownLiveCount() > s.Live || s.KnownBlankCount() > s.Blank)

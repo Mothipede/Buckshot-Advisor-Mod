@@ -87,6 +87,14 @@ public sealed class GameState
     /// </summary>
     public bool SuddenDeath { get; set; }
 
+    /// <summary>
+    /// How many items each side takes from the box at the next load (the game's
+    /// RoundClass.numberOfItemsToGrab for this load, which the next load of the round repeats), or 0
+    /// when unknown or there is no box. New items only fit in empty slots: see
+    /// <see cref="ReloadModel.RestockHealth"/>.
+    /// </summary>
+    public int ItemsPerBox { get; set; }
+
     /// <summary>The side's wire is cut: it is on its last point and nothing heals it.</summary>
     public bool CannotHeal(Side s) => SuddenDeath && HpOf(s) <= 2;
 
@@ -121,6 +129,7 @@ public sealed class GameState
         DealerTookMedicine = o.DealerTookMedicine;
         DoubleOrNothing = o.DoubleOrNothing;
         SuddenDeath = o.SuddenDeath;
+        ItemsPerBox = o.ItemsPerBox;
     }
 
     /// <summary>A fully independent copy.</summary>
@@ -206,7 +215,7 @@ public sealed class GameState
 
     /// <summary>
     /// Packs the whole state into 128 bits for memoising solver results.
-    /// Limits: 15 of each shell type, 8 shells known, HP up to 15, item counts up to 15.
+    /// Limits: 15 of each shell type, 8 shells known, HP up to 15, item counts up to 15, 15 items a box.
     /// </summary>
     public UInt128 Key()
     {
@@ -230,6 +239,7 @@ public sealed class GameState
                      | (DoubleOrNothing ? 256u : 0u)
                      | (SuddenDeath ? 512u : 0u);
         k = (k << 10) | flags;
-        return k; // 4+4+16+12+72+10 = 118 bits
+        k = (k << 4) | (uint)Math.Min(ItemsPerBox, 15);
+        return k; // 4+4+16+12+72+10+4 = 122 bits
     }
 }
