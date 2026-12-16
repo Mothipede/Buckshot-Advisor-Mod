@@ -14,6 +14,7 @@ public enum Item
     ExpiredMedicine,
 }
 
+/// <summary>The two seats at the table. Also says whose turn it is (<see cref="GameState.Turn"/>).</summary>
 public enum Side { Player, Dealer }
 
 /// <summary>What the player knows about one shell still in the shotgun.</summary>

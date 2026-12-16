@@ -6,6 +6,7 @@ using BuckshotAdvisor.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
+/// <summary>The live session: which status or advice shows for each bridge message (<see cref="Cli.LiveMode"/>).</summary>
 public class LiveModeTests
 {
     private sealed class RecordingSink : IAdviceSink

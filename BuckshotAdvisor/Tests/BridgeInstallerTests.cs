@@ -124,6 +124,7 @@ public sealed class BridgeInstallerTests : IDisposable
     }
 }
 
+/// <summary>Installing the bridge: the override.cfg autoload lines are added once and removed exactly (see <see cref="Installer.BridgeInstaller"/>).</summary>
 public class OverrideCfgTests
 {
     [Fact]

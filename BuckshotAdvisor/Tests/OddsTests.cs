@@ -2,6 +2,7 @@ using BuckshotAdvisor.Core;
 
 namespace BuckshotAdvisor.Tests;
 
+/// <summary>Chance of a live shell from the counts and what is known (<see cref="Core.Odds"/>).</summary>
 public class OddsTests
 {
     [Theory]

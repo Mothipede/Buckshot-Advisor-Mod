@@ -2,6 +2,7 @@ using BuckshotAdvisor.Core.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
+/// <summary>When the overlay shows or hides with the game window (<see cref="Core.Overlay.GameWindowPolicy"/>).</summary>
 public class GameWindowPolicyTests
 {
     [Theory]

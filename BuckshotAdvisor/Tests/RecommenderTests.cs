@@ -3,6 +3,7 @@ using BuckshotAdvisor.Core.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
+/// <summary>How the solver's ranking becomes the advice shown (<see cref="Core.Recommender"/>).</summary>
 public class RecommenderTests
 {
     private static readonly Move Look = new(MoveKind.UseItem, Item.MagnifyingGlass);

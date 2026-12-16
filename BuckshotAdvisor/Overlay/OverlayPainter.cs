@@ -68,6 +68,12 @@ internal static class OverlayPainter
     private readonly record struct Row(float Height, Action<Graphics, RectangleF> Draw);
 
     /// <summary>Paints whatever the window should show: the tab, the info view, the advice or a status line.</summary>
+    /// <param name="advice">The solved position to show, or null to show <paramref name="status"/>.</param>
+    /// <param name="status">The line shown between turns (phases, the dealer's turn, the recap).</param>
+    /// <param name="why">The reasons for each shown move, for the expanded view.</param>
+    /// <param name="view">Which view is open (info, expanded, minimized) and whether it is locked.</param>
+    /// <param name="scale">DPI scale: 1 at 96 dpi.</param>
+    /// <param name="fx">Animation clock for the CRT effects and the hopping dots.</param>
     /// <param name="waiverName">With a status: the name typed on the waiver so far, drawn in its slots under it.</param>
     public static PanelImage Paint(Advice? advice, string status, IReadOnlyList<MoveExplanation> why, PanelView view, float scale, Effects fx = default, string? waiverName = null)
     {

@@ -16,8 +16,11 @@ namespace BuckshotAdvisor.Cli;
 /// </summary>
 public static class SimulateCommand
 {
+    /// <summary>One line of a simulation script.</summary>
     public abstract record Step;
+    /// <summary>Send this bridge message line (newline JSON, as the game's bridge would) to the advisor.</summary>
     public sealed record SendStep(string Line) : Step;
+    /// <summary>Pause before the next step, to see the overlay react as it would in a real match.</summary>
     public sealed record WaitStep(int Milliseconds) : Step;
 
     /// <summary>Parses a script. Throws <see cref="FormatException"/> naming the bad line.</summary>

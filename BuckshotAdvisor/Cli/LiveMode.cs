@@ -122,6 +122,12 @@ public sealed class LiveMode(IAdviceSink sink)
             : good ? DealerLuckyStatus : DealerUnluckyStatus;
     }
 
+    /// <summary>
+    /// Listens for the game's bridge on 127.0.0.1:<paramref name="port"/> (newline-delimited JSON, see
+    /// <see cref="Core.Bridge.BridgeListener"/>) and plays each match along: statuses between turns, advice
+    /// on the player's turn. Returns the process exit code.
+    /// </summary>
+    /// <param name="port">The TCP port the bridge connects to.</param>
     /// <param name="overlay">Show advice in the separate overlay window.</param>
     public static async Task<int> RunAsync(int port, bool overlay)
     {

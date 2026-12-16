@@ -4,6 +4,7 @@ using BuckshotAdvisor.Core.Bridge;
 
 namespace BuckshotAdvisor.Tests;
 
+/// <summary>The end-of-match recap: advice followed and luck counts (<see cref="Cli.MatchRecap"/>).</summary>
 public class MatchRecapTests
 {
     [Fact]

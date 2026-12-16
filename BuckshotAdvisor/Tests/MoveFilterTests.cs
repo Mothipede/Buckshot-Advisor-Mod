@@ -2,6 +2,7 @@ using BuckshotAdvisor.Core;
 
 namespace BuckshotAdvisor.Tests;
 
+/// <summary>Moves the search can skip because they never help (<see cref="Core.MoveFilter"/>).</summary>
 public class MoveFilterTests
 {
     private static GameState Parse(string json) => StateDto.Parse(json);
@@ -65,6 +66,7 @@ public class MoveFilterTests
     }
 }
 
+/// <summary>Positions where a filter once hid the best move; they must keep finding it.</summary>
 public class MoveFilterRegressionTests
 {
     [Fact]

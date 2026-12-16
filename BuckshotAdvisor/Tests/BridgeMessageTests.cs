@@ -4,6 +4,7 @@ using BuckshotAdvisor.Core.Bridge;
 
 namespace BuckshotAdvisor.Tests;
 
+/// <summary>Parsing the bridge's newline JSON messages (<see cref="Core.Bridge.BridgeMessage"/>).</summary>
 public class BridgeMessageTests
 {
     [Fact]

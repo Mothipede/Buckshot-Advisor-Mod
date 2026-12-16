@@ -2,6 +2,7 @@ using BuckshotAdvisor.Core;
 
 namespace BuckshotAdvisor.Tests;
 
+/// <summary>The "why" lines under each move (<see cref="Core.Explainer"/>).</summary>
 public class ExplainerTests
 {
     private const int Plenty = 60_000;

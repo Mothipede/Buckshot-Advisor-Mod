@@ -4,6 +4,7 @@ using BuckshotAdvisor.Core.Bridge;
 
 namespace BuckshotAdvisor.Tests;
 
+/// <summary>Reading simulation scripts (<see cref="Cli.SimulateCommand"/>).</summary>
 public class SimulateCommandTests
 {
     private static readonly string DemoScript =

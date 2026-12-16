@@ -87,6 +87,7 @@ foreach (var mv in Recommender.Rank(state, moves))
 Console.WriteLine($"\nLooked {solver.DepthReached} shot(s) ahead{(solver.Exact ? " (to the end of this load, exact)" : "")} in {sw.ElapsedMilliseconds} ms, {(worstCaseDealer ? "worst-case" : "game-like")} dealer.");
 return 0;
 
+/// <summary>Helpers for the console output above; partial because the top-level statements are its Main.</summary>
 public partial class Program
 {
     /// <summary>One decimal, but never rounds up to 100% (or down to 0%) unless it really is certain.</summary>

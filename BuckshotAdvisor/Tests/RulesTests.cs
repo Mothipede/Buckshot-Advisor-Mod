@@ -2,6 +2,7 @@ using BuckshotAdvisor.Core;
 
 namespace BuckshotAdvisor.Tests;
 
+/// <summary>The game rules each move applies (<see cref="Core.Rules"/>).</summary>
 public class RulesTests
 {
     private static GameState State(int live, int blank, int php = 2, int dhp = 2, int max = 4) =>
@@ -122,6 +123,7 @@ public class RulesTests
     }
 }
 
+/// <summary>The expectimax search itself (<see cref="Core.Solver"/>).</summary>
 public class SolverTests
 {
     [Fact]
@@ -167,6 +169,7 @@ public class SolverTests
     }
 }
 
+/// <summary>Search shortcuts that must not change the answer.</summary>
 public class PruningTests
 {
     [Fact]
@@ -193,6 +196,7 @@ public class PruningTests
     }
 }
 
+/// <summary>Positions reported from real matches, with the advice they should get.</summary>
 public class RealGameCaseTests
 {
     private static List<MoveValue> Rate(string json) => new Solver().Analyze(StateDto.Parse(json), 10_000);
@@ -236,6 +240,7 @@ public class RealGameCaseTests
     }
 }
 
+/// <summary>Scoring a position when the gun runs empty (<see cref="Core.ReloadModel"/>).</summary>
 public class ReloadModelTests
 {
     [Fact]

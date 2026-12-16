@@ -3,6 +3,7 @@ using BuckshotAdvisor.Core;
 namespace BuckshotAdvisor.Tests;
 
 // The game's own dealer (normal mode), as read from its dealer script.
+/// <summary>The dealer model: what <see cref="Core.DealerPolicy"/> expects the dealer to do in a position.</summary>
 public class DealerPolicyTests
 {
     private static GameState DealerTurn(int live, int blank) =>

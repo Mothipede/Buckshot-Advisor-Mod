@@ -3,6 +3,7 @@ using BuckshotAdvisor.Core.Bridge;
 
 namespace BuckshotAdvisor.Tests;
 
+/// <summary>Turning the bridge's event stream into the solver's <see cref="Core.GameState"/> (<see cref="Core.Bridge.KnowledgeTracker"/>).</summary>
 public class KnowledgeTrackerTests
 {
     private static LoadMessage Load(int live, int blank, int hp = 4) =>

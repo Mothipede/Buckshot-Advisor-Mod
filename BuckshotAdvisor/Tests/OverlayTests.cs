@@ -3,6 +3,7 @@ using BuckshotAdvisor.Core.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
+/// <summary>The overlay's data and texts: advice cards, info view, statuses (<see cref="Core.Overlay.AdviceText"/>).</summary>
 public class OverlayTests
 {
     private const string Example = """

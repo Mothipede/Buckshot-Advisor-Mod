@@ -1,5 +1,6 @@
 namespace BuckshotAdvisor.Core;
 
+/// <summary>What a <see cref="Move"/> does: a shot at the shooter or the other side, or an item.</summary>
 public enum MoveKind { ShootSelf, ShootOpponent, UseItem }
 
 /// <summary>
@@ -223,11 +224,6 @@ public sealed class Solver
     }
 
     /// <summary>
-    /// The moves worth searching for the side to play. With <paramref name="forceObvious"/> a move that
-    /// is never worse than any other (smoking below max HP) is returned alone; without it every move is
-    /// listed, for rating the alternatives at the root.
-    /// </summary>
-    /// <summary>
     /// Below max HP with cigarettes (and no medicine to save them for), smoking first is never worse:
     /// it keeps the turn and the shot is still there after it.
     /// </summary>
@@ -247,6 +243,11 @@ public sealed class Solver
         ranked.Insert(0, smoke);
     }
 
+    /// <summary>
+    /// The moves worth searching for the side to play. With <paramref name="forceObvious"/> a move that
+    /// is never worse than any other (smoking below max HP) is returned alone; without it every move is
+    /// listed, for rating the alternatives at the root.
+    /// </summary>
     public static IEnumerable<Move> LegalMoves(GameState s, bool forceObvious = true)
     {
         var mine = s.ItemsOf(s.Turn);
