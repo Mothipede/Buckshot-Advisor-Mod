@@ -89,10 +89,13 @@ public class LiveModeTests
         foreach (var step in SimulateCommand.Parse(File.ReadLines(demo)).OfType<SimulateCommand.SendStep>())
             live.OnMessage(BridgeJson.Parse(step.Line));
 
-        Assert.Equal(6, sink.Advice.Count);
-        Assert.All(sink.Advice, a => Assert.Equal(Side.Player, a.Turn));
+        // Six player turns; the dealer's turns get their own card (your chance so far), not advice.
+        var advice = sink.Advice.Where(a => !a.DealerPlaying).ToList();
+        Assert.Equal(6, advice.Count);
+        Assert.All(advice, a => Assert.Equal(Side.Player, a.Turn));
+        Assert.All(sink.Advice.Where(a => a.DealerPlaying), a => Assert.Equal(Side.Dealer, a.Turn));
         // After the magnifier showed a blank, the chambered shell is known.
-        Assert.Equal(0.0, sink.Advice[1].ChanceLive, 6);
+        Assert.Equal(0.0, advice[1].ChanceLive, 6);
         Assert.Contains(sink.Status, s => s.StartsWith("New load: 3 live"));
         Assert.DoesNotContain(sink.Status, s => s.StartsWith("Shells don't add up"));
     }
@@ -202,7 +205,7 @@ public class LiveModeTests
             ("Waiver", "Sign the waiver."),
             ("God", "GOD"),
             ("Rounds", "Looking at the rounds..."),
-            ("Items", "New items. Take yours from the box."),
+            ("Items", "New items. Take your items from the box."),
             ("Rounds", "Looking at the rounds..."),
         })
         {
@@ -325,14 +328,15 @@ public class LiveModeTests
         {
             "New load: 3 live, 0 blank.",
             "The dealer is loading the shotgun...",
-            "Dealer's turn...\n2 live, 0 blank. Next shell 100% live.",
             "Round 1 won. On to round 2.",
             "Looking at the rounds...",
             LiveMode.FirstBoxStatus,
             "New load: 1 live, 2 blank.",
             "The dealer is loading the shotgun...",
         }, sink.Status);
-        Assert.Equal(3, sink.Advice.Count); // first turn, the turn after the dealer's shot, round 2
+        // First turn, the dealer's turn card (2 live left), the turn after his shot, round 2.
+        Assert.Equal([false, true, false, false], sink.Advice.Select(a => a.DealerPlaying));
+        Assert.Equal((2, 0), (sink.Advice[1].Live, sink.Advice[1].Blank));
         Assert.Equal((1, 2), (sink.Advice[^1].Live, sink.Advice[^1].Blank));
     }
 
@@ -421,7 +425,7 @@ public class LiveModeTests
             "GOD",
             LiveMode.FirstBoxStatus,
             "Out of shells. A new load is coming...",
-            "New items. Take yours from the box.",
+            "New items. Take your items from the box.",
         }, sink.Status);
     }
 
@@ -441,7 +445,7 @@ public class LiveModeTests
         Assert.Equal(
         new string[]
         {
-            "New items. Take yours from the box.",
+            "New items. Take your items from the box.",
             "Out of space. The rest stays in the box.",
             "The dealer checks the charges...",
             "Round 1 won. On to round 2.",
@@ -492,7 +496,7 @@ public class LiveModeTests
             "New load: 1 live, 1 blank.",
             "The dealer is loading the shotgun...",
             "Out of shells. A new load is coming...",
-            "New items. Take yours from the box.",
+            "New items. Take your items from the box.",
             "New load: 1 live, 0 blank.",
             "The dealer is loading the shotgun...",
             "Round 2 won. On to round 3.",
@@ -525,7 +529,7 @@ public class LiveModeTests
         new string[]
         {
             "Final round. At 2 health or less the defibrillator is cut: no more healing.",
-            "New items. Take yours from the box.",
+            "New items. Take your items from the box.",
             "New load: 1 live, 0 blank.",
             "You beat the dealer. Nice.",
             "Double or nothing? Your call.",
@@ -646,10 +650,12 @@ public class LiveModeTests
         Assert.Equal("Unlucky.", sink.Status[^1]);
 
         // The dealer's turn waits for the flash to end, then shows.
-        int shown = sink.Status.Count;
+        Assert.Single(sink.Advice);
         Assert.Single(flashEnds)();
-        Assert.StartsWith("Dealer's turn...\n0 live, 4 blank.", sink.Status[^1]);
-        Assert.Equal(shown + 1, sink.Status.Count);
+        var dealer = sink.Advice[^1];
+        Assert.True(dealer.DealerPlaying);
+        Assert.Equal(Advice.DealerPlayingHeadline, AdviceText.Headline(dealer));
+        Assert.Equal((0, 4), (dealer.Live, dealer.Blank));
     }
 
     [Fact]
@@ -694,7 +700,14 @@ public class LiveModeTests
     public void TheBoxCountsTheItemsTaken()
     {
         var (sink, _) = Play(new HelloMessage(2, "singleplayer"), new PhaseMessage("Items"), new PicksMessage("0/4"), new PicksMessage("1/4"));
-        Assert.Equal("New items. Take yours from the box.\n1 of 4 picked", sink.Status[^1]);
+        Assert.Equal("New items. Take your items from the box.\n1 of 4 picked.", sink.Status[^1]);
+    }
+
+    [Fact]
+    public void OnceEveryItemIsTakenItSaysHoldOn()
+    {
+        var (sink, _) = Play(new HelloMessage(2, "singleplayer"), new PhaseMessage("Items"), new PicksMessage("1/2"), new PicksMessage("2/2"));
+        Assert.Equal("New items. Take your items from the box.\nHold on...", sink.Status[^1]);
     }
 
     [Fact]

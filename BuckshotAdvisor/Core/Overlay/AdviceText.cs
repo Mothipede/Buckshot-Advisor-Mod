@@ -26,6 +26,7 @@ public static class AdviceText
     public static string Headline(Advice a) => a.Best switch
     {
         null => "Nothing to do",
+        _ when a.DealerPlaying => Advice.DealerPlayingHeadline,
         var b when a.Turn == Side.Player => b.Move,
         var b => "Dealer's best: " + Lower(b.Move),
     };

@@ -38,6 +38,15 @@ public sealed record Advice
     public int Depth { get; init; }
     public bool Exact { get; init; }
 
+    /// <summary>
+    /// The dealer is playing (see <see cref="ForDealerTurn"/>): the card says "Dealer's turn..." with
+    /// your chance to win as things stand, instead of a move.
+    /// </summary>
+    public bool DealerPlaying { get; init; }
+
+    /// <summary>The headline while the dealer plays; the dots hop on the overlay.</summary>
+    public const string DealerPlayingHeadline = "Dealer's turn...";
+
     public const int MaxOptions = 3;
 
     /// <summary>The advice for a known blank where who you shoot makes no difference.</summary>
@@ -113,6 +122,32 @@ public sealed record Advice
             shells[0] = p >= 1 ? ShellKnowledge.Live : p <= 0 ? ShellKnowledge.Blank : ShellKnowledge.Unknown;
         }
         return shells;
+    }
+
+    /// <summary>
+    /// The card for the dealer's turn: no move to make, just your chance to win as things stand (from
+    /// how the game's dealer plays, see <see cref="DealerPolicy"/>), the shells and the health.
+    /// </summary>
+    public static Advice ForDealerTurn(GameState state, double winChance, int depth, bool exact)
+    {
+        state.Normalize();
+        return new Advice
+        {
+            Turn = Side.Dealer,
+            DealerPlaying = true,
+            Options = [new AdviceOption(DealerPlayingHeadline, winChance)],
+            ChanceLive = state.ChanceCurrentLive(),
+            Live = state.Live,
+            Blank = state.Blank,
+            Shells = ShellsAsShown(state),
+            CurrentInverted = state.CurrentInverted,
+            SawActive = state.SawActive,
+            PlayerHp = state.PlayerHp,
+            DealerHp = state.DealerHp,
+            MaxHp = state.MaxHp,
+            Depth = depth,
+            Exact = exact,
+        };
     }
 
     /// <summary>Same as the other overload, taking depth and exactness from the solver that produced <paramref name="moves"/>.</summary>

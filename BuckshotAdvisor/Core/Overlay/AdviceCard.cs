@@ -11,6 +11,8 @@ public sealed record AdviceCard
 {
     /// <summary>True on the dealer's turn: the card shows what the dealer will probably do.</summary>
     public bool DealersTurn { get; init; }
+    /// <summary>The dealer is playing: the headline is "Dealer's turn..." and the counts show under the shells.</summary>
+    public bool DealerPlaying { get; init; }
     /// <summary>Big top line: the move to make.</summary>
     public string Headline { get; init; } = "";
     /// <summary>Your chance of winning after the headline move, 0 to 1. Null when there's no move.</summary>
@@ -49,6 +51,7 @@ public sealed record AdviceCard
         return new AdviceCard
         {
             DealersTurn = a.Turn == Side.Dealer,
+            DealerPlaying = a.DealerPlaying,
             Headline = AdviceText.Headline(a),
             WinChance = best?.WinChance,
             WinPercent = best == null ? "" : AdviceText.Percent(best.WinChance),
@@ -61,7 +64,7 @@ public sealed record AdviceCard
             PlayerHp = a.PlayerHp,
             DealerHp = a.DealerHp,
             MaxHp = a.MaxHp,
-            HeadlineLabel = a.Turn == Side.Dealer ? "Dealer's turn" : "Best move",
+            HeadlineLabel = a.DealerPlaying ? "Your chance so far" : a.Turn == Side.Dealer ? "Dealer's turn" : "Best move",
             Alternatives = a.Options.Skip(1).Take(2)
                 .Select(o => new AdviceAlternative(o.Move, AdviceText.Percent(o.WinChance))).ToArray(),
             AlternativesHeading = a.Turn == Side.Dealer ? "If the dealer does this instead" : "If you do this instead",
