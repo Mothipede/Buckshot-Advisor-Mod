@@ -7,6 +7,7 @@ namespace BuckshotAdvisor.Cli;
 public sealed class ConsoleAdviceSink : IAdviceSink
 {
     private readonly object _gate = new();
+    private string? _lastStatus;
 
     public void ShowAdvice(Advice a)
     {
@@ -32,6 +33,4 @@ public sealed class ConsoleAdviceSink : IAdviceSink
             Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {message}");
         }
     }
-
-    private string? _lastStatus;
 }

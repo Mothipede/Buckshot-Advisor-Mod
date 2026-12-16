@@ -27,12 +27,12 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _atTable = true; // until the bridge says otherwise
     private bool _waitForLoad;     // a phase is on screen: whatever advice was current is stale
     private bool _matchEnded;      // its status stays up while the game changes scenes
+    private bool _afterRoundWon;   // the next item box is the first of a new round
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
     /// <summary>What to say at the first item box of a new round.</summary>
     public const string FirstBoxStatus = "Take your items from the box.";
-    private bool _afterRoundWon;
 
     /// <summary>
     /// What to show for each step of the intro and the match (see <see cref="PhaseMessage"/>), or

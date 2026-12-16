@@ -40,10 +40,10 @@ public sealed class BridgeListener : IAsyncDisposable
     public void Start()
     {
         _listener.Start();
-        _acceptLoop = AcceptLoop(_stop.Token);
+        _acceptLoop = AcceptLoopAsync(_stop.Token);
     }
 
-    private async Task AcceptLoop(CancellationToken stop)
+    private async Task AcceptLoopAsync(CancellationToken stop)
     {
         while (!stop.IsCancellationRequested)
         {
@@ -59,11 +59,11 @@ public sealed class BridgeListener : IAsyncDisposable
             var current = CancellationTokenSource.CreateLinkedTokenSource(stop);
             _current = current;
             previous?.Cancel();
-            _ = ReadClient(client, current);
+            _ = ReadClientAsync(client, current);
         }
     }
 
-    private async Task ReadClient(TcpClient client, CancellationTokenSource current)
+    private async Task ReadClientAsync(TcpClient client, CancellationTokenSource current)
     {
         var stop = current.Token;
         using (client)

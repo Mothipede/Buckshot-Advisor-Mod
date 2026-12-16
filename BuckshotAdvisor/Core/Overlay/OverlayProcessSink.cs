@@ -27,7 +27,11 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
     private Process? _process;
     private StreamWriter? _stdin;
     private DateTime _startedAt;
+    private int _starts;
     private bool _disposed, _quitByUser, _quitReported;
+    // What a reopened overlay needs to show the same as before: the advice or status, then the
+    // explanations that go with it.
+    private string? _lastMain, _lastExplain;
 
     /// <summary>Why the overlay can't show anything right now, if it can't.</summary>
     public string? Problem { get; private set; }
@@ -35,7 +39,6 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
 
     /// <summary>How many times the window was started, the first time included.</summary>
     public int Starts { get { lock (_gate) return _starts; } }
-    private int _starts;
 
     /// <summary>Wait at least this long between starts, so a window that keeps crashing isn't restarted on every update.</summary>
     public TimeSpan RestartAfter { get; set; } = TimeSpan.FromSeconds(5);
@@ -153,10 +156,6 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
     /// showing what it showed before. Cheap when it's running; call it every second or two.
     /// </summary>
     public void KeepRunning() => Send(null);
-
-    // What a reopened overlay needs to show the same as before: the advice or status, then the
-    // explanations that go with it.
-    private string? _lastMain, _lastExplain;
 
     private void Send(OverlayMessage? m)
     {

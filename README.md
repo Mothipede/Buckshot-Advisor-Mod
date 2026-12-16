@@ -56,7 +56,7 @@ BuckshotAdvisor/                  <- open BuckshotAdvisor.slnx in Visual Studio 
   Core/GameState.cs               what the player can see: shells, reveals, HP, items, turn
   Core/Rules.cs                   game rules: shots, every item, handcuffs, inverter...
   Core/Solver.cs                  expectimax search with a time budget
-  Core/StateJson.cs               the JSON format for a hand-written state
+  Core/StateDto.cs                the JSON format for a hand-written state
   Core/Bridge/                    live mode: bridge messages, knowledge tracker, localhost listener
   Core/Overlay/                   what the overlay shows (Advice) and how live mode feeds it (IAdviceSink)
   Installer/                      puts the bridge into the game (override.cfg) and takes it out; keeps the app folder current

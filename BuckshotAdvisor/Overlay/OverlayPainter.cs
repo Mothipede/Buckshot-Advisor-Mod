@@ -652,7 +652,7 @@ internal static class OverlayPainter
         return path;
     }
 
-    /// <summary>The three text sizes for one paint, in the theme's font.</summary>
+    /// <summary>The four text sizes for one paint, in the theme's font.</summary>
     private sealed class Fonts : IDisposable
     {
         public Font Head { get; }

@@ -28,6 +28,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private const float Margin96 = 16;
 
     private Advice? _advice;
+    private string? _shownKey; // the advice on screen, as sent: the same again isn't replayed
     private string _status = "Waiting for the game to start...";
     private Corner _corner = Corner.TopRight;
     private PanelView _view;
@@ -90,8 +91,6 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _explanations = [];
         Render(Animate.Change);
     });
-
-    private string? _shownKey;
 
     /// <summary>Keeps the explanations if they are for the advice on screen (they arrive a moment later).</summary>
     public void ShowExplanations(IReadOnlyList<MoveExplanation> explanations) => OnUi(() =>
