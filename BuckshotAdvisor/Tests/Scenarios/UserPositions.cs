@@ -1,0 +1,62 @@
+using BuckshotAdvisor.Core;
+using Xunit.Abstractions;
+
+namespace BuckshotAdvisor.Tests.Scenarios;
+
+/// <summary>
+/// Positions from real games where the player questioned the advice. They only check that the
+/// solver gives sane numbers; the printed top moves (see <see cref="Top"/>) are the record to compare
+/// when the scoring changes. Unknown details (health, the exact trays) are filled in with a plausible
+/// guess, noted on each one.
+/// </summary>
+public class UserPositions(ITestOutputHelper output)
+{
+    /// <summary>The positions by name, as the state JSON the CLI reads.</summary>
+    public static readonly TheoryData<string, string> Cases = new()
+    {
+        // 2 live, 2 blank, all unknown. Health assumed full (4 each): the advice wasn't "smoke".
+        { "a: 2L/2B, adrenaline vs his magnifier",
+          """{ "live": 2, "blank": 2, "playerHp": 4, "dealerHp": 4, "maxHp": 4, "playerItems": { "Adrenaline": 1, "Handcuffs": 1, "Handsaw": 2, "Cigarettes": 1 }, "dealerItems": { "Cigarettes": 1, "Beer": 1, "Handsaw": 1, "MagnifyingGlass": 1, "Adrenaline": 1 } }""" },
+        // Follow-up to a: the cuffed shot hit, he smoked back to 4; 1 live, 2 blank left.
+        { "b: 1L/2B, shoot yourself?",
+          """{ "live": 1, "blank": 2, "playerHp": 4, "dealerHp": 4, "maxHp": 4, "playerItems": { "Adrenaline": 1, "Handsaw": 2, "Cigarettes": 1 }, "dealerItems": { "Beer": 1, "Handsaw": 1, "MagnifyingGlass": 1, "Adrenaline": 1 } }""" },
+        // A later 1 live, 1 blank. Trays and health (3 each) are a guess at what was left.
+        { "c: 1L/1B, steal cuffs or magnifier",
+          """{ "live": 1, "blank": 1, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "Adrenaline": 1, "Handsaw": 2 }, "dealerItems": { "Handcuffs": 1, "MagnifyingGlass": 1, "Beer": 1 } }""" },
+        // 4 live, 4 blank; the magnifier showed shell 1 live, the burner phone shell 7 (both spent).
+        { "d: 4L/4B, first live, cuffs too?",
+          """{ "live": 4, "blank": 4, "known": ["Live","Unknown","Unknown","Unknown","Unknown","Unknown","Live","Unknown"], "playerHp": 3, "dealerHp": 4, "maxHp": 4, "playerItems": { "Handsaw": 2, "Cigarettes": 1, "Handcuffs": 1, "ExpiredMedicine": 1 }, "dealerItems": { "Handcuffs": 1, "Adrenaline": 1, "Handsaw": 1, "Inverter": 1, "Cigarettes": 1, "ExpiredMedicine": 1 } }""" },
+        // After d: you on 1, he on 4; unknown, then live, then blank. Trays are a guess.
+        { "e: 1 HP, take the medicine?",
+          """{ "live": 2, "blank": 1, "known": ["Unknown","Live","Blank"], "playerHp": 1, "dealerHp": 4, "maxHp": 4, "playerItems": { "Handsaw": 1, "Handcuffs": 1, "ExpiredMedicine": 1 }, "dealerItems": { "Handcuffs": 1, "Adrenaline": 1, "Handsaw": 1, "Inverter": 1 } }""" },
+        { "f1: 3L/2B, saws and cuffs, dealer 4",
+          """{ "live": 3, "blank": 2, "playerHp": 3, "dealerHp": 4, "maxHp": 4, "playerItems": { "Handsaw": 2, "Handcuffs": 3 }, "dealerItems": { "Handsaw": 1, "Beer": 2 } }""" },
+        { "f2: 3L/2B, saws and cuffs, dealer 2",
+          """{ "live": 3, "blank": 2, "playerHp": 3, "dealerHp": 2, "maxHp": 4, "playerItems": { "Handsaw": 2, "Handcuffs": 3 }, "dealerItems": { "Handsaw": 1, "Beer": 2 } }""" },
+    };
+
+    /// <summary>The advised moves for a position, best first, as the player sees them.</summary>
+    public static List<MoveValue> Advise(string json, int budgetMs, out Solver solver)
+    {
+        var state = StateDto.Parse(json);
+        solver = new Solver();
+        return Recommender.Rank(state, solver.Analyze(state.Clone(), budgetMs));
+    }
+
+    /// <summary>The top <paramref name="n"/> moves as text lines, e.g. "  62.5 %  Shoot the opponent".</summary>
+    public static IEnumerable<string> Top(IEnumerable<MoveValue> ranked, int n = 4) =>
+        ranked.Take(n).Select(m => $"  {m.WinChance * 100,5:0.0} %  {Recommender.Describe(m.Move)}");
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void GivesSaneNumbers(string name, string json)
+    {
+        var ranked = Advise(json, 1500, out var solver);
+
+        output.WriteLine($"{name} (depth {solver.DepthReached}{(solver.Exact ? ", exact" : "")})");
+        foreach (var line in Top(ranked)) output.WriteLine(line);
+
+        Assert.NotEmpty(ranked);
+        Assert.All(ranked, m => Assert.InRange(m.WinChance, 0, 1));
+    }
+}
