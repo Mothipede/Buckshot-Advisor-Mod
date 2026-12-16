@@ -82,18 +82,18 @@ var _medicine := {}           # message, hp_before, wait
 
 # ---- walkthrough: the intro, then the match (see _watch_phase) ----
 const PHASE_SECONDS := 0.25   # how often to look
-# The intro's phases, in the order they happen. Charges and Items share a rank: the health counter
-# boots up again after the box when the round asks for it.
-const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Seat": 1, "Waiver": 2, "God": 2, "Charges": 3, "Items": 3, "Loading": 4, "Table": 5}
+# The intro's phases, in the order they happen. Rounds, Items and Charges share a rank: the health
+# counter shows the round, then the box comes, then the counter boots up again for the charges.
+const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Seat": 1, "Waiver": 2, "God": 2, "Rounds": 3, "Items": 3, "Charges": 3, "Loading": 4, "Table": 5}
 const LAST_ROUND := 2         # PlayerData.currentBatchIndex of the third and final round
 # Once the match reaches one of these, only the phases listed may follow it at this table.
 const MATCH_NEXT := {
 	# Between a round won and the next round's box the game sets the new health with the camera
 	# away from the counter: hold the win until the counter, the box or the shells.
-	"RoundWon": ["FinalRound", "Charges", "Items", "God", "Loading", "Table"],
-	"FinalRound": ["Charges", "Items", "God", "Loading", "Table"],
+	"RoundWon": ["FinalRound", "Rounds", "Items", "God", "Charges", "Loading", "Table"],
+	"FinalRound": ["Rounds", "Items", "God", "Charges", "Loading", "Table"],
 	"Won": ["DoubleOrNothing", "CashOut", "Savor", "Ending"],
-	"DoubleOrNothing": ["Won", "Charges", "Items", "Loading", "Table", "CashOut", "Savor", "Ending"],
+	"DoubleOrNothing": ["Won", "Rounds", "Items", "Charges", "Loading", "Table", "CashOut", "Savor", "Ending"],
 	"CashOut": ["Savor", "Ending"],
 	"Savor": ["Ending"],
 	"Ending": [], "Lost": [], "Died": [],
@@ -108,6 +108,8 @@ var _round := 0               # PlayerData.currentBatchIndex of the round being 
 # ShellSpawner.sequenceArray as the dealer went down: shells left over from the round won, kept
 # (not in play) until the next round's MainShellRoutine replaces the array.
 var _spent_shells = null
+# This load's box was out: the health counter now boots up for the charges, not the round.
+var _after_box := false
 var _saw_cash_lid := false    # the cash briefcase's lid could be opened
 var _desk_since_load := false # the player has had a turn with the shells of the last load
 
@@ -646,8 +648,8 @@ func _match_phase() -> String:
 	if _hp("Dealer") <= 0:
 		_spent_shells = _sequence()
 		# "Yes" to double or nothing starts over at round 1 at once; "no" leaves the index alone.
-		if _phase in ["DoubleOrNothing", "Charges"] and _batch_index() == 0:
-			return "Charges"
+		if _phase in ["DoubleOrNothing", "Rounds"] and _batch_index() == 0:
+			return "Rounds"
 		if _round < LAST_ROUND:
 			return "RoundWon"
 		if _saw_cash_lid and not _cash_lid_open():
@@ -671,15 +673,19 @@ func _match_phase() -> String:
 
 
 # Before the shells, in the intro and between loads: "Items" / "God" while the box is out,
-# "Charges" while the camera is on the health counter, then (or right after the waiver) held
+# "Rounds" while the camera is on the health counter, then (or right after the waiver) held
 # until the box or the shells. "Reload" when the gun ran dry mid-round; "" for no change.
 func _setup_phase() -> String:
 	if _briefcase_out():
+		_after_box = true
 		return _items_phase()
 	if _past_intro and _phase in ["Table", "Reload"]:
 		return "Reload"  # first, as a last live shot also shows on the health counter
-	if _camera_socket() == "health counter" or (not _past_intro and _phase in ["Waiver", "God"]):
-		return "Charges"
+	var counter: bool = _camera_socket() == "health counter"
+	if counter and _after_box:
+		return "Charges"  # ShellSpawner.MainShellRoutine boots the counter after the box
+	if counter or (not _past_intro and _phase in ["Waiver", "God"]):
+		return "Rounds"
 	return ""
 
 
@@ -687,6 +693,7 @@ func _setup_phase() -> String:
 # "hide shells", then ShellLoader.LoadShells), "Table" from the player's first turn with them
 # (ShellLoader ends in RoundManager.SetupDeskUI), "" while they are still on show.
 func _shells_phase() -> String:
+	_after_box = false
 	if _desk_since_load:
 		return "Table"
 	var anim = _spawner.get("anim_compartment") if is_instance_valid(_spawner) else null

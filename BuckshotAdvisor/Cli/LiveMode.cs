@@ -45,15 +45,16 @@ public sealed class LiveMode(IAdviceSink sink)
     public static string? PhaseStatus(string? phase, int? round = null) => phase switch
     {
         "Menu" => "Start a singleplayer game.",
-        "Door" => "Go through the door.",
-        "Pills" => "Take the pills to play double or nothing, or go through the door.",
+        "Door" => "Get yourself ready. Go through the door when you are.",
+        "Pills" => "Get yourself ready. Take the pills to play double or nothing, or go through the door.",
         "Revived" => round is { } n
             ? $"The defibrillator brought you back. Go through the door for another go at round {n}."
             : "The defibrillator brought you back. Go through the door.",
-        "Seat" => "Walking to the table...",
+        "Seat" => "Steady your nerves. Walking to the table...",
         "Waiver" => "Sign the waiver.",
         "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
-        "Charges" => "Watch your charges...",
+        "Rounds" => "Looking at the rounds...",
+        "Charges" => "The dealer checks the charges...",
         "Items" => "New items. Take yours from the box.",
         "Loading" => "The dealer is loading the shotgun...",
         "Reload" => "Out of shells. A new load is coming...",
@@ -203,7 +204,7 @@ public sealed class LiveMode(IAdviceSink sink)
             // last round's warning and the health counter come between the win and its box.
             bool firstBox = _afterRoundWon && phase.Phase is "Items" or "God";
             _afterRoundWon = phase.Phase == "RoundWon" || firstBox
-                || (_afterRoundWon && phase.Phase is "FinalRound" or "Charges");
+                || (_afterRoundWon && phase.Phase is "FinalRound" or "Rounds");
             if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
             {
                 ShowStatus(status);

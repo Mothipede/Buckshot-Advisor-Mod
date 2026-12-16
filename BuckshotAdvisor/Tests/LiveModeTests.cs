@@ -140,14 +140,14 @@ public class LiveModeTests
         live.OnMessage(new HelloMessage(2, "singleplayer"));
         foreach (var (phase, status) in new[]
         {
-            ("Pills", "Take the pills to play double or nothing, or go through the door."),
-            ("Door", "Go through the door."),
-            ("Seat", "Walking to the table..."),
+            ("Pills", "Get yourself ready. Take the pills to play double or nothing, or go through the door."),
+            ("Door", "Get yourself ready. Go through the door when you are."),
+            ("Seat", "Steady your nerves. Walking to the table..."),
             ("Waiver", "Sign the waiver."),
             ("God", "GOD"),
-            ("Charges", "Watch your charges..."),
+            ("Rounds", "Looking at the rounds..."),
             ("Items", "New items. Take yours from the box."),
-            ("Charges", "Watch your charges..."),
+            ("Rounds", "Looking at the rounds..."),
         })
         {
             live.OnMessage(new PhaseMessage(phase));
@@ -210,7 +210,7 @@ public class LiveModeTests
         live.OnMessage(new HelloMessage(1, "unsupported"));
         live.OnMessage(new PhaseMessage("Menu"));
         live.OnMessage(new HelloMessage(1, "singleplayer"));
-        foreach (var phase in new[] { "Door", "Seat", "Waiver", "Charges", "Items" })
+        foreach (var phase in new[] { "Door", "Seat", "Waiver", "Rounds", "Items" })
             live.OnMessage(new PhaseMessage(phase));
         live.OnMessage(PlayerTurn);
         live.OnMessage(Load(1, 1));
@@ -257,7 +257,7 @@ public class LiveModeTests
             Health(1, 0), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1), // the dealer is dead
             new PhaseMessage("RoundWon", 1),
             PlayerTurn, // stale: nothing to advise
-            new PhaseMessage("Charges"),
+            new PhaseMessage("Rounds"),
             new PhaseMessage("Items"),
             Load(1, 2, 4, 4),
             new PhaseMessage("Loading"),
@@ -271,7 +271,7 @@ public class LiveModeTests
             "The dealer is loading the shotgun...",
             "Dealer's turn...",
             "Round 1 won. On to round 2.",
-            "Watch your charges...",
+            "Looking at the rounds...",
             LiveMode.FirstBoxStatus,
             "New load: 1 live, 2 blank.",
             "The dealer is loading the shotgun...",
@@ -310,7 +310,7 @@ public class LiveModeTests
             new HelloMessage(2, "singleplayer"),
             new PhaseMessage("Revived", 2),
             new PhaseMessage("Seat"),
-            new PhaseMessage("Charges"),
+            new PhaseMessage("Rounds"),
             Load(2, 2, 4, 4),
             PlayerTurn);
 
@@ -320,8 +320,8 @@ public class LiveModeTests
             "New load: 1 live, 1 blank.",
             "Shot down in round 2. The defibrillator will bring you back.",
             "The defibrillator brought you back. Go through the door for another go at round 2.",
-            "Walking to the table...",
-            "Watch your charges...",
+            "Steady your nerves. Walking to the table...",
+            "Looking at the rounds...",
             "New load: 2 live, 2 blank.",
         }, sink.Status);
         Assert.Equal(3, sink.Advice.Count);
@@ -347,7 +347,7 @@ public class LiveModeTests
         var (sink, _) = Play(
             new HelloMessage(2, "singleplayer"),
             new PhaseMessage("RoundWon", 1),
-            new PhaseMessage("Charges"),
+            new PhaseMessage("Rounds"),
             new PhaseMessage("Items"),
             new PhaseMessage("God"),
             new PhaseMessage("Items"),
@@ -358,7 +358,7 @@ public class LiveModeTests
         new string[]
         {
             "Round 1 won. On to round 2.",
-            "Watch your charges...",
+            "Looking at the rounds...",
             LiveMode.FirstBoxStatus,
             "GOD",
             LiveMode.FirstBoxStatus,
@@ -473,14 +473,14 @@ public class LiveModeTests
     [InlineData("RoundWon", 2, "Round 2 won. On to round 3.")]
     [InlineData("Died", null, "Shot down. The defibrillator will bring you back.")]
     [InlineData("Revived", null, "The defibrillator brought you back. Go through the door.")]
-    [InlineData("Door", 1, "Go through the door.")]
+    [InlineData("Door", 1, "Get yourself ready. Go through the door when you are.")]
     public void RoundNumbersAreOptional(string phase, int? round, string status) =>
         Assert.Equal(status, LiveMode.PhaseStatus(phase, round));
 
     [Fact]
     public void EveryPhaseSoundsLikeAFriendNotABot()
     {
-        string[] phases = ["Menu", "Door", "Pills", "Revived", "Seat", "Waiver", "Charges", "Items", "Loading",
+        string[] phases = ["Menu", "Door", "Pills", "Revived", "Seat", "Waiver", "Rounds", "Items", "Loading",
             "Reload", "FinalRound", "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing", "CashOut", "Savor", "Ending"];
         foreach (var phase in phases)
         foreach (int? round in new int?[] { null, 1 })
