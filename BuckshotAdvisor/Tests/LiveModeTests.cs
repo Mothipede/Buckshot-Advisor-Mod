@@ -20,6 +20,10 @@ public class LiveModeTests
         /// <summary>The waiver's status and name, as "status|name"; also recorded as the status.</summary>
         public List<string> Waiver { get; } = [];
         public void ShowWaiver(string status, string name) { Status.Add(status); Waiver.Add(status + "|" + name); }
+        public List<SoundCue> Cues { get; } = [];
+        public void PlayCue(SoundCue cue) => Cues.Add(cue);
+        public List<double> Volume { get; } = [];
+        public void SetVolume(double volume) => Volume.Add(volume);
     }
 
     [Fact]
@@ -212,6 +216,10 @@ public class LiveModeTests
             live.OnMessage(new PhaseMessage(phase));
             Assert.Equal(status, sink.Status[^1]);
         }
+        Assert.Equal([SoundCue.God], sink.Cues); // the hum, once
+
+        live.OnMessage(new VolumeMessage(0.6)); // the game's volume, for the sounds
+        Assert.Equal([0.6], sink.Volume);
 
         live.OnMessage(Load(1, 2));
         Assert.Equal("New load: 1 live, 2 blank.", sink.Status[^1]);
@@ -670,6 +678,7 @@ public class LiveModeTests
         live.OnMessage(PlayerTurn);
         live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0)); // 20%: lucky
         Assert.Equal("Lucky.", sink.Status[^1]);
+        Assert.Equal([SoundCue.Lucky], sink.Cues);
 
         live.OnMessage(PlayerTurn); // the next advice comes during the flash: it waits
         Assert.Single(sink.Advice);

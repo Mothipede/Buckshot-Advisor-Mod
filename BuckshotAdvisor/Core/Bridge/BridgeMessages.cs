@@ -29,6 +29,7 @@ public enum MedicineResult { Healed, Hurt }
 [JsonDerivedType(typeof(TurnMessage), "turn")]
 [JsonDerivedType(typeof(StateMessage), "state")]
 [JsonDerivedType(typeof(PhaseMessage), "phase")]
+[JsonDerivedType(typeof(VolumeMessage), "volume")]
 [JsonDerivedType(typeof(NameMessage), "name")]
 [JsonDerivedType(typeof(PicksMessage), "picks")]
 [JsonDerivedType(typeof(CheatMessage), "cheat")]
@@ -134,6 +135,12 @@ public sealed record CheatMessage(bool On) : BridgeMessage;
 /// again whenever the order changes (a load, a shell leaving, an inverter).
 /// </summary>
 public sealed record ShellsMessage(List<Shell> Order) : BridgeMessage;
+
+/// <summary>
+/// The game's own volume, 0 (muted) to 1 (full), from its master audio bus. Sent when the bridge
+/// connects and whenever the player changes it, so the overlay's sounds follow the game's volume.
+/// </summary>
+public sealed record VolumeMessage(double Level) : BridgeMessage;
 
 /// <summary>Reads and writes bridge messages as single JSON lines.</summary>
 public static class BridgeJson

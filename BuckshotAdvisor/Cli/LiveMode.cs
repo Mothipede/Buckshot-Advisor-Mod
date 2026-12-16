@@ -223,7 +223,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public void Attach(BridgeListener listener, IAdviceSink console)
     {
-        listener.Disconnected += () => { lock (_gate) ShowStatus(WaitingForGame); };
+        listener.Disconnected += () => { lock (_gate) { sink.SetVolume(0); ShowStatus(WaitingForGame); } };
         listener.BadLine += (_, error) => console.ShowStatus($"Skipped an unreadable game message ({error}).");
         listener.MessageReceived += OnMessage;
     }
@@ -247,6 +247,11 @@ public sealed class LiveMode(IAdviceSink sink)
 
     private void Handle(BridgeMessage message)
     {
+        if (message is VolumeMessage volume)
+        {
+            sink.SetVolume(volume.Level);
+            return;
+        }
         if (message is HelloMessage hello)
         {
             // "unsupported" means no singleplayer table: the main menu, or multiplayer. Forget the
@@ -286,6 +291,7 @@ public sealed class LiveMode(IAdviceSink sink)
                 if (phase.Phase == "Waiver") ShowWaiver(status);
                 else if (phase.Phase == "Items") ShowBox(status);
                 else ShowStatus(status);
+                if (phase.Phase == "God") sink.PlayCue(SoundCue.God);
                 // The round, the match or the load is over: so is its advice. Not while the dealer
                 // loads the shells just counted: their advice comes with the player's turn.
                 if (!KeepsTheLoad(phase.Phase)) _waitForLoad = true;
@@ -418,6 +424,7 @@ public sealed class LiveMode(IAdviceSink sink)
         _held.Clear();
         _lastAdvised = null;
         sink.ShowStatus(word);
+        sink.PlayCue(word is LuckyStatus or DealerUnluckyStatus ? SoundCue.Lucky : SoundCue.Unlucky);
         Schedule(FlashTime, () =>
         {
             lock (_gate)

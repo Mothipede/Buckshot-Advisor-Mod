@@ -32,6 +32,12 @@ public interface IAdviceSink
     /// shows that it is on; sinks with nothing to show for it can ignore it.
     /// </summary>
     void ShowCheat(bool on) { }
+
+    /// <summary>The game's volume, 0 to 1 (0 also while no game is connected): sounds follow it.</summary>
+    void SetVolume(double volume) { }
+
+    /// <summary>Plays one of the overlay's sounds; sinks without sound ignore it.</summary>
+    void PlayCue(SoundCue cue) { }
 }
 
 /// <summary>Sends to several sinks at once, e.g. the console and the overlay.</summary>
@@ -42,4 +48,6 @@ public sealed class MultiAdviceSink(params IAdviceSink[] sinks) : IAdviceSink
     public void ShowExplanations(IReadOnlyList<MoveExplanation> e) { foreach (var s in sinks) s.ShowExplanations(e); }
     public void ShowWaiver(string status, string name) { foreach (var s in sinks) s.ShowWaiver(status, name); }
     public void ShowCheat(bool on) { foreach (var s in sinks) s.ShowCheat(on); }
+    public void SetVolume(double volume) { foreach (var s in sinks) s.SetVolume(volume); }
+    public void PlayCue(SoundCue cue) { foreach (var s in sinks) s.PlayCue(cue); }
 }

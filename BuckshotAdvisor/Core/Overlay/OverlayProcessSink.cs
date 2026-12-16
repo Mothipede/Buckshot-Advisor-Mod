@@ -37,6 +37,7 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
     // explanations that go with it.
     private string? _lastMain, _lastExplain;
     private bool _cheat; // cheat mode as last sent; a reopened overlay is told when it's on
+    private double _volume; // the game's volume as last sent; a reopened overlay is told it too
 
     /// <summary>Why the overlay can't show anything right now, if it can't.</summary>
     public string? Problem { get; private set; }
@@ -177,6 +178,14 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
         Send(OverlayMessage.ForCheat(on));
     }
 
+    public void SetVolume(double volume)
+    {
+        lock (_gate) _volume = volume;
+        Send(OverlayMessage.ForVolume(volume));
+    }
+
+    public void PlayCue(SoundCue cue) => Send(OverlayMessage.ForCue(cue));
+
     /// <summary>
     /// Reopens an overlay that went away (not by Ctrl+Alt+Q) without waiting for the next update,
     /// showing what it showed before. Cheap when it's running; call it every second or two.
@@ -195,12 +204,13 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
                 Launch();
                 if (_stdin == null) return;
                 if (_cheat) Write(OverlayMessage.ForCheat(true).ToLine());
+                if (_volume > 0) Write(OverlayMessage.ForVolume(_volume).ToLine());
                 if (_lastMain != null) Write(_lastMain);
                 if (_lastExplain != null) Write(_lastExplain);
             }
             if (m == null || line == null) return;
             if (m.Type == OverlayMessage.ExplainType) _lastExplain = line;
-            else if (m.Type != OverlayMessage.CheatType) { _lastMain = line; _lastExplain = null; }
+            else if (m.Type is OverlayMessage.AdviceType or OverlayMessage.StatusType) { _lastMain = line; _lastExplain = null; }
             Write(line);
         }
     }
