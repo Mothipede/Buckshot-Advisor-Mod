@@ -84,7 +84,7 @@ var _medicine := {}           # message, hp_before, wait
 const PHASE_SECONDS := 0.25   # how often to look
 # The intro's phases, in the order they happen. Loading and Items share a rank: in a game that
 # starts with items, the briefcase comes out between "round starting" and the shells.
-const TABLE_PHASES := {"Door": 0, "Revived": 0, "Seat": 1, "Waiver": 2, "God": 2, "Loading": 3, "Items": 3, "Table": 4}
+const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Seat": 1, "Waiver": 2, "God": 2, "Loading": 3, "Items": 3, "Table": 4}
 const LAST_ROUND := 2         # PlayerData.currentBatchIndex of the third and final round
 # Once the match reaches one of these, only the phases listed may follow it at this table.
 const MATCH_NEXT := {
@@ -553,6 +553,7 @@ func _watch_turn() -> void:
 # --- the intro, step by step -------------------------------------------------------------------
 # Where the player is before the first load, read from what the game's own scripts switch on:
 #   Door     the restroom (IntroManager), until the backroom door has been used
+#   Pills    instead of Door while double or nothing's pills can still be taken (see _pills_offered)
 #   Seat     IntroManager.intbranch_backroomdoor was clickable and no longer is: walking in to the
 #            table, the dealer arriving
 #   Waiver   Signature (RoundManager.sign) offers the waiver (intrbranch_waiver clickable) or shows
@@ -612,7 +613,9 @@ func _table_phase(through_backroom_door: bool) -> String:
 		return "God" if _typed_name() == "god" else "Waiver"
 	if through_backroom_door:
 		return "Seat"
-	return "Revived" if _revived() else "Door"
+	if _revived():
+		return "Revived"
+	return "Pills" if _pills_offered() else "Door"
 
 
 # After the intro, checked in this order:
@@ -680,6 +683,16 @@ func _revived() -> bool:
 	var data = _rm.get("playerData")
 	return is_instance_valid(data) and data.get("playerEnteringFromDeath") == true \
 		and data.get("enteringFromTrueDeath") != true
+
+
+# Double or nothing is unlocked (IntroManager.allowingPills: the save's pills file exists, not after
+# a death), not taken yet (RoundManager.endless, set by Endless.SetupEndless), and the player is
+# still in the restroom (the camera hasn't left it through the bathroom door).
+func _pills_offered() -> bool:
+	if not is_instance_valid(_intro) or _intro.get("allowingPills") != true or _rm.get("endless") == true:
+		return false
+	var camera = _intro.get("animator_camera")
+	return camera is AnimationPlayer and camera.assigned_animation != "camera exit bathroom"
 
 
 func _backroom_door_open() -> bool:

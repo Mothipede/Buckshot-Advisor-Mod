@@ -132,6 +132,7 @@ public class LiveModeTests
         live.OnMessage(new HelloMessage(2, "singleplayer"));
         foreach (var (phase, status) in new[]
         {
+            ("Pills", "Take the pills to play double or nothing, or go through the door."),
             ("Door", "Go through the door."),
             ("Seat", "Walking to the table..."),
             ("Waiver", "Sign the waiver."),
@@ -441,7 +442,7 @@ public class LiveModeTests
     [Fact]
     public void EveryPhaseSoundsLikeAFriendNotABot()
     {
-        string[] phases = ["Menu", "Door", "Revived", "Seat", "Waiver", "Items", "Loading", "FinalRound",
+        string[] phases = ["Menu", "Door", "Pills", "Revived", "Seat", "Waiver", "Items", "Loading", "FinalRound",
             "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing", "CashOut", "Ending"];
         foreach (var phase in phases)
         foreach (int? round in new int?[] { null, 1 })

@@ -43,6 +43,7 @@ public sealed class LiveMode(IAdviceSink sink)
     {
         "Menu" => "Start a singleplayer game.",
         "Door" => "Go through the door.",
+        "Pills" => "Take the pills to play double or nothing, or go through the door.",
         "Revived" => round is { } n
             ? $"The defibrillator brought you back. Go through the door for another go at round {n}."
             : "The defibrillator brought you back. Go through the door.",
