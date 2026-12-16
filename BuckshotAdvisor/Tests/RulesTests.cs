@@ -239,4 +239,24 @@ public class ReloadModelTests
         var scary = StateDto.Parse("""{ "live": 0, "blank": 0, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "dealerItems": { "Handsaw": 2 } }""");
         Assert.True(Solver.Heuristic(scary) < Solver.Heuristic(calm));
     }
+
+    [Theory]
+    [InlineData(Item.Handcuffs)]
+    [InlineData(Item.Handsaw)]
+    [InlineData(Item.Beer)]
+    public void SpendingOneOfSeveralCopiesCostsLessThanSpendingTheOnlyOne(Item item)
+    {
+        double With(int n)
+        {
+            var s = new GameState { PlayerHp = 2, DealerHp = 3, MaxHp = 4 };
+            s.PlayerItems[(int)item] = n;
+            return Solver.Heuristic(s);
+        }
+
+        for (int n = 1; n < 4; n++)
+        {
+            Assert.True(With(n) > With(n - 1), $"{n} {item} should beat {n - 1}");
+            Assert.True(With(n + 1) - With(n) < With(n) - With(n - 1), $"copy {n + 1} of {item} should add less than copy {n}");
+        }
+    }
 }
