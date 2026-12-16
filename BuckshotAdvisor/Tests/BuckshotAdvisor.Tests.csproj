@@ -18,6 +18,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- The overlay targets Windows; its WinForms-free view logic is compiled in here to test it. -->
+  <ItemGroup>
+    <Compile Include="..\Overlay\PanelView.cs" Link="Overlay\PanelView.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\BuckshotAdvisor.csproj" />
   </ItemGroup>

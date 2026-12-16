@@ -31,6 +31,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private string _status = "Waiting for the game to start...";
     private Corner _corner = Corner.TopRight;
     private PanelView _view;
+    private readonly PanelViewLock _viewLock = new(); // GOD: plain compact panel, no buttons
     private IReadOnlyList<MoveExplanation> _explanations = [];
     private PanelImage? _panel;
 
@@ -84,6 +85,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         string key = OverlayMessage.ForAdvice(advice).ToLine();
         if (key == _shownKey) return;
         _shownKey = key;
+        _view = _viewLock.OnMessage(_view, null);
         _advice = advice;
         _explanations = [];
         Render(Animate.Change);
@@ -102,6 +104,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     public void ShowStatus(string message) => OnUi(() =>
     {
         if (_advice == null && message == _status && _panel != null) return; // already showing it
+        _view = _viewLock.OnMessage(_view, message);
         _shownKey = null;
         _advice = null;
         _explanations = [];
@@ -360,6 +363,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     private PanelButton? ButtonAt(Point p)
     {
+        if (_view.Locked) return null;
         if (_view.Minimized) return PanelButton.Minimize; // the whole tab opens it again
         foreach (var b in Enum.GetValues<PanelButton>())
         {

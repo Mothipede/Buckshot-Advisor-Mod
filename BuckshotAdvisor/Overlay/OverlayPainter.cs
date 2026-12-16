@@ -6,9 +6,6 @@ using BuckshotAdvisor.Core.Overlay;
 
 namespace BuckshotAdvisor.Overlay;
 
-/// <summary>What the panel is showing: compact or expanded advice, the info text, or the minimized tab.</summary>
-internal readonly record struct PanelView(bool Expanded = false, bool Info = false, bool Minimized = false);
-
 /// <summary>The panel's clickable buttons.</summary>
 internal enum PanelButton { Info, Expand, Minimize }
 
@@ -506,6 +503,7 @@ internal static class OverlayPainter
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         using var dim = new SolidBrush(t.Dim);
         g.DrawString(Caps(t, "Buckshot advisor"), font, dim, x, y);
+        if (view.Locked) return;
 
         using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         foreach (var (button, label, on) in new[] { (PanelButton.Info, "i", view.Info), (PanelButton.Expand, view.Expanded ? "^" : "v", view.Expanded), (PanelButton.Minimize, "_", false) })
