@@ -7,17 +7,17 @@ namespace BuckshotAdvisor.Overlay;
 internal readonly record struct PanelView(bool Expanded = false, bool Info = false, bool Minimized = false, bool Locked = false);
 
 /// <summary>
-/// Flash moments (GOD, and "Lucky." / "Unlucky." after an unlikely shot): while the status is
-/// exactly one of <see cref="FlashStatuses"/>, the panel is forced into the locked compact view;
-/// the next message puts back the view the player had chosen.
+/// The GOD moment: while the status is exactly one of <see cref="FlashStatuses"/>, the panel is
+/// forced into the locked compact view; the next message puts back the view the player had chosen.
+/// The luck flashes leave the panel and its buttons alone.
 /// No WinForms here, so the tests can use it.
 /// </summary>
 internal sealed class PanelViewLock
 {
     public const string GodStatus = "GOD";
 
-    /// <summary>The advisor's flash words (LiveMode.LuckyStatus / UnluckyStatus too).</summary>
-    public static readonly IReadOnlySet<string> FlashStatuses = new HashSet<string> { GodStatus, "Lucky.", "Unlucky." };
+    /// <summary>The statuses that lock the panel.</summary>
+    public static readonly IReadOnlySet<string> FlashStatuses = new HashSet<string> { GodStatus };
 
     private PanelView? _saved;
 

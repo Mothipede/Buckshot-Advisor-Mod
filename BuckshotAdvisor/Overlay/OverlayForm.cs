@@ -32,7 +32,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private string _status = "Waiting for the game to start...";
     private Corner _corner = Corner.TopRight;
     private PanelView _view;
-    private readonly PanelViewLock _viewLock = new(); // GOD, Lucky., Unlucky.: plain compact panel, no buttons
+    private readonly PanelViewLock _viewLock = new(); // GOD: plain compact panel, no buttons
     private IReadOnlyList<MoveExplanation> _explanations = [];
     private PanelImage? _panel;
 

@@ -531,14 +531,18 @@ public class LiveModeTests
         Assert.Equal(word, LiveMode.LuckFor(new ShotMessage(Side.Player, target, result, 0), chanceLive));
 
     [Fact]
-    public void TheDealersShotsAreNeverLuck() =>
-        Assert.Null(LiveMode.LuckFor(new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1), 0.1));
+    public void TheDealersUnlikelyShotsFlashToo()
+    {
+        Assert.Equal(LiveMode.DealerLuckyStatus, LiveMode.LuckFor(new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1), 0.1));
+        Assert.Equal(LiveMode.DealerUnluckyStatus, LiveMode.LuckFor(new ShotMessage(Side.Dealer, Side.Dealer, Shell.Live, 1), 0.2));
+        Assert.Null(LiveMode.LuckFor(new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1), 0.5));
+    }
 
     [Fact]
-    public void TheFlashWordsLockThePanelLikeGod()
+    public void OnlyGodLocksThePanel()
     {
-        Assert.Contains(LiveMode.LuckyStatus, PanelViewLock.FlashStatuses);
-        Assert.Contains(LiveMode.UnluckyStatus, PanelViewLock.FlashStatuses);
+        Assert.DoesNotContain(LiveMode.LuckyStatus, PanelViewLock.FlashStatuses);
+        Assert.DoesNotContain(LiveMode.DealerUnluckyStatus, PanelViewLock.FlashStatuses);
     }
 
     [Fact]

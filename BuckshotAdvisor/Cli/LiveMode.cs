@@ -80,9 +80,11 @@ public sealed class LiveMode(IAdviceSink sink)
     /// <summary>Phases that come after the load they belong to, so its advice is still to come.</summary>
     private static bool KeepsTheLoad(string phase) => phase is "Loading" or "Table";
 
-    /// <summary>Flashed for <see cref="FlashTime"/> after the player's shot went the unlikely way.</summary>
+    /// <summary>Flashed for <see cref="FlashTime"/> after a shot went the unlikely way.</summary>
     public const string LuckyStatus = "Lucky.";
     public const string UnluckyStatus = "Unlucky.";
+    public const string DealerLuckyStatus = "Dealer got lucky.";
+    public const string DealerUnluckyStatus = "Dealer got unlucky.";
 
     /// <summary>How unlikely the result of a shot must have been to earn a flash (3 in 10 or less).</summary>
     public const double FlashAtMost = 0.3;
@@ -97,18 +99,19 @@ public sealed class LiveMode(IAdviceSink sink)
         (delay, work) => Task.Delay(delay).ContinueWith(_ => work(), TaskScheduler.Default);
 
     /// <summary>
-    /// "Lucky." / "Unlucky." for a shot of the player's whose result had at most
-    /// <see cref="FlashAtMost"/> chance, from the chance the chambered shell was live just before it.
-    /// Good for the player: live at the dealer, blank at themselves.
+    /// "Lucky." / "Unlucky." (or "Dealer got ..." for his shots) for a shot whose result had at most
+    /// <see cref="FlashAtMost"/> chance, from the public chance the chambered shell was live just
+    /// before it. Good for the shooter: live at the other side, blank at themselves.
     /// </summary>
     public static string? LuckFor(ShotMessage shot, double chanceLive)
     {
-        if (shot.Shooter != Side.Player) return null;
         bool live = shot.Result == Shell.Live;
         double chance = live ? chanceLive : 1 - chanceLive;
         if (chance <= 0 || chance > FlashAtMost) return null; // 0: the shells don't add up
-        bool good = live == (shot.Target == Side.Dealer);
-        return good ? LuckyStatus : UnluckyStatus;
+        bool good = live == (shot.Target != shot.Shooter);
+        return shot.Shooter == Side.Player
+            ? good ? LuckyStatus : UnluckyStatus
+            : good ? DealerLuckyStatus : DealerUnluckyStatus;
     }
 
     /// <param name="overlay">Show advice in the separate overlay window.</param>

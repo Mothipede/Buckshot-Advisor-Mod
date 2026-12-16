@@ -36,11 +36,9 @@ public class PanelViewLockTests
     [Theory]
     [InlineData("Lucky.")]
     [InlineData("Unlucky.")]
-    public void LuckFlashesLockLikeGod(string word)
+    public void LuckFlashesLeaveThePanelAlone(string word)
     {
         var chosen = new PanelView(Expanded: true);
-        var viewLock = new PanelViewLock();
-        Assert.Equal(new PanelView(Locked: true), viewLock.OnMessage(chosen, word));
-        Assert.Equal(chosen, viewLock.OnMessage(new PanelView(Locked: true), "Dealer's turn..."));
+        Assert.Equal(chosen, new PanelViewLock().OnMessage(chosen, word));
     }
 }
