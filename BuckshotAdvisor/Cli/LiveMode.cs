@@ -31,6 +31,7 @@ public sealed class LiveMode(IAdviceSink sink)
     private int _flash;            // the flash on screen (0: none); a later one cancels its end
     private int _flashCount;
     private readonly List<Action> _held = []; // what comes during a flash, shown once it ends
+    private readonly MatchRecap _recap = new();
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
@@ -210,6 +211,7 @@ public sealed class LiveMode(IAdviceSink sink)
                 || (_afterRoundWon && phase.Phase is "FinalRound" or "Rounds");
             if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
             {
+                if (phase.Phase is "Lost" or "Ending" && _recap.Take() is { } recap) status += " " + recap;
                 ShowStatus(status);
                 // The round, the match or the load is over: so is its advice. Not while the dealer
                 // loads the shells just counted: their advice comes with the player's turn.
@@ -226,8 +228,13 @@ public sealed class LiveMode(IAdviceSink sink)
             ? LuckFor(shot, _tracker.State.ChanceCurrentLive())
             : null;
 
+        _recap.OnAction(message);
         _tracker.Apply(message);
-        if (luck != null && _tracker.IsReady) Flash(luck);
+        if (luck != null && _tracker.IsReady)
+        {
+            _recap.OnLuck(luck);
+            Flash(luck);
+        }
 
         switch (message)
         {
@@ -322,7 +329,9 @@ public sealed class LiveMode(IAdviceSink sink)
         var advice = Advice.From(state, moves, solver);
         Show(() => sink.ShowAdvice(advice));
         _lastAdvised = key; // only once it's really on screen, so a failure is retried
-        ExplainLater(state, Recommender.Rank(state, moves).Take(Advice.MaxOptions).ToArray(), key);
+        var ranked = Recommender.Rank(state, moves);
+        if (ranked.Count > 0) _recap.OnAdvice(ranked[0].Move);
+        ExplainLater(state, ranked.Take(Advice.MaxOptions).ToArray(), key);
     }
 
     /// <summary>Works out why each shown move scores what it does, and shows it if still current.</summary>

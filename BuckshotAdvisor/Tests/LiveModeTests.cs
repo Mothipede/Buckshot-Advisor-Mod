@@ -447,7 +447,8 @@ public class LiveModeTests
             "Double or nothing? Your call.",
             "Open the briefcase to take the cash.",
             "Savor it.",
-            "You made it out with the cash. Well played.",
+            "You made it out with the cash. Well played. Recap: you followed the advice on 1 of 1 moves. "
+                + "Lucky 0, unlucky 0. Dealer lucky 0, unlucky 0.",
             "Start a singleplayer game.",
         }, sink.Status);
         Assert.Single(sink.Advice);

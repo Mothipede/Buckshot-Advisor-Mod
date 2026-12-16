@@ -1,0 +1,64 @@
+using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Core.Bridge;
+
+namespace BuckshotAdvisor.Cli;
+
+/// <summary>
+/// Counts, over one match, how often the player's next action was the advised move's first step,
+/// and the lucky and unlucky breaks on both sides. <see cref="Take"/> words it and starts over.
+/// </summary>
+public sealed class MatchRecap
+{
+    private string[]? _expected; // the advised move's possible first steps, until the player acts
+    private int _advised, _followed, _lucky, _unlucky, _dealerLucky, _dealerUnlucky;
+
+    public void OnAdvice(Move move) => _expected = move switch
+    {
+        { Kind: MoveKind.UseItem } => [Step(move.Item)],
+        { WithCuffs: true, WithSaw: true } => [Step(Item.Handcuffs), Step(Item.Handsaw)],
+        { WithCuffs: true } => [Step(Item.Handcuffs)],
+        { WithSaw: true } => [Step(Item.Handsaw)],
+        _ => [Shot(move.Kind == MoveKind.ShootOpponent ? Side.Dealer : Side.Player)],
+    };
+
+    /// <summary>The player's first action after advice counts as followed or not.</summary>
+    public void OnAction(BridgeMessage message)
+    {
+        string? step = message switch
+        {
+            ShotMessage { Shooter: Side.Player } shot => Shot(shot.Target),
+            ItemMessage { By: Side.Player } item => Step(item.Item),
+            _ => null,
+        };
+        if (step == null || _expected == null) return;
+        _advised++;
+        if (_expected.Contains(step)) _followed++;
+        _expected = null;
+    }
+
+    public void OnLuck(string word)
+    {
+        switch (word)
+        {
+            case LiveMode.LuckyStatus: _lucky++; break;
+            case LiveMode.UnluckyStatus: _unlucky++; break;
+            case LiveMode.DealerLuckyStatus: _dealerLucky++; break;
+            case LiveMode.DealerUnluckyStatus: _dealerUnlucky++; break;
+        }
+    }
+
+    /// <summary>The recap line, or null when nothing was counted; either way the count starts over.</summary>
+    public string? Take()
+    {
+        string? recap = _advised == 0 && _lucky + _unlucky + _dealerLucky + _dealerUnlucky == 0
+            ? null
+            : $"Recap: you followed the advice on {_followed} of {_advised} moves. Lucky {_lucky}, unlucky {_unlucky}. "
+              + $"Dealer lucky {_dealerLucky}, unlucky {_dealerUnlucky}.";
+        _expected = null;
+        _advised = _followed = _lucky = _unlucky = _dealerLucky = _dealerUnlucky = 0;
+        return recap;
+    }
+
+    private static string Step(Item? item) => $"item:{item}";
+    private static string Shot(Side target) => $"shot:{target}";
+}
