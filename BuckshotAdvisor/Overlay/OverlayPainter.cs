@@ -68,12 +68,13 @@ internal static class OverlayPainter
     private readonly record struct Row(float Height, Action<Graphics, RectangleF> Draw);
 
     /// <summary>Paints whatever the window should show: the tab, the info view, the advice or a status line.</summary>
-    public static PanelImage Paint(Advice? advice, string status, IReadOnlyList<MoveExplanation> why, PanelView view, float scale, Effects fx = default)
+    /// <param name="waiverName">With a status: the name typed on the waiver so far, drawn in its slots under it.</param>
+    public static PanelImage Paint(Advice? advice, string status, IReadOnlyList<MoveExplanation> why, PanelView view, float scale, Effects fx = default, string? waiverName = null)
     {
         var t = Theme;
         if (view.Minimized) return PaintTab(t, scale);
         if (view.Info) return PaintInfo(view, t, scale, advice != null ? why : null);
-        return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale) : PaintStatus(status, view, t, scale, fx);
+        return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale) : PaintStatus(status, view, t, scale, fx, waiverName);
     }
 
     public static PanelImage PaintCard(AdviceCard c, PanelView view, OverlayTheme t, float scale)
@@ -113,14 +114,19 @@ internal static class OverlayPainter
     /// A message, wrapped onto as many lines as it needs. A short one ending in "..." gets three
     /// dots that hop in turn instead.
     /// </summary>
-    public static PanelImage PaintStatus(string status, PanelView view, OverlayTheme t, float scale, Effects fx = default)
+    public static PanelImage PaintStatus(string status, PanelView view, OverlayTheme t, float scale, Effects fx = default, string? waiverName = null)
     {
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
         if (status.EndsWith('…')) status = status[..^1] + "...";
         bool dots = HasWaitingDots(status);
         string text = Shout(t, dots ? status[..^3] : status);
-        if (!dots) return Compose([Paragraph(text, fonts.Body, t.Text, inner)], view, PanelWidth, t, scale);
+        if (!dots)
+        {
+            var plain = new List<Row> { Paragraph(text, fonts.Body, t.Text, inner) };
+            if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale)); }
+            return Compose(plain, view, PanelWidth, t, scale);
+        }
 
         // Wrapped by hand so the dots can hop at the end of the last line.
         var font = fonts.Body;
@@ -141,7 +147,48 @@ internal static class OverlayPainter
                 g.DrawString(".", font, brush, x + i * step, r.Y - hop);
             }
         }));
+        if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale)); }
         return Compose(rows, view, PanelWidth, t, scale);
+    }
+
+    /// <summary>
+    /// The waiver's name slots (<see cref="AdviceText.WaiverNameSlots"/>), filled with the letters
+    /// typed in the game so far in a typewriter face, like the waiver's own print. The next slot to
+    /// fill has a bright underline, like the machine's marker.
+    /// </summary>
+    private static Row WaiverRow(string name, OverlayTheme t, float scale)
+    {
+        float cell = 24 * scale, gap = 6 * scale, line = 2 * scale;
+        float letterH = 26 * scale, h = letterH + line + 4 * scale;
+        string slots = AdviceText.WaiverSlots(name);
+        int next = slots.TrimEnd().Length;
+        return new(h, (g, r) =>
+        {
+            using var font = TypewriterFont(22 * scale);
+            using var ink = new SolidBrush(t.Text);
+            using var empty = new SolidBrush(t.ChargeOff);
+            using var marker = new SolidBrush(t.Text);
+            using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Far };
+            for (int i = 0; i < slots.Length; i++)
+            {
+                float x = r.X + i * (cell + gap);
+                if (slots[i] != ' ')
+                    g.DrawString(slots[i].ToString(), font, ink, new RectangleF(x - gap / 2, r.Y, cell + gap, letterH), center);
+                g.FillRectangle(i == next ? marker : slots[i] != ' ' ? ink : empty, x, r.Y + letterH + 1 * scale, cell, line);
+            }
+        });
+    }
+
+    /// <summary>Courier New, or Consolas, for the waiver's letters only; the rest keeps the theme's font.</summary>
+    private static Font TypewriterFont(float px)
+    {
+        foreach (string family in new[] { "Courier New", "Consolas" })
+        {
+            var font = new Font(family, px, FontStyle.Bold, GraphicsUnit.Pixel);
+            if (font.Name == family) return font;
+            font.Dispose();
+        }
+        return new Font(FontFamily.GenericMonospace, px, FontStyle.Bold, GraphicsUnit.Pixel);
     }
 
     private static float MeasureWidth(string text, Font font)

@@ -32,6 +32,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private Advice? _advice;
     private string? _shownKey; // the advice on screen, as sent: the same again isn't replayed
     private string _status = "Waiting for the game to start...";
+    private string? _waiverName; // with the status: the name typed on the waiver, drawn in its slots
     private Corner _corner = Corner.TopRight;
     private PanelView _view;
     private readonly PanelViewLock _viewLock = new(); // GOD: plain compact panel, no buttons
@@ -108,15 +109,24 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_view.Info) Render(Animate.Change);
     });
 
-    public void ShowStatus(string message) => OnUi(() =>
+    public void ShowStatus(string message) => ShowStatus(message, null);
+
+    /// <summary>The waiver's status with the name typed so far in its slots.</summary>
+    public void ShowWaiver(string status, string name) => ShowStatus(status, name);
+
+    private void ShowStatus(string message, string? waiverName) => OnUi(() =>
     {
-        if (_advice == null && message == _status && _panel != null) return; // already showing it
+        bool sameStatus = _advice == null && message == _status && _panel != null;
+        if (sameStatus && waiverName == _waiverName) return; // already showing it
+        // A letter typed on the waiver lands in its slot at once, like a key strike: no print-in.
+        bool typing = sameStatus && waiverName != null && _waiverName != null;
         _view = _viewLock.OnMessage(_view, message);
         _shownKey = null;
         _advice = null;
         _explanations = [];
         _status = message;
-        Render(Animate.Change);
+        _waiverName = waiverName;
+        Render(typing ? Animate.None : Animate.Change);
     });
 
     /// <summary>Acts on one message from the advisor.</summary>
@@ -125,7 +135,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         switch (m.Type)
         {
             case OverlayMessage.AdviceType when m.Advice != null: ShowAdvice(m.Advice); break;
-            case OverlayMessage.StatusType: ShowStatus(m.Status ?? ""); break;
+            case OverlayMessage.StatusType: ShowStatus(m.Status ?? "", m.Name); break;
             case OverlayMessage.ExplainType when m.Explanations != null: ShowExplanations(m.Explanations); break;
             case OverlayMessage.QuitType: CloseSoon(); break;
         }
@@ -178,7 +188,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         _panel?.Dispose();
         if (!_view.Info) _scroll = 0; // only the info view keeps its place while it updates
-        _panel = OverlayPainter.Paint(_advice, _status, _explanations, _view, DpiScale, new Effects(_clock.Elapsed.TotalSeconds));
+        _panel = OverlayPainter.Paint(_advice, _status, _explanations, _view, DpiScale, new Effects(_clock.Elapsed.TotalSeconds), _waiverName);
     }
 
     /// <summary>
