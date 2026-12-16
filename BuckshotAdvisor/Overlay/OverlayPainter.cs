@@ -120,12 +120,17 @@ internal static class OverlayPainter
     {
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
-        bool dots = HasWaitingDots(status) && FitsOnOneLine(Shout(t, status[..^3] + "..."), fonts.Body, inner);
+        if (status.EndsWith('…')) status = status[..^1] + "...";
+        bool dots = HasWaitingDots(status);
         string text = Shout(t, dots ? status[..^3] : status);
         if (!dots) return Compose([Paragraph(text, fonts.Body, t.Text, inner)], view, PanelWidth, t, scale);
 
+        // Wrapped by hand so the dots can hop at the end of the last line.
         var font = fonts.Body;
-        var row = new Row(font.GetHeight(96f), (g, r) =>
+        var lines = WrapLines(text, font, inner - 4 * MeasureWidth(".", font));
+        var rows = lines.SkipLast(1).Select(l => TextRow(l, font, t.Text)).ToList();
+        text = lines[^1];
+        rows.Add(new Row(font.GetHeight(96f), (g, r) =>
         {
             using var brush = new SolidBrush(t.Text);
             g.DrawString(text, font, brush, r, OneLine);
@@ -138,20 +143,36 @@ internal static class OverlayPainter
                 float hop = phase is > 0 and < 0.3 ? (float)Math.Sin(phase / 0.3 * Math.PI) * 4 * scale : 0;
                 g.DrawString(".", font, brush, x + i * step, r.Y - hop);
             }
-        });
-        return Compose([row], view, PanelWidth, t, scale);
+        }));
+        return Compose(rows, view, PanelWidth, t, scale);
+    }
+
+    private static float MeasureWidth(string text, Font font)
+    {
+        using var measure = Measurer();
+        return measure.MeasureString(text, font).Width;
+    }
+
+    /// <summary>Greedy word wrap: as many words per line as fit in <paramref name="width"/>.</summary>
+    private static List<string> WrapLines(string text, Font font, float width)
+    {
+        var lines = new List<string>();
+        string line = "";
+        foreach (string word in text.Split(' '))
+        {
+            string tryLine = line.Length == 0 ? word : line + " " + word;
+            if (line.Length > 0 && MeasureWidth(tryLine, font) > width) { lines.Add(line); line = word; }
+            else line = tryLine;
+        }
+        lines.Add(line);
+        return lines;
     }
 
     private static string Shout(OverlayTheme t, string text) => t.Capitals ? "> " + text.ToUpperInvariant() : text;
 
-    private static bool FitsOnOneLine(string text, Font font, float width)
-    {
-        using var measure = Measurer();
-        return measure.MeasureString(text, font).Width <= width;
-    }
-
     /// <summary>True when a status ends in "..." and so gets the animated dots.</summary>
-    public static bool HasWaitingDots(string status) => status.EndsWith("...", StringComparison.Ordinal) && status.Length > 3;
+    public static bool HasWaitingDots(string status) =>
+        (status.EndsWith("...", StringComparison.Ordinal) && status.Length > 3) || (status.EndsWith('…') && status.Length > 1);
 
     /// <summary>
     /// The info view: why each move of the current advice gets its win chance (when the explanations
