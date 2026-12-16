@@ -41,6 +41,24 @@ public class TieBreakTests
     }
 
     [Fact]
+    public void AKnownBlankSaysEitherShotOnlyWhenTheTurnDoesNotMatter()
+    {
+        var s = State(1, 1);
+        s.Known[0] = ShellKnowledge.Blank;
+        var same = BuckshotAdvisor.Core.Overlay.Advice.From(s, [
+            Value(new Move(MoveKind.ShootOpponent), 1),
+            Value(new Move(MoveKind.ShootSelf), 1),
+        ], depth: 2, exact: true);
+        Assert.Equal("Shoot yourself / the dealer", same.Options[0].Move);
+
+        var keepTurn = BuckshotAdvisor.Core.Overlay.Advice.From(s, [
+            Value(new Move(MoveKind.ShootSelf), 0.7),
+            Value(new Move(MoveKind.ShootOpponent), 0.5),
+        ], depth: 2, exact: true);
+        Assert.Equal("Shoot yourself", keepTurn.Options[0].Move);
+    }
+
+    [Fact]
     public void CigarettesGoFirstOnANearTieOnly()
     {
         var s = State(2, 2, hp: 2);

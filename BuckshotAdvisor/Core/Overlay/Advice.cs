@@ -42,20 +42,29 @@ public sealed record Advice
 
     [JsonIgnore] public AdviceOption? Best => Options.Count > 0 ? Options[0] : null;
 
-    /// <summary>The player's last shell is a known blank: who they shoot makes no difference.</summary>
-    private static bool LastBlank(GameState s, Move m) =>
-        s.Turn == Side.Player && s.Remaining == 1 && s.ChanceCurrentLive() == 0
-        && m is { Kind: MoveKind.ShootSelf or MoveKind.ShootOpponent, WithSaw: false, WithCuffs: false };
+    /// <summary>
+    /// A known blank where who the player shoots makes no difference: the last shell, or shooting
+    /// yourself and the dealer score the same (the turn doesn't matter, e.g. he is cuffed).
+    /// </summary>
+    private static bool EitherShot(GameState s, IReadOnlyList<MoveValue> ranked, Move m)
+    {
+        if (s.Turn != Side.Player || s.ChanceCurrentLive() != 0
+            || m is not { Kind: MoveKind.ShootSelf or MoveKind.ShootOpponent, WithSaw: false, WithCuffs: false }) return false;
+        if (s.Remaining == 1) return true;
+        double? Plain(MoveKind k) => ranked.Where(v => v.Move == new Move(k)).Select(v => (double?)v.WinChance).FirstOrDefault();
+        return Plain(MoveKind.ShootSelf) is double self && Plain(MoveKind.ShootOpponent) is double dealer && Math.Abs(self - dealer) < 1e-9;
+    }
 
     /// <summary>Builds the overlay's view of a solved position, in the order <see cref="Recommender"/> advises.</summary>
     public static Advice From(GameState state, IReadOnlyList<MoveValue> moves, int depth, bool exact)
     {
         state.Normalize();
+        var ranked = Recommender.Rank(state, moves);
         return new Advice
         {
             Turn = state.Turn,
-            Options = Recommender.Rank(state, moves).Take(MaxOptions)
-                .Select(m => new AdviceOption(LastBlank(state, m.Move) ? "Shoot yourself / the dealer"
+            Options = ranked.Take(MaxOptions)
+                .Select(m => new AdviceOption(EitherShot(state, ranked, m.Move) ? "Shoot yourself / the dealer"
                     : Recommender.Describe(m.Move, state.Turn), m.WinChance)).DistinctBy(o => o.Move).ToArray(),
             ChanceLive = state.ChanceCurrentLive(),
             Live = state.Live,
