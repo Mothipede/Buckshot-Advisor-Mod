@@ -19,7 +19,7 @@ public class InfoBloomTests
         Assert.Equal(1f, bloom.Amount(Peak), 3);
         Assert.Equal(0, bloom.Amount(InfoBloom.DelayMs + InfoBloom.PulseMs + InfoBloom.PauseMs / 2)); // resting
         Assert.Equal(1f, bloom.Amount(Peak + 5 * Cycle), 3); // still going until clicked
-        Assert.True(bloom.Active(End));
+        Assert.True(bloom.Active);
     }
 
     [Fact]
@@ -28,10 +28,10 @@ public class InfoBloomTests
         var bloom = new InfoBloom();
         bloom.OnAdvice("Shoot the dealer", now: 0, quiet: true);
         bloom.OnAdvice("Shoot the dealer", now: End);
-        Assert.False(bloom.Active(End + Peak));
+        Assert.False(bloom.Active);
 
         bloom.OnAdvice("Use Beer", now: End);
-        Assert.True(bloom.Active(End + Peak));
+        Assert.True(bloom.Active);
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public class InfoBloomTests
         var bloom = new InfoBloom();
         bloom.OnAdvice("Shoot yourself", now: 0);
         bloom.Stop();
-        Assert.False(bloom.Active(Peak));
+        Assert.False(bloom.Active);
         Assert.Equal(0, bloom.Amount(Peak));
     }
 
@@ -49,9 +49,9 @@ public class InfoBloomTests
     {
         var bloom = new InfoBloom();
         bloom.OnAdvice("Shoot yourself", now: 0, quiet: true);
-        Assert.False(bloom.Active(Peak));
+        Assert.False(bloom.Active);
 
         bloom.OnAdvice("Shoot yourself", now: End); // back on the advice, same move: nothing new
-        Assert.False(bloom.Active(End + Peak));
+        Assert.False(bloom.Active);
     }
 }

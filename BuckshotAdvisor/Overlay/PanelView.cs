@@ -56,12 +56,12 @@ internal sealed class InfoBloom
     /// <summary>The player clicked the button: no need to point at it any more.</summary>
     public void Stop() => _start = -1;
 
-    public bool Active(long now) => _start >= 0;
+    public bool Active => _start >= 0;
 
     /// <summary>How strongly it blooms right now, 0 to 1: each pulse swells and fades smoothly.</summary>
     public float Amount(long now)
     {
-        if (!Active(now)) return 0;
+        if (!Active) return 0;
         long t = now - _start - DelayMs;
         if (t < 0) return 0;
         long c = t % (PulseMs + PauseMs);

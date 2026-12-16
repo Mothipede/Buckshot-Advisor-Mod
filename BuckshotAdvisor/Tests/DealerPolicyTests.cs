@@ -29,7 +29,7 @@ public class DealerPolicyTests
     {
         var s = DealerTurn(live, blank);
         s.DoubleOrNothing = true;
-        var (p, m) = Assert.Single(DealerPolicy.Choose(s));
+        var (_, m) = Assert.Single(DealerPolicy.Choose(s));
         Assert.Equal(expected, m.Kind);
     }
 

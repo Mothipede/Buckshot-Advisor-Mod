@@ -8,7 +8,7 @@ public sealed record AdviceOption(string Move, double WinChance);
 /// <summary>
 /// Everything the overlay draws for one position: the recommended move, its win chance, the next
 /// best options and what is known about the shells. Built from the solver's output with
-/// <see cref="From"/>; plain data so it can cross a process boundary as one JSON line.
+/// <see cref="From(GameState, IReadOnlyList{MoveValue}, int, bool)"/>; plain data so it can cross a process boundary as one JSON line.
 /// </summary>
 public sealed record Advice
 {

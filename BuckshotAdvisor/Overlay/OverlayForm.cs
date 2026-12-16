@@ -22,7 +22,7 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// cut to fit and scrolls with the mouse wheel under a fixed title bar; the text is never shrunk.
 /// Its buttons (info, expand, minimize to a small tab) can be clicked without taking focus from the game; everything
 /// else is on global hotkeys. <see cref="ShowAdvice"/>,
-/// <see cref="ShowStatus"/> and <see cref="Post"/> may be called from any thread.
+/// <see cref="ShowStatus(string)"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
 internal sealed class OverlayForm : Form, IAdviceSink
 {
@@ -224,7 +224,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         float scanBar = (float)(seconds / ScanBarSeconds % 1.0);
 
         long now = _clock.ElapsedMilliseconds;
-        bool infoBloom = _infoBloom.Active(now) && !_view.Info && !_view.Locked && !_view.Minimized;
+        bool infoBloom = _infoBloom.Active && !_view.Info && !_view.Locked && !_view.Minimized;
         using (var frame = ComposeFrame(Size.Round(_shownSize), reveal, bloom, scanBar, infoBloom ? _infoBloom.Amount(now) : 0))
             Present(frame, CornerPosition(frame.Size));
 
