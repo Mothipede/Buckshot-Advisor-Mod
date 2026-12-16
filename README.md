@@ -148,17 +148,22 @@ with `--no-autostart` and:
 3. Until the first load it walks you through the intro, one step at a time: "Start a singleplayer
    game.", "Go through the door." (or, once double or nothing is unlocked, "Take the pills to
    play double or nothing, or go through the door."), "Walking to the table...", "Sign the
-   waiver." (first game only), then "The dealer is loading the shotgun..." (or "New items. Take
-   yours from the box.").
-4. As soon as the dealer loads the shotgun the advisor prints the counts and your best first move,
-   and again on each of your turns (and after each item you use).
-5. Between loads and rounds it says what is happening instead of keeping old advice: "Round 1 won.
-   On to round 2.", the final round's no-healing rule, being shot down and brought back, "You beat
-   the dealer. Nice.", double or nothing, the cash and the way back to the menu.
+   waiver." (first game only), "Watch your charges..." while the health counter is set up, and
+   "New items. Take yours from the box." when the box comes out.
+4. When the shells are shown it prints the counts, then "The dealer is loading the shotgun...",
+   and once the shotgun is back on the table your best first move. Then again on each of your
+   turns (and after each item you use).
+5. Between loads and rounds it says what is happening instead of keeping old advice: "Out of
+   shells. A new load is coming...", "Round 1 won. On to round 2.", the final round's no-healing
+   rule, being shot down and brought back, "You beat the dealer. Nice.", double or nothing, the
+   cash and the way back to the menu.
 
 When moves are within one point of each other and you hold a magnifying glass or burner phone that
 would tell you something, the advice is to look first ("Use Magnifying Glass, then decide"). Looking
 costs nothing and is worth no more later.
+
+When one of your shots goes the unlikely way (a 3 in 10 chance or less), the overlay flashes
+"Lucky." or "Unlucky." for two seconds, then shows what came next.
 
 To stop, press Ctrl+Alt+Q (or Ctrl+C in the advisor's window). Back at the main menu it shows
 "Start a singleplayer game." again and picks up the next game.

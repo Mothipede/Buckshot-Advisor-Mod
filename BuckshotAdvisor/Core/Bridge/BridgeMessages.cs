@@ -37,9 +37,12 @@ public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 
 /// <summary>
 /// Where the player is, sent when it changes and again after a reconnect. The intro: "Menu",
-/// "Door" ("Pills" while double or nothing can be picked; "Revived" after dying), "Seat", "Waiver" ("God" while the typed name is GOD), "Loading", "Items", then "Table" once the
-/// shells are out. The match: "Table", "Loading", "Items", "FinalRound", "RoundWon", "Died",
-/// "Lost", "Won", "DoubleOrNothing", "CashOut", "Ending".
+/// "Door" ("Pills" while double or nothing can be picked; "Revived" after dying), "Seat", "Waiver"
+/// ("God" while the typed name is GOD), "Charges" (the health counter is set up), "Items", then,
+/// after the load message, "Loading" (the dealer loads the shells shown) and "Table" (the shotgun
+/// is back for the player's turn). The match: "Table", "Reload" (the gun ran dry), "Charges",
+/// "Items", "Loading", "FinalRound", "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing",
+/// "CashOut", "Savor" (the camera on the cash), "Ending".
 /// Round is the round on the game's indicator (1-3), only for phases that name one
 /// ("RoundWon", "Died", "Revived"). Not part of the load replay, and it also comes after an
 /// "unsupported" hello (the main menu). Names this version doesn't know are ignored.

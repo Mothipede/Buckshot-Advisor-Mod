@@ -28,6 +28,9 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _waitForLoad;     // a phase is on screen: whatever advice was current is stale
     private bool _matchEnded;      // its status stays up while the game changes scenes
     private bool _afterRoundWon;   // the next item box is the first of a new round
+    private int _flash;            // the flash on screen (0: none); a later one cancels its end
+    private int _flashCount;
+    private readonly List<Action> _held = []; // what comes during a flash, shown once it ends
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
@@ -50,8 +53,10 @@ public sealed class LiveMode(IAdviceSink sink)
         "Seat" => "Walking to the table...",
         "Waiver" => "Sign the waiver.",
         "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
+        "Charges" => "Watch your charges...",
         "Items" => "New items. Take yours from the box.",
         "Loading" => "The dealer is loading the shotgun...",
+        "Reload" => "Out of shells. A new load is coming...",
         "FinalRound" => "Final round. At 2 health or less the defibrillator is cut: no more healing.",
         "RoundWon" => round is { } n and >= 1 and <= 2
             ? $"Round {n} won. On to round {n + 1}."
@@ -63,12 +68,47 @@ public sealed class LiveMode(IAdviceSink sink)
         "Won" => "You beat the dealer. Nice.",
         "DoubleOrNothing" => "Double or nothing? Your call.",
         "CashOut" => "Open the briefcase to take the cash.",
+        "Savor" => "Savor it.",
         "Ending" => "You made it out with the cash. Well played.",
         _ => null,
     };
 
     /// <summary>Phases after which the game changes scene: their status stays up meanwhile.</summary>
     private static bool EndsTheMatch(string phase) => phase is "Died" or "Lost" or "Ending";
+
+    /// <summary>Phases that come after the load they belong to, so its advice is still to come.</summary>
+    private static bool KeepsTheLoad(string phase) => phase is "Loading" or "Table";
+
+    /// <summary>Flashed for <see cref="FlashTime"/> after the player's shot went the unlikely way.</summary>
+    public const string LuckyStatus = "Lucky.";
+    public const string UnluckyStatus = "Unlucky.";
+
+    /// <summary>How unlikely the result of a shot must have been to earn a flash (3 in 10 or less).</summary>
+    public const double FlashAtMost = 0.3;
+
+    public static readonly TimeSpan FlashTime = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Runs <c>work</c> after a delay, off the listener's thread (the end of a flash). Tests swap
+    /// in one they trigger themselves.
+    /// </summary>
+    public Action<TimeSpan, Action> Schedule { get; init; } =
+        (delay, work) => Task.Delay(delay).ContinueWith(_ => work(), TaskScheduler.Default);
+
+    /// <summary>
+    /// "Lucky." / "Unlucky." for a shot of the player's whose result had at most
+    /// <see cref="FlashAtMost"/> chance, from the chance the chambered shell was live just before it.
+    /// Good for the player: live at the dealer, blank at themselves.
+    /// </summary>
+    public static string? LuckFor(ShotMessage shot, double chanceLive)
+    {
+        if (shot.Shooter != Side.Player) return null;
+        bool live = shot.Result == Shell.Live;
+        double chance = live ? chanceLive : 1 - chanceLive;
+        if (chance <= 0 || chance > FlashAtMost) return null; // 0: the shells don't add up
+        bool good = live == (shot.Target == Side.Dealer);
+        return good ? LuckyStatus : UnluckyStatus;
+    }
 
     /// <param name="overlay">Show advice in the separate overlay window.</param>
     public static async Task<int> RunAsync(int port, bool overlay)
@@ -114,7 +154,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public void Attach(BridgeListener listener, IAdviceSink console)
     {
-        listener.Disconnected += () => sink.ShowStatus(WaitingForGame);
+        listener.Disconnected += () => { lock (_gate) ShowStatus(WaitingForGame); };
         listener.BadLine += (_, error) => console.ShowStatus($"Skipped an unreadable game message ({error}).");
         listener.MessageReceived += OnMessage;
     }
@@ -131,7 +171,7 @@ public sealed class LiveMode(IAdviceSink sink)
             catch (Exception e)
             {
                 // A bug in here must not take the listener down with it.
-                sink.ShowStatus($"Error reading the game ({message.GetType().Name}: {e.Message}).");
+                ShowStatus($"Error reading the game ({message.GetType().Name}: {e.Message}).");
             }
         }
     }
@@ -160,31 +200,38 @@ public sealed class LiveMode(IAdviceSink sink)
         {
             // Checked before the "unsupported" gate: the first step happens on the main menu.
             // The first box of a new round gets its own words; later boxes are "new items". The
-            // last round's warning comes between the win and its box.
+            // last round's warning and the health counter come between the win and its box.
             bool firstBox = _afterRoundWon && phase.Phase is "Items" or "God";
             _afterRoundWon = phase.Phase == "RoundWon" || firstBox
-                || (_afterRoundWon && phase.Phase == "FinalRound");
+                || (_afterRoundWon && phase.Phase is "FinalRound" or "Charges");
             if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
             {
                 ShowStatus(status);
-                _waitForLoad = true; // the round, the match or the load is over: so is its advice
+                // The round, the match or the load is over: so is its advice. Not while the dealer
+                // loads the shells just counted: their advice comes with the player's turn.
+                if (!KeepsTheLoad(phase.Phase)) _waitForLoad = true;
                 _matchEnded = EndsTheMatch(phase.Phase);
             }
             return;
         }
         if (!_atTable) return;
 
+        // The odds the player shot at, before the shot is counted. Not InPlay(): the new health of
+        // a killing shot comes before it.
+        string? luck = message is ShotMessage shot && !_waitForLoad && _tracker.IsReady && _tracker.State.Remaining > 0
+            ? LuckFor(shot, _tracker.State.ChanceCurrentLive())
+            : null;
+
         _tracker.Apply(message);
+        if (luck != null && _tracker.IsReady) Flash(luck);
 
         switch (message)
         {
             case LoadMessage load:
                 _waitForLoad = false;
                 _matchEnded = false;
+                // The advice waits for the player's turn: the dealer loads these shells first.
                 ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
-                // The player always acts first after a load, so advise now rather than relying on
-                // the turn signal alone; the turn signal that follows won't repeat the same advice.
-                ShowAdvice();
                 break;
             case TurnMessage { Side: Side.Player }:
                 ShowAdvice();
@@ -213,7 +260,45 @@ public sealed class LiveMode(IAdviceSink sink)
     private void ShowStatus(string status)
     {
         _lastAdvised = null;
-        sink.ShowStatus(status);
+        Show(() => sink.ShowStatus(status));
+    }
+
+    /// <summary>
+    /// Puts something on the panel: in place of what is there, or added to it (the reasons for the
+    /// advice). During a flash it waits for the flash to end.
+    /// </summary>
+    private void Show(Action show, bool adds = false)
+    {
+        if (_flash == 0)
+        {
+            show();
+            return;
+        }
+        if (!adds) _held.Clear();
+        _held.Add(show);
+    }
+
+    /// <summary>
+    /// Shows <paramref name="word"/> for <see cref="FlashTime"/> at least, then whatever came
+    /// meanwhile. The advice before it was for the shell just fired: it doesn't come back.
+    /// </summary>
+    private void Flash(string word)
+    {
+        int flash = ++_flashCount;
+        _flash = flash;
+        _held.Clear();
+        _lastAdvised = null;
+        sink.ShowStatus(word);
+        Schedule(FlashTime, () =>
+        {
+            lock (_gate)
+            {
+                if (_flash != flash) return; // a later flash ends itself
+                _flash = 0;
+                foreach (var show in _held) show();
+                _held.Clear();
+            }
+        });
     }
 
     private void ShowAdvice()
@@ -230,7 +315,8 @@ public sealed class LiveMode(IAdviceSink sink)
 
         var solver = new Solver();
         var moves = solver.Analyze(state, SolveBudgetMs);
-        sink.ShowAdvice(Advice.From(state, moves, solver));
+        var advice = Advice.From(state, moves, solver);
+        Show(() => sink.ShowAdvice(advice));
         _lastAdvised = key; // only once it's really on screen, so a failure is retried
         ExplainLater(state, Recommender.Rank(state, moves).Take(Advice.MaxOptions).ToArray(), key);
     }
@@ -245,7 +331,7 @@ public sealed class LiveMode(IAdviceSink sink)
                 Explainer.ExplainTop(state, new Solver(), shown, shown.Count, ExplainBudgetMs), state.Turn);
             lock (_gate)
             {
-                if (_lastAdvised == key) sink.ShowExplanations(why); // otherwise the game has moved on
+                if (_lastAdvised == key) Show(() => sink.ShowExplanations(why), adds: true); // otherwise the game has moved on
             }
         }
         catch (Exception)
