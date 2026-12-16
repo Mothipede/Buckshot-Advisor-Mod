@@ -42,7 +42,7 @@ public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 /// after the load message, "Loading" (the dealer loads the shells shown) and "Table" (the shotgun
 /// is back for the player's turn). The match: "Table", "Reload" (the gun ran dry), "Charges",
 /// "Items", "Loading", "FinalRound", "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing",
-/// "CashOut", "Ending".
+/// "CashOut", "Savor" (the camera on the cash), "Ending".
 /// Round is the round on the game's indicator (1-3), only for phases that name one
 /// ("RoundWon", "Died", "Revived"). Not part of the load replay, and it also comes after an
 /// "unsupported" hello (the main menu). Names this version doesn't know are ignored.

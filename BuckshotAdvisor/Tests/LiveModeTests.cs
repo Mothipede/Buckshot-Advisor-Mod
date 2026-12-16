@@ -426,6 +426,7 @@ public class LiveModeTests
             PlayerTurn,
             new PhaseMessage("DoubleOrNothing"),
             new PhaseMessage("CashOut"),
+            new PhaseMessage("Savor"),
             new PhaseMessage("Ending"),
             new HelloMessage(2, "unsupported"),
             new PhaseMessage("Menu"));
@@ -439,6 +440,7 @@ public class LiveModeTests
             "You beat the dealer. Nice.",
             "Double or nothing? Your call.",
             "Open the briefcase to take the cash.",
+            "Savor it.",
             "You made it out with the cash. Well played.",
             "Start a singleplayer game.",
         }, sink.Status);
@@ -473,7 +475,7 @@ public class LiveModeTests
     public void EveryPhaseSoundsLikeAFriendNotABot()
     {
         string[] phases = ["Menu", "Door", "Pills", "Revived", "Seat", "Waiver", "Charges", "Items", "Loading",
-            "Reload", "FinalRound", "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing", "CashOut", "Ending"];
+            "Reload", "FinalRound", "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing", "CashOut", "Savor", "Ending"];
         foreach (var phase in phases)
         foreach (int? round in new int?[] { null, 1 })
         {

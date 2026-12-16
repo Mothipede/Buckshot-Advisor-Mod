@@ -65,6 +65,7 @@ public sealed class LiveMode(IAdviceSink sink)
         "Won" => "You beat the dealer. Nice.",
         "DoubleOrNothing" => "Double or nothing? Your call.",
         "CashOut" => "Open the briefcase to take the cash.",
+        "Savor" => "Savor it.",
         "Ending" => "You made it out with the cash. Well played.",
         _ => null,
     };

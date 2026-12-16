@@ -92,9 +92,10 @@ const MATCH_NEXT := {
 	# away from the counter: hold the win until the counter, the box or the shells.
 	"RoundWon": ["FinalRound", "Charges", "Items", "God", "Loading", "Table"],
 	"FinalRound": ["Charges", "Items", "God", "Loading", "Table"],
-	"Won": ["DoubleOrNothing", "CashOut", "Ending"],
-	"DoubleOrNothing": ["Won", "Charges", "Items", "Loading", "Table", "CashOut", "Ending"],
-	"CashOut": ["Ending"],
+	"Won": ["DoubleOrNothing", "CashOut", "Savor", "Ending"],
+	"DoubleOrNothing": ["Won", "Charges", "Items", "Loading", "Table", "CashOut", "Savor", "Ending"],
+	"CashOut": ["Savor", "Ending"],
+	"Savor": ["Ending"],
 	"Ending": [], "Lost": [], "Died": [],
 }
 var _phase := ""              # last phase sent: "Menu", a TABLE_PHASES or match name, or "" (nothing known)
@@ -630,7 +631,8 @@ func _table_phase(through_backroom_door: bool) -> String:
 #                    player's wire is cut (RoundManager.wireIsCut_player) or in double or nothing
 #   RoundWon / Won   health_opponent is 0; Won in the last round. It stays 0 through everything
 #                    after the last round, so only then look for:
-#     Ending           BriefcaseMachine.intbranch_lid was clickable and no longer is (OpenLid)
+#     Savor / Ending   BriefcaseMachine.intbranch_lid was clickable and no longer is (OpenLid: the
+#                      camera pans to the cash); Ending once EndingManager shows label_congrats
 #     CashOut          the cash briefcase's latches or lid are clickable (BriefcaseMachine.MainRoutine)
 #     DoubleOrNothing  RoundManager.intbranch_yes is clickable (BeginScoreLerp until Response)
 #   Loading / Table  shells in the gun, both alive, as in the intro. Not the shells left over from a
@@ -649,7 +651,7 @@ func _match_phase() -> String:
 		if _round < LAST_ROUND:
 			return "RoundWon"
 		if _saw_cash_lid and not _cash_lid_open():
-			return "Ending"
+			return "Ending" if _congrats_shown() else "Savor"
 		var brief = _rm.get("brief")
 		if _cash_lid_open() or (is_instance_valid(brief) \
 				and (_allowed(brief.get("intbranch_L")) or _allowed(brief.get("intbranch_R")))):
@@ -698,6 +700,13 @@ func _camera_socket() -> String:
 	var camera = _rm.get("camera")
 	var socket = camera.get("activeSocket") if is_instance_valid(camera) else null
 	return socket if socket is String else ""
+
+
+# EndingManager.label_congrats: the congratulations screen after the zoom on the cash.
+func _congrats_shown() -> bool:
+	var brief = _rm.get("brief")
+	var ending = brief.get("ending") if is_instance_valid(brief) else null
+	return is_instance_valid(ending) and _shown(ending.get("label_congrats"))
 
 
 # "Items", or "God" while the rare form from the item box is in the player's hands
