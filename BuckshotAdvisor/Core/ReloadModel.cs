@@ -38,21 +38,31 @@ public static class ReloadModel
     /// Health-equivalent of the items a side holds. Healing is capped by the room left below max HP.
     /// The magnifying glass and burner phone get nothing: their worth is what they show inside a load,
     /// which the search already counts, and crediting them here made keeping one look better than using it.
+    /// Copies of the same item count less and less (see <see cref="Stacked"/>).
     /// </summary>
     public static double ItemHealth(int[] items, int hp, int maxHp)
     {
         int room = Math.Max(0, maxHp - hp);
         double cigs = Math.Min(items[(int)Item.Cigarettes], room) + 0.2 * Math.Max(0, items[(int)Item.Cigarettes] - room);
         return cigs
-               + 0.4 * items[(int)Item.ExpiredMedicine]
-               + 0.25 * items[(int)Item.Handcuffs]
-               + 0.2 * items[(int)Item.Beer]
-               + 0.2 * items[(int)Item.Inverter]
-               + 0.25 * items[(int)Item.Adrenaline];
+               + Stacked(items[(int)Item.ExpiredMedicine], 0.4)
+               + Stacked(items[(int)Item.Handcuffs], 0.25)
+               + Stacked(items[(int)Item.Beer], 0.2)
+               + Stacked(items[(int)Item.Inverter], 0.2)
+               + Stacked(items[(int)Item.Adrenaline], 0.25);
     }
 
     /// <summary>Damage-equivalent of a side's handsaws, taken off the other side's effective health.</summary>
-    public static double ItemDamage(int[] items) => 0.5 * items[(int)Item.Handsaw];
+    public static double ItemDamage(int[] items) => Stacked(items[(int)Item.Handsaw], 0.5);
+
+    /// <summary>
+    /// Worth of <paramref name="count"/> copies of one item when the first is worth <paramref name="first"/>:
+    /// each further copy is worth half the one before. Spare copies get used less: one saw per shot, one
+    /// pair of cuffs per opponent turn, and every load deals new items onto an 8-slot table, so a third
+    /// pair of cuffs is often still unused when the match ends. Counting copies at full price made
+    /// spending one of several look as costly as spending the only one.
+    /// </summary>
+    public static double Stacked(int count, double first) => first * 2 * (1 - Math.Pow(0.5, count));
 
     /// <summary>Chance the player wins, scoring held items as health.</summary>
     public static double Evaluate(GameState s)

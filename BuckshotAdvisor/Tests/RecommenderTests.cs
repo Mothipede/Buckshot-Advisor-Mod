@@ -98,6 +98,65 @@ public class RecommenderTests
         Assert.Empty(state.Known); // not normalized behind the caller's back
     }
 
+    private static readonly Move CuffShootDealer = new(MoveKind.ShootOpponent, WithCuffs: true);
+    private static readonly Move Smoke = new(MoveKind.UseItem, Item.Cigarettes);
+
+    [Fact]
+    public void ANearTiedShotAtADealerOnOneHpGoesFirst()
+    {
+        var state = State("""{ "live": 1, "blank": 2, "playerHp": 2, "dealerHp": 1, "maxHp": 4 }""");
+
+        Assert.Equal(ShootDealer, Recommender.Rank(state, [new(ShootSelf, 0.80), new(ShootDealer, 0.795)])[0].Move);
+        Assert.Equal(ShootSelf, Recommender.Rank(state, [new(ShootSelf, 0.80), new(ShootDealer, 0.75)])[0].Move);
+    }
+
+    [Fact]
+    public void NoKillShotPreferenceOnASureBlank()
+    {
+        var state = State("""{ "live": 0, "blank": 2, "playerHp": 2, "dealerHp": 1, "maxHp": 4 }""");
+        var moves = new List<MoveValue> { new(ShootSelf, 0.80), new(ShootDealer, 0.795) };
+
+        Assert.Equal(moves, Recommender.Rank(state, moves));
+    }
+
+    [Fact]
+    public void SpareCuffsGoOnANearTiedShot()
+    {
+        var spare = State("""{ "live": 2, "blank": 1, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "Handcuffs": 2 } }""");
+        var single = State("""{ "live": 2, "blank": 1, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "Handcuffs": 1 } }""");
+        var moves = new List<MoveValue> { new(ShootDealer, 0.80), new(CuffShootDealer, 0.792), new(ShootSelf, 0.5) };
+
+        Assert.Equal([CuffShootDealer, ShootDealer, ShootSelf], Recommender.Rank(spare, moves).Select(m => m.Move));
+        Assert.Equal(moves, Recommender.Rank(single, moves));
+        // Clearly worse with cuffs: the numbers win.
+        var apart = new List<MoveValue> { new(ShootDealer, 0.80), new(CuffShootDealer, 0.75) };
+        Assert.Equal(apart, Recommender.Rank(spare, apart));
+    }
+
+    [Fact]
+    public void ItemAdviceAlwaysShowsWhatShootingWouldGive()
+    {
+        var state = State("""{ "live": 2, "blank": 1, "playerHp": 2, "dealerHp": 3, "maxHp": 4 }""");
+        var beer = new Move(MoveKind.UseItem, Item.Beer);
+        var pills = new Move(MoveKind.UseItem, Item.ExpiredMedicine);
+        var ranked = Recommender.Rank(state, [new(Smoke, 0.9), new(beer, 0.85), new(pills, 0.84), new(ShootDealer, 0.7), new(ShootSelf, 0.6)]);
+
+        Assert.Equal([Smoke, beer, ShootDealer, pills, ShootSelf], ranked.Select(m => m.Move));
+    }
+
+    [Fact]
+    public void TheSolverRatesNotSmokingToo()
+    {
+        // Below max HP the search just smokes, but the advice should still say what shooting gives.
+        var state = State("""{ "live": 2, "blank": 1, "playerHp": 1, "dealerHp": 3, "maxHp": 4, "playerItems": { "Cigarettes": 1 } }""");
+        var moves = new Solver().Analyze(state, 5000);
+
+        Assert.Equal(Smoke, moves[0].Move);
+        Assert.Contains(moves, m => m.Move.Kind == MoveKind.ShootOpponent);
+        var ranked = Recommender.Rank(state, moves);
+        Assert.Contains(ranked.Take(1 + Recommender.ShownAlternatives), m => m.Move.Kind != MoveKind.UseItem);
+    }
+
     [Fact]
     public void StolenItemsGetSpacedNamesToo() =>
         Assert.Equal("Adrenaline: steal Magnifying Glass", Recommender.Describe(new Move(MoveKind.UseItem, Item.Adrenaline, Item.MagnifyingGlass)));
