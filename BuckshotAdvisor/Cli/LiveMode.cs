@@ -32,6 +32,8 @@ public sealed class LiveMode(IAdviceSink sink)
     private int _flashCount;
     private readonly List<Action> _held = []; // what comes during a flash, shown once it ends
     private readonly MatchRecap _recap = new();
+    private string? _waiverStatus;   // "Sign the waiver." while it is on screen: the name slots go under it
+    private string _waiverName = ""; // the name typed on the waiver so far
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
@@ -215,12 +217,20 @@ public sealed class LiveMode(IAdviceSink sink)
             if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
             {
                 if (phase.Phase is "Lost" or "Ending" && _recap.Take() is { } recap) status += " " + recap;
-                ShowStatus(status);
+                if (phase.Phase == "Waiver") ShowWaiver(status);
+                else ShowStatus(status);
                 // The round, the match or the load is over: so is its advice. Not while the dealer
                 // loads the shells just counted: their advice comes with the player's turn.
                 if (!KeepsTheLoad(phase.Phase)) _waitForLoad = true;
                 _matchEnded = EndsTheMatch(phase.Phase);
             }
+            return;
+        }
+        if (message is NameMessage name)
+        {
+            // Each letter typed on the waiver fills the next slot under "Sign the waiver.".
+            _waiverName = name.Name;
+            if (_waiverStatus is { } waiver) ShowWaiver(waiver);
             return;
         }
         if (!_atTable) return;
@@ -274,7 +284,17 @@ public sealed class LiveMode(IAdviceSink sink)
     private void ShowStatus(string status)
     {
         _lastAdvised = null;
+        _waiverStatus = null;
         Show(() => sink.ShowStatus(status));
+    }
+
+    /// <summary>The waiver's status with the name typed so far in its slots; each letter updates it.</summary>
+    private void ShowWaiver(string status)
+    {
+        _lastAdvised = null;
+        _waiverStatus = status;
+        string name = _waiverName;
+        Show(() => sink.ShowWaiver(status, name));
     }
 
     /// <summary>

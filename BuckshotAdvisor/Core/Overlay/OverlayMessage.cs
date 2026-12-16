@@ -8,6 +8,8 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// overlay's standard input.
 ///   {"type":"advice","advice":{...}}   show this advice
 ///   {"type":"status","status":"..."}  show a one-line message instead
+///   {"type":"status","status":"Sign the waiver.","name":"ab"}
+///                                      the same, with the waiver's name slots under it ("" = empty)
 ///   {"type":"explain","explanations":[{"move":"...","winPercent":"74%","lines":["..."]}]}
 ///                                      why each move of the advice just sent gets its win chance
 ///   {"type":"quit"}                    close the overlay
@@ -17,12 +19,14 @@ public sealed record OverlayMessage
     public string Type { get; init; } = "";
     public Advice? Advice { get; init; }
     public string? Status { get; init; }
+    /// <summary>With a status: the name typed on the waiver so far, drawn in its slots under it.</summary>
+    public string? Name { get; init; }
     public IReadOnlyList<MoveExplanation>? Explanations { get; init; }
 
     public const string AdviceType = "advice", StatusType = "status", QuitType = "quit", ExplainType = "explain";
 
     public static OverlayMessage ForAdvice(Advice a) => new() { Type = AdviceType, Advice = a };
-    public static OverlayMessage ForStatus(string s) => new() { Type = StatusType, Status = s };
+    public static OverlayMessage ForStatus(string s, string? name = null) => new() { Type = StatusType, Status = s, Name = name };
     public static OverlayMessage ForExplanations(IReadOnlyList<MoveExplanation> e) => new() { Type = ExplainType, Explanations = e };
     public static OverlayMessage Quit() => new() { Type = QuitType };
 

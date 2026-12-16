@@ -19,6 +19,13 @@ public interface IAdviceSink
     /// show explanations can ignore it.
     /// </summary>
     void ShowExplanations(IReadOnlyList<MoveExplanation> explanations) { }
+
+    /// <summary>
+    /// A status with the waiver's name slots under it, filled with <paramref name="name"/> (the
+    /// letters typed in the game so far, "" for none). Sent again with each letter. Sinks that
+    /// don't draw the slots just show the status.
+    /// </summary>
+    void ShowWaiver(string status, string name) => ShowStatus(status);
 }
 
 /// <summary>Sends to several sinks at once, e.g. the console and the overlay.</summary>
@@ -27,4 +34,5 @@ public sealed class MultiAdviceSink(params IAdviceSink[] sinks) : IAdviceSink
     public void ShowAdvice(Advice advice) { foreach (var s in sinks) s.ShowAdvice(advice); }
     public void ShowStatus(string message) { foreach (var s in sinks) s.ShowStatus(message); }
     public void ShowExplanations(IReadOnlyList<MoveExplanation> e) { foreach (var s in sinks) s.ShowExplanations(e); }
+    public void ShowWaiver(string status, string name) { foreach (var s in sinks) s.ShowWaiver(status, name); }
 }

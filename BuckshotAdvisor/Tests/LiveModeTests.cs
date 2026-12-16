@@ -16,7 +16,59 @@ public class LiveModeTests
         public void ShowStatus(string message) => Status.Add(message);
         public List<IReadOnlyList<MoveExplanation>> Explained { get; } = [];
         public void ShowExplanations(IReadOnlyList<MoveExplanation> e) => Explained.Add(e);
+        /// <summary>The waiver's status and name, as "status|name"; also recorded as the status.</summary>
+        public List<string> Waiver { get; } = [];
+        public void ShowWaiver(string status, string name) { Status.Add(status); Waiver.Add(status + "|" + name); }
     }
+
+    [Fact]
+    public void TheWaiverShowsTheNameAsItIsTyped()
+    {
+        var sink = new RecordingSink();
+        var live = NewLive(sink);
+        live.OnMessage(new HelloMessage(3, "singleplayer"));
+        live.OnMessage(new PhaseMessage("Seat"));
+        live.OnMessage(new NameMessage("")); // the machine isn't up yet: nothing to fill
+        live.OnMessage(new PhaseMessage("Waiver"));
+        live.OnMessage(new NameMessage("a"));
+        live.OnMessage(new NameMessage("ab"));
+        live.OnMessage(new NameMessage("a")); // backspace
+        Assert.Equal(["Sign the waiver.|", "Sign the waiver.|a", "Sign the waiver.|ab", "Sign the waiver.|a"], sink.Waiver);
+
+        // GOD has its own moment; back on the waiver, the slots come back with what is typed.
+        live.OnMessage(new NameMessage("god"));
+        live.OnMessage(new PhaseMessage("God"));
+        Assert.Equal("GOD", sink.Status[^1]);
+        live.OnMessage(new NameMessage("go"));
+        Assert.Equal("GOD", sink.Status[^1]); // no slots under GOD
+        live.OnMessage(new PhaseMessage("Waiver"));
+        Assert.Equal("Sign the waiver.|go", sink.Waiver[^1]);
+
+        // Signed: the rounds take over and a late name doesn't bring the waiver back.
+        live.OnMessage(new PhaseMessage("Rounds"));
+        int shown = sink.Waiver.Count;
+        live.OnMessage(new NameMessage(""));
+        Assert.Equal(shown, sink.Waiver.Count);
+        Assert.Equal(LiveMode.PhaseStatus("Rounds"), sink.Status[^1]);
+    }
+
+    [Fact]
+    public void TheNameSurvivesTheWire()
+    {
+        var message = Assert.IsType<NameMessage>(BridgeJson.Parse("""{"type":"name","name":"dealer"}"""));
+        Assert.Equal("dealer", message.Name);
+        var back = OverlayMessage.TryParse(OverlayMessage.ForStatus("Sign the waiver.", "ab").ToLine())!;
+        Assert.Equal(("Sign the waiver.", "ab"), (back.Status, back.Name));
+        Assert.Null(OverlayMessage.TryParse(OverlayMessage.ForStatus("Waiting...").ToLine())!.Name);
+    }
+
+    [Theory]
+    [InlineData("", "      ")]
+    [InlineData("ab", "AB    ")]
+    [InlineData("dealer", "DEALER")]
+    [InlineData("toolongname", "TOOLON")]
+    [InlineData(null, "      ")]
+    public void TheWaiverHasSixSlots(string? name, string slots) => Assert.Equal(slots, AdviceText.WaiverSlots(name));
 
     /// <summary>A flash ends at once, unless the test keeps its end in <paramref name="flashEnds"/>.</summary>
     private static LiveMode NewLive(RecordingSink sink, List<Action>? later = null, List<Action>? flashEnds = null) =>

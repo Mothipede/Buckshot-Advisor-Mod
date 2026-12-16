@@ -68,12 +68,13 @@ internal static class OverlayPainter
     private readonly record struct Row(float Height, Action<Graphics, RectangleF> Draw);
 
     /// <summary>Paints whatever the window should show: the tab, the info view, the advice or a status line.</summary>
-    public static PanelImage Paint(Advice? advice, string status, IReadOnlyList<MoveExplanation> why, PanelView view, float scale, Effects fx = default)
+    /// <param name="waiverName">With a status: the name typed on the waiver so far, drawn in its slots under it.</param>
+    public static PanelImage Paint(Advice? advice, string status, IReadOnlyList<MoveExplanation> why, PanelView view, float scale, Effects fx = default, string? waiverName = null)
     {
         var t = Theme;
         if (view.Minimized) return PaintTab(t, scale);
         if (view.Info) return PaintInfo(view, t, scale, advice != null ? why : null);
-        return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale) : PaintStatus(status, view, t, scale, fx);
+        return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale) : PaintStatus(status, view, t, scale, fx, waiverName);
     }
 
     public static PanelImage PaintCard(AdviceCard c, PanelView view, OverlayTheme t, float scale)
@@ -113,14 +114,19 @@ internal static class OverlayPainter
     /// A message, wrapped onto as many lines as it needs. A short one ending in "..." gets three
     /// dots that hop in turn instead.
     /// </summary>
-    public static PanelImage PaintStatus(string status, PanelView view, OverlayTheme t, float scale, Effects fx = default)
+    public static PanelImage PaintStatus(string status, PanelView view, OverlayTheme t, float scale, Effects fx = default, string? waiverName = null)
     {
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
         if (status.EndsWith('…')) status = status[..^1] + "...";
         bool dots = HasWaitingDots(status);
         string text = Shout(t, dots ? status[..^3] : status);
-        if (!dots) return Compose([Paragraph(text, fonts.Body, t.Text, inner)], view, PanelWidth, t, scale);
+        if (!dots)
+        {
+            var plain = new List<Row> { Paragraph(text, fonts.Body, t.Text, inner) };
+            if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale)); }
+            return Compose(plain, view, PanelWidth, t, scale);
+        }
 
         // Wrapped by hand so the dots can hop at the end of the last line.
         var font = fonts.Body;
@@ -141,7 +147,48 @@ internal static class OverlayPainter
                 g.DrawString(".", font, brush, x + i * step, r.Y - hop);
             }
         }));
+        if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale)); }
         return Compose(rows, view, PanelWidth, t, scale);
+    }
+
+    /// <summary>
+    /// The waiver's name slots (<see cref="AdviceText.WaiverNameSlots"/>), filled with the letters
+    /// typed in the game so far in a typewriter face, like the waiver's own print. The next slot to
+    /// fill has a bright underline, like the machine's marker.
+    /// </summary>
+    private static Row WaiverRow(string name, OverlayTheme t, float scale)
+    {
+        float cell = 24 * scale, gap = 6 * scale, line = 2 * scale;
+        float letterH = 26 * scale, h = letterH + line + 4 * scale;
+        string slots = AdviceText.WaiverSlots(name);
+        int next = slots.TrimEnd().Length;
+        return new(h, (g, r) =>
+        {
+            using var font = TypewriterFont(22 * scale);
+            using var ink = new SolidBrush(t.Text);
+            using var empty = new SolidBrush(t.ChargeOff);
+            using var marker = new SolidBrush(t.Text);
+            using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Far };
+            for (int i = 0; i < slots.Length; i++)
+            {
+                float x = r.X + i * (cell + gap);
+                if (slots[i] != ' ')
+                    g.DrawString(slots[i].ToString(), font, ink, new RectangleF(x - gap / 2, r.Y, cell + gap, letterH), center);
+                g.FillRectangle(i == next ? marker : slots[i] != ' ' ? ink : empty, x, r.Y + letterH + 1 * scale, cell, line);
+            }
+        });
+    }
+
+    /// <summary>Courier New, or Consolas, for the waiver's letters only; the rest keeps the theme's font.</summary>
+    private static Font TypewriterFont(float px)
+    {
+        foreach (string family in new[] { "Courier New", "Consolas" })
+        {
+            var font = new Font(family, px, FontStyle.Bold, GraphicsUnit.Pixel);
+            if (font.Name == family) return font;
+            font.Dispose();
+        }
+        return new Font(FontFamily.GenericMonospace, px, FontStyle.Bold, GraphicsUnit.Pixel);
     }
 
     private static float MeasureWidth(string text, Font font)
@@ -200,6 +247,8 @@ internal static class OverlayPainter
             rows.Add(Spacer(5 * scale));
         }
         rows.Add(TextRow(Caps(t, "Press i again to go back"), fonts.Small, t.Text));
+        rows.Add(Divider(t, scale));
+        rows.Add(TextRow(Caps(t, AdviceText.CloseHotkey), fonts.Small, t.Text));
         return Compose(rows, view, InfoWidth, t, scale);
     }
 
@@ -351,6 +400,25 @@ internal static class OverlayPainter
         }
     }
 
+    /// <summary>
+    /// A soft glow around a title-bar button, drawn each frame over the content like the charges'
+    /// bloom. <paramref name="amount"/> (0 to 1) is how strong; kept faint so it hints, not nags.
+    /// </summary>
+    public static void DrawButtonBloom(Graphics g, PanelButton button, int bitmapWidth, float amount, float scale)
+    {
+        if (amount <= 0) return;
+        var t = Theme;
+        var r = ButtonRect(button, bitmapWidth, t, scale);
+        using var path = Rounded(r, 3 * scale);
+        foreach (var (width, alpha) in new[] { (7f, 40), (4f, 70), (1.6f, 150) })
+        {
+            using var halo = new Pen(Color.FromArgb((int)(alpha * amount), t.Text), width * scale) { LineJoin = LineJoin.Round };
+            g.DrawPath(halo, path);
+        }
+        using var lift = new SolidBrush(Color.FromArgb((int)(45 * amount), t.Text));
+        g.FillPath(lift, path);
+    }
+
     /// <summary>A lightning bolt filling the box.</summary>
     private static GraphicsPath Bolt(RectangleF b)
     {
@@ -488,6 +556,32 @@ internal static class OverlayPainter
         var t = Theme;
         if (t.HasFrame) DrawFrame(g, new RectangleF(0, 0, size.Width, size.Height), t, scale, screws: !tab);
         DrawScreen(g, ScreenRect(size, tab, scale), t, scale);
+    }
+
+    /// <summary>
+    /// How far down the content the title bar reaches: when a panel is taller than the screen, the
+    /// rows below scroll under it and the title bar with its buttons stays put.
+    /// </summary>
+    public static float HeaderHeight(float scale)
+    {
+        var t = Theme;
+        return (t.HasFrame ? FrameInset * scale : 0) + Padding * scale + TitleHeight * scale;
+    }
+
+    /// <summary>
+    /// A slim bar at the right of the screen showing which part of a scrolled panel is in view:
+    /// <paramref name="from"/> and <paramref name="to"/> run 0 to 1 over the whole content.
+    /// </summary>
+    public static void DrawScrollThumb(Graphics g, RectangleF screen, float top, float from, float to, float scale)
+    {
+        var t = Theme;
+        float track = screen.Bottom - top - 4 * scale;
+        if (track <= 0) return;
+        float w = 3 * scale, x = screen.Right - w - 2 * scale;
+        var thumb = new RectangleF(x, top + 2 * scale + from * track, w, Math.Max(8 * scale, (to - from) * track));
+        using var path = Rounded(thumb, w / 2);
+        using var brush = new SolidBrush(Color.FromArgb(150, t.Dim));
+        g.FillPath(brush, path);
     }
 
     /// <summary>Where the screen sits inside a panel of <paramref name="size"/>; content outside it is hidden.</summary>

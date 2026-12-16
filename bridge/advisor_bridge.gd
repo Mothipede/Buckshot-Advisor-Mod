@@ -113,6 +113,7 @@ var _spent_shells = null
 var _after_box := false
 var _saw_cash_lid := false    # the cash briefcase's lid could be opened
 var _desk_since_load := false # the player has had a turn with the shells of the last load
+var _waiver_name := ""        # the name last sent from the waiver machine (see _watch_name)
 
 
 func _ready() -> void:
@@ -144,6 +145,7 @@ func _update_connection(delta: float) -> void:
 			if _phase != "":
 				_queue(_phase_line())  # after the replay, so the walkthrough has the last word
 			_last_state = ""        # resend the current table and turn too
+			_waiver_name = ""       # and the name on the waiver, if one is being typed
 			_desk_visible = false
 		return
 	if status == StreamPeerTCP.STATUS_CONNECTING:
@@ -303,6 +305,7 @@ func _observe(delta: float) -> void:
 	_watch_state()
 	_watch_turn()
 	_watch_phase(delta)
+	_watch_name()
 
 
 func _on_shotgun_animation(anim_name: StringName) -> void:
@@ -802,6 +805,22 @@ func _typed_name() -> String:
 		if is_instance_valid(letter) and letter is Label3D:
 			typed += letter.text
 	return typed.to_lower()
+
+
+# The name on the waiver machine as the player types it (SignatureManager.letterArray, up to six
+# letters), sent whenever it changes while the machine is up: {"type":"name","name":"ab"}, then ""
+# once it is put away. Like the phase it is not part of the load replay; after a reconnect it is
+# sent again (see _update_connection).
+func _watch_name() -> void:
+	var signature = _rm.get("sign")
+	var typed := ""
+	if is_instance_valid(signature) and _shown(signature.get("parent_signatureMachineMainParent")):
+		typed = _typed_name()
+	if typed == _waiver_name:
+		return
+	_waiver_name = typed
+	if _was_connected:
+		_queue(JSON.stringify({"type": "name", "name": typed}))
 
 
 func _waiver_signed() -> bool:

@@ -7,6 +7,69 @@ namespace BuckshotAdvisor.Overlay;
 internal readonly record struct PanelView(bool Expanded = false, bool Info = false, bool Minimized = false, bool Locked = false);
 
 /// <summary>
+/// A panel taller than the room on screen: the window is cut to fit and the rest scrolls with the
+/// mouse wheel. All in pixels. No WinForms here, so the tests can use it.
+/// </summary>
+internal static class PanelScroll
+{
+    /// <summary>One notch of a mouse wheel, as Windows reports it.</summary>
+    public const int WheelNotch = 120;
+
+    /// <summary>How tall the window is: the whole panel if it fits, never less than <paramref name="minimum"/>.</summary>
+    public static int VisibleHeight(int panelHeight, int room, int minimum) =>
+        Math.Min(panelHeight, Math.Max(minimum, room));
+
+    /// <summary>How far the panel can scroll: 0 when it fits.</summary>
+    public static int Max(int panelHeight, int visibleHeight) => Math.Max(0, panelHeight - visibleHeight);
+
+    /// <summary>
+    /// The scroll after a wheel turn of <paramref name="wheelDelta"/> (positive is away from the
+    /// player: back up), <paramref name="step"/> pixels a notch, kept within 0 to <paramref name="max"/>.
+    /// </summary>
+    public static int Wheel(int scroll, int wheelDelta, float step, int max) =>
+        Math.Clamp(scroll - (int)Math.Round(step * wheelDelta / WheelNotch), 0, Math.Max(0, max));
+}
+
+/// <summary>
+/// The info button blooms in and out a few times when the best move changes, a quiet hint that
+/// the reasons for the new move are behind it. Clicking it, or <see cref="Pulses"/> pulses, ends it.
+/// Times are in milliseconds on any steady clock. No WinForms here, so the tests can use it.
+/// </summary>
+internal sealed class InfoBloom
+{
+    public const int Pulses = 3, PulseMs = 1100, DelayMs = 300; // the delay lets the new advice print in first
+
+    private string? _headline;
+    private long _start = -1;
+
+    /// <summary>
+    /// A new advice is on screen: blooms if its move differs from the last advice's.
+    /// <paramref name="quiet"/> (the info view is open already) only notes the move.
+    /// </summary>
+    public void OnAdvice(string headline, long now, bool quiet = false)
+    {
+        if (headline == _headline) return;
+        _headline = headline;
+        _start = quiet ? -1 : now;
+    }
+
+    /// <summary>The player clicked the button: no need to point at it any more.</summary>
+    public void Stop() => _start = -1;
+
+    public bool Active(long now) => _start >= 0 && now - _start < DelayMs + Pulses * PulseMs;
+
+    /// <summary>How strongly it blooms right now, 0 to 1: each pulse swells and fades smoothly.</summary>
+    public float Amount(long now)
+    {
+        if (!Active(now)) return 0;
+        long t = now - _start - DelayMs;
+        if (t < 0) return 0;
+        double s = Math.Sin(Math.PI * (t % PulseMs) / PulseMs);
+        return (float)(s * s);
+    }
+}
+
+/// <summary>
 /// The GOD moment: while the status is exactly one of <see cref="FlashStatuses"/>, the panel is
 /// forced into the locked compact view; the next message puts back the view the player had chosen.
 /// The luck flashes leave the panel and its buttons alone.

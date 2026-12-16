@@ -53,8 +53,25 @@ public static class AdviceText
         "The next load isn't played out: when the gun runs empty the position is judged by health and items left.",
         "The lines under \"If you do this instead\" are not advice: they show your win % if you picked that move.",
         "Lucky / Unlucky: a shot that went a way it had a 30% chance or less of going (from the next-shell % before it). \"Lucky.\" or \"Unlucky.\" for yours, \"Dealer got lucky.\" or \"Dealer got unlucky.\" for his. Above 30%, nothing shows.",
-        "Hotkeys: Ctrl+Alt+O hides or shows this panel, Ctrl+Alt+P moves it to the next corner, Ctrl+Alt+Q quits the advisor.",
+        "Hotkeys: Ctrl+Alt+O hides or shows this panel, Ctrl+Alt+P moves it to the next corner.",
     ];
+
+    /// <summary>How many letters the game's waiver takes (SignatureManager has six slots).</summary>
+    public const int WaiverNameSlots = 6;
+
+    /// <summary>
+    /// The waiver's name slots as the overlay draws them: one character per slot, the letters in
+    /// upper case (as the game prints them on the signed waiver), a space for each empty slot.
+    /// </summary>
+    public static string WaiverSlots(string? name)
+    {
+        string letters = (name ?? "").Trim().ToUpperInvariant();
+        if (letters.Length > WaiverNameSlots) letters = letters[..WaiverNameSlots];
+        return letters.PadRight(WaiverNameSlots);
+    }
+
+    /// <summary>The info view's very last line, under a divider: how to close the advisor.</summary>
+    public const string CloseHotkey = "Ctrl+Alt+Q closes the advisor.";
 
     private static string Lower(string s) => s.Length == 0 ? s : char.ToLower(s[0]) + s[1..];
 }

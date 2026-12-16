@@ -141,6 +141,7 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
     public void ShowAdvice(Advice advice) => Send(OverlayMessage.ForAdvice(advice));
     public void ShowStatus(string message) => Send(OverlayMessage.ForStatus(message));
     public void ShowExplanations(IReadOnlyList<MoveExplanation> explanations) => Send(OverlayMessage.ForExplanations(explanations));
+    public void ShowWaiver(string status, string name) => Send(OverlayMessage.ForStatus(status, name));
 
     /// <summary>
     /// Reopens an overlay that went away (not by Ctrl+Alt+Q) without waiting for the next update,
