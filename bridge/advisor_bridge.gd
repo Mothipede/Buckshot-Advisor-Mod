@@ -21,6 +21,9 @@
 # {"type":"phase","phase":"RoundWon","round":1}, see _watch_phase), so the advisor can keep them
 # company from the menu to the cash.
 #
+# It also sends the game's volume ({"type":"volume","level":0.8}, see _watch_volume), so the
+# overlay's few sounds are as loud as the game is, muted with it, with no slider of their own.
+#
 # It draws nothing in the game. The only thing it reads back is the cheat switch above. The advice
 # shows in the advisor's own overlay window.
 #
@@ -31,7 +34,7 @@ extends Node
 const HOST := "127.0.0.1"
 const PORT := 47615
 const RETRY_SECONDS := 2.0
-const PROTOCOL_VERSION := 4     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells")
+const PROTOCOL_VERSION := 5     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -56,6 +59,11 @@ var _was_connected := false
 var _outbox := PackedByteArray()        # bytes waiting to be sent, flushed a bit every frame
 var _since_load: Array[String] = []     # replayed on reconnect so the advisor catches up
 var _inbox := ""                        # what the advisor sent, up to the next newline
+
+# ---- the game's volume (see _watch_volume) ----
+const VOLUME_SECONDS := 0.25  # how often to look
+var _volume_in := 0.0
+var _volume_sent := -1.0      # the level last sent; -1: send it again (a new connection)
 
 # ---- cheat mode (asked for by the advisor; off on every new connection) ----
 var _cheat := false
@@ -133,6 +141,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_update_connection(delta)
+	_watch_volume(delta)
 	_update_game_nodes(delta)
 	if is_instance_valid(_rm):
 		_observe(delta)
@@ -160,6 +169,7 @@ func _update_connection(delta: float) -> void:
 			_waiver_name = ""       # and the name on the waiver, if one is being typed
 			_desk_visible = false
 			_cheat = false          # a new connection starts fair; the advisor asks again
+			_volume_sent = -1.0     # and is told the game's volume again
 			_inbox = ""
 		_read_inbox()
 		return
@@ -194,6 +204,24 @@ func _read_inbox() -> void:
 		if message is Dictionary and message.get("type") == "cheat":
 			_cheat = message.get("on") == true
 			_cheat_order = null  # switched on: send the order at once (see _watch_cheat)
+
+
+# The game's volume: its master audio bus (where the game's own volume setting goes), 0 while it
+# is muted. Sent on connecting and whenever it changes; like the phase it is not replayed.
+func _watch_volume(delta: float) -> void:
+	if not _was_connected:
+		return
+	_volume_in -= delta
+	if _volume_in > 0.0 and _volume_sent >= 0.0:
+		return
+	_volume_in = VOLUME_SECONDS
+	var level := 0.0
+	if not AudioServer.is_bus_mute(0):
+		level = clampf(db_to_linear(AudioServer.get_bus_volume_db(0)), 0.0, 1.0)
+	level = snappedf(level, 0.01)
+	if level != _volume_sent:
+		_volume_sent = level
+		_queue(JSON.stringify({"type": "volume", "level": level}))
 
 
 func _hello() -> String:

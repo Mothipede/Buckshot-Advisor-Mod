@@ -82,6 +82,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private PointF _pivotOnScreen; // the screw the panel hangs on
     private long _flipStart, _fadeInStart;
 
+    // ---- sounds, at the game's volume (see SoundOut) ----
+    private readonly SoundOut _sound = new();
+
     public OverlayForm()
     {
         FormBorderStyle = FormBorderStyle.None;
@@ -157,6 +160,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
             case OverlayMessage.ExplainType when m.Explanations != null: ShowExplanations(m.Explanations); break;
             case OverlayMessage.QuitType: CloseSoon(); break;
             case OverlayMessage.CheatType when m.On is { } on: OnUi(() => SetCheat(on)); break;
+            case OverlayMessage.VolumeType when m.Volume is { } volume: OnUi(() => _sound.Volume = volume); break;
+            case OverlayMessage.CueType when m.Cue is { } cue: OnUi(() => _sound.Play(cue)); break;
         }
     }
 
@@ -400,6 +405,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         _tracker?.Dispose();
         _tracker = null;
+        _sound.Dispose();
         base.OnFormClosed(e);
     }
 
@@ -452,7 +458,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_hatch.Phase == HatchPhase.FadingIn) return;
         if (ScrewAt(e.Location) is { } screw) { TurnScrew(screw); return; }
         var button = ButtonAt(e.Location);
-        if (button != null) _scroll = 0; // a new view starts at its top
+        if (button != null) { _scroll = 0; _sound.Play(SoundCue.Button); } // a new view starts at its top
         switch (button)
         {
             case PanelButton.Info: _infoBloom.Stop(); _view = _view with { Info = !_view.Info }; Render(Animate.Change); break;
@@ -511,6 +517,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         bool first = !_hatch.Touched;
         var turn = _hatch.Turn(screw);
         if (first && WindowSize() != size) GlideOnly(); // grows to fit the board; the screw goes with its corner
+        _sound.Play(turn == ScrewTurn.Turned ? SoundCue.ScrewTurn : SoundCue.ScrewOut);
         if (turn is ScrewTurn.Out or ScrewTurn.PlateHangs) Stage.DropScrew(onScreen, _hatch.Angle(screw));
         if (turn == ScrewTurn.PlateHangs && _hatch.Pivot is { } pivot)
         {
@@ -547,8 +554,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_hatch.Pivot is not { } pivot) return;
         switch (_hatch.Turn(pivot))
         {
-            case ScrewTurn.Turned: Stage.TurnPivot(_hatch.Angle(pivot)); break;
+            case ScrewTurn.Turned: Stage.TurnPivot(_hatch.Angle(pivot)); _sound.Play(SoundCue.ScrewTurn); break;
             case ScrewTurn.PlateFalls:
+                _sound.Play(SoundCue.PlateDrop);
                 Stage.DropScrew(_pivotOnScreen, _hatch.Angle(pivot));
                 Stage.DropPlate();
                 break;
@@ -567,6 +575,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private void FlipSwitch()
     {
         if (!_hatch.Flip()) return;
+        _sound.Play(SoundCue.Switch);
         _puttingBack = false;
         _leverFrom = _cheat ? 1 : 0;
         _cheat = !_cheat;
@@ -591,6 +600,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private void PutBack()
     {
         if (!_hatch.Flip()) return;
+        _sound.Play(SoundCue.PutBack);
         _puttingBack = true;
         _leverFrom = _cheat ? 1 : 0;
         _flipStart = _clock.ElapsedMilliseconds;
