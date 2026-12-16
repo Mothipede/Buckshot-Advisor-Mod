@@ -61,7 +61,7 @@ public sealed class LiveMode(IAdviceSink sink)
         "Rounds" => "Looking at the rounds...",
         "Charges" => "The dealer checks the charges...",
         "Items" => "New items. Take yours from the box.",
-        "ItemsFull" => "Out of space. Place or skip the rest.",
+        "ItemsFull" => "Out of space. The rest stays in the box.",
         "Loading" => "The dealer is loading the shotgun...",
         "Reload" => "Out of shells. A new load is coming...",
         "FinalRound" => "Final round. At 2 health or less the defibrillator is cut: no more healing.",

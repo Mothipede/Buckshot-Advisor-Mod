@@ -441,11 +441,11 @@ public class LiveModeTests
         new string[]
         {
             "New items. Take yours from the box.",
-            "Out of space. Place or skip the rest.",
+            "Out of space. The rest stays in the box.",
             "The dealer checks the charges...",
             "Round 1 won. On to round 2.",
             LiveMode.FirstBoxStatus,
-            "Out of space. Place or skip the rest.",
+            "Out of space. The rest stays in the box.",
             LiveMode.FirstBoxStatus, // still the first box of the round
         }, sink.Status);
     }

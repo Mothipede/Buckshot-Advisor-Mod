@@ -150,7 +150,7 @@ with `--no-autostart` and:
    the menu, "Get yourself ready, then go through the door." (or, once double or nothing is
    unlocked, the pills), "Build up some courage..." in the hallway, "Walking to the table...",
    "Sign the waiver." (first game only), "Looking at the rounds...", "New items. Take yours from
-   the box." when the box comes out ("Out of space. Place or skip the rest." once your slots are
+   the box." when the box comes out ("Out of space. The rest stays in the box." once your slots are
    full), and "The dealer checks the charges...".
 4. When the shells are shown it prints the counts, then "The dealer is loading the shotgun...",
    and once the shotgun is back on the table your best first move. Then again on each of your
