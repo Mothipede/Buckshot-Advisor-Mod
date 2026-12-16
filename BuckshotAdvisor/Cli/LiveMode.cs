@@ -34,6 +34,8 @@ public sealed class LiveMode(IAdviceSink sink)
     private readonly MatchRecap _recap = new();
     private string? _waiverStatus;   // "Sign the waiver." while it is on screen: the name slots go under it
     private string _waiverName = ""; // the name typed on the waiver so far
+    private string? _boxStatus;      // the item box's line while it is on screen: the picks go under it
+    private string _picks = "";      // items taken from the box so far, "1/4"
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
@@ -218,6 +220,7 @@ public sealed class LiveMode(IAdviceSink sink)
             {
                 if (phase.Phase is "Lost" or "Ending" && _recap.Take() is { } recap) status += " " + recap;
                 if (phase.Phase == "Waiver") ShowWaiver(status);
+                else if (phase.Phase == "Items") ShowBox(status);
                 else ShowStatus(status);
                 // The round, the match or the load is over: so is its advice. Not while the dealer
                 // loads the shells just counted: their advice comes with the player's turn.
@@ -231,6 +234,13 @@ public sealed class LiveMode(IAdviceSink sink)
             // Each letter typed on the waiver fills the next slot under "Sign the waiver.".
             _waiverName = name.Name;
             if (_waiverStatus is { } waiver) ShowWaiver(waiver);
+            return;
+        }
+        if (message is PicksMessage picks)
+        {
+            // Each item taken counts up under the box line.
+            _picks = picks.Picks;
+            if (_boxStatus is { } box) ShowBox(box);
             return;
         }
         if (!_atTable) return;
@@ -290,7 +300,15 @@ public sealed class LiveMode(IAdviceSink sink)
     {
         _lastAdvised = null;
         _waiverStatus = null;
+        _boxStatus = null;
         Show(() => sink.ShowStatus(status));
+    }
+
+    /// <summary>The box's status with the items taken so far under it, "1 of 4 picked"; each pick updates it.</summary>
+    private void ShowBox(string status)
+    {
+        ShowStatus(_picks.Split('/') is [var picked, var allowed] ? $"{status}\n{picked} of {allowed} picked" : status);
+        _boxStatus = status;
     }
 
     /// <summary>The waiver's status with the name typed so far in its slots; each letter updates it.</summary>

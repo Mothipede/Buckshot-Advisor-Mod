@@ -688,4 +688,11 @@ public class LiveModeTests
 
         Assert.DoesNotContain(sink.Status, s => s is "Lucky." or "Unlucky.");
     }
+
+    [Fact]
+    public void TheBoxCountsTheItemsTaken()
+    {
+        var (sink, _) = Play(new HelloMessage(2, "singleplayer"), new PhaseMessage("Items"), new PicksMessage("0/4"), new PicksMessage("1/4"));
+        Assert.Equal("New items. Take yours from the box.\n1 of 4 picked", sink.Status[^1]);
+    }
 }

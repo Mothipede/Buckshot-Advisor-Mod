@@ -28,6 +28,7 @@ public enum MedicineResult { Healed, Hurt }
 [JsonDerivedType(typeof(StateMessage), "state")]
 [JsonDerivedType(typeof(PhaseMessage), "phase")]
 [JsonDerivedType(typeof(NameMessage), "name")]
+[JsonDerivedType(typeof(PicksMessage), "picks")]
 public abstract record BridgeMessage;
 
 /// <summary>
@@ -59,6 +60,9 @@ public sealed record PhaseMessage(string Phase, int? Round = null) : BridgeMessa
 /// is up, then "" once it is put away. Like the phase, not part of the load replay.
 /// </summary>
 public sealed record NameMessage(string Name) : BridgeMessage;
+
+/// <summary>Items taken from the box so far, "1/4", or "" once the box is put away.</summary>
+public sealed record PicksMessage(string Picks) : BridgeMessage;
 
 /// <summary>
 /// The shotgun was loaded. Live/Blank are the counts the game shows the player before the shells

@@ -113,6 +113,7 @@ var _spent_shells = null
 var _after_box := false
 var _saw_cash_lid := false    # the cash briefcase's lid could be opened
 var _desk_since_load := false # the player has had a turn with the shells of the last load
+var _picks := ""              # "picked/of" last sent while the item box is out (see _watch_picks)
 var _waiver_name := ""        # the name last sent from the waiver machine (see _watch_name)
 
 
@@ -145,6 +146,7 @@ func _update_connection(delta: float) -> void:
 			if _phase != "":
 				_queue(_phase_line())  # after the replay, so the walkthrough has the last word
 			_last_state = ""        # resend the current table and turn too
+			_picks = ""
 			_waiver_name = ""       # and the name on the waiver, if one is being typed
 			_desk_visible = false
 		return
@@ -306,6 +308,7 @@ func _observe(delta: float) -> void:
 	_watch_turn()
 	_watch_phase(delta)
 	_watch_name()
+	_watch_picks()
 
 
 func _on_shotgun_animation(anim_name: StringName) -> void:
@@ -821,6 +824,26 @@ func _watch_name() -> void:
 	_waiver_name = typed
 	if _was_connected:
 		_queue(JSON.stringify({"type": "name", "name": typed}))
+
+
+# How many items the player has taken from the box out of how many the round allows
+# (ItemManager.numberOfItemsGrabbed, RoundClass.numberOfItemsToGrab): {"type":"picks","picks":"1/4"},
+# then "" once the box is put away.
+func _watch_picks() -> void:
+	var picks := ""
+	if _briefcase_out():
+		var rounds = _rm.get("roundArray")
+		var current = _rm.get("currentRound")
+		var picked = _items.get("numberOfItemsGrabbed")
+		if rounds is Array and current is int and current >= 0 and current < rounds.size() and picked is int:
+			var allowed = rounds[current].get("numberOfItemsToGrab")
+			if allowed is int and allowed > 0:
+				picks = "%d/%d" % [mini(picked, allowed), allowed]
+	if picks == _picks:
+		return
+	_picks = picks
+	if _was_connected:
+		_queue(JSON.stringify({"type": "picks", "picks": picks}))
 
 
 func _waiver_signed() -> bool:
