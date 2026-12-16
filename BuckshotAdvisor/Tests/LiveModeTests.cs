@@ -140,8 +140,8 @@ public class LiveModeTests
         live.OnMessage(new HelloMessage(2, "singleplayer"));
         foreach (var (phase, status) in new[]
         {
-            ("Pills", "Get yourself ready. Take the pills to play double or nothing, or go through the door."),
-            ("Door", "Get yourself ready. Go through the door when you are."),
+            ("Pills", "Build up some courage. Take the pills to play double or nothing, or go through the door."),
+            ("Door", "Build up some courage. Go through the door when you're ready."),
             ("Seat", "Steady your nerves. Walking to the table..."),
             ("Waiver", "Sign the waiver."),
             ("God", "GOD"),
@@ -474,7 +474,7 @@ public class LiveModeTests
     [InlineData("RoundWon", 2, "Round 2 won. On to round 3.")]
     [InlineData("Died", null, "Shot down. The defibrillator will bring you back.")]
     [InlineData("Revived", null, "The defibrillator brought you back. Go through the door.")]
-    [InlineData("Door", 1, "Get yourself ready. Go through the door when you are.")]
+    [InlineData("Door", 1, "Build up some courage. Go through the door when you're ready.")]
     public void RoundNumbersAreOptional(string phase, int? round, string status) =>
         Assert.Equal(status, LiveMode.PhaseStatus(phase, round));
 

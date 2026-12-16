@@ -151,7 +151,8 @@ public static partial class Recommender
     {
         if (turn == Side.Player && move.Kind == MoveKind.UseItem && move.Item is Item.MagnifyingGlass or Item.BurnerPhone)
             return $"Use {Name(move.Item.Value)}, then decide";
-        return CamelGap().Replace(move.ToString(), " ");
+        var text = CamelGap().Replace(move.ToString(), " ");
+        return text.Replace("the opponent", turn == Side.Player ? "the dealer" : "you");
     }
 
     /// <summary>An item's name with spaces: "Magnifying Glass", "Expired Medicine".</summary>

@@ -42,6 +42,11 @@ public sealed record Advice
 
     [JsonIgnore] public AdviceOption? Best => Options.Count > 0 ? Options[0] : null;
 
+    /// <summary>The player's last shell is a known blank: who they shoot makes no difference.</summary>
+    private static bool LastBlank(GameState s, Move m) =>
+        s.Turn == Side.Player && s.Remaining == 1 && s.ChanceCurrentLive() == 0
+        && m is { Kind: MoveKind.ShootSelf or MoveKind.ShootOpponent, WithSaw: false, WithCuffs: false };
+
     /// <summary>Builds the overlay's view of a solved position, in the order <see cref="Recommender"/> advises.</summary>
     public static Advice From(GameState state, IReadOnlyList<MoveValue> moves, int depth, bool exact)
     {
@@ -50,7 +55,8 @@ public sealed record Advice
         {
             Turn = state.Turn,
             Options = Recommender.Rank(state, moves).Take(MaxOptions)
-                .Select(m => new AdviceOption(Recommender.Describe(m.Move, state.Turn), m.WinChance)).ToArray(),
+                .Select(m => new AdviceOption(LastBlank(state, m.Move) ? "Shoot yourself / the dealer"
+                    : Recommender.Describe(m.Move, state.Turn), m.WinChance)).DistinctBy(o => o.Move).ToArray(),
             ChanceLive = state.ChanceCurrentLive(),
             Live = state.Live,
             Blank = state.Blank,
