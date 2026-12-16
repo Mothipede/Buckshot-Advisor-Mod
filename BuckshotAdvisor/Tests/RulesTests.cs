@@ -240,6 +240,18 @@ public class ReloadModelTests
         Assert.True(Solver.Heuristic(scary) < Solver.Heuristic(calm));
     }
 
+    // On 1 HP any live round kills, so a saw adds no threat; with 2+ HP it does.
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void ASawOnlyThreatensHealthAboveTheLastPoint(int hp, bool hurts)
+    {
+        var calm = StateDto.Parse($$"""{ "live": 0, "blank": 0, "playerHp": {{hp}}, "dealerHp": {{hp}}, "maxHp": 4 }""");
+        var sawed = StateDto.Parse($$"""{ "live": 0, "blank": 0, "playerHp": {{hp}}, "dealerHp": {{hp}}, "maxHp": 4, "dealerItems": { "Handsaw": 1 } }""");
+        Assert.Equal(hurts, Solver.Heuristic(sawed) < Solver.Heuristic(calm) - 1e-9);
+        Assert.True(Solver.Heuristic(sawed) <= Solver.Heuristic(calm));
+    }
+
     [Theory]
     [InlineData(Item.Handcuffs)]
     [InlineData(Item.Handsaw)]

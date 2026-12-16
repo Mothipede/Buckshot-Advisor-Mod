@@ -69,11 +69,19 @@ public static class ReloadModel
     {
         if (s.PlayerHp <= 0) return 0;
         if (s.DealerHp <= 0) return 1;
-        double p = s.PlayerHp + ItemHealth(s.PlayerItems, s.PlayerHp, s.MaxHp) - ItemDamage(s.DealerItems);
-        double d = s.DealerHp + ItemHealth(s.DealerItems, s.DealerHp, s.MaxHp) - ItemDamage(s.PlayerItems);
+        double p = AfterSaws(s.PlayerHp + ItemHealth(s.PlayerItems, s.PlayerHp, s.MaxHp), s.DealerItems);
+        double d = AfterSaws(s.DealerHp + ItemHealth(s.DealerItems, s.DealerHp, s.MaxHp), s.PlayerItems);
         // Items help but can't take a side below one point or make a win certain.
         return Interpolate(Math.Clamp(p, 0.5, MaxHp), Math.Clamp(d, 0.5, MaxHp));
     }
+
+    /// <summary>
+    /// Effective health once the other side's handsaws are counted. A saw only adds the second point of a
+    /// hit, so it can't take more than the health above the last point: against a side on 1 HP any live
+    /// round already kills, and the saw adds nothing.
+    /// </summary>
+    private static double AfterSaws(double health, int[] otherItems) =>
+        health - Math.Min(ItemDamage(otherItems), Math.Max(0, health - 1));
 
     /// <summary>Bilinear interpolation of the fresh-load table at fractional health.</summary>
     private static double Interpolate(double p, double d)
