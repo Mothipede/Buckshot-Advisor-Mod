@@ -1,4 +1,4 @@
-; Inno Setup script for BuckshotAdvisorSetup.exe (Inno Setup 6).
+﻿; Inno Setup script for BuckshotAdvisorSetup.exe (Inno Setup 6).
 ; Built by packaging/build-release.ps1, which publishes the app to artifacts/app first:
 ;   iscc /DAppVersion=1.2.3 packaging/BuckshotAdvisor.iss
 ;
@@ -18,7 +18,7 @@
 AppId={{89B9F238-C860-4533-80CF-C9DFE037C743}
 AppName=Buckshot Advisor
 AppVersion={#AppVersion}
-AppPublisher=alexmartheze
+AppPublisher=Møth
 AppPublisherURL=https://github.com/alexmartheze/Buckshot-Roulette-Mod
 AppSupportURL=https://github.com/alexmartheze/Buckshot-Roulette-Mod/issues
 DefaultDirName={localappdata}\Programs\Buckshot Advisor
