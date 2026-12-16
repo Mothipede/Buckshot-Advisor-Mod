@@ -15,6 +15,20 @@ public class RecommenderTests
     // The position from the real game: 1 live, 2 blank, only a magnifying glass, you 2 HP, dealer 1.
     private const string RealGame = """{ "live": 1, "blank": 2, "playerHp": 2, "dealerHp": 1, "maxHp": 4, "playerItems": { "MagnifyingGlass": 1 } }""";
 
+    // From a real game: only blanks left, dealer on 2 HP, and you hold an inverter and a handsaw.
+    // Shooting yourself on a blank also wins in the end, but inverting and sawing wins right now.
+    [Fact]
+    public void ACertainWinTakesTheShortestLine()
+    {
+        var state = State("""{ "live": 0, "blank": 3, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "playerItems": { "Inverter": 1, "Handsaw": 1 }, "dealerItems": { "Adrenaline": 1 } }""");
+        var ranked = Recommender.Rank(state, new Solver().Analyze(state.Clone(), 2000));
+        Assert.Equal(new Move(MoveKind.UseItem, Item.Inverter), ranked[0].Move);
+
+        var inverted = Rules.Apply(state, ranked[0].Move).Single().S.Clone();
+        var next = Recommender.Rank(inverted, new Solver().Analyze(inverted.Clone(), 2000));
+        Assert.Equal(new Move(MoveKind.ShootOpponent, WithSaw: true), next[0].Move);
+    }
+
     [Fact]
     public void TheRealGamePositionSaysLookFirst()
     {
