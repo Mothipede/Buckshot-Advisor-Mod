@@ -130,7 +130,7 @@ internal static class OverlayPainter
             {
                 var table = block.Split('\n');
                 plain.Add(Spacer(8 * scale));
-                plain.Add(TextRow(Caps(t, table[0]), fonts.Body, t.Text));
+                plain.Add(TextRow(Shout(t, table[0]), fonts.Body, t.Text));
                 foreach (var line in table.Skip(1))
                 {
                     int cut = line.LastIndexOf(' ');
@@ -228,7 +228,8 @@ internal static class OverlayPainter
         return lines;
     }
 
-    private static string Shout(OverlayTheme t, string text) => t.Capitals ? "> " + text.ToUpperInvariant() : text;
+    private static string Shout(OverlayTheme t, string text) =>
+        t.Capitals ? string.Join("\n", text.Split('\n').Select(line => "> " + line.ToUpperInvariant())) : text; // each line gets its prompt
 
     /// <summary>True when a status ends in "..." and so gets the animated dots.</summary>
     public static bool HasWaitingDots(string status) =>
