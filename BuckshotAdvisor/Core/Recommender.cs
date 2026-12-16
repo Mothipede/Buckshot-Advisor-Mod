@@ -32,10 +32,20 @@ public static partial class Recommender
 
         // A certain win: take the line that ends it soonest. Every 100% line wins on paper, but the
         // shortest leaves the least to go wrong on the way (a miscount, a misclick).
-        if (best >= 1 - 1e-9 && FastestSureKill(normal, ranked) is int kill and >= 0)
+        // A look that keeps the win certain goes first all the same: acting on a seen shell beats a
+        // line that only wins on paper. On a known blank the sure line is to shoot yourself.
+        if (best >= 1 - 1e-9)
         {
-            MoveTo(ranked, kill, 0);
-            return WithBestShotShown(ranked);
+            int look = ranked.FindIndex(m => m.WinChance >= 1 - 1e-9 && m.Move.Item is Item.MagnifyingGlass or Item.BurnerPhone
+                                             && IsLook(m.Move, m.Move.Item.Value) && LookHelps(state, m.Move.Item.Value));
+            if (look >= 0) MoveTo(ranked, look, 0);
+            else if (FastestSureKill(normal, ranked) is int kill and >= 0) MoveTo(ranked, kill, 0);
+            if (chance == 0 && ranked[0].Move.Kind == MoveKind.ShootOpponent)
+            {
+                int self = ranked.FindIndex(m => m.Move.Kind == MoveKind.ShootSelf && !m.Move.WithCuffs && !m.Move.WithSaw);
+                if (self > 0 && ranked[self].WinChance >= 1 - 1e-9) MoveTo(ranked, self, 0);
+            }
+            return WithBestShotShown(SmokeFirst(normal, ranked, best));
         }
 
         bool looked = false, cuffed = false;
@@ -74,7 +84,19 @@ public static partial class Recommender
             if (j > 0 && ranked[j].WinChance >= ranked[0].WinChance - 1e-9) MoveTo(ranked, j, 0);
         }
 
-        return WithBestShotShown(ranked);
+        return WithBestShotShown(SmokeFirst(normal, ranked, best));
+    }
+
+    /// <summary>
+    /// Cigarettes go first whenever they heal and cost at most a near tie: the point of health is
+    /// banked before anything can go wrong, and smoking never gives anything away.
+    /// </summary>
+    private static List<MoveValue> SmokeFirst(GameState s, List<MoveValue> ranked, double best)
+    {
+        if (s.PlayerHp >= s.MaxHp || s.CannotHeal(Side.Player)) return ranked;
+        int cig = ranked.FindIndex(m => m.Move.Kind == MoveKind.UseItem && m.Move.Item == Item.Cigarettes);
+        if (cig > 0 && ranked[cig].WinChance >= best - NearTie) MoveTo(ranked, cig, 0);
+        return ranked;
     }
 
     /// <summary>

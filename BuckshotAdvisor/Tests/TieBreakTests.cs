@@ -1,0 +1,60 @@
+using BuckshotAdvisor.Core;
+
+namespace BuckshotAdvisor.Tests;
+
+/// <summary>How the advice orders moves the numbers can't separate.</summary>
+public class TieBreakTests
+{
+    private static GameState State(int live, int blank, int hp = 3, int max = 4)
+    {
+        var s = new GameState { Live = live, Blank = blank, PlayerHp = hp, DealerHp = 1, MaxHp = max };
+        s.Normalize();
+        return s;
+    }
+
+    private static MoveValue Value(Move m, double chance) => new(m, chance);
+
+    [Fact]
+    public void ACertainWinLooksFirst()
+    {
+        var s = State(1, 2);
+        s.PlayerItems[(int)Item.MagnifyingGlass] = 1;
+        s.PlayerItems[(int)Item.Handsaw] = 1;
+        s.PlayerItems[(int)Item.Handcuffs] = 1;
+        var ranked = Recommender.Rank(s, [
+            Value(new Move(MoveKind.ShootOpponent, Item.Handcuffs, WithSaw: true, WithCuffs: true), 1),
+            Value(new Move(MoveKind.UseItem, Item.MagnifyingGlass), 1),
+        ]);
+        Assert.Equal(Item.MagnifyingGlass, ranked[0].Move.Item);
+    }
+
+    [Fact]
+    public void ACertainWinOnAKnownBlankShootsYourself()
+    {
+        var s = State(1, 1);
+        s.Known[0] = ShellKnowledge.Blank;
+        var ranked = Recommender.Rank(s, [
+            Value(new Move(MoveKind.ShootOpponent), 1),
+            Value(new Move(MoveKind.ShootSelf), 1),
+        ]);
+        Assert.Equal(MoveKind.ShootSelf, ranked[0].Move.Kind);
+    }
+
+    [Fact]
+    public void CigarettesGoFirstOnANearTieOnly()
+    {
+        var s = State(2, 2, hp: 2);
+        s.PlayerItems[(int)Item.Cigarettes] = 1;
+        var close = Recommender.Rank(s, [
+            Value(new Move(MoveKind.ShootOpponent), 0.60),
+            Value(new Move(MoveKind.UseItem, Item.Cigarettes), 0.595),
+        ]);
+        Assert.Equal(Item.Cigarettes, close[0].Move.Item);
+
+        var far = Recommender.Rank(s, [
+            Value(new Move(MoveKind.ShootOpponent), 0.60),
+            Value(new Move(MoveKind.UseItem, Item.Cigarettes), 0.50),
+        ]);
+        Assert.Equal(MoveKind.ShootOpponent, far[0].Move.Kind);
+    }
+}
