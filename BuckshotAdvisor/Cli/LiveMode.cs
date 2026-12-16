@@ -109,7 +109,7 @@ public sealed class LiveMode(IAdviceSink sink)
         "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
         "Rounds" => "Looking at the rounds...",
         "Charges" => "The dealer checks the charges...",
-        "Items" => "New items. Take yours from the box.",
+        "Items" => "New items. Take your items from the box.",
         "ItemsFull" => "Out of space. The rest stays in the box.",
         "Loading" => "The dealer is loading the shotgun...",
         "Reload" => "Out of shells. A new load is coming...",
@@ -368,12 +368,23 @@ public sealed class LiveMode(IAdviceSink sink)
         Show(() => sink.ShowStatus(status));
     }
 
-    /// <summary>The box's status with the items taken so far under it, "1 of 4 picked"; each pick updates it.</summary>
+    /// <summary>
+    /// The box's status with the items taken so far under it, "1 of 4 picked."; each pick updates it.
+    /// Once all are taken there is nothing left to pick: "Hold on..." (with the hopping dots) until
+    /// the game moves on.
+    /// </summary>
     private void ShowBox(string status)
     {
-        ShowStatus(_picks.Split('/') is [var picked, var allowed] ? $"{status}\n{picked} of {allowed} picked" : status);
+        ShowStatus(_picks.Split('/') is [var picked, var allowed] ? $"{status}\n{BoxProgress(picked, allowed)}" : status);
         _boxStatus = status;
     }
+
+    /// <summary>"1 of 4 picked." while the player picks, "Hold on..." once every item is taken.</summary>
+    public static string BoxProgress(string picked, string allowed) =>
+        picked == allowed ? HoldOnStatus : $"{picked} of {allowed} picked.";
+
+    /// <summary>Under the box's line once every item is taken.</summary>
+    public const string HoldOnStatus = "Hold on...";
 
     /// <summary>The waiver's status with the name typed so far in its slots; each letter updates it.</summary>
     private void ShowWaiver(string status)

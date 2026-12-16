@@ -202,7 +202,7 @@ public class LiveModeTests
             ("Waiver", "Sign the waiver."),
             ("God", "GOD"),
             ("Rounds", "Looking at the rounds..."),
-            ("Items", "New items. Take yours from the box."),
+            ("Items", "New items. Take your items from the box."),
             ("Rounds", "Looking at the rounds..."),
         })
         {
@@ -421,7 +421,7 @@ public class LiveModeTests
             "GOD",
             LiveMode.FirstBoxStatus,
             "Out of shells. A new load is coming...",
-            "New items. Take yours from the box.",
+            "New items. Take your items from the box.",
         }, sink.Status);
     }
 
@@ -441,7 +441,7 @@ public class LiveModeTests
         Assert.Equal(
         new string[]
         {
-            "New items. Take yours from the box.",
+            "New items. Take your items from the box.",
             "Out of space. The rest stays in the box.",
             "The dealer checks the charges...",
             "Round 1 won. On to round 2.",
@@ -492,7 +492,7 @@ public class LiveModeTests
             "New load: 1 live, 1 blank.",
             "The dealer is loading the shotgun...",
             "Out of shells. A new load is coming...",
-            "New items. Take yours from the box.",
+            "New items. Take your items from the box.",
             "New load: 1 live, 0 blank.",
             "The dealer is loading the shotgun...",
             "Round 2 won. On to round 3.",
@@ -525,7 +525,7 @@ public class LiveModeTests
         new string[]
         {
             "Final round. At 2 health or less the defibrillator is cut: no more healing.",
-            "New items. Take yours from the box.",
+            "New items. Take your items from the box.",
             "New load: 1 live, 0 blank.",
             "You beat the dealer. Nice.",
             "Double or nothing? Your call.",
@@ -694,7 +694,14 @@ public class LiveModeTests
     public void TheBoxCountsTheItemsTaken()
     {
         var (sink, _) = Play(new HelloMessage(2, "singleplayer"), new PhaseMessage("Items"), new PicksMessage("0/4"), new PicksMessage("1/4"));
-        Assert.Equal("New items. Take yours from the box.\n1 of 4 picked", sink.Status[^1]);
+        Assert.Equal("New items. Take your items from the box.\n1 of 4 picked.", sink.Status[^1]);
+    }
+
+    [Fact]
+    public void OnceEveryItemIsTakenItSaysHoldOn()
+    {
+        var (sink, _) = Play(new HelloMessage(2, "singleplayer"), new PhaseMessage("Items"), new PicksMessage("1/2"), new PicksMessage("2/2"));
+        Assert.Equal("New items. Take your items from the box.\nHold on...", sink.Status[^1]);
     }
 
     [Fact]

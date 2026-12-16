@@ -126,18 +126,16 @@ internal static class OverlayPainter
     }
 
     /// <summary>
-    /// A message, wrapped onto as many lines as it needs. A short one ending in "..." gets three
-    /// dots that hop in turn instead.
+    /// A message, wrapped onto as many lines as it needs. A line ending in "..." (a status of its
+    /// own, like "Walking to the table...", or a heading with details under it, like "Dealer's
+    /// turn...") gets three dots that hop in turn instead.
     /// </summary>
     public static PanelImage PaintStatus(string status, PanelView view, OverlayTheme t, float scale, Effects fx = default, string? waiverName = null)
     {
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
-        if (status.EndsWith('…')) status = status[..^1] + "...";
-        status = AdviceText.OneSentencePerLine(status);
-        bool dots = HasWaitingDots(status);
-        string text = Shout(t, dots ? status[..^3] : status);
-        if (!dots)
+        status = AdviceText.OneSentencePerLine(NormalizeEllipsis(status));
+        if (!HasWaitingDots(status))
         {
             // Blocks after a blank line are small tables: a heading, then "label value" lines.
             var blocks = status.Split("\n\n");
@@ -157,12 +155,23 @@ internal static class OverlayPainter
             return Compose(plain, view, PanelWidth, t, scale);
         }
 
-        // Wrapped by hand so the dots can hop at the end of the last line.
+        // Wrapped by hand, line by line, so the dots can hop at the end of each line that has them.
         var font = fonts.Body;
-        var lines = WrapLines(text, font, inner - 4 * MeasureWidth(".", font));
-        var rows = lines.SkipLast(1).Select(l => TextRow(l, font, t.Text)).ToList();
-        text = lines[^1];
-        rows.Add(new Row(font.GetHeight(96f), (g, r) =>
+        var rows = new List<Row>();
+        foreach (string line in status.Split('\n'))
+        {
+            bool dots = EndsInDots(line);
+            var wrapped = WrapLines(Shout(t, dots ? line[..^3] : line), font, inner - 4 * MeasureWidth(".", font));
+            rows.AddRange(wrapped.SkipLast(dots ? 1 : 0).Select(l => TextRow(l, font, t.Text)));
+            if (dots) rows.Add(HoppingDotsRow(wrapped[^1], font, t, scale, fx));
+        }
+        if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale)); }
+        return Compose(rows, view, PanelWidth, t, scale);
+    }
+
+    /// <summary>One line of text with three dots after it that hop one after the other, then all rest.</summary>
+    private static Row HoppingDotsRow(string text, Font font, OverlayTheme t, float scale, Effects fx) =>
+        new(font.GetHeight(96f), (g, r) =>
         {
             using var brush = new SolidBrush(t.Text);
             g.DrawString(text, font, brush, r, OneLine);
@@ -170,15 +179,17 @@ internal static class OverlayPainter
             float step = g.MeasureString(".", font).Width * 0.55f;
             for (int i = 0; i < 3; i++)
             {
-                // Each dot hops for a short moment, one after the other, then all rest.
                 double phase = (fx.Time * 1.4 - i * 0.15) % 1.0;
                 float hop = phase is > 0 and < 0.3 ? (float)Math.Sin(phase / 0.3 * Math.PI) * 4 * scale : 0;
                 g.DrawString(".", font, brush, x + i * step, r.Y - hop);
             }
-        }));
-        if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale)); }
-        return Compose(rows, view, PanelWidth, t, scale);
-    }
+        });
+
+    /// <summary>A typed ellipsis character counts as three dots.</summary>
+    private static string NormalizeEllipsis(string status) => status.Replace("…", "...");
+
+    /// <summary>A line that ends in "..." after some words: it gets the hopping dots.</summary>
+    private static bool EndsInDots(string line) => line.EndsWith("...", StringComparison.Ordinal) && line.Length > 3;
 
     /// <summary>
     /// The waiver's name slots (<see cref="AdviceText.WaiverNameSlots"/>), filled with the letters
@@ -247,9 +258,9 @@ internal static class OverlayPainter
     private static string Shout(OverlayTheme t, string text) =>
         t.Capitals ? string.Join("\n", text.Split('\n').Select(line => "> " + line.ToUpperInvariant())) : text; // each line gets its prompt
 
-    /// <summary>True when a status ends in "..." and so gets the animated dots.</summary>
+    /// <summary>True when any line of a status ends in "..." and so gets the animated dots.</summary>
     public static bool HasWaitingDots(string status) =>
-        (status.EndsWith("...", StringComparison.Ordinal) && status.Length > 3) || (status.EndsWith('…') && status.Length > 1);
+        NormalizeEllipsis(status).Split('\n').Any(EndsInDots);
 
     /// <summary>
     /// The info view: why each move of the current advice gets its win chance (when the explanations
