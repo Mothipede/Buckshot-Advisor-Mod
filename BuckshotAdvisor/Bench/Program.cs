@@ -1,0 +1,157 @@
+using System.Collections.Concurrent;
+using BuckshotAdvisor.Bench;
+using BuckshotAdvisor.Core;
+
+// Usage (from the repository root, Release build recommended):
+//   dotnet run -c Release --project BuckshotAdvisor/Bench -- success [--mode normal|don] [--matches N]
+//        [--budget ms] [--threads N] [--seed N] [--player advisor|naive]
+//     Plays N full matches with the advisor's pick on every move, against the dealer model.
+//     "--player naive" is a baseline for comparison: no items, shoot the dealer when a live is at
+//     least as likely as a blank, else yourself.
+//   dotnet run -c Release --project BuckshotAdvisor/Bench -- accuracy [--positions N] [--budget ms]
+//        [--reference ms] [--mode normal|don] [--threads N] [--seed N] [--hard yes]
+//     Samples positions from simulated matches and compares the live pick (budget) with a deeper search.
+//     "--hard yes" keeps only positions the live search can't solve to the end of the load in time.
+
+var opts = new Dictionary<string, string>();
+for (int i = 1; i + 1 < args.Length; i += 2) opts[args[i].TrimStart('-')] = args[i + 1];
+int Int(string name, int fallback) => opts.TryGetValue(name, out var v) && int.TryParse(v, out int n) ? n : fallback;
+var mode = opts.GetValueOrDefault("mode", "normal") is "don" or "double" ? MatchMode.DoubleOrNothing : MatchMode.Normal;
+int threads = Int("threads", Environment.ProcessorCount);
+bool naive = opts.GetValueOrDefault("player") == "naive";
+int seed = Int("seed", 1);
+
+switch (args.FirstOrDefault())
+{
+    case "success": return Success(Int("matches", 2000), Int("budget", 1000));
+    case "accuracy": return Accuracy(Int("positions", 1000), Int("budget", 1000), Int("reference", 20000), opts.GetValueOrDefault("hard") == "yes");
+    default:
+        Console.Error.WriteLine("Usage: Bench success|accuracy [options]  (see Bench/Program.cs)");
+        return 1;
+}
+
+int Success(int matches, int budgetMs)
+{
+    var results = new MatchResult[matches];
+    int done = 0;
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    Parallel.For(0, matches, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
+    {
+        Func<GameState, Move> player = naive ? MatchSimulator.NaivePick : v => MatchSimulator.AdvisorPick(v, budgetMs);
+        var sim = new MatchSimulator(new Random(HashCode.Combine(seed, i)), player);
+        results[i] = sim.Play(mode);
+        int d = Interlocked.Increment(ref done);
+        if (d % 50 == 0) Console.Error.WriteLine($"{d}/{matches} matches, {clock.Elapsed:hh\\:mm\\:ss}");
+    });
+
+    int won = results.Count(r => r.Won);
+    Console.WriteLine($"Mode: {mode}, {matches} matches, {(naive ? "naive player" : $"advisor budget {budgetMs} ms")}, seed {seed}");
+    Console.WriteLine($"Matches won: {won} = {Stats.Format(won, matches)}");
+    for (int r = 0; r < 3; r++)
+    {
+        int tries = results.Sum(x => x.RoundAttempts[r]);
+        int wins = results.Sum(x => x.RoundWins[r]);
+        if (tries > 0) Console.WriteLine($"  Round {r + 1}: won {wins} of {tries} attempts = {Stats.Format(wins, tries)}");
+    }
+    Console.WriteLine($"Player moves: {results.Sum(r => r.PlayerMoves)}, time {clock.Elapsed:hh\\:mm\\:ss}");
+    return 0;
+}
+
+int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly)
+{
+    // 1. Real-looking positions: those the player meets in simulated matches (a quick advisor plays them,
+    //    which reaches the same kind of positions), one in every few taken so matches aren't over-represented.
+    //    With --hard, only positions the live search can't solve to the end of the load in its budget.
+    var sample = new List<GameState>();
+    int batch = hardOnly ? threads * 4 : 1;
+    for (int first = 0; sample.Count < positions; first += batch)
+    {
+        // Matches are independent; with --hard, play a batch at once, since hard positions are rare.
+        var candidates = new ConcurrentBag<(int Match, int Index, GameState View)>();
+        Parallel.For(first, first + batch, new ParallelOptions { MaxDegreeOfParallelism = threads }, match =>
+        {
+            var pick = new Random(HashCode.Combine(seed, match, 7));
+            int index = 0;
+            var sim = new MatchSimulator(new Random(HashCode.Combine(seed, match)), v => MatchSimulator.AdvisorPick(v, 30),
+                view =>
+                {
+                    index++;
+                    if (hardOnly ? view.Remaining >= 5 : pick.NextDouble() < 0.2) candidates.Add((match, index, view));
+                });
+            sim.Play(mode);
+        });
+        // Back in match order, so a run is repeatable.
+        var ordered = candidates.OrderBy(c => c.Match).ThenBy(c => c.Index).Select(c => c.View).ToList();
+        if (hardOnly)
+        {
+            var hard = new bool[ordered.Count];
+            Parallel.For(0, ordered.Count, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
+            {
+                var probe = new Solver();
+                probe.Analyze(ordered[i].Clone(), budgetMs);
+                hard[i] = !probe.Exact;
+            });
+            ordered = ordered.Where((_, i) => hard[i]).ToList();
+            Console.Error.WriteLine($"{sample.Count + ordered.Count} hard positions found after {first + batch} matches");
+        }
+        sample.AddRange(ordered.Take(positions - sample.Count));
+    }
+
+    // 2. The live pick against the reference: a deeper search, or the live search itself where that one was
+    //    exact (a deeper search stops at the same, exact answer). The reference's best move is the one with
+    //    the highest win chance; the live pick counts as right when its reference win chance is within
+    //    Solver.TieMargin of that (closer than the search can tell apart).
+    var rows = new ConcurrentBag<(double Lost, bool LiveExact, bool RefExact)>();
+    int done = 0;
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    Parallel.For(0, sample.Count, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
+    {
+        var s = sample[i];
+        var live = new Solver();
+        var liveMoves = live.Analyze(s.Clone(), budgetMs);
+        var pick = Recommender.Rank(s, liveMoves)[0].Move;
+        var reference = live;
+        var refMoves = liveMoves;
+        if (!live.Exact)
+        {
+            reference = new Solver();
+            refMoves = reference.Analyze(s.Clone(), referenceMs);
+        }
+        double top = refMoves.Max(m => m.WinChance);
+        int at = refMoves.FindIndex(m => m.Move == pick);
+        double mine = at >= 0 ? refMoves[at].WinChance : Stats.ValueAfter(reference, s, pick);
+        rows.Add((Math.Max(0, top - mine), live.Exact, reference.Exact));
+        int d = Interlocked.Increment(ref done);
+        if (d % 50 == 0) Console.Error.WriteLine($"{d}/{sample.Count} positions, {clock.Elapsed:hh\\:mm\\:ss}");
+    });
+
+    var all = rows.ToList();
+    int n = all.Count;
+    bool Right((double Lost, bool, bool) r) => r.Lost <= Solver.TieMargin;
+    Console.WriteLine($"Mode: {mode}, {n} {(hardOnly ? "hard " : "")}positions, live budget {budgetMs} ms, reference {referenceMs} ms, seed {seed}");
+    Console.WriteLine($"Live search solved to the end of the load: {all.Count(r => r.LiveExact)} of {n}; reference exact: {all.Count(r => r.RefExact)} of {n}");
+    Console.WriteLine($"Picks the reference's best move (within {Solver.TieMargin * 100:0.0} points): {Stats.Format(all.Count(Right), n)}");
+    Console.WriteLine($"Picks exactly the top-scoring move: {Stats.Format(all.Count(r => r.Lost <= 1e-9), n)}");
+    Console.WriteLine($"Average win chance lost, all positions: {all.Average(r => r.Lost) * 100:0.000} points");
+    var misses = all.Where(r => !Right(r)).ToList();
+    if (misses.Count > 0)
+        Console.WriteLine($"Average win chance lost when it differs: {misses.Average(r => r.Lost) * 100:0.00} points (max {misses.Max(r => r.Lost) * 100:0.00})");
+    Console.WriteLine($"Time {clock.Elapsed:hh\\:mm\\:ss}");
+    return 0;
+}
+
+static class Stats
+{
+    /// <summary>"81.2 % (95 % CI 79.5-82.8 %)", Wilson score interval.</summary>
+    public static string Format(int k, int n)
+    {
+        double p = (double)k / n, z = 1.96;
+        double centre = (p + z * z / (2 * n)) / (1 + z * z / n);
+        double half = z * Math.Sqrt(p * (1 - p) / n + z * z / (4.0 * n * n)) / (1 + z * z / n);
+        return $"{p * 100:0.0} % (95 % CI {(centre - half) * 100:0.0}-{(centre + half) * 100:0.0} %)";
+    }
+
+    /// <summary>The value of a move under a finished search, when it wasn't one of the root moves listed.</summary>
+    public static double ValueAfter(Solver solver, GameState s, Move m) =>
+        Rules.Apply(s, m).Sum(o => o.P * solver.ValueOf(o.S.Clone()));
+}

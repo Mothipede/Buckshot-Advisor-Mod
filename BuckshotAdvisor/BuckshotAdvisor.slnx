@@ -5,4 +5,5 @@
   <Project Path="BuckshotAdvisor.csproj" />
   <Project Path="Overlay/BuckshotAdvisor.Overlay.csproj" />
   <Project Path="Launcher/BuckshotAdvisor.Launcher.csproj" />
+  <Project Path="Bench/BuckshotAdvisor.Bench.csproj" />
 </Solution>
