@@ -90,12 +90,13 @@ public sealed record TurnMessage(Side Side) : BridgeMessage;
 /// Snapshot of the public table state (sent whenever it changes). PlayerCuffed / DealerCuffed mean
 /// "will skip their next turn", which is how <see cref="Rules"/> models handcuffs. PlayerCuffsOn /
 /// DealerCuffsOn are the game's own flags: the cuffs are on, skipped turn or not (no cuffing them again).
+/// DoubleOrNothing is the game's RoundManager.endless, whose dealer plays by the shell counts.
 /// </summary>
 public sealed record StateMessage(
     int PlayerHp, int DealerHp, int MaxHp,
     Dictionary<Item, int> PlayerItems, Dictionary<Item, int> DealerItems,
     bool PlayerCuffed, bool DealerCuffed, bool SawActive,
-    bool PlayerCuffsOn = false, bool DealerCuffsOn = false) : BridgeMessage;
+    bool PlayerCuffsOn = false, bool DealerCuffsOn = false, bool DoubleOrNothing = false) : BridgeMessage;
 
 /// <summary>Reads and writes bridge messages as single JSON lines.</summary>
 public static class BridgeJson

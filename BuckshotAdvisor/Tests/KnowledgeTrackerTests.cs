@@ -29,6 +29,19 @@ public class KnowledgeTrackerTests
         Assert.Equal(0.6, t.State.ChanceCurrentLive(), 6);
     }
 
+    [Fact]
+    public void DoubleOrNothingComesFromTheSnapshotAndLastsAcrossLoads()
+    {
+        var t = Replay(Load(3, 2), new StateMessage(4, 4, 4, new(), new(), false, false, false, DoubleOrNothing: true));
+        Assert.True(t.State.DoubleOrNothing);
+
+        t.Apply(Load(2, 2));
+        Assert.True(t.State.DoubleOrNothing);
+
+        var parsed = BridgeJson.Parse("""{"type":"state","playerHp":4,"dealerHp":4,"maxHp":4,"playerItems":{},"dealerItems":{},"playerCuffed":false,"dealerCuffed":false,"sawActive":false,"doubleOrNothing":true}""");
+        Assert.True(Assert.IsType<StateMessage>(parsed).DoubleOrNothing);
+    }
+
     // From a real game: 1 live, 4 blank; you hold an inverter and a handsaw, the dealer adrenaline.
     // You shoot him (blank), he shoots himself (the live). The counts now say all blanks, and the
     // advice must be to invert and saw for the kill, not to shoot yourself.

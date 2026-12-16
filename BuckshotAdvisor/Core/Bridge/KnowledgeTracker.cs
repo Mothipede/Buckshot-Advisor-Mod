@@ -55,6 +55,7 @@ public sealed class KnowledgeTracker
             PlayerItems = ToCounts(m.PlayerItems),
             DealerItems = ToCounts(m.DealerItems),
             Turn = Side.Player, // the player always acts first after the dealer loads
+            DoubleOrNothing = State.DoubleOrNothing, // the mode lasts the whole match
         };
         HasLoad = true;
         OutOfSyncReason = null;
@@ -72,6 +73,7 @@ public sealed class KnowledgeTracker
         // Cuffs still on after the skipped turn: whoever moves can't cuff again until they come off.
         State.CuffsOn = (m.DealerCuffsOn && !m.DealerCuffed) || (m.PlayerCuffsOn && !m.PlayerCuffed);
         State.SawActive = m.SawActive;
+        State.DoubleOrNothing = m.DoubleOrNothing;
     }
 
     private void UseItem(ItemMessage m)

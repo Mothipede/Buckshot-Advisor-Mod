@@ -541,6 +541,8 @@ func _state_message() -> Dictionary:
 		"playerCuffed": player_cuffed, "dealerCuffed": dealer_cuffed,
 		"playerCuffsOn": bool(_rm.get("playerCuffed")), "dealerCuffsOn": bool(_rm.get("dealerCuffed")),
 		"sawActive": bool(_rm.get("barrelSawedOff")),
+		# Double or nothing: its dealer shoots by the shell counts instead of a coin flip.
+		"doubleOrNothing": _rm.get("endless") == true,
 	}
 
 
