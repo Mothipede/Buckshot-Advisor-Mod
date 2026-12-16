@@ -7,6 +7,8 @@ namespace BuckshotAdvisor.Core;
 /// equal, looking first (magnifying glass, burner phone) is the better play: it costs nothing now,
 /// the item is worth no more later, and acting on what you saw beats acting on odds. So a look
 /// within <see cref="NearTie"/> of the best move is put first and shown as "…, then decide".
+/// An item-use advice always keeps the best plain shot
+/// among the shown alternatives. Win chances are never changed, only the order.
 /// </summary>
 public static partial class Recommender
 {
@@ -23,34 +25,46 @@ public static partial class Recommender
         if (state.Turn != Side.Player || ranked.Count < 2) return ranked;
 
         double best = ranked.Max(m => m.WinChance);
+        var normal = state.Clone();
+        normal.Normalize();
+        double chance = normal.ChanceCurrentLive();
+
         foreach (var item in new[] { Item.MagnifyingGlass, Item.BurnerPhone })
         {
             int i = ranked.FindIndex(m => IsLook(m.Move, item));
             if (i < 0 || ranked[i].WinChance < best - NearTie || !LookHelps(state, item)) continue;
-            var look = ranked[i];
-            ranked.RemoveAt(i);
-            ranked.Insert(0, look);
+            MoveTo(ranked, i, 0);
             break;
         }
 
         // A shell you know the type of: when the solver scores shooting yourself and the dealer the
         // same (it happens when that shot ends the load), take the shot a player would: yourself on a
         // blank (you keep the turn), the dealer on a live round.
-        var normal = state.Clone();
-        normal.Normalize();
-        double chance = normal.ChanceCurrentLive();
         if (chance is 0 or 1 && ranked[0].Move.Kind is MoveKind.ShootSelf or MoveKind.ShootOpponent)
         {
             var natural = chance == 0 ? MoveKind.ShootSelf : MoveKind.ShootOpponent;
             int j = ranked.FindIndex(m => m.Move.Kind == natural && !m.Move.WithCuffs && !m.Move.WithSaw);
-            if (j > 0 && ranked[j].WinChance >= ranked[0].WinChance - 1e-9)
-            {
-                var shot = ranked[j];
-                ranked.RemoveAt(j);
-                ranked.Insert(0, shot);
-            }
+            if (j > 0 && ranked[j].WinChance >= ranked[0].WinChance - 1e-9) MoveTo(ranked, j, 0);
+        }
+
+        // When the advice is to use an item, also show what simply shooting would give, so the player
+        // sees what skipping the item costs: the best shot moves up into the shown alternatives.
+        if (ranked[0].Move.Kind == MoveKind.UseItem)
+        {
+            int shot = ranked.FindIndex(m => m.Move.Kind != MoveKind.UseItem);
+            if (shot > ShownAlternatives) MoveTo(ranked, shot, ShownAlternatives);
         }
         return ranked;
+    }
+
+    /// <summary>How many runner-up moves a display shows under the advice.</summary>
+    public const int ShownAlternatives = 2;
+
+    private static void MoveTo(List<MoveValue> ranked, int from, int to)
+    {
+        var m = ranked[from];
+        ranked.RemoveAt(from);
+        ranked.Insert(to, m);
     }
 
     /// <summary>

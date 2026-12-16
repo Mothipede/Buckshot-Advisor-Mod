@@ -53,7 +53,7 @@ public enum DealerModel
 /// reload with new items isn't modelled yet), are scored by <see cref="Heuristic"/>.
 ///
 /// Known simplifications (see README): the perfect dealer is assumed to know what the player knows; the
-/// final-round "no healing" rule and the cuffs cooldown are not modelled.
+/// final-round "no healing" rule is not modelled.
 /// </summary>
 public sealed class Solver
 {
@@ -97,7 +97,9 @@ public sealed class Solver
             try
             {
                 var result = new List<MoveValue>();
-                foreach (var m in LegalMoves(state))
+                // At the root every move gets a number, forced ones too, so the player can see what
+                // skipping the advised item would cost. Inside the tree the shortcut keeps search fast.
+                foreach (var m in LegalMoves(state, forceObvious: false))
                     result.Add(new MoveValue(m, ExpectedValue(state, m, depth)));
                 bool maximise = state.Turn == Side.Player;
                 result.Sort((a, b) => maximise ? b.WinChance.CompareTo(a.WinChance) : a.WinChance.CompareTo(b.WinChance));
@@ -219,14 +221,19 @@ public sealed class Solver
         return total;
     }
 
-    public static IEnumerable<Move> LegalMoves(GameState s)
+    /// <summary>
+    /// The moves worth searching for the side to play. With <paramref name="forceObvious"/> a move that
+    /// is never worse than any other (smoking below max HP) is returned alone; without it every move is
+    /// listed, for rating the alternatives at the root.
+    /// </summary>
+    public static IEnumerable<Move> LegalMoves(GameState s, bool forceObvious = true)
     {
         var mine = s.ItemsOf(s.Turn);
         var theirs = s.ItemsOf(Rules.Other(s.Turn));
 
         // Cigarettes below max HP are never worse now than later (they could be stolen, and the HP
         // could save you), so just smoke. Exception: holding Expired Medicine, where the order matters.
-        if (mine[(int)Item.Cigarettes] > 0 && s.HpOf(s.Turn) < s.MaxHp && mine[(int)Item.ExpiredMedicine] == 0)
+        if (forceObvious && mine[(int)Item.Cigarettes] > 0 && s.HpOf(s.Turn) < s.MaxHp && mine[(int)Item.ExpiredMedicine] == 0)
         {
             yield return new Move(MoveKind.UseItem, Item.Cigarettes);
             yield break;
