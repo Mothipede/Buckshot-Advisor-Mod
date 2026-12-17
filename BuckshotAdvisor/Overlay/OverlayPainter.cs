@@ -209,7 +209,7 @@ internal static class OverlayPainter
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
         status = AdviceText.ForDisplay(NormalizeEllipsis(status));
-        if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, PanelWidth, t, scale);
+        if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, PanelWidth, t, scale, titleBar: false); // only GOD: no name, version or buttons
 
         if (!HasWaitingDots(status))
         {
@@ -1270,16 +1270,16 @@ internal static class OverlayPainter
     // ---- panel ----
 
     /// <summary>Lays out the title bar and rows on a transparent bitmap the size of the whole panel.</summary>
-    private static PanelImage Compose(IReadOnlyList<Row> rows, PanelView view, float panelWidth, OverlayTheme t, float scale, List<BoltSpot>? bolts = null)
+    private static PanelImage Compose(IReadOnlyList<Row> rows, PanelView view, float panelWidth, OverlayTheme t, float scale, List<BoltSpot>? bolts = null, bool titleBar = true)
     {
-        float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale, title = TitleHeight * scale;
+        float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale, title = titleBar ? TitleHeight * scale : 0;
         int width = (int)Math.Ceiling(panelWidth * scale);
         int height = (int)Math.Ceiling(2 * (inset + pad) + title + rows.Sum(r => r.Height));
 
         var bmp = NewCanvas(width, height, out var g);
         using (g)
         {
-            DrawTitleBar(g, view, width, inset + pad, inset + pad, t, scale);
+            if (titleBar) DrawTitleBar(g, view, width, inset + pad, inset + pad, t, scale);
             float y = inset + pad + title;
             foreach (var row in rows)
             {
