@@ -72,6 +72,20 @@ din = {
     'D2up_D_fifth-tightest': seq((0, 0.8*pager(294, 0.07, 0.06)), (0.075, glide(370, 440, 0.16, 0.13))),
 }
 
+# Round 5: "duh, din" up a fourth (round 4's A), grittier: harder drive, more upper harmonics
+# let through, and bit-crushing, in three steps.
+def gritty(drv, cut, bits):
+    def hit(f0, f1, dur, decay, rise=0.06):
+        tt = t(dur); f = f0 + (f1-f0)*np.minimum(1, tt/rise)
+        x = lp(tone([(f,1),(2*f,0.35),(3*f,0.2)], dur, decay, k=drv), cut)
+        return crush(x, bits, 3) if bits else x
+    return seq((0, 0.8*hit(294, 294, 0.08, 0.07, 1)), (0.10, hit(330, 392, 0.16, 0.13)))
+grit = {
+    'D2up_A1_bit-gritty': gritty(7, 3500, None),
+    'D2up_A2_gritty': gritty(10, 5000, 6),
+    'D2up_A3_grittiest': gritty(16, 7000, 5),
+}
+
 tick = None
 if len(sys.argv) > 2:
     with wave.open(sys.argv[2]) as w: tick = np.frombuffer(w.readframes(w.getnframes()), '<i2')/32767
@@ -102,3 +116,10 @@ for name, x in din.items():
     track += [x, np.zeros(int(0.9*SR))]
     if tick is not None: track += [tick, np.zeros(int(0.9*SR))]
 save('preview_duh-din-then-close-click', np.concatenate(track))
+OUT = os.path.join(os.path.dirname(OUT), 'round-5'); os.makedirs(OUT, exist_ok=True)
+track = [np.zeros(int(0.4*SR))]
+for name, x in grit.items():
+    x = finish(x); save('popup-blip_'+name, x)
+    track += [x, np.zeros(int(0.9*SR))]
+    if tick is not None: track += [tick, np.zeros(int(0.9*SR))]
+save('preview_gritty-then-close-click', np.concatenate(track))
