@@ -54,4 +54,19 @@ public class InfoBloomTests
         bloom.OnAdvice("Shoot yourself", now: End); // back on the advice, same move: nothing new
         Assert.False(bloom.Active);
     }
+
+    [Fact]
+    public void ANewAdviceAloneDoesNotBloomOnlyItsReasonsDo()
+    {
+        var bloom = new InfoBloom();
+        bloom.OnNewAdvice("Shoot yourself");
+        Assert.False(bloom.Active);          // the info view still holds only its usual help
+        bloom.OnAdvice("Shoot yourself", now: 0); // the reasons arrived
+        Assert.True(bloom.Active);
+
+        bloom.OnNewAdvice("Shoot yourself");  // the same move again: still pointing at its reasons
+        Assert.True(bloom.Active);
+        bloom.OnNewAdvice("Use Beer");        // another move: those reasons are gone
+        Assert.False(bloom.Active);
+    }
 }

@@ -455,7 +455,7 @@ public class LiveModeTests
         {
             "New items. Take your items from the box.",
             "Out of space. The rest stays in the box.",
-            "The dealer checks the charges...",
+            "Checking the health...",
             "Round 1 won. On to round 2.",
             LiveMode.FirstBoxStatus,
             "Out of space. The rest stays in the box.",
