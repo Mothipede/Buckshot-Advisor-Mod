@@ -37,6 +37,39 @@ public class ModUpdateTests
         Assert.Equal(ModUpdateState.Unknown, ModUpdate.Compare(new Version(1, 2, 3), null));
     }
 
+    [Theory]
+    [InlineData("1.3.0.0", "1.3.1", true)]
+    [InlineData("1.3.0.0", "1.3.0", false)]  // the same version: just the check mark
+    [InlineData("1.3.0.0", "1.2.2", false)]  // an older release (a build ahead of GitHub): no pop-up
+    [InlineData("0.0.0.0", "9.9.9", false)]  // a development build never asks
+    public void OnlyAStrictlyNewerReleasePutsUpThePopUp(string current, string latest, bool notify)
+    {
+        var state = ModUpdate.Compare(Version.Parse(current), Version.Parse(latest));
+        Assert.Equal(notify, ModUpdate.ShouldNotify(new ModUpdateResult(state, Version.Parse(latest))));
+    }
+
+    [Fact]
+    public void AFailedOrUnreadableCheckNeverPutsUpThePopUp()
+    {
+        Assert.False(ModUpdate.ShouldNotify(new ModUpdateResult(ModUpdateState.Unknown, null)));
+        Assert.False(ModUpdate.ShouldNotify(new ModUpdateResult(ModUpdateState.Outdated, null)));
+        // A rate-limit answer or a page that isn't the release JSON reads as no version at all.
+        var latest = ModUpdate.ParseTag(ModUpdate.TagFromJson("""{ "message": "API rate limit exceeded" }"""));
+        Assert.False(ModUpdate.ShouldNotify(new ModUpdateResult(ModUpdate.Compare(new Version(1, 3, 0), latest), latest)));
+    }
+
+    [Fact]
+    public void TheGameCannotSetOffTheUpdatePopUp()
+    {
+        // Every message the advisor sends the overlay (it is the only side that reads the game, in the
+        // bathroom too) is a game-side one: none of them is the mod-update pop-up, which only the
+        // overlay's own release check puts up.
+        var types = typeof(OverlayMessage).GetFields()
+            .Where(f => f.IsLiteral && f.Name.EndsWith("Type")).Select(f => (string)f.GetRawConstantValue()!).ToList();
+        Assert.Contains(OverlayMessage.GameUpdatedType, types);
+        Assert.DoesNotContain(types, t => t.Contains("mod", StringComparison.OrdinalIgnoreCase) || t.Contains("release", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void TheTagComesFromGitHubsReleaseJson()
     {

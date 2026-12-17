@@ -62,6 +62,15 @@ public static class ModUpdate
         return Normalize(latest) > now ? ModUpdateState.Outdated : ModUpdateState.UpToDate;
     }
 
+    /// <summary>
+    /// Whether the check's result puts up the update pop-up: only when GitHub has a release strictly
+    /// newer than this build. It depends on nothing from the game (no bridge, no scene), so where the
+    /// player is (the bathroom, the menu, the table) can't set it off, and an unknown or failed check,
+    /// the same version or an older release never does.
+    /// </summary>
+    public static bool ShouldNotify(ModUpdateResult result) =>
+        result.State == ModUpdateState.Outdated && result.Latest != null;
+
     /// <summary>The "tag_name" of GitHub's release JSON, or null if it has none or isn't JSON.</summary>
     public static string? TagFromJson(string json)
     {

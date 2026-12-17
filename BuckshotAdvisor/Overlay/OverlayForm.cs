@@ -205,7 +205,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (IsDisposed || _closing.IsCancellationRequested || result.State == ModUpdateState.Unknown) return;
         OverlayPainter.UpdateState = result.State;
         if (IsHandleCreated && Visible) { Repaint(); Tick(); } // the mark appears in place: a running print-in carries on
-        if (result.State == ModUpdateState.Outdated && result.Latest is { } latest) ShowModOutdated(latest);
+        if (ModUpdate.ShouldNotify(result)) ShowModOutdated(result.Latest!);
     }
 
     /// <summary>
