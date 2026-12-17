@@ -46,6 +46,9 @@ internal readonly record struct Effects(double Time = 0);
 /// </summary>
 internal readonly record struct BoltSpot(RectangleF Box, bool LastCharge);
 
+/// <summary>Where a tab's "click to open" goes, and its font size in pixels.</summary>
+internal sealed record TabHint(string Text, PointF At, float FontPx);
+
 /// <summary>One shell on the panel, where it is on the content bitmap, for the hover box that names it.</summary>
 internal readonly record struct ShellSpot(RectangleF Box, ShellKnowledge Kind);
 
@@ -65,6 +68,8 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     public bool Tab { get; } = tab;
     /// <summary>The detailed stats buttons under the recap, where they are on <see cref="Content"/>: show, then hide (only while open).</summary>
     public RectangleF[] StatsButtons { get; init; } = [];
+    /// <summary>A tab's "click to open", left off <see cref="Content"/>: drawn each frame by <see cref="OverlayPainter.DrawTabHint"/>, pulsing.</summary>
+    public TabHint? Hint { get; init; }
     /// <summary>The shells in the advice, where they are on <see cref="Content"/>.</summary>
     public IReadOnlyList<ShellSpot> Shells { get; init; } = [];
     public void Dispose() => Content.Dispose();
@@ -423,17 +428,22 @@ internal static class OverlayPainter
     {
         float inset = t.HasFrame ? TabInset * scale : 0, pad = 6 * scale;
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-        string text = Caps(t, t.IsRigged ? $"{name} (rigged): click to open" : $"{name}: click to open");
+        string prefix = Caps(t, t.IsRigged ? $"{name} (rigged): " : $"{name}: "), hint = Caps(t, "click to open");
+        string text = prefix + hint;
         using var measure = Measurer();
         var size = measure.MeasureString(text, font);
+        using var typographic = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
+        // GenericTypographic for both parts, so "click to open" lands right after the name with no padding in between.
+        float lead = measure.MeasureString("x", font).Width - measure.MeasureString("x", font, PointF.Empty, typographic).Width;
+        float prefixW = measure.MeasureString(prefix, font, PointF.Empty, typographic).Width;
         int width = (int)Math.Ceiling(size.Width + 2 * (inset + pad));
         int height = (int)Math.Ceiling(size.Height + 2 * (inset + pad));
 
         var bmp = NewCanvas(width, height, out var g);
         using (g)
         using (var brush = new SolidBrush(t.Text))
-            g.DrawString(text, font, brush, inset + pad, inset + pad);
-        return new PanelImage(bmp, tab: true);
+            g.DrawString(prefix, font, brush, inset + pad + lead / 2, inset + pad, typographic);
+        return new PanelImage(bmp, tab: true) { Hint = new TabHint(hint, new PointF(inset + pad + lead / 2 + prefixW, inset + pad), font.Size) };
     }
 
     /// <summary>
@@ -1454,11 +1464,11 @@ internal static class OverlayPainter
     /// Text with a steady soft bloom around it, like the version's check mark: faint copies of it
     /// in a ring under the text, wider and fainter outside, then the text itself on top.
     /// </summary>
-    private static void DrawBloomed(Graphics g, string text, Font font, Color color, RectangleF r, StringFormat? format, float scale)
+    private static void DrawBloomed(Graphics g, string text, Font font, Color color, RectangleF r, StringFormat? format, float scale, float strength = 1)
     {
         foreach (var (radius, alpha) in BloomRings)
         {
-            using var halo = new SolidBrush(Color.FromArgb(alpha, color));
+            using var halo = new SolidBrush(Color.FromArgb((int)Math.Round(alpha * strength), color));
             for (int k = 0; k < 8; k++)
             {
                 double a = k * Math.PI / 4;
@@ -1474,6 +1484,20 @@ internal static class OverlayPainter
     }
 
     private static readonly (float Radius, int Alpha)[] BloomRings = [(2f, 14), (1.2f, 26)];
+
+    /// <summary>
+    /// A tab's "click to open", glowing and pulsing like the charges: <paramref name="pulse"/> 0..1
+    /// swells the bloom (from a soft glow to twice the version check's) and the text with it.
+    /// </summary>
+    public static void DrawTabHint(Graphics g, TabHint hint, float pulse, float scale)
+    {
+        var t = Theme;
+        using var font = new Font(t.Font, hint.FontPx, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var typographic = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap };
+        var color = Color.FromArgb((int)(190 + 65 * pulse), t.Text);
+        var r = new RectangleF(hint.At.X, hint.At.Y, 1000 * scale, font.GetHeight(96f) + 4 * scale);
+        DrawBloomed(g, hint.Text, font, color, r, typographic, scale, 0.6f + 1.4f * pulse);
+    }
 
     /// <summary>How far below the top of a line of <paramref name="font"/> its baseline is, in pixels.</summary>
     private static float Ascent(Font font) =>

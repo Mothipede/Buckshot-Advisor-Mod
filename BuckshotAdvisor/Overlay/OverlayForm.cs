@@ -441,7 +441,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// <summary>
     /// One animation frame; also schedules the next one. While the panel is shown (not minimized
     /// or hidden) it keeps running at a low frame rate for the glow and flicker; only the frame is
-    /// recomposed then, the text is not repainted. Minimized or hidden, the timer stops.
+    /// recomposed then, the text is not repainted. Hidden, the timer stops; minimized, it keeps the tab's "click to open" pulsing.
     /// </summary>
     private void Tick()
     {
@@ -486,13 +486,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
 
         bool moving = t < Math.Max(GlideMs, RevealMs) || _bloom || infoBloom || _hatch.Phase == HatchPhase.FadingIn;
-        bool alive = !_panel.Tab;
-        if (moving || alive || dots)
-        {
-            _timer.Interval = moving ? FastFrameMs : IdleFrameMs;
-            _timer.Start();
-        }
-        else _timer.Stop();
+        // Always on while shown: the panel flickers, and the tab's "click to open" pulses.
+        _timer.Interval = moving ? FastFrameMs : IdleFrameMs;
+        _timer.Start();
     }
 
     /// <summary>
@@ -507,7 +503,12 @@ internal sealed class OverlayForm : Form, IAdviceSink
         g.Clear(Color.Transparent);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.DrawImageUnscaled(Chrome(size, _panel!.Tab), 0, 0);
-        if (_panel.Tab) { g.DrawImageUnscaled(_panel.Content, 0, 0); return frame; }
+        if (_panel.Tab)
+        {
+            g.DrawImageUnscaled(_panel.Content, 0, 0);
+            if (_panel.Hint is { } hint) OverlayPainter.DrawTabHint(g, hint, TabPulse(), DpiScale);
+            return frame;
+        }
 
         var screen = OverlayPainter.ScreenRect(size, false, DpiScale);
         if (reveal < 1) screen.Height = Math.Clamp(WindowSize().Height * reveal - screen.Y, 0, screen.Height); // prints in, top to bottom
@@ -616,6 +617,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
     }
 
     private void Present(Bitmap bmp, Point position) => LayeredWindow.Present(Handle, bmp, position);
+
+    /// <summary>A tab's "click to open": 0..1, swelling and fading at the charges' pace.</summary>
+    internal static float TabPulse()
+    {
+        double s = Environment.TickCount64 / 1000.0;
+        return (float)(0.5 + 0.5 * Math.Sin(2 * Math.PI * s / PulseSeconds));
+    }
 
     // Covers the first show too.
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Render(); }

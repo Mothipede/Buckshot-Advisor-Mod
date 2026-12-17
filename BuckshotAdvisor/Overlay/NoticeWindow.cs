@@ -125,7 +125,7 @@ internal sealed class NoticeWindow : Form
     /// <summary>
     /// One frame: the frame and screen, the content at this tick's flicker, the scan bar; in the
     /// middle of the screen's working area, or where it was dragged to. A tab (the minimized stats
-    /// window) is drawn like the panel's tab: slim frame, steady, no scan bar.
+    /// window) is drawn like the panel's tab: slim frame, no flicker or scan bar, its "click to open" pulsing.
     /// </summary>
     private void Present()
     {
@@ -145,7 +145,11 @@ internal sealed class NoticeWindow : Form
             g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
             g.DrawImageUnscaled(_chrome, 0, 0);
             g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
-            if (_content.Tab) g.DrawImageUnscaled(_content.Content, 0, 0);
+            if (_content.Tab)
+            {
+                g.DrawImageUnscaled(_content.Content, 0, 0);
+                if (_content.Hint is { } hint) OverlayPainter.DrawTabHint(g, hint, OverlayForm.TabPulse(), DpiScale);
+            }
             else
             {
                 using var fade = new ImageAttributes();
