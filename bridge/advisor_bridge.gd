@@ -98,6 +98,7 @@ const REQUIRED_FIELDS := {
 	"RoundClass": ["amountLive", "amountBlank", "startingHealth"],
 }
 var _missing: Array[String] = []  # what the game lacks, "RoundManager.gd" / "RoundManager.health_player"
+var _round_checked := false  # this table's RoundClass fields were checked (see _check_round)
 
 # ---- game nodes (found at runtime by script path) ----
 var _rm: Node            # RoundManager: HP, cuffs, saw, rounds, the desk UI
@@ -491,6 +492,7 @@ func _send_load() -> void:
 	if not (rounds is Array) or not (index is int) or index >= rounds.size() or rounds[index] == null:
 		return
 	var current = rounds[index]  # RoundClass: the counts the game announces at load
+	_check_round(current)
 	var per_box = current.get("numberOfItemsToGrab")  # this load's box, which the next load repeats
 	_read_table()
 	_pending_shot = {}
@@ -1074,15 +1076,13 @@ func _check_scripts() -> void:
 # longer has counts as missing as a whole ("ItemManager"), its fields aren't checked.
 func _check_fields() -> void:
 	var items := _node(_rm.get("itemManager"))
-	var rounds = _rm.get("roundArray")
 	var nodes := {
 		"RoundManager": _rm, "ShellSpawner": _node(_rm.get("shellSpawner")), "ItemManager": items,
 		"ItemInteraction": _node(items.get("interaction")) if items else null,
 		"DealerIntelligence": _node(_rm.get("dealerAI")),
-		# RoundClass is a Resource, not a Node: the first round's settings.
-		"RoundClass": rounds[0] if rounds is Array and rounds.size() > 0 and rounds[0] is Object else null,
 	}
-	for name in REQUIRED_FIELDS:
+	_round_checked = false  # RoundClass waits for the first load, see _check_round
+	for name in nodes:
 		var object = nodes[name]
 		if object == null:
 			_note_missing(name)
@@ -1090,6 +1090,19 @@ func _check_fields() -> void:
 		for field in REQUIRED_FIELDS[name]:
 			if not (field in object):
 				_note_missing(name + "." + field)
+
+
+# Once per table, at its first load: the round's settings still have the fields the load reads.
+# Not done with the other fields when the table is found, because the game fills roundArray only
+# when the dealer sits down (RoundManager.SetupRoundArray): in the bathroom it is still empty, and
+# an empty list is not a game update.
+func _check_round(settings: Object) -> void:
+	if _round_checked:
+		return
+	_round_checked = true
+	for field in REQUIRED_FIELDS["RoundClass"]:
+		if not (field in settings):
+			_note_missing("RoundClass." + field)
 
 
 # Adds one missing thing and tells the advisor the whole list so far (and every new connection, see
