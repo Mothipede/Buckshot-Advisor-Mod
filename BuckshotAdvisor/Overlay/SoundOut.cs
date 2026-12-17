@@ -1,12 +1,14 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using BuckshotAdvisor.Core.Overlay;
 
 namespace BuckshotAdvisor.Overlay;
 
 /// <summary>
-/// Plays the overlay's sounds (made by <see cref="Sounds"/>) through Windows' own PlaySound, one at
-/// a time: a new one cuts off the last, which suits clicks and blips. Silent until the advisor says
-/// how loud the game is, and silent again when the game goes away.
+/// Plays the overlay's sounds (built in, see <see cref="Sounds"/>) through Windows' own PlaySound.
+/// That plays one sound at a time, so a new sound is mixed over what's left of the one still
+/// playing: a click doesn't cut off the clink before it. Silent until the advisor says how loud the
+/// game is, and silent again when the game goes away.
 /// </summary>
 internal sealed class SoundOut : IDisposable
 {
@@ -15,22 +17,25 @@ internal sealed class SoundOut : IDisposable
     [DllImport("winmm.dll", SetLastError = false)]
     private static extern bool PlaySound(IntPtr sound, IntPtr module, uint flags);
 
-    private readonly Dictionary<SoundCue, (double Volume, byte[] Wav)> _made = [];
-    private GCHandle _playing; // the WAV being played: PlaySound reads it from memory while it plays
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private GCHandle _playing;             // the WAV being played: PlaySound reads it from memory
+    private short[] _samples = [];         // its samples, and when it started
+    private long _startedMs;
 
     /// <summary>The game's volume, 0 to 1.</summary>
     public double Volume { get; set; }
 
     public void Play(SoundCue cue)
     {
-        if (Volume <= 0) return;
-        if (!_made.TryGetValue(cue, out var made) || made.Volume != Volume)
-        {
-            if (Sounds.Wav(cue, Volume) is not { } wav) return;
-            _made[cue] = made = (Volume, wav);
-        }
+        if (Volume < 0.01) return;
+        int take = Random.Shared.Next(Sounds.Variants(cue)); // a few cues have two takes, for variety
+        var next = Sounds.Samples(cue, take, Volume);
+        int played = (int)((_clock.ElapsedMilliseconds - _startedMs) * Sounds.SampleRate / 1000);
+        var samples = played < _samples.Length ? Sounds.Mix(_samples, played, next) : next;
         Stop();
-        _playing = GCHandle.Alloc(made.Wav, GCHandleType.Pinned);
+        _samples = samples;
+        _startedMs = _clock.ElapsedMilliseconds;
+        _playing = GCHandle.Alloc(Sounds.ToWav(samples), GCHandleType.Pinned);
         try { PlaySound(_playing.AddrOfPinnedObject(), IntPtr.Zero, SND_ASYNC | SND_MEMORY | SND_NODEFAULT); }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { Volume = 0; } // no sound on this PC
     }

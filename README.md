@@ -46,8 +46,8 @@ charges as lightning bolts, shells drawn as shotgun shells. It's all drawn in co
 Open Font License), with no game assets. It never takes focus from the game, hides when the game
 isn't in front, and scrolls with the mouse wheel when it's taller than your screen.
 
-It has a few small sounds (buttons, lucky and unlucky shots, and a couple of surprises), also made
-in code, with no audio files. They follow the game's own volume: turn the game down or mute it and
+It has a few quiet sounds (buttons, lucky and unlucky shots, and a couple of surprises), also made
+in code, with no recorded samples (see `tools/sounds`). They follow the game's own volume: turn the game down or mute it and
 they go with it. There's no separate slider.
 
 ## Install

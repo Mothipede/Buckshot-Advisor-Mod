@@ -498,6 +498,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (_stage is { IsDisposed: false }) return _stage;
             _stage = new HatchStage(this, DpiScale);
             _stage.PivotClicked += TurnPivot;
+            _stage.ScrewGone += () => _sound.Play(SoundCue.ScrewGone);
+            _stage.PlateGone += () => _sound.Play(SoundCue.PlateGone);
             return _stage;
         }
     }
