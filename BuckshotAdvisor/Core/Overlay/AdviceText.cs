@@ -10,11 +10,6 @@ public enum Outlook { Bad, Even, Good }
 public static class AdviceText
 {
     /// <summary>
-    /// A status with each sentence on its own line, so it reads as a short list instead of a paragraph:
-    /// a break goes after . ! or ? where a space and a capital follow. "..." at the end, decimals and
-    /// "50% live" stay as they are.
-    /// </summary>
-    /// <summary>
     /// A status as the overlay prints it: one sentence per line (see <see cref="OneSentencePerLine"/>)
     /// and no full stop at the end of a line, the panel's house style. "..." (a wait, with hopping
     /// dots), "?" and "!" stay. Paragraphs, such as the info view's, keep their punctuation.
@@ -26,6 +21,11 @@ public static class AdviceText
     public static string DropFullStop(string line) =>
         line.EndsWith('.') && !line.EndsWith("...", StringComparison.Ordinal) ? line[..^1] : line;
 
+    /// <summary>
+    /// A status with each sentence on its own line, so it reads as a short list instead of a paragraph:
+    /// a break goes after . ! or ? where a space and a capital follow. "..." at the end, decimals and
+    /// "50% live" stay as they are.
+    /// </summary>
     public static string OneSentencePerLine(string status) =>
         System.Text.RegularExpressions.Regex.Replace(status, @"(?<=[.!?]) +(?=[A-Z])", "\n");
 

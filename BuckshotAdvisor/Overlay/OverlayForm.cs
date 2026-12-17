@@ -877,10 +877,6 @@ internal sealed class OverlayForm : Form, IAdviceSink
     }
 
     /// <summary>
-    /// Moved, hidden or rescaled halfway: the screws go back in and the panel is whole again. The
-    /// switch, if it was flipped, stays flipped.
-    /// </summary>
-    /// <summary>
     /// Ctrl+Alt+P: the panel moves to the next corner as it is. The view (info, expanded, blind,
     /// minimized) and the cheat hatch stay as they were: turned and missing screws, and a panel
     /// hanging on its last screw, which moves with the board and keeps swinging.
@@ -901,6 +897,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
         Render();
     }
 
+    /// <summary>
+    /// Moved, hidden or rescaled halfway: the screws go back in and the panel is whole again. The
+    /// switch, if it was flipped, stays flipped.
+    /// </summary>
     private void PutPanelBack()
     {
         if (!_hatch.Touched) return;

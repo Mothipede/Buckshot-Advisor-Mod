@@ -7,8 +7,8 @@
 ;      (per-user, so no admin prompt),
 ;   2. runs "BuckshotAdvisor.exe install", which finds the game through Steam and adds the bridge
 ;      and the launcher to override.cfg; if the game isn't found it asks for the folder,
-;   3. on uninstall (Settings > Apps) runs "BuckshotAdvisor.exe uninstall" first, which puts the
-;      game folder back exactly as it was and deletes the advisor's data folder
+;   3. on uninstall (Settings > Apps) runs "BuckshotAdvisor.exe uninstall" first, which takes the
+;      mod's files and its override.cfg lines out of the game folder and deletes the advisor's data folder
 ;      (%LocalAppData%\BuckshotAdvisor), then deletes the app folder and, again, the data folder.
 
 #ifndef AppVersion

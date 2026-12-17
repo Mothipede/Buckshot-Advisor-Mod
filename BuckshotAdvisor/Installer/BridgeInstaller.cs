@@ -14,7 +14,7 @@ namespace BuckshotAdvisor.Installer;
 ///     AdvisorBridge="*C:/.../Buckshot Roulette_windows/advisor_bridge.gd"
 ///
 /// Install copies advisor_bridge.gd next to the exe and adds that line (merging into an existing
-/// override.cfg after backing it up). Uninstall puts everything back exactly as it was. Both can be
+/// override.cfg after backing it up). Uninstall takes out only what install added. Both can be
 /// run any number of times.
 /// </summary>
 public sealed class BridgeInstaller
