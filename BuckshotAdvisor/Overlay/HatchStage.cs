@@ -60,6 +60,16 @@ internal sealed class HatchStage : Form
 
     protected override bool ShowWithoutActivation => true;
 
+    /// <summary>
+    /// Back on top of everything, the overlay and its board included: the hanging panel and its
+    /// screw must never end up under the board. Cheap, so it's called whenever something moves.
+    /// </summary>
+    public void KeepAbove()
+    {
+        if (IsHandleCreated && Visible)
+            SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
     /// <summary>The bottom of the screen the overlay is on: loose parts fall past it and are gone.</summary>
     private float ScreenBottom => (Owner != null ? Screen.FromHandle(Owner.Handle) : Screen.PrimaryScreen)!.Bounds.Bottom;
 
@@ -123,6 +133,7 @@ internal sealed class HatchStage : Form
     {
         _lastTick = _clock.ElapsedMilliseconds;
         if (!Visible) Show();
+        KeepAbove();
         _timer.Start();
         Draw();
     }

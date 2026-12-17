@@ -4,15 +4,15 @@ P=sys.argv[1]
 OUT=sys.argv[2]; os.makedirs(OUT, exist_ok=True)
 for f in os.listdir(OUT): os.remove(OUT+f)
 picks=[ # slot, source, level
- ('01_screw-turn-1','round-3/screw-turn_A5_lower',0.30),
- ('02_screw-turn-2','round-3/screw-turn_A6_lowest-bassy',0.30),
+ ('01_screw-turn-1','round-3/screw-turn_A5_lower',0.15),
+ ('02_screw-turn-2','round-3/screw-turn_A6_lowest-bassy',0.15),
  ('03_screw-out','round-2/screw-out_D_thick-toof',0.45),
- ('04_screw-gone','round-2/screw-gone_C2_softer-distant-clink',0.40),
+ ('04_screw-gone','round-2/screw-gone_C2_softer-distant-clink',0.20),
  ('05_plate-drop','switch_C_toggle-snap',0.60),
  ('06a_plate-gone-option-A','round-3/plate-gone_A_distant-steel-landing',0.30),
  ('06b_plate-gone-option-B','round-3/plate-gone_B_heavy-thud-rattle',0.30),
- ('07_switch','switch_B_arc-crackle',0.60),
- ('08_put-back','round-2/put-back_D_reverse-clang',0.22),
+ ('07_switch','switch_B_arc-crackle',0.672),
+ ('08_put-back','round-2/put-back_D_reverse-clang',0.187),
  ('09_button-1','button_A_dry-tick',0.35),
  ('10_button-2','round-2/button_F_single-tick-tight',0.35),
  ('11_lucky','round-3/lucky_G_higher-buzzer',0.18),
