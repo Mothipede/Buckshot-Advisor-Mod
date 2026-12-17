@@ -268,6 +268,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             ticked = target;
             if (target >= 0) HoverTick();
         };
+        window.TipEntered += HoverTick;
         window.Clicked += i =>
         {
             if (i != button && i != minimize) return;
@@ -310,6 +311,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             var popup = new NoticeWindow(AdviceText.GameUpdatedTitle, OverlayPainter.PaintGameUpdated);
             popup.Clicked += _ => _sound.Play(SoundCue.Button);
             popup.Hovered += button => { if (button >= 0) HoverTick(); };
+            popup.TipEntered += HoverTick;
             return popup;
         });
     }
@@ -354,6 +356,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
                 if (button == 0) OpenReleasesPage();
             };
             popup.Hovered += button => { if (button >= 0) HoverTick(); };
+            popup.TipEntered += HoverTick;
             return popup;
         });
     }
@@ -852,13 +855,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// <summary>The hover spot (shell, health, win meter) under <paramref name="p"/> (window pixels), or -1.</summary>
     private int ShellAt(Point p)
     {
-        if (_panel == null || _view.Minimized || _view.Locked || _panel.Tips.Count == 0) return -1;
+        if (_panel == null || _view.Minimized || _panel.Tab || _panel.Tips.Count == 0) return -1;
         bool header = p.Y < OverlayPainter.HeaderHeight(DpiScale);
         var onPanel = new PointF(p.X, p.Y + Math.Clamp(_scroll, 0, MaxScroll())); // the rows under the title bar scroll
         for (int i = 0; i < _panel.Tips.Count; i++)
         {
             var spot = _panel.Tips[i];
-            if (spot.Header ? spot.Box.Contains(p) : !header && !_view.Info && spot.Box.Contains(onPanel)) return i;
+            if (spot.Header ? spot.Box.Contains(p) : !header && !_view.Info && !_view.Locked && spot.Box.Contains(onPanel)) return i;
         }
         return -1;
     }

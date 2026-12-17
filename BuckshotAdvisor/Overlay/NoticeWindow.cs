@@ -27,9 +27,12 @@ internal sealed class NoticeWindow : Form
     private readonly bool _zones; // the painter's places are hover zones, not buttons
     private RectangleF[] _buttons = []; // the buttons on the window, from the last paint
     private int _hover = -1;
+    private int _tip = -1; // the title-bar hover spot under the mouse, its box drawn over the frame, -1 for none
 
     /// <summary>The mouse moved onto another button or zone (-1: off them all).</summary>
     public event Action<int>? Hovered;
+    /// <summary>The mouse came onto a title-bar hover spot (the version's update mark): its box shows.</summary>
+    public event Action? TipEntered;
 
     /// <summary>The player clicked the button at this index; the window closes right after, unless it has zones.</summary>
     public event Action<int>? Clicked;
@@ -155,7 +158,10 @@ internal sealed class NoticeWindow : Form
                 using var fade = new ImageAttributes();
                 fade.SetColorMatrix(new ColorMatrix { Matrix33 = OverlayForm.NextFlicker() });
                 g.DrawImage(_content.Content, new Rectangle(Point.Empty, size), 0, 0, size.Width, size.Height, GraphicsUnit.Pixel, fade);
-                OverlayPainter.DrawScanBar(g, OverlayPainter.ScreenRect(size, false, DpiScale), (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);
+                var screen = OverlayPainter.ScreenRect(size, false, DpiScale);
+                if (_tip >= 0 && _tip < _content.Tips.Count)
+                    OverlayPainter.DrawHoverTip(g, _content.Tips[_tip].Box, _content.Tips[_tip], screen, DpiScale);
+                OverlayPainter.DrawScanBar(g, screen, (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);
             }
         }
         var at = Place(size);
@@ -266,6 +272,13 @@ internal sealed class NoticeWindow : Form
                 return;
             }
         }
+        int tip = TipAt(e.Location);
+        if (tip != _tip)
+        {
+            _tip = tip;
+            if (tip >= 0) TipEntered?.Invoke();
+            Present();
+        }
         int hover = ButtonAt(e.Location);
         Cursor = hover >= 0 && (!_zones || _isButton(hover)) ? Cursors.Hand : Cursors.Default;
         if (hover == _hover) return;
@@ -296,9 +309,19 @@ internal sealed class NoticeWindow : Form
         Repaint();
     }
 
+    /// <summary>The title-bar hover spot under <paramref name="p"/> (window pixels), or -1. The title bar never scrolls.</summary>
+    private int TipAt(Point p)
+    {
+        if (_content == null || _content.Tab) return -1;
+        for (int i = 0; i < _content.Tips.Count; i++)
+            if (_content.Tips[i].Header && _content.Tips[i].Box.Contains(p)) return i;
+        return -1;
+    }
+
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
+        if (_tip >= 0) { _tip = -1; Present(); }
         if (_hover < 0) return;
         _hover = -1;
         Hovered?.Invoke(-1);
