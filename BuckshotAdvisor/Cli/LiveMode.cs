@@ -22,7 +22,6 @@ public sealed class LiveMode(IAdviceSink sink)
     /// finishing an item, so by the time the player can act it is usually done already.
     /// </summary>
     public const int SolveBudgetMs = 1500;
-    private const int ExplainBudgetMs = 150;    // per outcome; small loads are exact well within it
     private const int DealerTurnBudgetMs = 300; // the dealer's turn card: he acts again within a second or two
 
     /// <summary>
@@ -706,17 +705,17 @@ public sealed class LiveMode(IAdviceSink sink)
         var ranked = Recommender.Rank(state, moves);
         if (ranked.Count > 0 && advice.Best is { } best)
             _recap.OnAdvice(ranked[0].Move, eitherShot: best.Move == Advice.EitherShot, label: best.Move, winChance: best.WinChance);
-        ExplainLater(state, ranked.Take(Advice.MaxOptions).ToArray(), advice.Labels, key);
+        ExplainLater(state, ranked.Take(Advice.MaxOptions).ToArray(), advice.Labels, key, solver.DepthReached);
     }
 
     /// <summary>Works out why each shown move scores what it does, and shows it if still current.</summary>
-    private void ExplainLater(GameState state, IReadOnlyList<MoveValue> shown, IReadOnlyDictionary<Move, string> labels, UInt128 key) => RunInBackground(() =>
+    private void ExplainLater(GameState state, IReadOnlyList<MoveValue> shown, IReadOnlyDictionary<Move, string> labels, UInt128 key, int depth) => RunInBackground(() =>
     {
         try
         {
-            // Its own solver: the advice's one isn't safe to share across threads.
-            var why = MoveExplanation.From(
-                Explainer.ExplainTop(state, new Solver(), shown, shown.Count, ExplainBudgetMs), state.Turn, labels);
+            // Its own search (the advice's solver isn't safe to share across threads), to the same
+            // depth as the advice's, so the reasons add up to the win chances on the panel.
+            var why = MoveExplanation.From(Explainer.ExplainTop(state, shown, shown.Count, depth), state.Turn, labels);
             lock (_gate)
             {
                 if (_lastAdvised == key) Show(() => sink.ShowExplanations(why), adds: true); // otherwise the game has moved on
