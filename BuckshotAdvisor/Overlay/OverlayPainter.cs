@@ -462,17 +462,17 @@ internal static class OverlayPainter
         int fromRight = button switch { PanelButton.Minimize => 0, PanelButton.Expand => 1, PanelButton.Blind => 2, PanelButton.Mute => 3, _ => 4 };
         float gap = ButtonGap * scale;
         // [i] stands apart on the left: a gap, the divider line, a gap, then the others.
-        float apart = button == PanelButton.Info ? gap + DividerWidth * scale : 0;
+        float apart = button == PanelButton.Info ? (2 * DividerGap + DividerWidth) * scale - gap : 0;
         return new RectangleF(right - size - fromRight * (size + gap) - apart, top, size, size);
     }
 
-    private const float ButtonGap = 5, DividerWidth = 1;
+    private const float ButtonGap = 5, DividerWidth = 1, DividerGap = 4;
 
     /// <summary>The thin line between [i] and the other buttons, a gap from each.</summary>
     private static void DrawButtonDivider(Graphics g, int width, OverlayTheme t, float scale)
     {
         var info = ButtonRect(PanelButton.Info, width, t, scale);
-        float x = info.Right + ButtonGap * scale + DividerWidth * scale / 2;
+        float x = info.Right + DividerGap * scale + DividerWidth * scale / 2;
         using var pen = new Pen(Color.FromArgb(150, t.Dim), DividerWidth * scale);
         g.DrawLine(pen, x, info.Top + 1 * scale, x, info.Bottom - 1 * scale);
     }

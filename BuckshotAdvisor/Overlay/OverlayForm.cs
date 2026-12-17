@@ -40,7 +40,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private const int HotkeyToggle = 1, HotkeyCorner = 2, HotkeyQuit = 3;
     private const float Margin96 = 16;
     /// <summary>The panel's gap to the screen's corner, every corner alike: tucked in close, as the panel has grown wider.</summary>
-    private const float CornerMargin96 = 1;
+    private const float CornerMargin96 = -1; // a hair past the screen's edge: the frame's outer pixel
 
     private Advice? _advice;
     private string? _shownKey; // the advice on screen, as sent: the same again isn't replayed
@@ -572,7 +572,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_panel == null) return Size.Empty;
         if (_panel.Tab) return _panel.Size;
         var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
-        int room = area.Height - 2 * (int)(CornerMargin96 * DpiScale);
+        int room = area.Height - 2 * Math.Max(0, (int)(CornerMargin96 * DpiScale)); // a scrolled panel stays whole on screen
         int minimum = (int)(OverlayPainter.HeaderHeight(DpiScale) * 3);
         var size = new Size(_panel.Size.Width, PanelScroll.VisibleHeight(_panel.Size.Height, room, minimum));
         if (!_hatch.BoardShown) return size; // screws in, or put back: its own size
