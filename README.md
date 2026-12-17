@@ -186,9 +186,8 @@ The share of whole matches you win by always following the advice.
 
 ### Accuracy
 
-How often the move it shows is the best move according to a search that gets 20 seconds. The
-advisor gets 1.5 seconds per move (1 second before v1.2.2); the table below was measured with 1
-second, so the hard rows are a floor: anything solved in 1 second is solved the same in 1.5. A move counts as right when its chance of winning is within 0.3 points
+How often the move it shows, worked out in its usual 1.5 seconds, is the best move according to a
+search that gets 20 seconds. A move counts as right when its chance of winning is within 0.3 points
 of the best one, which is closer than the search can tell apart. The positions are taken from
 simulated matches.
 
@@ -196,16 +195,16 @@ simulated matches.
 |---|---|---|---|---|---|
 | Everyday | Normal | 2,000 | **98.3 %** | 97.6-98.8 % | 0.67 points (at most 0.98) |
 | Everyday | Double or nothing | 2,000 | **98.5 %** | 97.8-98.9 % | 0.58 points (at most 0.93) |
-| Hard | Normal | 100 | **84 %** | 76-90 % | 1.35 points (at most 5.35) |
-| Hard | Double or nothing | 100 | **90 %** | 83-95 % | 0.63 points (at most 1.61) |
+| Hard | Normal | 100 | **92 %** | 85-96 % | 0.89 points (at most 1.61) |
+| Hard | Double or nothing | 100 | **87 %** | 79-92 % | 1.00 points (at most 2.89) |
 
-- **Everyday positions.** In more than 99.7 % of them, 1 second is enough to solve the load to the
-  end, so the numbers are exact. The few "wrong" picks are on purpose: when using a magnifier or
+- **Everyday positions.** Measured at 1 second, before v1.2.2 gave the advisor 1.5. In more than
+  99.7 % of them, 1 second is enough to solve the load to the end, so the numbers are exact. The few "wrong" picks are on purpose: when using a magnifier or
   phone scores within 1 point of the best move, the advisor looks first. Seeing the shell is worth
   more in practice than a fraction of a point on paper.
-- **Hard positions.** The rare ones, fewer than 3 in 1,000, where 1 second isn't enough to search to
-  the end of the load (fewer still in 1.5 seconds): 5 to 8 shells with full trays. The pick is
-  still right most of the time, and a wrong one costs about a point of win chance.
+- **Hard positions.** The rare ones, fewer than 3 in 1,000, where 1.5 seconds isn't enough to search
+  to the end of the load: 5 to 8 shells with full trays. The pick is still right most of the time,
+  and a wrong one costs about a point of win chance.
 - **Overall,** the move it shows gives up less than 0.02 points of win chance on average.
 
 ### How the matches are set up
