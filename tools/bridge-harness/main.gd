@@ -16,6 +16,9 @@ var scenario := ""
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	scenario = args[0] if args.size() > 0 else "replace"
+	if scenario == "late_advisor":
+		_finish(await _check_late_advisor())
+		return
 	server.listen(47615, "127.0.0.1")  # the advisor's port: the bridge connects to us
 	await _wait_connected()
 	# "bathroom": the table is found before the dealer sits down, when the game's roundArray is
@@ -98,6 +101,17 @@ func _finish(problem: String) -> void:
 		print(line)
 	print("PASS " + scenario if problem == "" else "FAIL %s: %s" % [scenario, problem])
 	get_tree().quit(0 if problem == "" else 1)
+
+# The advisor starts a moment after the game (it is started by it): once it listens, the bridge
+# should find it within a fraction of a second, not after its usual 2 s between tries.
+func _check_late_advisor() -> String:
+	await get_tree().create_timer(1.3).timeout  # the bridge has tried and failed a few times by now
+	server.listen(47615, "127.0.0.1")
+	var since := Time.get_ticks_msec()
+	await _wait_connected()
+	var waited := Time.get_ticks_msec() - since
+	print("connected %d ms after the advisor started listening" % waited)
+	return "" if waited <= 600 else "the bridge took %d ms to connect to a late advisor" % waited
 
 # The lines after the marker `from`, up to the marker `to` (or the end, for "").
 func _between(from: String, to: String) -> Array:

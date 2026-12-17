@@ -1,0 +1,80 @@
+using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Core.Overlay;
+
+namespace BuckshotAdvisor.Cli;
+
+/// <summary>
+/// Runs the advice code once on a made-up position while the game is still on its intro and menu,
+/// so the first real turn doesn't pay for it. .NET compiles code the first time it runs and only
+/// fully optimises it after it has run a while: a cold first search does about half the work of a
+/// warm one in the same time, so without this the first advice of a session looks less far ahead
+/// than every later one.
+///
+/// It starts a moment after the panel is up, on one background thread at low priority, and takes
+/// about a second. It touches nothing the real advice uses: every solver is its own object and
+/// the only shared tables (<see cref="ReloadModel"/>) are fixed once built. Never throws.
+/// </summary>
+public static class BrainWarmUp
+{
+    /// <summary>Wait this long first: the panel's own first frames come before the brain.</summary>
+    public const int DelayMs = 1000;
+
+    private const int SolveBudgetMs = 300, ExplainBudgetMs = 30;
+
+    // A mid-sized load with most items on both sides, so every kind of move is searched.
+    private const string Position = """
+        { "live": 4, "blank": 4, "playerHp": 4, "dealerHp": 4, "maxHp": 4,
+          "playerItems": { "MagnifyingGlass": 1, "Handsaw": 1, "Beer": 1, "Cigarettes": 1, "Handcuffs": 1, "BurnerPhone": 1, "Inverter": 1, "Adrenaline": 1 },
+          "dealerItems": { "Cigarettes": 1, "Handcuffs": 1, "Beer": 1, "Handsaw": 1, "MagnifyingGlass": 1, "ExpiredMedicine": 1 },
+          "turn": "Player" }
+        """;
+
+    /// <summary>Starts the warm-up on its own low-priority background thread, after <see cref="DelayMs"/>.</summary>
+    public static void Start()
+    {
+        var thread = new Thread(() =>
+        {
+            Thread.Sleep(DelayMs);
+            _ = Run();
+        })
+        {
+            IsBackground = true, // never keeps the advisor open
+            Priority = ThreadPriority.BelowNormal,
+            Name = "brain warm-up",
+        };
+        thread.Start();
+    }
+
+    /// <summary>
+    /// The warm-up itself, on the calling thread: what a player's turn and the dealer's turn run.
+    /// False if something in it failed (it is skipped then; nothing else depends on it).
+    /// </summary>
+    public static bool Run()
+    {
+        try
+        {
+            var state = StateDto.Parse(Position);
+            state.Normalize();
+            var solver = new Solver();
+            var moves = solver.Analyze(state, SolveBudgetMs);
+            var advice = Advice.From(state, moves, solver);
+            _ = OverlayMessage.ForAdvice(advice).ToLine();
+            var ranked = Recommender.Rank(state, moves);
+            var shown = ranked.Take(Advice.MaxOptions).ToArray();
+            var why = MoveExplanation.From(Explainer.ExplainTop(state, new Solver(), shown, shown.Length, ExplainBudgetMs), state.Turn, advice.Labels);
+            _ = OverlayMessage.ForExplanations(why).ToLine();
+
+            // The dealer's turn card.
+            var dealer = state.Clone();
+            dealer.Turn = Side.Dealer;
+            var dealerSolver = new Solver();
+            var dealerMoves = dealerSolver.Analyze(dealer, ExplainBudgetMs * 2);
+            _ = OverlayMessage.ForAdvice(Advice.From(dealer, dealerMoves, dealerSolver)).ToLine();
+            return moves.Count > 0 && dealerMoves.Count > 0;
+        }
+        catch (Exception)
+        {
+            return false; // only ever a head start: the real advice works the same without it
+        }
+    }
+}

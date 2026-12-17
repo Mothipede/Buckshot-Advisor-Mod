@@ -35,6 +35,28 @@ public class OverlayProcessTests
     }
 
     [Fact]
+    public void OnlyTheFirstWindowOpensOnTheSplashLine()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string file = Path.Combine(Path.GetTempPath(), $"overlay-args-{Guid.NewGuid():N}.txt");
+        try
+        {
+            // Each start appends its extra arguments as a line: " --splash" for the first, nothing after.
+            using var sink = OverlayProcessSink.Start(Cmd, $"/c echo.>>\"{file}\"", splash: true);
+            sink.RestartAfter = TimeSpan.Zero;
+            WaitUntil(() => !sink.Available);
+
+            sink.ShowStatus("Waiting for the game to start..."); // reopens it
+            WaitUntil(() => !sink.Available && File.Exists(file) && File.ReadAllLines(file).Length == 2);
+
+            var lines = File.ReadAllLines(file);
+            Assert.Contains(OverlayProcessSink.SplashArgument, lines[0]);
+            Assert.DoesNotContain(OverlayProcessSink.SplashArgument, lines[1]);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
     public void ACrashingWindowIsNotRestartedOnEveryUpdate()
     {
         if (!OperatingSystem.IsWindows()) return;

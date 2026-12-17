@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 cp -r "$here/project.godot" "$here/main.tscn" "$here/main.gd" "$here/scripts" "$work/"
 cp "$here/../../bridge/advisor_bridge.gd" "$work/"
 failed=0
-for scenario in empty_first replace replace_same bathroom missing_fields; do
+for scenario in empty_first replace replace_same bathroom missing_fields late_advisor; do
 	rm -rf "$work/.godot"
 	result="$(timeout 60 "$godot" --headless --path "$work" -- "$scenario" 2>&1 | grep -E '^(PASS|FAIL)')"
 	echo "${result:-FAIL $scenario: no result (Godot error?)}"

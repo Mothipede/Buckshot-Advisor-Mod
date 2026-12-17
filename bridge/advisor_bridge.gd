@@ -38,6 +38,13 @@ extends Node
 const HOST := "127.0.0.1"
 const PORT := 47615
 const RETRY_SECONDS := 2.0
+# Until the advisor first answers: it starts together with the game and is usually listening within
+# a second, so look for it often then, and its panel moves on from the splash line without a wait.
+const QUICK_RETRY_SECONDS := 0.25
+const QUICK_RETRY_FOR := 30.0   # seconds after the game starts; after that (or once connected) RETRY_SECONDS
+# A connect to a closed port on this PC can hang for about 2 s on Windows before it is refused. While
+# retrying quickly, an attempt still pending after this long is dropped and a fresh one made.
+const QUICK_CONNECT_WAIT := 0.5
 const PROTOCOL_VERSION := 6     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
@@ -60,6 +67,9 @@ const SHOT_ANIMATIONS := {
 var _peer := StreamPeerTCP.new()
 var _retry_in := 0.0
 var _was_connected := false
+var _ever_connected := false            # the advisor has answered at least once since the game started
+var _uptime := 0.0                      # seconds since the game started (see QUICK_RETRY_FOR)
+var _connecting_for := 0.0              # how long the current attempt has been pending
 var _outbox := PackedByteArray()        # bytes waiting to be sent, flushed a bit every frame
 var _since_load: Array[String] = []     # replayed on reconnect so the advisor catches up
 var _inbox := ""                        # what the advisor sent, up to the next newline
@@ -185,15 +195,18 @@ func _process(delta: float) -> void:
 
 
 # =============================================================================================
-# Connection: retry quietly every RETRY_SECONDS until the advisor is listening.
+# Connection: retry quietly every RETRY_SECONDS until the advisor is listening (more often at
+# first, see QUICK_RETRY_SECONDS).
 # =============================================================================================
 
 func _update_connection(delta: float) -> void:
+	_uptime += delta
 	_peer.poll()
 	var status := _peer.get_status()
 	if status == StreamPeerTCP.STATUS_CONNECTED:
 		if not _was_connected:
 			_was_connected = true
+			_ever_connected = true
 			_outbox.clear()
 			_queue(_hello())
 			for line in _since_load:
@@ -212,14 +225,23 @@ func _update_connection(delta: float) -> void:
 		_read_inbox()
 		return
 	if status == StreamPeerTCP.STATUS_CONNECTING:
-		return
+		_connecting_for += delta
+		if not _quick_retry() or _connecting_for < QUICK_CONNECT_WAIT:
+			return
+		_retry_in = 0.0  # still pending: most likely hanging on a closed port, so try afresh now
 	# Not connected (never was, refused, or the advisor closed).
 	_was_connected = false
 	_retry_in -= delta
 	if _retry_in <= 0.0:
-		_retry_in = RETRY_SECONDS
+		_retry_in = QUICK_RETRY_SECONDS if _quick_retry() else RETRY_SECONDS
+		_connecting_for = 0.0
 		_peer.disconnect_from_host()
 		_peer.connect_to_host(HOST, PORT)
+
+
+# True while the game is just starting and the advisor hasn't answered yet (see QUICK_RETRY_SECONDS).
+func _quick_retry() -> bool:
+	return not _ever_connected and _uptime < QUICK_RETRY_FOR
 
 
 # Reads what the advisor sent, without waiting. Only {"type":"cheat","on":true|false} means anything.

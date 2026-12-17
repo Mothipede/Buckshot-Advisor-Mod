@@ -19,7 +19,11 @@ $app = Join-Path $out "app"
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
 
 # Overlay and launcher first, then the advisor, so the advisor's own runtimeconfig/deps files are the ones kept.
-$common = @("-c", "Release", "-r", "win-x64", "--self-contained", "-o", $app, "-p:DebugType=none", "-p:Version=$($Version -replace '-.*$','')")
+# ReadyToRun compiles the app's own code ahead of time, as .NET's own files already are, so the three
+# exes the game starts one after another (launcher, advisor, overlay) don't compile it at start-up
+# first. Code that runs hot (the search) is still recompiled fully optimised while it runs, so the
+# advice is as fast as before.
+$common = @("-c", "Release", "-r", "win-x64", "--self-contained", "-o", $app, "-p:DebugType=none", "-p:PublishReadyToRun=true", "-p:Version=$($Version -replace '-.*$','')")
 dotnet publish (Join-Path $root "BuckshotAdvisor/Overlay/BuckshotAdvisor.Overlay.csproj") @common
 if ($LASTEXITCODE) { throw "publishing the overlay failed" }
 dotnet publish (Join-Path $root "BuckshotAdvisor/Launcher/BuckshotAdvisor.Launcher.csproj") @common

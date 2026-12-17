@@ -28,6 +28,7 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
     private readonly object _gate = new();
     private readonly string _exePath;
     private readonly string _arguments;
+    private readonly string? _firstArguments; // added to the very first start only (see Start)
     private Process? _process;
     private StreamWriter? _stdin;
     private DateTime _startedAt;
@@ -61,19 +62,26 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
     /// <summary>True once the player quit the window with Ctrl+Alt+Q.</summary>
     public bool WasQuitByUser { get { lock (_gate) { IsRunning(); return _quitByUser; } } }
 
-    private OverlayProcessSink(string exePath, string arguments)
+    private OverlayProcessSink(string exePath, string arguments, string? firstArguments)
     {
         _exePath = exePath;
         _arguments = arguments;
+        _firstArguments = firstArguments;
     }
+
+    /// <summary>The overlay's flag for opening on the splash line (see <see cref="Start"/>).</summary>
+    public const string SplashArgument = "--splash";
 
     /// <summary>
     /// Starts the overlay. <paramref name="exePath"/> defaults to the exe next to this app;
-    /// <paramref name="arguments"/> is only changed by tests.
+    /// <paramref name="arguments"/> is only changed by tests. With <paramref name="splash"/> the
+    /// first window opens on the splash line rather than the overlay's usual "waiting" line, so its
+    /// very first frame already says the right thing; a window reopened later goes back to what it
+    /// showed, so it doesn't get it.
     /// </summary>
-    public static OverlayProcessSink Start(string? exePath = null, string arguments = "--stdin")
+    public static OverlayProcessSink Start(string? exePath = null, string arguments = "--stdin", bool splash = false)
     {
-        var sink = new OverlayProcessSink(exePath ?? FindExe(), arguments);
+        var sink = new OverlayProcessSink(exePath ?? FindExe(), arguments, splash ? SplashArgument : null);
         lock (sink._gate) sink.Launch();
         return sink;
     }
@@ -89,7 +97,7 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
         if (!File.Exists(_exePath)) { Problem = $"overlay not found at {_exePath}"; return; }
         var process = new Process
         {
-            StartInfo = new ProcessStartInfo(_exePath, _arguments)
+            StartInfo = new ProcessStartInfo(_exePath, _starts == 0 && _firstArguments != null ? $"{_arguments} {_firstArguments}" : _arguments)
             {
                 UseShellExecute = false,
                 RedirectStandardInput = true,

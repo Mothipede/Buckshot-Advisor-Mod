@@ -1,4 +1,5 @@
 using System.Text;
+using BuckshotAdvisor.Cli;
 using BuckshotAdvisor.Core;
 using BuckshotAdvisor.Core.Overlay;
 
@@ -10,6 +11,7 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
 //   add --theme plain to any of these for the original flat look
+//   add --splash to open on the splash line ("by Møth. Loading...") rather than "Waiting..."
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
 internal static class Program
 {
@@ -28,7 +30,13 @@ internal static class Program
             args = args.Where((_, i) => i != themeAt && i != themeAt + 1).ToArray();
         }
 
+        // "--splash" (the advisor adds it when the game started it): open on the splash line instead
+        // of the usual "waiting" one, so the first frame is already the one the game is at.
+        bool splash = args.Contains(OverlayProcessSink.SplashArgument);
+        args = args.Where(a => a != OverlayProcessSink.SplashArgument).ToArray();
+
         using var form = new OverlayForm();
+        if (splash && LiveMode.PhaseStatus("Splash") is { } splashLine) form.ShowStatus(splashLine); // before the window exists: just sets it
         IDisposable? source = null;
         string mode = args.Length > 0 ? args[0] : "--demo";
         switch (mode)
