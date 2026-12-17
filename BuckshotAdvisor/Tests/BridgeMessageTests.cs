@@ -72,6 +72,15 @@ public class BridgeMessageTests
     }
 
     [Fact]
+    public void DoubleOrNothingCarriesTheCashAndTheAchievement()
+    {
+        Assert.Equal(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Has1000K: false),
+            BridgeJson.Parse("""{"type":"phase","phase":"DoubleOrNothing","cash":1120000,"has1000K":false}"""));
+        Assert.Equal(new PhaseMessage("DoubleOrNothing", Cash: 70_000),
+            BridgeJson.Parse("""{"type":"phase","phase":"DoubleOrNothing","cash":70000}"""));
+    }
+
+    [Fact]
     public void ParsesWhatTheGameLacks()
     {
         // As advisor_bridge.gd's _compat_line sends it.

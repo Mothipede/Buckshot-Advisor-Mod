@@ -175,6 +175,19 @@ public sealed class LiveMode(IAdviceSink sink)
         _ => null,
     };
 
+    /// <summary>The cash over which cashing out of double or nothing unlocks the 1000K achievement.</summary>
+    public const long AchievementCash = 1_000_000;
+
+    /// <summary>
+    /// Under "Double or nothing?" once the cash is over 1,000,000: cashing out now unlocks the 1000K
+    /// achievement. Not when Steam says the player has it already; "if you don't have it yet" when
+    /// Steam didn't answer.
+    /// </summary>
+    public static string? CashOutNote(PhaseMessage phase) =>
+        phase.Phase != "DoubleOrNothing" || phase.Cash is not > AchievementCash || phase.Has1000K == true ? null
+        : phase.Has1000K == false ? "Note: cash out now for the 1000K achievement."
+        : "Note: cash out now for the 1000K achievement, if you don't have it yet.";
+
     /// <summary>Phases after which the game changes scene: their status stays up meanwhile.</summary>
     private static bool EndsTheMatch(string phase) => phase is "Died" or "Lost" or "Ending";
 
@@ -414,6 +427,7 @@ public sealed class LiveMode(IAdviceSink sink)
             else if (phase.Phase is "Died" or "Lost") _recap.OnRoundEnd(won: false);
             if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
             {
+                if (CashOutNote(phase) is { } note) status += "\n" + note;
                 MatchStats? stats = null;
                 if (phase.Phase is "Lost" or "Ending" && _recap.Take(out stats) is { } recap) status += " " + recap;
                 if (phase.Phase == "Waiver") ShowWaiver(status);
