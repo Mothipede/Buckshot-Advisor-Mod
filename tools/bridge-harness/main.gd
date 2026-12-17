@@ -18,7 +18,9 @@ func _ready() -> void:
 	scenario = args[0] if args.size() > 0 else "replace"
 	server.listen(47615, "127.0.0.1")  # the advisor's port: the bridge connects to us
 	await _wait_connected()
-	_build_table(scenario != "missing_fields")
+	# "bathroom": the table is found before the dealer sits down, when the game's roundArray is
+	# still empty (RoundManager.SetupRoundArray fills it later); not a sign of a game update.
+	_build_table(scenario != "missing_fields", scenario != "bathroom")
 	await get_tree().create_timer(1.5).timeout  # the bridge looks for the table once a second
 	await _frames(10)
 	if scenario == "missing_fields":
@@ -43,7 +45,7 @@ func _ready() -> void:
 			await _frames(10)
 			_set_round(1, 1)
 			spawner.sequenceArray = _shells(["blank", "live"])
-		"replace":
+		"replace", "bathroom":
 			# Fewer shells than were left, with no empty gun in between.
 			_set_round(1, 1)
 			spawner.sequenceArray = _shells(["blank", "live"])
@@ -122,7 +124,7 @@ func _make(script: String, parent: Node) -> Node:
 	parent.add_child(node)
 	return node
 
-func _build_table(dealer_script: bool) -> void:
+func _build_table(dealer_script: bool, rounds: bool) -> void:
 	rm = _make("RoundManager", self)
 	spawner = _make("ShellSpawner", rm)
 	var items := _make("ItemManager", rm)
@@ -131,7 +133,8 @@ func _build_table(dealer_script: bool) -> void:
 	rm.shellSpawner = spawner
 	rm.itemManager = items
 	rm.dealerAI = _make("DealerIntelligence" if dealer_script else "", rm)
-	_set_round(1, 2)
+	if rounds:
+		_set_round(1, 2)
 
 func _mark(what: String) -> void:
 	_read()

@@ -15,6 +15,9 @@ Scenarios (each prints PASS or FAIL):
 - `replace`: the same, but the new shells replace the old ones directly, and there are fewer of
   them than were left. Bridges before protocol 6 missed this load.
 - `replace_same`: as many new shells as were left. Also missed before protocol 6.
+- `bathroom`: the table is found before the dealer has sat down, when the game hasn't filled its
+  list of rounds yet. That is the game as it is, so the bridge must not report anything missing
+  (bridges with protocol 6 reported `RoundClass` here).
 - `missing_fields`: the dealer's node has lost its script, as after a game update that renamed
   things. The bridge says which fields are missing (`{"type":"compat",...}`).
 
