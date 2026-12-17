@@ -34,7 +34,7 @@ with the reasons.
 | | |
 |---|---|
 | **Advice** | On each of your turns: your best move (shoot, item, adrenaline steal, saw or cuffs with a shot) and your chance of winning with it. Where it doesn't matter who you shoot, it says "Shoot yourself / the dealer". |
-| **Odds** | The chance the next shell is live, and what is known about each shell (red live, blue blank, `?` unknown). |
+| **Odds** | The chance the next shell is live, and what is known about each shell (red live, blue blank, `?` unknown). Point at a shell, either side's charges or the win meter for a small box with the exact value ("Current round is live", "Health 3/4", "90.07% win chance"). |
 | **Why** | The **i** button explains each move: what can happen, how likely it is, and your chance after each outcome. **v** shows the other moves ("If you do this instead"). |
 | **Companion** | Between turns it walks you through the match: the intro, the waiver, the item box (with a "2 of 4 picked" counter), the dealer's turn (shells left and the live chance), the final round's cut wire, revives, double or nothing (over 1,000,000 it notes that cashing out unlocks the 1000K achievement, unless Steam says you have it). |
 | **Luck** | A shot that goes the unlikely way (3 in 10 or less) flashes "Lucky." or "Unlucky.", for you and for the dealer. Not for a dealer that knew the shell (he looked with his magnifier, or inverted it). |
