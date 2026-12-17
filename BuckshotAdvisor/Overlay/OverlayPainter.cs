@@ -976,7 +976,7 @@ internal static class OverlayPainter
     public static ModUpdateState UpdateState { get; set; }
 
     /// <summary>
-    /// "BUCKSHOT ADVISOR v1.3.0" on the left ("BUCKSHOT ADVISOR [RIGGED] v1.3.0" in cheat mode), the
+    /// "BUCKSHOT ADVISOR v1.3.1" on the left ("BUCKSHOT ADVISOR [RIGGED] v1.3.1" in cheat mode), the
     /// [i], eye (blind mode), [v]/[^] (expand) and [_] (minimize) buttons on the right. Blind, the eye
     /// has a stripe through it and the expand button is dulled: outline and arrow faint, no fill, so it
     /// reads as one that can't be clicked. The version is small, slanted and in lower case, whatever the theme.
