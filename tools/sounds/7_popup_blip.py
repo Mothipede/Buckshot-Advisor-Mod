@@ -61,6 +61,17 @@ double = {}
 for name, f in {'D2x2_pager-294hz':294, 'D3x2_pager-220hz':220, 'D4x2_pager-165hz':165, 'D5x2_pager-110hz':110}.items():
     double[name] = seq((0, 0.8*pager(f, 0.10, 0.08)), (0.16, pager(f, 0.16, 0.13)))
 
+# Round 4: D2x2 as "duh, din": a tighter gap, and the second hit higher, gliding up as it sounds.
+def glide(f0, f1, dur, decay, rise=0.06):
+    tt = t(dur); f = f0 + (f1-f0)*np.minimum(1, tt/rise)
+    return lp(tone([(f,1),(2*f,0.35)], dur, decay, k=4), 2200*f1/587)
+din = {
+    'D2up_A_fourth':  seq((0, 0.8*pager(294, 0.08, 0.07)), (0.10, glide(330, 392, 0.16, 0.13))),
+    'D2up_B_fifth':   seq((0, 0.8*pager(294, 0.08, 0.07)), (0.10, glide(370, 440, 0.16, 0.13))),
+    'D2up_C_octave':  seq((0, 0.8*pager(294, 0.08, 0.07)), (0.10, glide(440, 588, 0.16, 0.13))),
+    'D2up_D_fifth-tightest': seq((0, 0.8*pager(294, 0.07, 0.06)), (0.075, glide(370, 440, 0.16, 0.13))),
+}
+
 tick = None
 if len(sys.argv) > 2:
     with wave.open(sys.argv[2]) as w: tick = np.frombuffer(w.readframes(w.getnframes()), '<i2')/32767
@@ -84,3 +95,10 @@ for name, x in double.items():
     track += [x, np.zeros(int(0.9*SR))]
     if tick is not None: track += [tick, np.zeros(int(0.9*SR))]
 save('preview_double-D-then-close-click', np.concatenate(track))
+OUT = os.path.join(os.path.dirname(OUT), 'round-4'); os.makedirs(OUT, exist_ok=True)
+track = [np.zeros(int(0.4*SR))]
+for name, x in din.items():
+    x = finish(x); save('popup-blip_'+name, x)
+    track += [x, np.zeros(int(0.9*SR))]
+    if tick is not None: track += [tick, np.zeros(int(0.9*SR))]
+save('preview_duh-din-then-close-click', np.concatenate(track))
