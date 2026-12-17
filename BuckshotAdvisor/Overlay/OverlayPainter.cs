@@ -786,7 +786,7 @@ internal static class OverlayPainter
         string text = Caps(t, spot.Text);
         var size = g.MeasureString(text, fonts.Small);
         float dot = spot.Dot == null ? 0 : 5 * scale;
-        float pad = 6 * scale, w = size.Width + dot + 2 * pad - (dot > 0 ? 1 * scale : 0), h = size.Height + pad;
+        float pad = 6 * scale, w = size.Width + dot + 2 * pad - (dot > 0 ? 1 * scale : 0) - 2 * scale, h = size.Height + pad; // 2px off the right: MeasureString leaves room after the text
         var shell = at;
         float x = Math.Clamp(shell.X + shell.Width / 2 - w / 2, bounds.Left, Math.Max(bounds.Left, bounds.Right - w));
         float below = shell.Bottom + 4 * scale;
