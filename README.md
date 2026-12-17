@@ -53,7 +53,8 @@ they go with it. There's no separate slider.
 
 ## Install
 
-No terminal, no Visual Studio and no .NET to install.
+No terminal, no Visual Studio and no .NET to install: the .NET runtime is built into the app, so
+it works whether or not your PC already has .NET.
 
 1. Download **`BuckshotAdvisorSetup.exe`** from the
    [Releases page](https://github.com/alexmartheze/Buckshot-Advisor-Mod/releases/latest).
@@ -63,6 +64,9 @@ No terminal, no Visual Studio and no .NET to install.
 
 > Windows may say "Windows protected your PC" because the download isn't signed by a company.
 > Click *More info* > *Run anyway*.
+
+> Next the Buckshot Advisor setup wizard opens: click **Install**, wait a few seconds while it
+> installs, then click **Finish**.
 
 **Update:** run the newer setup with the game closed. It brings everything up to that version and
 says what changed. If the game is open, it changes nothing and asks you to close it.
