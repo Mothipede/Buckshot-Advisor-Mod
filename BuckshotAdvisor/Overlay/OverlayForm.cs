@@ -439,8 +439,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
     }
 
     /// <summary>
-    /// One animation frame; also schedules the next one. While the panel is shown (not minimized
-    /// or hidden) it keeps running at a low frame rate for the glow and flicker; only the frame is
+    /// One animation frame; also schedules the next one. While the panel is shown (its tab
+    /// too) it keeps running at a low frame rate for the glow and flicker; only the frame is
     /// recomposed then, the text is not repainted. Hidden, the timer stops; minimized, it keeps the tab's "click to open" pulsing.
     /// </summary>
     private void Tick()
