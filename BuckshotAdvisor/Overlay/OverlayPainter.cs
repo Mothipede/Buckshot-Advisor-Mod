@@ -789,8 +789,8 @@ internal static class OverlayPainter
         using var mark = new SolidBrush(color);
         using var ink = new SolidBrush(t.Text);
         float dot = 5 * scale;
-        g.FillEllipse(mark, box.X + pad - 1 * scale, box.Y + h / 2 - dot / 2, dot, dot);
-        g.DrawString(text, fonts.Small, ink, box.X + pad + dot, box.Y + pad / 2);
+        g.FillEllipse(mark, box.X + pad - 1 * scale, box.Y + h / 2 - dot / 2 - 1 * scale, dot, dot);
+        g.DrawString(text, fonts.Small, ink, box.X + pad + dot - 1 * scale, box.Y + pad / 2 + 2 * scale); // VT323 sits high in its line: down to the box's middle
     }
 
     // ---- the pop-ups (see NoticeWindow): game updated, mod update available ----
