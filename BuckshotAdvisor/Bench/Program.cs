@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using BuckshotAdvisor.Bench;
 using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Cli;
 
 // Usage (from the repository root, Release build recommended):
 //   dotnet run -c Release --project BuckshotAdvisor/Bench -- success [--mode normal|don] [--matches N]
@@ -25,8 +26,8 @@ int seed = Int("seed", 1);
 
 switch (args.FirstOrDefault())
 {
-    case "success": return Success(Int("matches", 2000), Int("budget", 1000));
-    case "accuracy": return Accuracy(Int("positions", 1000), Int("budget", 1000), Int("reference", 20000), opts.GetValueOrDefault("hard") == "yes");
+    case "success": return Success(Int("matches", 2000), Int("budget", LiveMode.SolveBudgetMs));
+    case "accuracy": return Accuracy(Int("positions", 1000), Int("budget", LiveMode.SolveBudgetMs), Int("reference", 20000), opts.GetValueOrDefault("hard") == "yes");
     default:
         Console.Error.WriteLine("Usage: Bench success|accuracy [options]  (see Bench/Program.cs)");
         return 1;

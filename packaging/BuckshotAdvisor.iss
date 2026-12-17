@@ -43,8 +43,8 @@ Source: "..\artifacts\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubd
 
 [UninstallDelete]
 ; After "BuckshotAdvisor.exe uninstall" (which already deletes the data folder, see AdvisorData.cs):
-; anything still there, so uninstalling leaves nothing behind. The data folder holds session.log and
-; game-folder.txt; the app folder only what the advisor or Windows added to it after setup.
+; anything still there, so uninstalling leaves nothing behind. The data folder holds session.log,
+; game-folder.txt and overlay-corner.txt; the app folder only what the advisor or Windows added to it after setup.
 Type: filesandordirs; Name: "{localappdata}\BuckshotAdvisor"
 Type: filesandordirs; Name: "{app}"
 

@@ -73,7 +73,7 @@ says what changed. If the game is open, it changes nothing and asks you to close
 
 **Uninstall:** Windows Settings > Apps > Installed apps > *Buckshot Advisor* > Uninstall. The game
 folder goes back exactly as it was, and the app and its data (`%LocalAppData%\BuckshotAdvisor`,
-with the session log) are deleted, so nothing is left behind. (Verifying the game files in Steam does **not** remove the mod.)
+with the session log and the overlay's corner) are deleted, so nothing is left behind. (Verifying the game files in Steam does **not** remove the mod.)
 
 **No installer?** Download `BuckshotAdvisor-portable.zip`, unzip it and double-click
 `BuckshotAdvisor.exe`. It installs to `%LocalAppData%\Programs\Buckshot Advisor`; run it again to
@@ -97,7 +97,7 @@ with, the community mod loaders that patch the game's exe.
 | Key / button | Does |
 |---|---|
 | `Ctrl+Alt+O` | Hide or show the overlay |
-| `Ctrl+Alt+P` | Move it to the next corner |
+| `Ctrl+Alt+P` | Move it to the next corner (it stays there next time) |
 | `Ctrl+Alt+Q` | Close the advisor until the game's next start |
 | **i** | How the numbers work, and why each move scores what it does (press again to close) |
 | **v** / **^** | Expand: charges, shell counts and the other moves; collapse again |
@@ -186,8 +186,9 @@ The share of whole matches you win by always following the advice.
 
 ### Accuracy
 
-How often the move it shows, worked out in its usual 1 second, is the best move according to a
-search that gets 20 seconds. A move counts as right when its chance of winning is within 0.3 points
+How often the move it shows is the best move according to a search that gets 20 seconds. The
+advisor gets 1.5 seconds per move (1 second before v1.2.2); the table below was measured with 1
+second, so the hard rows are a floor: anything solved in 1 second is solved the same in 1.5. A move counts as right when its chance of winning is within 0.3 points
 of the best one, which is closer than the search can tell apart. The positions are taken from
 simulated matches.
 
@@ -203,8 +204,8 @@ simulated matches.
   phone scores within 1 point of the best move, the advisor looks first. Seeing the shell is worth
   more in practice than a fraction of a point on paper.
 - **Hard positions.** The rare ones, fewer than 3 in 1,000, where 1 second isn't enough to search to
-  the end of the load: 5 to 8 shells with full trays. The pick is still right most of the time, and
-  a wrong one costs about a point of win chance.
+  the end of the load (fewer still in 1.5 seconds): 5 to 8 shells with full trays. The pick is
+  still right most of the time, and a wrong one costs about a point of win chance.
 - **Overall,** the move it shows gives up less than 0.02 points of win chance on average.
 
 ### How the matches are set up
@@ -275,12 +276,12 @@ dotnet run -c Release --project Bench -- accuracy --mode normal --hard yes --pos
 | `--mode don` | Double or nothing instead of a normal match |
 | `--player naive` | (`success` only) the comparison player: no items, shoots whoever the odds favour |
 | `--cheat yes` | (`success` only) the advisor plays with cheat mode on: it sees every shell |
-| `--budget ms` | Time the advisor gets per move (1000, as in the game) |
+| `--budget ms` | Time the advisor gets per move (1500, as in the game) |
 | `--reference ms` | (`accuracy` only) time the deeper search gets per position (20000) |
 | `--threads N`, `--seed N` | Cores to use, and the random seed (1) |
 
 The success runs take a few minutes each. The hard accuracy runs take longer, because they first
-have to find positions that 1 second can't solve.
+have to find positions that 1.5 seconds can't solve.
 
 Set `BuckshotAdvisor.Overlay` as the start-up project to see the overlay cycle through example
 positions, or run it with `--file state.json` to watch a file.

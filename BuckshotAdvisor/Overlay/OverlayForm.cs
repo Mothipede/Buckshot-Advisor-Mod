@@ -38,7 +38,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private string? _shownKey; // the advice on screen, as sent: the same again isn't replayed
     private string _status = "Waiting for the game to start...";
     private string? _waiverName; // with the status: the name typed on the waiver, drawn in its slots
-    private Corner _corner = Corner.TopRight;
+    private Corner _corner = (Corner)CornerMemory.Load(); // where Ctrl+Alt+P left it last time
     private PanelView _view;
     private readonly PanelViewLock _viewLock = new(); // GOD: plain compact panel, no buttons
     private IReadOnlyList<MoveExplanation> _explanations = [];
@@ -768,7 +768,12 @@ internal sealed class OverlayForm : Form, IAdviceSink
                 switch ((int)m.WParam)
                 {
                     case HotkeyToggle: if (_followShow) { _userHidden = !_userHidden; ApplyVisibility(); } break; // nothing to toggle while the game is away
-                    case HotkeyCorner: PutPanelBack(); _corner = (Corner)(((int)_corner + 1) % 4); Render(); break;
+                    case HotkeyCorner:
+                        PutPanelBack();
+                        _corner = (Corner)(((int)_corner + 1) % CornerMemory.Corners);
+                        CornerMemory.Save((int)_corner);
+                        Render();
+                        break;
                     case HotkeyQuit: QuitByUser = true; Close(); break;
                 }
                 return;
