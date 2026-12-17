@@ -62,7 +62,7 @@ var _inbox := ""                        # what the advisor sent, up to the next 
 
 # ---- the game's volume (see _watch_volume) ----
 const VOLUME_SECONDS := 0.25  # how often to look
-const VOLUME_RESEND := 3.0    # and how often to say it again anyway, in case a line got lost
+const VOLUME_RESEND := 10.0   # and how often to say it again anyway, in case a line got lost
 var _volume_in := 0.0
 var _volume_sent := -1.0      # the level last sent; -1: send it again (a new connection)
 var _volume_resend_in := 0.0
@@ -209,7 +209,7 @@ func _read_inbox() -> void:
 
 
 # The game's volume: its master audio bus (where the game's own volume setting goes), 0 while it
-# is muted. Sent on connecting, whenever it changes, and every few seconds anyway, so the
+# is muted. Sent on connecting, whenever it changes, and every 10 seconds anyway, so the
 # overlay's sounds come back even if a line was lost or the overlay restarted. Not replayed.
 func _watch_volume(delta: float) -> void:
 	if not _was_connected:
