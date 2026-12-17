@@ -459,7 +459,7 @@ internal static class OverlayPainter
     {
         float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale, size = ButtonSize * scale;
         float right = bitmapWidth - inset - pad, top = inset + pad;
-        int fromRight = button switch { PanelButton.Minimize => 0, PanelButton.Expand => 1, PanelButton.Blind => 2, _ => 3 };
+        int fromRight = button switch { PanelButton.Minimize => 0, PanelButton.Expand => 1, PanelButton.Blind => 2, PanelButton.Info => 3, _ => 4 };
         return new RectangleF(right - size - fromRight * (size + 6 * scale), top, size, size);
     }
 
@@ -1395,7 +1395,7 @@ internal static class OverlayPainter
         if (view.Locked) return;
 
         using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        foreach (var (button, label, on) in new[] { (PanelButton.Info, "i", view.Info), (PanelButton.Blind, "", false), (PanelButton.Expand, view.Expanded ? "^" : "v", view.Expanded), (PanelButton.Minimize, "_", false) })
+        foreach (var (button, label, on) in new[] { (PanelButton.Mute, "", false), (PanelButton.Info, "i", view.Info), (PanelButton.Blind, "", false), (PanelButton.Expand, view.Expanded ? "^" : "v", view.Expanded), (PanelButton.Minimize, "_", false) })
         {
             var r = ButtonRect(button, width, t, scale);
             bool off = view.IsOff(button);
@@ -1406,11 +1406,39 @@ internal static class OverlayPainter
             using var text = new SolidBrush(ink);
             if (!off) g.FillPath(fill, path);
             g.DrawPath(edge, path);
-            if (button == PanelButton.Blind) DrawEye(g, r, ink, on ? t.Text : off ? t.Screen : t.ChargeOff, shut: view.Blind, scale);
+            if (button == PanelButton.Mute) DrawSpeaker(g, r, ink, view.Muted, scale);
+            else if (button == PanelButton.Blind) DrawEye(g, r, ink, on ? t.Text : off ? t.Screen : t.ChargeOff, shut: view.Blind, scale);
             else if (button == PanelButton.Info) g.DrawString(label, font, text, r with { Y = r.Y + 2 * scale }, center); // the i's dot sits high in VT323: down a touch, clear of the top edge
             else if (button == PanelButton.Expand) g.DrawString(label, font, text, new RectangleF(r.X + 1 * scale, r.Y + 1 * scale, r.Width, r.Height), center); // v and ^ alike: 1px right and down, to the button's middle
             else g.DrawString(label, font, text, r, center);
         }
+    }
+
+    /// <summary>
+    /// The mute button's speaker: a small box and cone, with two sound waves beside it, or a cross
+    /// in their place while <paramref name="muted"/>.
+    /// </summary>
+    private static void DrawSpeaker(Graphics g, RectangleF r, Color color, bool muted, float scale)
+    {
+        float s = r.Width, x = r.X + s * 0.2f, cy = r.Y + s / 2 + 0.5f * scale;
+        using var ink = new SolidBrush(color);
+        PointF[] body =
+        [
+            new(x, cy - s * 0.1f), new(x + s * 0.14f, cy - s * 0.1f), new(x + s * 0.33f, cy - s * 0.26f),
+            new(x + s * 0.33f, cy + s * 0.26f), new(x + s * 0.14f, cy + s * 0.1f), new(x, cy + s * 0.1f),
+        ];
+        g.FillPolygon(ink, body);
+        using var pen = new Pen(color, 1.1f * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        float wx = x + s * 0.42f;
+        if (muted)
+        {
+            float d = s * 0.13f, mx = wx + d + 0.5f * scale;
+            g.DrawLine(pen, mx - d, cy - d, mx + d, cy + d);
+            g.DrawLine(pen, mx - d, cy + d, mx + d, cy - d);
+            return;
+        }
+        g.DrawArc(pen, wx - s * 0.1f, cy - s * 0.12f, s * 0.2f, s * 0.24f, -60, 120);
+        g.DrawArc(pen, wx - s * 0.12f, cy - s * 0.24f, s * 0.36f, s * 0.48f, -55, 110);
     }
 
     /// <summary>

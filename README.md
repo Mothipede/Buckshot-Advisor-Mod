@@ -102,6 +102,7 @@ with, the community mod loaders that patch the game's exe.
 | `Ctrl+Alt+O` | Hide or show the overlay |
 | `Ctrl+Alt+P` | Move it to the next corner (it stays there next time) |
 | `Ctrl+Alt+Q` | Close the advisor until the game's next start |
+| **Speaker** | Mute every sound of the mod but the GOD hum; press again to bring them back (it stays as you left it next time) |
 | **i** | How the numbers work, and why each move scores what it does (press again to close) |
 | **Eye** | Blind mode: hides the moves (best move, the dealer's likely move, the other moves and their reasons) and keeps your chance to win, the shell counts and the next-shell %. The eye gets a stripe through it and **v** is dulled and can't be clicked until you press the eye again |
 | **v** / **^** | Expand: charges, shell counts and the other moves; collapse again |

@@ -2,7 +2,7 @@ using System.Drawing;
 namespace BuckshotAdvisor.Overlay;
 
 /// <summary>The panel's title-bar buttons.</summary>
-internal enum PanelButton { Info, Blind, Expand, Minimize }
+internal enum PanelButton { Info, Blind, Expand, Minimize, Mute }
 
 /// <summary>
 /// What the panel is showing: compact or expanded advice, the info text, or the minimized tab.
@@ -22,6 +22,9 @@ internal readonly record struct PanelView(bool Expanded = false, bool Info = fal
     /// were, dulled and unclickable, until the next game, the menu or a Double or Nothing run.
     /// </summary>
     public bool AtRecap { get; init; }
+
+    /// <summary>Set by the form: every sound of the mod is off (the speaker button), drawn with a cross.</summary>
+    public bool Muted { get; init; }
 
     /// <summary>Whether <paramref name="button"/> is dulled and can't be clicked in this view.</summary>
     public bool IsOff(PanelButton button) => button switch

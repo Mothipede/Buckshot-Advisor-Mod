@@ -96,7 +96,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private long _flipStart, _fadeInStart;
 
     // ---- sounds, at the game's volume (see SoundOut) ----
-    private readonly SoundOut _sound = new();
+    private readonly SoundOut _sound = new() { Muted = MuteMemory.Load() }; // the mute button, as it was left
 
     // ---- the pop-ups (see NoticeWindow): game updated, mod update available ----
     private NoticeWindow? _notice;                            // on screen (or waiting for the panel) until a button is clicked
@@ -699,7 +699,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     // ---- buttons ----
 
     /// <summary>The view as drawn: which buttons are off depends on what is up (advice, the recap).</summary>
-    private PanelView ShownView => _view with { NoMoves = _advice == null, AtRecap = _stats != null };
+    private PanelView ShownView => _view with { NoMoves = _advice == null, AtRecap = _stats != null, Muted = _sound.Muted };
 
     private PanelButton? ButtonAt(Point p)
     {
@@ -789,6 +789,12 @@ internal sealed class OverlayForm : Form, IAdviceSink
                 Render(_view.Expanded ? Animate.Expand : Animate.Change);
                 break;
             case PanelButton.Minimize: _view = _view with { Minimized = !_view.Minimized }; Render(Animate.Change); break;
+            case PanelButton.Mute:
+                _sound.Muted = !_sound.Muted;
+                MuteMemory.Save(_sound.Muted);
+                _sound.Play(SoundCue.Button); // with the click above, exactly one plays: before muting, or after unmuting
+                Render(Animate.None);
+                break;
         }
     }
 
