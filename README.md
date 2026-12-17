@@ -42,7 +42,7 @@ with the reasons.
 | **Detailed stats** | A button under the recap opens a window in the middle of the screen: your win chance through the match as a heart-monitor trace (its highest and lowest points marked), and a line per move saying whether you followed the advice, any luck, and how far your chance moved. Point at a spot on the trace for that move's whole advice and win chance. The table is wide enough for the longest advice, and repeated luck reads "Dealer lucky x3". Moves played with blind mode on are ticked in the table and shaded on the trace. A long match's table scrolls with the wheel, and a Taller button at the bottom gives it more room. Drag the window anywhere; its own [_] button shrinks it to a small tab like the panel's. The same button, now reading Hide detailed stats, closes it. Only the match just played: nothing is saved. |
 | **Game updates** | If a game update changes what the mod reads, a pop-up over the game says the advice may be off or blank until the mod is updated. **Acknowledge** closes it. |
 | **Mod updates** | At start-up the overlay asks GitHub once for the newest release. A small check after the version means you're up to date; an amber arrow means a newer version is out, and a pop-up says so once per launch (**Get it** opens the releases page, **Later** closes it). It never shows at the same time as the game-update pop-up: if both are due, this one comes first and the game warning follows once it's closed. The check says nothing if you're offline. |
-| **Results** | In simulated matches, following the advice wins 96.7 % of normal matches and 80 % of double or nothing runs. See [How well it plays](#how-well-it-plays). |
+| **Results** | In simulated matches, following the advice wins 97.4 % of normal matches and 80.5 % of double or nothing runs. See [How well it plays](#how-well-it-plays). |
 
 The overlay looks like a defibrillator screen in a gun-metal box: green phosphor text, scanlines,
 charges as lightning bolts, shells drawn as shotgun shells. It's all drawn in code (VT323 font, SIL
@@ -179,13 +179,13 @@ The share of whole matches you win by always following the advice.
 
 | Mode | Matches played | Won | 95 % range |
 |---|---|---|---|
-| Normal | 5,000 | **96.7 %** | 96.1-97.1 % |
-| Double or nothing | 5,000 | **80.0 %** | 78.8-81.0 % |
+| Normal | 5,000 | **97.4 %** | 96.9-97.8 % |
+| Double or nothing | 5,000 | **80.5 %** | 79.4-81.6 % |
 
 - **Normal.** Losing round 1 or 2 only means playing it again (the defibrillator brings you back),
-  so the match is decided in round 3. Rounds won at the first try: round 1 77.9 %, round 2 94.0 %,
-  round 3 96.7 %. Round 1 has no items, so there's little to decide and it's mostly luck.
-- **Double or nothing.** You have to win all three rounds in a row: 92.4 %, 93.2 % and 92.9 % each.
+  so the match is decided in round 3. Rounds won at the first try: round 1 77.4 %, round 2 94.2 %,
+  round 3 97.4 %. Round 1 has no items, so there's little to decide and it's mostly luck.
+- **Double or nothing.** You have to win all three rounds in a row: 92.7 %, 93.5 % and 92.9 % each.
 - **Without the advisor.** For comparison, a player who uses no items and shoots whoever the odds
   favour wins 20.1 % of normal matches and 0.8 % of double or nothing runs (4,000 of each).
 
