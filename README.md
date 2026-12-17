@@ -204,7 +204,10 @@ simulated matches.
   more in practice than a fraction of a point on paper.
 - **Hard positions.** The rare ones, fewer than 3 in 1,000, where 1.5 seconds isn't enough to search
   to the end of the load: 5 to 8 shells with full trays. The pick is still right most of the time,
-  and a wrong one costs about a point of win chance.
+  and a wrong one costs about a point of win chance. These are a harder set than the ones 1 second
+  can't solve, so compare the two budgets on the same positions (`--compare`): on 200 double or
+  nothing positions that 1 second can't solve, 1.5 seconds is right 89.0 % of the time against
+  86.5 %, and gives up 0.084 points on average against 0.112.
 - **Overall,** the move it shows gives up less than 0.02 points of win chance on average.
 
 ### How the matches are set up
@@ -277,6 +280,7 @@ dotnet run -c Release --project Bench -- accuracy --mode normal --hard yes --pos
 | `--cheat yes` | (`success` only) the advisor plays with cheat mode on: it sees every shell |
 | `--budget ms` | Time the advisor gets per move (1500, as in the game) |
 | `--reference ms` | (`accuracy` only) time the deeper search gets per position (20000) |
+| `--compare ms` | (`accuracy` only) also rates this second budget on the very same positions |
 | `--threads N`, `--seed N` | Cores to use, and the random seed (1) |
 
 The success runs take a few minutes each. The hard accuracy runs take longer, because they first
