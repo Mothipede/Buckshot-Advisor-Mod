@@ -1,4 +1,5 @@
 using System.Drawing;
+
 namespace BuckshotAdvisor.Overlay;
 
 /// <summary>The panel's title-bar buttons.</summary>
