@@ -45,7 +45,7 @@ const QUICK_RETRY_FOR := 30.0   # seconds after the game starts; after that (or 
 # A connect to a closed port on this PC can hang for about 2 s on Windows before it is refused. While
 # retrying quickly, an attempt still pending after this long is dropped and a fresh one made.
 const QUICK_CONNECT_WAIT := 0.5
-const PROTOCOL_VERSION := 6     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"
+const PROTOCOL_VERSION := 7     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -209,6 +209,10 @@ func _update_connection(delta: float) -> void:
 			_ever_connected = true
 			_outbox.clear()
 			_queue(_hello())
+			# Says how many lines are the load so far, re-sent: the advisor takes them in without
+			# flashing or counting them again (it may have seen them before the connection dropped).
+			if not _since_load.is_empty():
+				_queue(JSON.stringify({"type": "replay", "count": _since_load.size()}))
 			for line in _since_load:
 				_queue(line)
 			if _phase != "":
@@ -1003,7 +1007,8 @@ func _watch_picks() -> void:
 		var rounds = _rm.get("roundArray")
 		var current = _rm.get("currentRound")
 		var picked = _items.get("numberOfItemsGrabbed")
-		if rounds is Array and current is int and current >= 0 and current < rounds.size() and picked is int:
+		if rounds is Array and current is int and current >= 0 and current < rounds.size() \
+				and rounds[current] != null and picked is int:
 			var allowed = rounds[current].get("numberOfItemsToGrab")
 			if allowed is int and allowed > 0:
 				picks = "%d/%d" % [mini(picked, allowed), allowed]

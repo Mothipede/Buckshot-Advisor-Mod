@@ -190,6 +190,87 @@ public class CheatModeTests
         Assert.Empty(toGame); // and the game is never asked for the shells
     }
 
+    // Switched on mid-turn, the advice on screen changes as soon as the real order is in: the game
+    // sends no new turn until the player does something.
+    [Fact]
+    public void SwitchingOnMidTurnRedoesTheAdviceWhenTheOrderComes()
+    {
+        var (live, sink, _) = NewLive();
+        live.OnMessage(new HelloMessage(LiveMode.CheatBridgeVersion, "singleplayer"));
+        live.OnMessage(Load(1, 1));
+        live.OnMessage(new TurnMessage(Side.Player));
+        int shown = sink.Advice.Count;
+
+        live.SetCheat(true);
+        Assert.Equal(shown, sink.Advice.Count); // not twice: once, from the real shells
+        live.OnMessage(Order(L, B));
+        Assert.Equal(shown + 1, sink.Advice.Count);
+        Assert.Equal(1.0, sink.Advice[^1].ChanceLive, 6);
+    }
+
+    // The dealer's turn card shows the player's chance too, so the switch changes it at once.
+    [Fact]
+    public void SwitchingDuringTheDealersTurnRedoesHisCard()
+    {
+        var (live, sink, _) = NewLive();
+        live.OnMessage(new HelloMessage(LiveMode.CheatBridgeVersion, "singleplayer"));
+        live.OnMessage(Load(2, 2));
+        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(new ShotMessage(Side.Player, Side.Dealer, B, 0)); // his turn now
+        Assert.True(sink.Advice[^1].DealerPlaying);
+        Assert.Equal(2.0 / 3, sink.Advice[^1].ChanceLive, 6);
+
+        live.SetCheat(true);
+        live.OnMessage(Order(B, L, L));
+        Assert.True(sink.Advice[^1].DealerPlaying);
+        Assert.Equal(0.0, sink.Advice[^1].ChanceLive, 6);
+
+        live.SetCheat(false); // off: straight back, nothing to wait for
+        Assert.True(sink.Advice[^1].DealerPlaying);
+        Assert.Equal(2.0 / 3, sink.Advice[^1].ChanceLive, 6);
+    }
+
+    // With a status up there is no position to redo: the next turn brings the advice.
+    [Fact]
+    public void SwitchingWhileAStatusIsUpLeavesTheStatus()
+    {
+        var (live, sink, _) = NewLive();
+        live.OnMessage(new HelloMessage(LiveMode.CheatBridgeVersion, "singleplayer"));
+        live.OnMessage(Load(1, 1)); // "New load: ..." until the player's turn
+        live.SetCheat(true);
+        live.OnMessage(Order(L, B));
+        Assert.Empty(sink.Advice);
+        Assert.StartsWith("New load", sink.Status[^1]);
+    }
+
+    private sealed class FakeSwitch : ICheatSwitch
+    {
+        public event Action<bool>? CheatSwitched;
+        public void Flip(bool on) => CheatSwitched?.Invoke(on);
+    }
+
+    // `live` and the session the game starts are both set up through LiveMode.Connect: the switch
+    // behind the screws reaches live mode, and live mode reaches the game.
+    [Fact]
+    public async Task ConnectWiresTheSwitchToLiveModeAndTheGame()
+    {
+        await using var listener = new BridgeListener(port: 0);
+        var connected = new TaskCompletionSource();
+        listener.Connected += () => connected.TrySetResult();
+        listener.Start();
+        var overlay = new FakeSwitch();
+        var live = LiveMode.Connect(new RecordingSink(), listener, new RecordingSink(), overlay);
+
+        using var game = new System.Net.Sockets.TcpClient();
+        await game.ConnectAsync(System.Net.IPAddress.Loopback, listener.Port);
+        await connected.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        overlay.Flip(true);
+        Assert.True(live.Cheat);
+        using var reader = new StreamReader(game.GetStream());
+        Assert.Equal("""{"type":"cheat","on":true}""", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
     [Fact]
     public void ANewConnectionIsToldAgainThatCheatModeIsOn()
     {

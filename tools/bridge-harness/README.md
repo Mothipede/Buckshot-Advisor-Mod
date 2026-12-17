@@ -22,6 +22,9 @@ Scenarios (each prints PASS or FAIL):
   things. The bridge says which fields are missing (`{"type":"compat",...}`).
 - `late_advisor`: the advisor starts listening 1.3 s after the game. The bridge must connect within
   0.6 s of that (it retries every 0.25 s until the advisor first answers), not after up to 2 s.
+- `reconnect`: the connection drops mid-load and comes back. Right after its hello the bridge
+  says how many lines the replay of the load so far is (`{"type":"replay","count":N}`, protocol 7),
+  then sends exactly those lines again.
 
 Every scenario also checks that a shell leaving the gun or being inverted (the array changing in
 place) is never taken for a load. Not run by CI, which has no Godot.

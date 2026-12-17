@@ -35,12 +35,14 @@ public enum MedicineResult { Healed, Hurt }
 [JsonDerivedType(typeof(CheatMessage), "cheat")]
 [JsonDerivedType(typeof(ShellsMessage), "shells")]
 [JsonDerivedType(typeof(CompatMessage), "compat")]
+[JsonDerivedType(typeof(ReplayMessage), "replay")]
 public abstract record BridgeMessage;
 
 /// <summary>
 /// Sent once per connection. Mode is "singleplayer", or "unsupported" (menus, multiplayer).
 /// Version is the bridge's protocol version (3: phases carry the round; 4: the cheat switch;
-/// 5: "volume"; 6: "compat" and loads that replace the shells left), PROTOCOL_VERSION in advisor_bridge.gd.
+/// 5: "volume"; 6: "compat" and loads that replace the shells left; 7: "replay"), PROTOCOL_VERSION in
+/// advisor_bridge.gd.
 /// </summary>
 public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 
@@ -153,6 +155,13 @@ public sealed record VolumeMessage(double Level) : BridgeMessage;
 /// connection. From protocol 6.
 /// </summary>
 public sealed record CompatMessage(List<string> Missing) : BridgeMessage;
+
+/// <summary>
+/// The next <see cref="Count"/> messages are the bridge's replay of the load so far, re-sent on a new
+/// connection so the advisor can catch up (advisor_bridge.gd's _since_load). The advisor applies them
+/// to its picture of the table, but doesn't flash, show or count them again. From protocol 7.
+/// </summary>
+public sealed record ReplayMessage(int Count) : BridgeMessage;
 
 /// <summary>Reads and writes bridge messages as single JSON lines.</summary>
 public static class BridgeJson

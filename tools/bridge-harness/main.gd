@@ -29,6 +29,9 @@ func _ready() -> void:
 	if scenario == "missing_fields":
 		_finish(_check_missing())
 		return
+	if scenario == "reconnect":
+		_finish(await _check_reconnect())
+		return
 
 	# Load 1: 1 live, 2 blank. The dealer is cuffed and the barrel is sawn off.
 	rm.dealerCuffed = true
@@ -93,6 +96,30 @@ func _check_missing() -> String:
 		return "the dealer's fields aren't listed: %s" % [missing]
 	if missing.size() != 2:
 		return "more than the dealer's fields listed: %s" % [missing]
+	return ""
+
+# The connection drops mid-load and comes back: after its hello the bridge says how many lines
+# the replay of the load so far is, then sends exactly those lines again.
+func _check_reconnect() -> String:
+	_set_round(1, 2)
+	spawner.sequenceArray = _shells(["live", "blank", "blank"])
+	await _frames(10)
+	spawner.sequenceArray.remove_at(0)  # a shell leaves the gun
+	await _frames(10)
+	var first: Array = lines.slice(lines.find(lines.filter(func(l): return l.contains("\"type\":\"load\""))[-1]))
+	_mark("dropped")
+	peer.disconnect_from_host()
+	peer = null
+	await _wait_connected()
+	await get_tree().create_timer(0.5).timeout
+	await _frames(10)
+	var after: Array = _between("--- dropped", "")
+	if after.size() < 2 or not after[0].contains("\"type\":\"hello\"") or not after[1].contains("\"type\":\"replay\""):
+		return "no replay line right after the hello"
+	var count: int = JSON.parse_string(after[1])["count"]
+	var replayed: Array = after.slice(2, 2 + count)
+	if replayed != first.slice(0, count) or count != first.size():
+		return "the replay (%d lines) isn't the load so far (%d lines)" % [count, first.size()]
 	return ""
 
 func _finish(problem: String) -> void:
