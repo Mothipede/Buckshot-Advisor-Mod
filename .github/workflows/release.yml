@@ -35,8 +35,14 @@ jobs:
       - name: Build installer and zip
         shell: pwsh
         run: |
-          $version = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "0.0.0-dev.${{ github.run_number }}" }
-          ./packaging/build-release.ps1 -Version $version
+          # A tag builds that version. Any other build takes the version in Directory.Build.props, so
+          # an install from a branch build still shows the panel's version tag.
+          if ("${{ github.ref_type }}" -eq "tag") {
+            ./packaging/build-release.ps1 -Version "${{ github.ref_name }}".TrimStart("v")
+          } else {
+            [xml]$props = Get-Content BuckshotAdvisor/Directory.Build.props -Raw
+            ./packaging/build-release.ps1 -Version "$("$($props.Project.PropertyGroup.Version)".Trim())-dev.${{ github.run_number }}"
+          }
           if (-not (Test-Path artifacts/BuckshotAdvisorSetup.exe)) { throw "the installer wasn't built" }
 
       - uses: actions/upload-artifact@v6

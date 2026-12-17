@@ -746,10 +746,11 @@ internal static class OverlayPainter
     private static readonly string? VersionLabel = AdviceText.VersionLabel(typeof(OverlayPainter).Assembly.GetName().Version);
 
     /// <summary>
-    /// "BUCKSHOT ADVISOR v1.2.1" on the left, the [i], eye (blind mode), [v]/[^] (expand) and [_]
-    /// (minimize) buttons on the right. Blind, the eye has a stripe through it and the expand button is
-    /// dulled: outline and arrow faint, no fill, so it reads as one that can't be clicked. The
-    /// version is small, slanted and in lower case, whatever the theme.
+    /// "BUCKSHOT ADVISOR v1.2.3" on the left ("BUCKSHOT ADVISOR [RIGGED] v1.2.3" in cheat mode), the
+    /// [i], eye (blind mode), [v]/[^] (expand) and [_] (minimize) buttons on the right. Blind, the
+    /// eye has a stripe through it and the expand button is dulled: outline and arrow faint, no fill,
+    /// so it reads as one that can't be clicked. The version is small, slanted and in lower case,
+    /// whatever the theme.
     /// </summary>
     private static void DrawTitleBar(Graphics g, PanelView view, int width, float x, float y, OverlayTheme t, float scale)
     {
@@ -757,10 +758,9 @@ internal static class OverlayPainter
         using var dim = new SolidBrush(t.Dim);
         g.DrawString(Caps(t, "Buckshot advisor"), font, dim, x, y);
         float after = g.MeasureString(Caps(t, "Buckshot advisor"), font).Width + 4 * scale;
-        if (VersionLabel != null) after += DrawVersion(g, VersionLabel, font, dim, x + after - 3 * scale, y, t, scale) + 2 * scale;
         if (t.IsRigged)
         {
-            // Cheat mode: a red tag after the name (and the version), boxed like a stamp.
+            // Cheat mode: a red tag right after the name, boxed like a stamp, before the version.
             using var tagFont = new Font(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
             var size = g.MeasureString("RIGGED", tagFont);
             var box = new RectangleF(x + after, y + 1 * scale, size.Width + 2 * scale, size.Height);
@@ -768,7 +768,9 @@ internal static class OverlayPainter
             using var edge = new Pen(t.Bad, 1 * scale);
             g.DrawRectangle(edge, box.X, box.Y, box.Width, box.Height);
             g.DrawString("RIGGED", tagFont, red, box.X + 1 * scale, box.Y);
+            after += box.Width + 4 * scale;
         }
+        if (VersionLabel != null) DrawVersion(g, VersionLabel, font, dim, x + after - 3 * scale, y, t, scale);
         if (view.Locked) return;
 
         using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };

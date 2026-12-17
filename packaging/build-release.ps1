@@ -4,10 +4,16 @@
 # Both are self-contained: players don't need .NET installed.
 #
 # Usage (Windows, from the repository root):  pwsh packaging/build-release.ps1 [-Version 1.2.3]
-param([string]$Version = "0.0.0-dev")
+# Without -Version it builds the version in BuckshotAdvisor/Directory.Build.props, marked "-dev" for
+# the installer. The app itself always gets the plain number, so the panel's version tag shows.
+param([string]$Version = "")
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path $PSScriptRoot -Parent
+if (-not $Version) {
+    $props = [xml](Get-Content (Join-Path $root "BuckshotAdvisor/Directory.Build.props") -Raw)
+    $Version = "$($props.Project.PropertyGroup.Version)".Trim() + "-dev"
+}
 $out = Join-Path $root "artifacts"
 $app = Join-Path $out "app"
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
