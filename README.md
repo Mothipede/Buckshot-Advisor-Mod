@@ -55,7 +55,7 @@ they go with it. There's no separate slider.
 No terminal, no Visual Studio and no .NET to install.
 
 1. Download **`BuckshotAdvisorSetup.exe`** from the
-   [Releases page](https://github.com/alexmartheze/Buckshot-Roulette-Mod/releases/latest).
+   [Releases page](https://github.com/alexmartheze/Buckshot-Advisor-Mod/releases/latest).
 2. Double-click it and click **Install**. It finds the game in your Steam libraries (or asks for
    the folder).
 3. Start Buckshot Roulette from Steam. The overlay starts with the game and closes with it.
