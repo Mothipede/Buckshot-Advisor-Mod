@@ -25,8 +25,11 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// clicks and drops off the screen, the panel swings on the last one (<see cref="HatchStage"/>) and the
 /// circuit board behind it (<see cref="HatchPainter"/>) has the switch. Flipping it tells the advisor on
 /// standard output, the board goes dark and the panel fades back in, red while cheat mode is on.
-/// After a game update the bridge can't fully read, a pop-up (<see cref="GameUpdatedWindow"/>) sits
-/// in the middle of the screen, over the game and the panel, until the player acknowledges it. <see cref="ShowAdvice"/>,
+/// After a game update the bridge can't fully read, a pop-up (<see cref="NoticeWindow"/>) sits
+/// in the middle of the screen, over the game and the panel, until the player acknowledges it. At
+/// start-up the overlay asks GitHub once for the mod's newest release (<see cref="ModUpdate"/>): a small
+/// mark after the version says whether this is it, and if a newer one is out a pop-up says so, once per
+/// launch. The pop-ups take turns: never two on screen at once. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus(string)"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
 internal sealed class OverlayForm : Form, IAdviceSink
@@ -85,9 +88,11 @@ internal sealed class OverlayForm : Form, IAdviceSink
     // ---- sounds, at the game's volume (see SoundOut) ----
     private readonly SoundOut _sound = new();
 
-    // ---- the game-updated pop-up (see GameUpdatedWindow) ----
-    private GameUpdatedWindow? _gameUpdated; // on screen until acknowledged
-    private bool _gameUpdatedPutUp;          // once per overlay: acknowledged stays acknowledged
+    // ---- the pop-ups (see NoticeWindow): game updated, mod update available ----
+    private NoticeWindow? _notice;                            // on screen (or waiting for the panel) until a button is clicked
+    private readonly Queue<Func<NoticeWindow>> _notices = new(); // the next ones, put up one at a time
+    private bool _gameUpdatedPutUp, _modOutdatedPutUp;        // each once per overlay: dismissed stays dismissed
+    private readonly CancellationTokenSource _closing = new(); // stops the update check if we close first
 
     public OverlayForm()
     {
@@ -175,17 +180,81 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// <summary>
     /// Puts up the game-updated pop-up in the middle of the screen, over the game and the panel (which
     /// carries on as usual).
-    /// Once: after Acknowledge it doesn't come back for this overlay. If the overlay is hidden right
-    /// now (game not in front, Ctrl+Alt+O), it shows when the overlay does (see <see cref="ApplyVisibility"/>).
+    /// Once: after Acknowledge it doesn't come back for this overlay. If another pop-up is up, it waits
+    /// its turn (see <see cref="ShowNextNotice"/>).
     /// </summary>
     private void ShowGameUpdated()
     {
         if (_gameUpdatedPutUp || IsDisposed) return;
         _gameUpdatedPutUp = true;
-        var popup = new GameUpdatedWindow();
-        popup.Acknowledged += () => _sound.Play(SoundCue.Button);
-        popup.FormClosed += (_, _) => _gameUpdated = null;
-        _gameUpdated = popup;
+        QueueNotice(() =>
+        {
+            var popup = new NoticeWindow(AdviceText.GameUpdatedTitle, OverlayPainter.PaintGameUpdated);
+            popup.Clicked += _ => _sound.Play(SoundCue.Button);
+            return popup;
+        });
+    }
+
+    /// <summary>
+    /// Asks GitHub for the newest release, off the UI thread, then shows the mark after the version and,
+    /// when a newer release is out, the update pop-up. Silent if the check fails.
+    /// </summary>
+    private async void CheckForModUpdate()
+    {
+        var result = await ModUpdate.CheckAsync(typeof(OverlayForm).Assembly.GetName().Version, _closing.Token);
+        if (IsDisposed || _closing.IsCancellationRequested || result.State == ModUpdateState.Unknown) return;
+        OverlayPainter.UpdateState = result.State;
+        if (IsHandleCreated && Visible) { Repaint(); Tick(); } // the mark appears in place: a running print-in carries on
+        if (result.State == ModUpdateState.Outdated && result.Latest is { } latest) ShowModOutdated(latest);
+    }
+
+    /// <summary>
+    /// Puts up the pop-up that a newer release is out: Get it opens the releases page, Later closes it.
+    /// Once per overlay, so once per launch.
+    /// </summary>
+    private void ShowModOutdated(Version latest)
+    {
+        if (_modOutdatedPutUp || IsDisposed) return;
+        _modOutdatedPutUp = true;
+        QueueNotice(() =>
+        {
+            var popup = new NoticeWindow(AdviceText.ModOutdatedTitle,
+                (int hover, float scale, out RectangleF[] buttons) => OverlayPainter.PaintModOutdated(latest, hover, scale, out buttons));
+            popup.Clicked += button =>
+            {
+                _sound.Play(SoundCue.Button);
+                if (button == 0) OpenReleasesPage();
+            };
+            return popup;
+        });
+    }
+
+    private static void OpenReleasesPage()
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ModUpdate.ReleasesPage) { UseShellExecute = true }); }
+        catch (Exception) { /* no browser to open it with: nothing more to do */ }
+    }
+
+    private void QueueNotice(Func<NoticeWindow> make)
+    {
+        _notices.Enqueue(make);
+        ShowNextNotice();
+    }
+
+    /// <summary>
+    /// Shows the next waiting pop-up once none is up, so two never overlap. If the overlay is hidden
+    /// right now (game not in front, Ctrl+Alt+O), it shows when the overlay does (see <see cref="ApplyVisibility"/>).
+    /// </summary>
+    private void ShowNextNotice()
+    {
+        if (_notice is { IsDisposed: false } || IsDisposed || !_notices.TryDequeue(out var make)) return;
+        var popup = make();
+        popup.FormClosed += (_, _) =>
+        {
+            _notice = null;
+            if (!IsDisposed) BeginInvoke(ShowNextNotice); // after this one is fully gone
+        };
+        _notice = popup;
         if (Visible) popup.Show();
     }
 
@@ -422,13 +491,16 @@ internal sealed class OverlayForm : Form, IAdviceSink
         base.OnShown(e);
         _tracker ??= new GameWindowTracker(show => { _followShow = show; ApplyVisibility(); });
         _tracker.Start();
+        CheckForModUpdate(); // once, at the very start
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         _tracker?.Dispose();
         _tracker = null;
-        _gameUpdated?.Close();
+        _closing.Cancel();
+        _notices.Clear();
+        _notice?.Close();
         _sound.Dispose();
         base.OnFormClosed(e);
     }
@@ -450,7 +522,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     }
 
     /// <summary>
-    /// The game-updated pop-up copies the panel: on screen exactly when the panel is, until
+    /// The pop-up on screen copies the panel: on screen exactly when the panel is, until
     /// acknowledged. It follows the panel's actual state on every call, not the wanted one: setting
     /// Visible lets Windows run other messages, so a quick minimize and restore can call
     /// <see cref="ApplyVisibility"/> again from inside it, and an outer call's wish is stale by the
@@ -458,7 +530,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// </summary>
     private void FollowWithPopup()
     {
-        if (_gameUpdated is not { IsDisposed: false } popup || popup.Visible == Visible) return;
+        if (_notice is not { IsDisposed: false } popup || popup.Visible == Visible) return;
         popup.Visible = Visible;
         if (Visible) popup.KeepOnTop(); // above the panel too
     }

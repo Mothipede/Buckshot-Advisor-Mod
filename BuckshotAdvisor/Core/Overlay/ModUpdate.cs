@@ -1,0 +1,99 @@
+using System.Net.Http.Headers;
+using System.Text.Json;
+
+namespace BuckshotAdvisor.Core.Overlay;
+
+/// <summary>What the start-up check found about the mod's own version.</summary>
+public enum ModUpdateState
+{
+    /// <summary>Not checked, the check failed (offline, GitHub down, rate-limited), or a development build.</summary>
+    Unknown,
+    /// <summary>This is the newest release: a small check mark beside the version.</summary>
+    UpToDate,
+    /// <summary>A newer release is on GitHub: a small arrow beside the version and one pop-up per launch.</summary>
+    Outdated,
+}
+
+/// <summary>The check's result: the state and, when known, the newest release's version.</summary>
+public sealed record ModUpdateResult(ModUpdateState State, Version? Latest);
+
+/// <summary>
+/// Asks GitHub once, at start-up, for the newest release of the mod and compares it with the running
+/// build. Read-only and silent: any failure (no network, a timeout, an unexpected answer) gives
+/// <see cref="ModUpdateState.Unknown"/>, which shows nothing.
+/// </summary>
+public static class ModUpdate
+{
+    /// <summary>GitHub's API for the newest published release (drafts and pre-releases are left out).</summary>
+    public const string LatestReleaseApi = "https://api.github.com/repos/alexmartheze/Buckshot-Advisor-Mod/releases/latest";
+
+    /// <summary>The page the pop-up's button opens.</summary>
+    public const string ReleasesPage = "https://github.com/alexmartheze/Buckshot-Advisor-Mod/releases/latest";
+
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(6);
+
+    /// <summary>
+    /// A release tag as a three-part version: "v1.2.4" and "1.2.4" give 1.2.4, "v1.3" gives 1.3.0, and
+    /// anything after a '-' or '+' ("v1.3.0-beta") is ignored. Null when it isn't a version.
+    /// </summary>
+    public static Version? ParseTag(string? tag)
+    {
+        if (string.IsNullOrWhiteSpace(tag)) return null;
+        string s = tag.Trim().TrimStart('v', 'V');
+        int cut = s.IndexOfAny(['-', '+']);
+        if (cut >= 0) s = s[..cut];
+        if (!Version.TryParse(s, out var v)) return null;
+        return Normalize(v);
+    }
+
+    /// <summary>Major.minor.patch only: the build's fourth part and a missing third part don't count.</summary>
+    public static Version Normalize(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build));
+
+    /// <summary>
+    /// Compares the running build with the newest release. A development build (0.0.0) or an unknown
+    /// side is <see cref="ModUpdateState.Unknown"/>; a build newer than the release (a test build of
+    /// the next version) counts as up to date.
+    /// </summary>
+    public static ModUpdateState Compare(Version? current, Version? latest)
+    {
+        if (current == null || latest == null) return ModUpdateState.Unknown;
+        var now = Normalize(current);
+        if (now == new Version(0, 0, 0)) return ModUpdateState.Unknown;
+        return Normalize(latest) > now ? ModUpdateState.Outdated : ModUpdateState.UpToDate;
+    }
+
+    /// <summary>The "tag_name" of GitHub's release JSON, or null if it has none or isn't JSON.</summary>
+    public static string? TagFromJson(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("tag_name", out var tag)
+                && tag.ValueKind == JsonValueKind.String ? tag.GetString() : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>
+    /// Fetches the newest release and compares it with <paramref name="current"/>. Never throws; a
+    /// development build doesn't ask at all.
+    /// </summary>
+    public static async Task<ModUpdateResult> CheckAsync(Version? current, CancellationToken cancel = default)
+    {
+        if (current == null || Normalize(current) == new Version(0, 0, 0)) return new(ModUpdateState.Unknown, null);
+        try
+        {
+            using var http = new HttpClient { Timeout = Timeout };
+            using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApi);
+            // GitHub refuses requests without a User-Agent.
+            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("BuckshotAdvisor", Normalize(current!).ToString()));
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+            using var response = await http.SendAsync(request, cancel).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return new(ModUpdateState.Unknown, null);
+            var latest = ParseTag(TagFromJson(await response.Content.ReadAsStringAsync(cancel).ConfigureAwait(false)));
+            return new(Compare(current, latest), latest);
+        }
+        catch (Exception) { return new(ModUpdateState.Unknown, null); } // offline, timeout, TLS, anything: say nothing
+    }
+}
