@@ -768,6 +768,7 @@ internal static class OverlayPainter
 
     // ---- the detailed stats window (see OverlayForm.ShowStatsWindow) ----
 
+    private const int StatsShortRows = 8;
     private const float StatsWidth = 820, TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10;
 
     /// <summary>
@@ -777,8 +778,9 @@ internal static class OverlayPainter
     /// moved by the next move). Nothing in it moves: it is painted again only when the mouse goes onto
     /// another move, the table scrolls, or the window changes height.
     ///
-    /// The window is as tall as its table needs, up to two thirds of <paramref name="room"/> (the
-    /// screen's height less margins), or all of it once the player clicks Taller (<see cref="StatsView.Tall"/>).
+    /// The window is as tall as its table needs, up to <see cref="StatsShortRows"/> table lines (the
+    /// trace is the main thing), or the whole height of <paramref name="room"/> (the screen less
+    /// margins) once the player clicks Taller (<see cref="StatsView.Tall"/>).
     /// That button, at the bottom, shows only when the table doesn't fit in the shorter window; it then
     /// reads Shorter. Whatever still doesn't fit scrolls with the wheel from
     /// <see cref="StatsView.FirstRow"/>, with a thumb beside the table.
@@ -831,7 +833,7 @@ internal static class OverlayPainter
             + 6 * scale + TraceHeight * scale + 14 * scale + rowH + 4 * scale;
         float footer = 10 * scale + PopupButtonHeight * scale;
         int Fit(float height) => Math.Max(3, (int)((height - above - footer) / rowH));
-        int shortFit = Fit(room.Height * 2f / 3);
+        int shortFit = Math.Min(StatsShortRows, Fit(room.Height)); // shorter: the trace and a glimpse of the table
         bool offerTall = n > shortFit;
         int fit = offerTall && view.Tall ? Fit(room.Height) : shortFit;
         int shown = Math.Min(n, fit);
