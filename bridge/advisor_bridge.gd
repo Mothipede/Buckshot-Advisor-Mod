@@ -60,14 +60,14 @@ var _outbox := PackedByteArray()        # bytes waiting to be sent, flushed a bi
 var _since_load: Array[String] = []     # replayed on reconnect so the advisor catches up
 var _inbox := ""                        # what the advisor sent, up to the next newline
 
-# ---- the game's volume (see _watch_volume) ----
+# ---- the game's volume (see _watch_volume; the advisor's side: VolumeMessage in BridgeMessages.cs, Sounds.cs) ----
 const VOLUME_SECONDS := 0.25  # how often to look
 const VOLUME_RESEND := 10.0   # and how often to say it again anyway, in case a line got lost
 var _volume_in := 0.0
 var _volume_sent := -1.0      # the level last sent; -1: send it again (a new connection)
 var _volume_resend_in := 0.0
 
-# ---- cheat mode (asked for by the advisor; off on every new connection) ----
+# ---- cheat mode (asked for by the advisor, see LiveMode.SetCheat; off on every new connection) ----
 var _cheat := false
 var _cheat_order = null       # the shell order last sent, so it is only sent when it changes
 

@@ -35,6 +35,13 @@ public enum SoundCue
 /// license) and picked and levelled by ear; the levels are in the files. On top of that they play at
 /// the game's own volume (see the bridge's "volume" message): turn the game down or mute it and they
 /// follow. There is no slider of their own.
+///
+/// How a sound gets played: the bridge reads the game's master volume (<c>_watch_volume</c> in
+/// advisor_bridge.gd) and sends it as a <see cref="Bridge.VolumeMessage"/>; <c>LiveMode</c> passes
+/// it to <see cref="IAdviceSink.SetVolume"/>, and <see cref="OverlayProcessSink"/> on to the overlay
+/// (<see cref="OverlayMessage.ForVolume"/>), whose <c>SoundOut</c> plays at that volume. The overlay
+/// plays the screw, panel, switch and button cues itself (<c>OverlayForm</c>, <c>HatchStage</c>);
+/// lucky, unlucky and GOD come from <c>LiveMode</c> through <see cref="IAdviceSink.PlayCue"/>.
 /// </summary>
 public static class Sounds
 {

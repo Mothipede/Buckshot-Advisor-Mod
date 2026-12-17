@@ -1,5 +1,4 @@
 using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
 using BuckshotAdvisor.Core.Overlay;
 using static BuckshotAdvisor.Overlay.NativeMethods;
 
@@ -563,7 +562,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     private bool OverSwitch(Point p) =>
         _hatch.Phase is HatchPhase.Hanging or HatchPhase.Open
-        && RectangleF.Inflate(HatchPainter.SwitchRect(_boardSize, _hatch.SwitchOnRight, _cheat, DpiScale), 4 * DpiScale, 4 * DpiScale).Contains(p);
+        && RectangleF.Inflate(HatchPainter.SwitchRect(_boardSize, _hatch.SwitchOnRight, DpiScale), 4 * DpiScale, 4 * DpiScale).Contains(p);
 
     /// <summary>
     /// The switch: cheat mode flips at once and the advisor is told on standard output (it answers
@@ -589,7 +588,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     private bool OverPutBack(Point p) =>
         _hatch.Phase is HatchPhase.Hanging or HatchPhase.Open
-        && RectangleF.Inflate(HatchPainter.PutBackRect(_boardSize, _hatch.SwitchOnRight, _cheat, DpiScale), 4 * DpiScale, 4 * DpiScale).Contains(p);
+        && RectangleF.Inflate(HatchPainter.PutBackRect(_boardSize, _hatch.SwitchOnRight, DpiScale), 4 * DpiScale, 4 * DpiScale).Contains(p);
 
     /// <summary>
     /// The put-back button, for a look behind the panel without changing anything: the same fade

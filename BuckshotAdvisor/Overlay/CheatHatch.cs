@@ -30,6 +30,14 @@ internal enum ScrewTurn { None, Turned, Out, PlateHangs, PlateFalls }
 ///
 /// Only the state: no WinForms here, so the tests can use it. Screws are numbered like the frame's
 /// corners: 0 top left, 1 top right, 2 bottom left, 3 bottom right.
+///
+/// Who does what: <c>OverlayForm</c> takes the clicks (<c>TurnScrew</c>, <c>TurnPivot</c>,
+/// <c>FlipSwitch</c>, <c>PutBack</c>) and draws the board (<see cref="HatchPainter"/>); the loose
+/// parts fly on <see cref="HatchStage"/> (<see cref="SwingingPlate"/>, <see cref="FallingScrew"/>).
+/// The switch writes a cheat line on the overlay's standard output; the advisor
+/// (<c>OverlayProcessSink.CheatSwitched</c> → <c>LiveMode.SetCheat</c>) tells the game's bridge,
+/// which only then sends the real shell order (<c>KnowledgeTracker</c> with cheat on lays it over
+/// what the player knows).
 /// </summary>
 internal sealed class CheatHatch
 {
