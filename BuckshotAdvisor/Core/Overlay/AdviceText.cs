@@ -135,5 +135,18 @@ public static class AdviceText
     /// <summary>The game-updated pop-up's only button, which closes it.</summary>
     public const string AcknowledgeLabel = "Acknowledge";
 
+    /// <summary>The pop-up when a newer release of the mod is on GitHub (see ModUpdate).</summary>
+    public const string ModOutdatedTitle = "Update available";
+
+    /// <summary>What the mod-update pop-up says, with the newest release's version and the running one.</summary>
+    public static string ModOutdatedText(Version latest, Version? current)
+    {
+        string now = VersionLabel(current) is { } label ? $" You have {label}." : "";
+        return $"Buckshot Advisor {VersionLabel(latest)} is out.{now} Installing it over this one is fine.";
+    }
+
+    /// <summary>The mod-update pop-up's buttons: open the releases page, or close it until the next launch.</summary>
+    public const string GetUpdateLabel = "Get it", LaterLabel = "Later";
+
     private static string Lower(string s) => s.Length == 0 ? s : char.ToLower(s[0]) + s[1..];
 }

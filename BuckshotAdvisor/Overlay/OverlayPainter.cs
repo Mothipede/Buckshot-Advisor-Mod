@@ -604,48 +604,62 @@ internal static class OverlayPainter
         });
     }
 
-    // ---- the game-updated pop-up (see GameUpdatedWindow) ----
+    // ---- the pop-ups (see NoticeWindow): game updated, mod update available ----
 
-    private const float PopupWidth = 300, PopupButtonHeight = 22;
+    private const float PopupWidth = 300, PopupButtonHeight = 22, PopupButtonGap = 10;
 
     /// <summary>
-    /// The pop-up after a game update: the panel's title bar (with the version, no buttons), a red
-    /// "GAME UPDATED", what that means for the advice, and the Acknowledge button, lit while the
-    /// mouse is over it (<paramref name="hover"/>). <paramref name="button"/> is where the button is
-    /// on the bitmap, for the window's clicks.
+    /// A pop-up in the panel's look: the panel's title bar (with the version, no buttons), a
+    /// <paramref name="title"/> in <paramref name="titleColor"/>, the <paramref name="text"/>, and the
+    /// buttons side by side, centred, the one under the mouse (<paramref name="hover"/>, -1 for none)
+    /// lit. <paramref name="buttons"/> is where each button is on the bitmap, for the window's clicks.
     /// </summary>
-    public static PanelImage PaintGameUpdated(float scale, bool hover, out RectangleF button)
+    public static PanelImage PaintNotice(string title, Color titleColor, string text, IReadOnlyList<string> labels, int hover, float scale, out RectangleF[] buttons)
     {
         var t = Theme;
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PopupWidth, t, scale);
-        string label = Caps(t, AdviceText.AcknowledgeLabel);
-        var hit = RectangleF.Empty;
+        var shown = labels.Select(l => Caps(t, l)).ToArray();
+        var hits = new RectangleF[labels.Count];
         var rows = new List<Row>
         {
-            TextRow(Caps(t, AdviceText.GameUpdatedTitle), fonts.Head, t.Bad),
+            TextRow(Caps(t, title), fonts.Head, titleColor),
             Spacer(4 * scale),
-            Paragraph(Shout(t, AdviceText.GameUpdatedText), fonts.Body, t.Text, inner),
+            Paragraph(Shout(t, text), fonts.Body, t.Text, inner),
             Spacer(12 * scale),
-            // The button, centred, drawn like the title bar's buttons: lit (filled) under the mouse.
+            // The buttons, drawn like the title bar's buttons: lit (filled) under the mouse.
             new(PopupButtonHeight * scale, (g, r) =>
             {
-                float w = g.MeasureString(label, fonts.Body).Width + 24 * scale;
-                hit = new RectangleF(r.X + (r.Width - w) / 2, r.Y, w, r.Height);
-                using var path = Rounded(hit, 3 * scale);
-                using var fill = new SolidBrush(hover ? t.Text : t.ChargeOff);
+                var widths = shown.Select(l => g.MeasureString(l, fonts.Body).Width + 24 * scale).ToArray();
+                float x = r.X + (r.Width - widths.Sum() - PopupButtonGap * scale * (widths.Length - 1)) / 2;
                 using var edge = new Pen(t.Dim, 1 * scale);
-                using var text = new SolidBrush(hover ? t.Screen : t.Text);
                 using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                g.FillPath(fill, path);
-                g.DrawPath(edge, path);
-                g.DrawString(label, fonts.Body, text, hit, center);
+                for (int i = 0; i < shown.Length; i++)
+                {
+                    hits[i] = new RectangleF(x, r.Y, widths[i], r.Height);
+                    x += widths[i] + PopupButtonGap * scale;
+                    using var path = Rounded(hits[i], 3 * scale);
+                    using var fill = new SolidBrush(hover == i ? t.Text : t.ChargeOff);
+                    using var ink = new SolidBrush(hover == i ? t.Screen : t.Text);
+                    g.FillPath(fill, path);
+                    g.DrawPath(edge, path);
+                    g.DrawString(shown[i], fonts.Body, ink, hits[i], center);
+                }
             }),
         };
-        var image = Compose(rows, new PanelView(Locked: true), PopupWidth, t, scale); // draws the rows, so hit is set
-        button = hit;
+        var image = Compose(rows, new PanelView(Locked: true), PopupWidth, t, scale); // draws the rows, so hits are set
+        buttons = hits;
         return image;
     }
+
+    /// <summary>The pop-up after a game update: a red "GAME UPDATED", what that means for the advice, and Acknowledge.</summary>
+    public static PanelImage PaintGameUpdated(int hover, float scale, out RectangleF[] buttons) =>
+        PaintNotice(AdviceText.GameUpdatedTitle, Theme.Bad, AdviceText.GameUpdatedText, [AdviceText.AcknowledgeLabel], hover, scale, out buttons);
+
+    /// <summary>The pop-up when a newer release of the mod is out: an amber "UPDATE AVAILABLE", the versions, Get it and Later.</summary>
+    public static PanelImage PaintModOutdated(Version latest, int hover, float scale, out RectangleF[] buttons) =>
+        PaintNotice(AdviceText.ModOutdatedTitle, Theme.Even, AdviceText.ModOutdatedText(latest, BuildVersion),
+            [AdviceText.GetUpdateLabel, AdviceText.LaterLabel], hover, scale, out buttons);
 
     // ---- panel ----
 
@@ -729,7 +743,15 @@ internal static class OverlayPainter
     /// The version beside the panel's name (see <see cref="AdviceText.VersionLabel"/>): the overlay's
     /// own build version, which is the advisor's (both get it from BuckshotAdvisor/Directory.Build.props).
     /// </summary>
-    private static readonly string? VersionLabel = AdviceText.VersionLabel(typeof(OverlayPainter).Assembly.GetName().Version);
+    private static readonly Version? BuildVersion = typeof(OverlayPainter).Assembly.GetName().Version;
+    private static readonly string? VersionLabel = AdviceText.VersionLabel(BuildVersion);
+
+    /// <summary>
+    /// What the start-up check found (<see cref="ModUpdate"/>), shown as a small mark after the
+    /// version: a check when this is the newest release, an up arrow when a newer one is out, nothing
+    /// while unknown. Set on the UI thread, then repaint.
+    /// </summary>
+    public static ModUpdateState UpdateState { get; set; }
 
     /// <summary>
     /// "BUCKSHOT ADVISOR v1.2.3" on the left ("BUCKSHOT ADVISOR [RIGGED] v1.2.3" in cheat mode), the
@@ -754,7 +776,12 @@ internal static class OverlayPainter
             g.DrawString("RIGGED", tagFont, red, box.X + 1 * scale, box.Y);
             after += box.Width + 4 * scale;
         }
-        if (VersionLabel != null) DrawVersion(g, VersionLabel, font, dim, x + after - 3 * scale, y, t, scale);
+        if (VersionLabel != null)
+        {
+            float vx = x + after - 3 * scale;
+            vx += DrawVersion(g, VersionLabel, font, dim, vx, y, t, scale);
+            DrawUpdateMark(g, UpdateState, vx + 1 * scale, y + Ascent(font), t, scale);
+        }
         if (view.Locked) return;
 
         using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
@@ -788,6 +815,29 @@ internal static class OverlayPainter
         g.DrawString(label, font, brush, 0, 0);
         g.Transform = saved;
         return size.Width;
+    }
+
+    /// <summary>
+    /// The update mark, a few pixels tall, standing on the title's <paramref name="baseline"/> from
+    /// <paramref name="x"/>: a dim green check when up to date, an amber up arrow when a newer release
+    /// is out, nothing when unknown. Drawn with lines (VT323 has neither glyph).
+    /// </summary>
+    private static void DrawUpdateMark(Graphics g, ModUpdateState state, float x, float baseline, OverlayTheme t, float scale)
+    {
+        if (state == ModUpdateState.Unknown) return;
+        float s = 5 * scale, bottom = baseline - 1 * scale;
+        using var pen = new Pen(state == ModUpdateState.UpToDate ? Color.FromArgb(170, t.Good) : t.Even, 1.3f * scale)
+        {
+            StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round,
+        };
+        if (state == ModUpdateState.UpToDate)
+            g.DrawLines(pen, [new PointF(x, bottom - s * 0.45f), new PointF(x + s * 0.35f, bottom), new PointF(x + s, bottom - s)]);
+        else
+        {
+            float mid = x + s * 0.5f;
+            g.DrawLine(pen, mid, bottom, mid, bottom - s);
+            g.DrawLines(pen, [new PointF(x + s * 0.1f, bottom - s * 0.55f), new PointF(mid, bottom - s), new PointF(x + s * 0.9f, bottom - s * 0.55f)]);
+        }
     }
 
     /// <summary>How far below the top of a line of <paramref name="font"/> its baseline is, in pixels.</summary>

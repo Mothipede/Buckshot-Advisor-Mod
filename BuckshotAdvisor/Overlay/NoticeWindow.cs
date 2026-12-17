@@ -4,29 +4,35 @@ using static BuckshotAdvisor.Overlay.NativeMethods;
 namespace BuckshotAdvisor.Overlay;
 
 /// <summary>
-/// The pop-up that says the game is newer than the mod (<see cref="Core.Overlay.AdviceText.GameUpdatedText"/>),
-/// put up by <see cref="OverlayForm"/> when the advisor sends {"type":"gameUpdated"} (the bridge found
-/// game scripts or fields missing: Core.Bridge.CompatMessage). It sits in the middle of the screen,
-/// over the game and the overlay, in the overlay's look (<see cref="OverlayPainter.PaintGameUpdated"/>),
-/// and stays until the player clicks Acknowledge. Like the overlay it is a layered, topmost window
+/// A pop-up put up by <see cref="OverlayForm"/>, one at a time: the game is newer than the mod (the
+/// advisor sent {"type":"gameUpdated"}: the bridge found game scripts or fields missing, see
+/// Core.Bridge.CompatMessage; <see cref="OverlayPainter.PaintGameUpdated"/>), or a newer release of
+/// the mod is out (<see cref="Core.Overlay.ModUpdate"/>; <see cref="OverlayPainter.PaintModOutdated"/>).
+/// It sits in the middle of the screen, over the game and the overlay, in the overlay's look, and
+/// stays until the player clicks one of its buttons. Like the overlay it is a layered, topmost window
 /// that never takes the focus from the game, and it hides and shows with the overlay
 /// (OverlayForm.FollowWithPopup). It is drawn once per change: no animation.
 /// </summary>
-internal sealed class GameUpdatedWindow : Form
+internal sealed class NoticeWindow : Form
 {
-    private RectangleF _button; // the Acknowledge button on the window, from the last paint
-    private bool _hover;
+    /// <summary>Paints the pop-up at a scale with the hovered button (-1: none), giving each button's place.</summary>
+    public delegate PanelImage Painter(int hover, float scale, out RectangleF[] buttons);
 
-    /// <summary>The player clicked Acknowledge; the window closes right after.</summary>
-    public event Action? Acknowledged;
+    private readonly Painter _paint;
+    private RectangleF[] _buttons = []; // the buttons on the window, from the last paint
+    private int _hover = -1;
 
-    public GameUpdatedWindow()
+    /// <summary>The player clicked the button at this index; the window closes right after.</summary>
+    public event Action<int>? Clicked;
+
+    public NoticeWindow(string title, Painter paint)
     {
+        _paint = paint;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.None; // drawn at DeviceDpi by hand, like the overlay
-        Text = "Buckshot Advisor: game updated";
+        Text = $"Buckshot Advisor: {title}";
     }
 
     protected override CreateParams CreateParams
@@ -47,7 +53,7 @@ internal sealed class GameUpdatedWindow : Form
     private void Repaint()
     {
         if (!IsHandleCreated || !Visible) return; // drawn when shown
-        using var content = OverlayPainter.PaintGameUpdated(DpiScale, _hover, out _button);
+        using var content = _paint(_hover, DpiScale, out _buttons);
         using var frame = new Bitmap(content.Size.Width, content.Size.Height, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(frame))
         {
@@ -74,19 +80,23 @@ internal sealed class GameUpdatedWindow : Form
         Repaint();
     }
 
-    /// <summary>The button, with a little slack around it like the overlay's buttons.</summary>
-    private bool OverButton(Point p)
+    /// <summary>The button under <paramref name="p"/>, with a little slack around each like the overlay's buttons; -1 for none.</summary>
+    private int ButtonAt(Point p)
     {
-        var r = _button;
-        r.Inflate(3 * DpiScale, 3 * DpiScale);
-        return r.Contains(p);
+        for (int i = 0; i < _buttons.Length; i++)
+        {
+            var r = _buttons[i];
+            r.Inflate(3 * DpiScale, 3 * DpiScale);
+            if (r.Contains(p)) return i;
+        }
+        return -1;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        bool hover = OverButton(e.Location);
-        Cursor = hover ? Cursors.Hand : Cursors.Default;
+        int hover = ButtonAt(e.Location);
+        Cursor = hover >= 0 ? Cursors.Hand : Cursors.Default;
         if (hover == _hover) return;
         _hover = hover;
         Repaint();
@@ -95,16 +105,17 @@ internal sealed class GameUpdatedWindow : Form
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
-        if (!_hover) return;
-        _hover = false;
+        if (_hover < 0) return;
+        _hover = -1;
         Repaint();
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        if (e.Button != MouseButtons.Left || !OverButton(e.Location)) return;
-        Acknowledged?.Invoke();
+        int at = e.Button == MouseButtons.Left ? ButtonAt(e.Location) : -1;
+        if (at < 0) return;
+        Clicked?.Invoke(at);
         Close();
     }
 }

@@ -40,6 +40,7 @@ with the reasons.
 | **Luck** | A shot that goes the unlikely way (3 in 10 or less) flashes "Lucky." or "Unlucky.", for you and for the dealer. Not for a dealer that knew the shell (he looked with his magnifier, or inverted it). |
 | **Recap** | At the end of a match: how often you followed the advice, and the lucky and unlucky shots for you and the dealer. |
 | **Game updates** | If a game update changes what the mod reads, a pop-up over the game says the advice may be off or blank until the mod is updated. **Acknowledge** closes it. |
+| **Mod updates** | At start-up the overlay asks GitHub once for the newest release. A small check after the version means you're up to date; an amber arrow means a newer version is out, and a pop-up says so once per launch (**Get it** opens the releases page, **Later** closes it). It never shows at the same time as the game-update pop-up, and says nothing if you're offline. |
 | **Results** | In simulated matches, following the advice wins 96.7 % of normal matches and 80 % of double or nothing runs. See [How well it plays](#how-well-it-plays). |
 
 The overlay looks like a defibrillator screen in a gun-metal box: green phosphor text, scanlines,
