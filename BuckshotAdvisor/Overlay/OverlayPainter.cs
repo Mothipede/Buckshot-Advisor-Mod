@@ -231,7 +231,7 @@ internal static class OverlayPainter
             {
                 var table = block.Split('\n');
                 plain.Add(Spacer(8 * scale));
-                plain.Add(TextRow(Shout(t, table[0]), fonts.Body, t.Text));
+                plain.Add(PromptParagraph(Shout(t, table[0]), fonts.Body, t.Text, inner)); // like every prompt line: wraps under its text
                 if (table.Length > 1) plain.Add(HeadingRule(t, scale));
                 foreach (var line in table.Skip(1))
                 {
