@@ -1375,7 +1375,7 @@ internal static class OverlayPainter
             // Cheat mode: a red tag right after the name, boxed like a stamp, before the version.
             using var tagFont = new Font(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
             var size = g.MeasureString("RIGGED", tagFont);
-            var box = new RectangleF(x + after, y - 2 * scale, size.Width + 2 * scale, size.Height - 1 * scale); // 1px off the bottom: the gap under the text matched the one above
+            var box = new RectangleF(x + after, y - 1 * scale, size.Width + 2 * scale, size.Height - 1 * scale); // 1px off the bottom: the gap under the text matched the one above
             using var red = new SolidBrush(t.Bad);
             using var edge = new Pen(t.Bad, 1 * scale);
             g.DrawRectangle(edge, box.X, box.Y, box.Width, box.Height);
