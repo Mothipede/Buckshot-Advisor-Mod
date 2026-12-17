@@ -19,7 +19,10 @@ public enum SoundCue
     Switch,
     /// <summary>The put-back button: a clang played backwards.</summary>
     PutBack,
-    /// <summary>The info, expand and minimise buttons: a small tick (one of two).</summary>
+    /// <summary>
+    /// The four title bar buttons (info, eye, expand, minimise), the stats window's show and hide
+    /// buttons and the pop-ups' buttons: a small tick (one of two).
+    /// </summary>
     Button,
     /// <summary>A shot went your way against the odds: a short, higher buzzer.</summary>
     Lucky,
@@ -27,6 +30,8 @@ public enum SoundCue
     Unlucky,
     /// <summary>GOD on the waiver or from the box: a sub-bass drone.</summary>
     God,
+    /// <summary>A pop-up comes up (mod update, game updated): a deep, growling "dun, din" like an old computer's, the second note a fourth up.</summary>
+    Popup,
 }
 
 /// <summary>
@@ -40,7 +45,7 @@ public enum SoundCue
 /// advisor_bridge.gd) and sends it as a <see cref="Bridge.VolumeMessage"/>; <c>LiveMode</c> passes
 /// it to <see cref="IAdviceSink.SetVolume"/>, and <see cref="OverlayProcessSink"/> on to the overlay
 /// (<see cref="OverlayMessage.ForVolume"/>), whose <c>SoundOut</c> plays at that volume. The overlay
-/// plays the screw, panel, switch and button cues itself (<c>OverlayForm</c>, <c>HatchStage</c>);
+/// plays the screw, panel, switch, button and pop-up cues itself (<c>OverlayForm</c>, <c>HatchStage</c>);
 /// lucky, unlucky and GOD come from <c>LiveMode</c> through <see cref="IAdviceSink.PlayCue"/>.
 /// </summary>
 public static class Sounds
@@ -58,6 +63,7 @@ public static class Sounds
         [SoundCue.Lucky] = ["lucky"],
         [SoundCue.Unlucky] = ["unlucky"],
         [SoundCue.God] = ["god"],
+        [SoundCue.Popup] = ["popup"],
     };
 
     private static readonly Dictionary<string, byte[]> Loaded = [];
