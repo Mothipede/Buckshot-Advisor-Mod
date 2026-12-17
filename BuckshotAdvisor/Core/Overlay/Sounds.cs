@@ -30,7 +30,7 @@ public enum SoundCue
     Unlucky,
     /// <summary>GOD on the waiver or from the box: a sub-bass drone.</summary>
     God,
-    /// <summary>A pop-up comes up (mod update, game updated): a low pager's two blips, the second higher and gliding up.</summary>
+    /// <summary>A pop-up comes up (mod update, game updated): a deep, growling "dun, din" like an old computer's, the second note a fourth up.</summary>
     Popup,
 }
 
