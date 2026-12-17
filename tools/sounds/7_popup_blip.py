@@ -55,6 +55,12 @@ deeper = {}
 for name, f in {'D2_pager-294hz':294, 'D3_pager-220hz':220, 'D4_pager-165hz':165, 'D5_pager-110hz':110}.items():
     deeper[name] = lp(tone([(f,1),(2*f,0.35)], 0.16, 0.13, k=4), 2200*f/587)
 
+# Round 3: the deeper D played twice, "duh-dun": a shorter first hit, then the full one.
+def pager(f, dur, decay): return lp(tone([(f,1),(2*f,0.35)], dur, decay, k=4), 2200*f/587)
+double = {}
+for name, f in {'D2x2_pager-294hz':294, 'D3x2_pager-220hz':220, 'D4x2_pager-165hz':165, 'D5x2_pager-110hz':110}.items():
+    double[name] = seq((0, 0.8*pager(f, 0.10, 0.08)), (0.16, pager(f, 0.16, 0.13)))
+
 tick = None
 if len(sys.argv) > 2:
     with wave.open(sys.argv[2]) as w: tick = np.frombuffer(w.readframes(w.getnframes()), '<i2')/32767
@@ -71,3 +77,10 @@ for name, x in deeper.items():
     track += [x, np.zeros(int(0.9*SR))]
     if tick is not None: track += [tick, np.zeros(int(0.9*SR))]
 save('preview_deeper-D-then-close-click', np.concatenate(track))
+OUT = os.path.join(os.path.dirname(OUT), 'round-3'); os.makedirs(OUT, exist_ok=True)
+track = [np.zeros(int(0.4*SR))]
+for name, x in double.items():
+    x = finish(x); save('popup-blip_'+name, x)
+    track += [x, np.zeros(int(0.9*SR))]
+    if tick is not None: track += [tick, np.zeros(int(0.9*SR))]
+save('preview_double-D-then-close-click', np.concatenate(track))
