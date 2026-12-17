@@ -1373,11 +1373,13 @@ internal static class OverlayPainter
             // Cheat mode: a red tag right after the name, boxed like a stamp, before the version.
             using var tagFont = new Font(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
             var size = g.MeasureString("RIGGED", tagFont);
-            var box = new RectangleF(x + after, y + 1 * scale, size.Width + 2 * scale, size.Height);
+            var box = new RectangleF(x + after, y - 2 * scale, size.Width + 2 * scale, size.Height);
             using var red = new SolidBrush(t.Bad);
             using var edge = new Pen(t.Bad, 1 * scale);
             g.DrawRectangle(edge, box.X, box.Y, box.Width, box.Height);
-            g.DrawString("RIGGED", tagFont, red, box.X + 1 * scale, box.Y);
+            // Heavier than the title, like a stamp: drawn twice, half a pixel apart (VT323 has no bold).
+            g.DrawString("RIGGED", tagFont, red, box.X + 2 * scale, box.Y + 1 * scale);
+            g.DrawString("RIGGED", tagFont, red, box.X + 2.5f * scale, box.Y + 1 * scale);
             after += box.Width + 4 * scale;
         }
         if (VersionLabel != null)
