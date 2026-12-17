@@ -205,12 +205,12 @@ public static class AdviceText
     public static string ExactChanceTip(double chance) =>
         (chance * 100).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "% win chance";
 
-    /// <summary>The hover box on a shell of the panel's row.</summary>
-    public static string ShellTip(ShellKnowledge kind) => kind switch
+    /// <summary>The hover box on a shell of the panel's row; the first, the one in the chamber, is the current round.</summary>
+    public static string ShellTip(ShellKnowledge kind, bool current = false) => (current ? "Current round" : "Round") + kind switch
     {
-        ShellKnowledge.Live => "Round is live",
-        ShellKnowledge.Blank => "Round is blank",
-        _ => "Round unknown",
+        ShellKnowledge.Live => " is live",
+        ShellKnowledge.Blank => " is blank",
+        _ => " unknown",
     };
 
     /// <summary>The flashes on the panel when a shot goes the unlikely way (see LiveMode).</summary>

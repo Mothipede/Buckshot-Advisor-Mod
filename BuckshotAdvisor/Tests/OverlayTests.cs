@@ -28,6 +28,14 @@ public class OverlayTests
         Assert.Equal(tip, AdviceText.ShellTip(kind));
 
     [Fact]
+    public void TheShellInTheChamberIsCalledTheCurrentRound()
+    {
+        Assert.Equal("Current round is live", AdviceText.ShellTip(ShellKnowledge.Live, current: true));
+        Assert.Equal("Current round is blank", AdviceText.ShellTip(ShellKnowledge.Blank, current: true));
+        Assert.Equal("Current round unknown", AdviceText.ShellTip(ShellKnowledge.Unknown, current: true));
+    }
+
+    [Fact]
     public void HealthAndWinMeterHoverBoxesGiveTheExactValues()
     {
         Assert.Equal("Health 3/4", AdviceText.HealthTip(3, 4));

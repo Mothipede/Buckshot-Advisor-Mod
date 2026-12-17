@@ -749,7 +749,7 @@ internal static class OverlayPainter
                 var head = new RectangleF(x - 1 * scale, y + h - baseH, w + 2 * scale, baseH);
                 var kind = shells[i];
                 var dot = kind switch { ShellKnowledge.Live => t.LiveShell, ShellKnowledge.Blank => t.BlankShell, _ => t.Dim };
-                spots.Add(new HoverSpot(RectangleF.FromLTRB(head.Left, hull.Top, head.Right, head.Bottom), AdviceText.ShellTip(kind), dot));
+                spots.Add(new HoverSpot(RectangleF.FromLTRB(head.Left, hull.Top, head.Right, head.Bottom), AdviceText.ShellTip(kind, current: i == 0), dot));
 
                 using (var hullPath = Rounded(hull, 3 * scale, topOnly: true))
                 {
@@ -790,7 +790,7 @@ internal static class OverlayPainter
         string text = Caps(t, spot.Text);
         var size = g.MeasureString(text, font);
         float dot = spot.Dot == null ? 0 : 5 * scale;
-        float pad = (spot.Header ? 5 : 6) * scale, w = size.Width + dot + 2 * pad - (dot > 0 ? 1 * scale : 0) - 2 * scale, h = size.Height + pad; // 2px off the right: MeasureString leaves room after the text
+        float pad = (spot.Header ? 5 : 6) * scale, w = size.Width + dot + 2 * pad - 2 * scale, h = size.Height + pad; // 2px off the right: MeasureString leaves room after the text
         var shell = at;
         float x = Math.Clamp(shell.X + shell.Width / 2 - w / 2, bounds.Left, Math.Max(bounds.Left, bounds.Right - w));
         float below = shell.Bottom + 4 * scale;
@@ -809,7 +809,7 @@ internal static class OverlayPainter
             using var mark = new SolidBrush(color);
             g.FillEllipse(mark, box.X + pad - 1 * scale, box.Y + h / 2 - dot / 2 - 1 * scale, dot, dot);
         }
-        float tx = box.X + pad + (dot > 0 ? dot - 1 * scale : -1 * scale);
+        float tx = box.X + pad + (dot > 0 ? dot : -1 * scale);
         g.DrawString(text, font, ink, tx, box.Y + pad / 2 + (spot.Header ? 1.5f : 2) * scale); // VT323 sits high in its line: down to the box's middle
         g.TextRenderingHint = hint;
     }
