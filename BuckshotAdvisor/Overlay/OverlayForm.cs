@@ -61,8 +61,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private (Size Size, bool Tab, int Screws) _chromeKey;
     private bool _lastChargeOn = true;
     private bool _statsHover;         // the mouse is on the show/hide stats button: it is lit
-    private int _hoverShell = -1;     // the hover spot under the mouse (shell, health, meter), its box shown, -1 for none
-    private object? _hoverTarget;     // what the mouse is over that ticks: a button or a shell
+    private int _hoverTip = -1;       // the hover spot under the mouse (shell, health, meter, update mark), its box shown, -1 for none
+    private object? _hoverTarget;     // what the mouse is over that ticks: a button, the stats button or a hover spot
     private long _lastHoverTick = -HoverTickMs;
     private float _flicker = 1f;
     private readonly System.Windows.Forms.Timer _timer = new();
@@ -108,7 +108,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private MatchStats? _stats;         // the match just ended, while its recap is on the panel
     private NoticeWindow? _statsWindow; // open until the button hides it, or the recap goes
     private StatsView? _statsView;      // how it is set (taller, scrolled, minimized), while open
-    private const int StatsWheelRows = 3, HoverTickMs = 35; // table lines the stats window scrolls per notch of the wheel
+    private const int StatsWheelRows = 3; // table lines the stats window scrolls per notch of the wheel
+    private const int HoverTickMs = 35;   // the closest two hover ticks may come
 
     public OverlayForm()
     {
@@ -441,6 +442,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (!_view.Info) _scroll = 0; // only the info view keeps its place while it updates
         _panel = OverlayPainter.Paint(_advice, _status, _explanations, ShownView, DpiScale, new Effects(_clock.Elapsed.TotalSeconds), _waiverName,
             new StatsButtons(_stats != null, _statsWindow is { IsDisposed: false }, _statsHover));
+        // The spots may have moved or changed (new advice under a still mouse): the box follows what is under it now.
+        if (_hoverTip >= 0 && IsHandleCreated) _hoverTip = TipAt(PointToClient(MousePosition));
     }
 
     /// <summary>
@@ -539,9 +542,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
         OverlayPainter.DrawButtonBloom(g, PanelButton.Info, _panel.Size.Width, infoBloom * Math.Clamp(reveal * 1.5f, 0, 1), DpiScale);
         OverlayPainter.DrawBolts(g, _panel.Bolts, bloom, _lastChargeOn, DpiScale);
-        if (_hoverShell >= 0 && _hoverShell < _panel.Tips.Count && reveal >= 1)
+        if (_hoverTip >= 0 && _hoverTip < _panel.Tips.Count && reveal >= 1)
         {
-            var spot = _panel.Tips[_hoverShell];
+            var spot = _panel.Tips[_hoverTip];
             var box = spot.Box;
             if (!spot.Header) box.Offset(0, -Math.Clamp(_scroll, 0, MaxScroll())); // the rows scroll under the title bar
             OverlayPainter.DrawHoverTip(g, box, spot, screen, DpiScale);
@@ -575,7 +578,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_panel == null) return Size.Empty;
         if (_panel.Tab) return _panel.Size;
         var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
-        int room = area.Height - 2 * Math.Max(0, (int)(CornerMargin96 * DpiScale)); // a scrolled panel stays whole on screen
+        int room = area.Height - 2 * (int)(CornerMargin96 * DpiScale); // a scrolled panel stays whole on screen
         int minimum = (int)(OverlayPainter.HeaderHeight(DpiScale) * 3);
         var size = new Size(_panel.Size.Width, PanelScroll.VisibleHeight(_panel.Size.Height, room, minimum));
         if (!_hatch.BoardShown) return size; // screws in, or put back: its own size
@@ -809,12 +812,12 @@ internal sealed class OverlayForm : Form, IAdviceSink
         Cursor = clickable ? Cursors.Hand : Cursors.Default;
         bool onStats = !_hatch.BoardShown && StatsButtonAt(e.Location) >= 0;
         if (onStats != _statsHover) LightStatsButton(onStats);
-        int shell = _hatch.BoardShown ? -1 : ShellAt(e.Location);
-        if (shell != _hoverShell) { _hoverShell = shell; Tick(); } // the box is drawn over the frame: no repaint
+        int tip = _hatch.BoardShown ? -1 : TipAt(e.Location);
+        if (tip != _hoverTip) { _hoverTip = tip; Tick(); } // the box is drawn over the frame: no repaint
         object? target = _hatch.BoardShown ? null
             : ButtonAt(e.Location) is { } b ? b
             : StatsButtonAt(e.Location) is var s and >= 0 ? (object)("stats", s)
-            : shell >= 0 ? (object)("tip", shell) : null;
+            : tip >= 0 ? (object)("tip", tip) : null;
         if (Equals(target, _hoverTarget)) return;
         _hoverTarget = target;
         if (target != null) HoverTick();
@@ -825,8 +828,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
         base.OnMouseLeave(e);
         _hoverTarget = null;
         if (_statsHover) LightStatsButton(false);
-        if (_hoverShell < 0) return;
-        _hoverShell = -1;
+        if (_hoverTip < 0) return;
+        _hoverTip = -1;
         Tick();
     }
 
@@ -841,7 +844,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     }
 
     /// <summary>
-    /// The quiet tap of the stats window's hover, for a button or a hover spot coming under the mouse.
+    /// The quiet tap of a hover, for a button or a hover spot coming under the mouse (here, in the stats window or a pop-up).
     /// Never closer together than HoverTickMs, so a quick sweep stays a patter.
     /// </summary>
     private void HoverTick()
@@ -852,8 +855,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _sound.Play(SoundCue.HoverTick);
     }
 
-    /// <summary>The hover spot (shell, health, win meter) under <paramref name="p"/> (window pixels), or -1.</summary>
-    private int ShellAt(Point p)
+    /// <summary>The hover spot (shell, health, win meter, update mark) under <paramref name="p"/> (window pixels), or -1.</summary>
+    private int TipAt(Point p)
     {
         if (_panel == null || _view.Minimized || _panel.Tab || _panel.Tips.Count == 0) return -1;
         bool header = p.Y < OverlayPainter.HeaderHeight(DpiScale);

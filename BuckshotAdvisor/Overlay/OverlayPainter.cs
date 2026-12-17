@@ -7,8 +7,8 @@ using BuckshotAdvisor.Core.Overlay;
 namespace BuckshotAdvisor.Overlay;
 
 /// <summary>
-/// The detailed stats buttons under the end-of-match recap: shown when the match's moves came
-/// (<see cref="Offered"/>), the hide button under the show button while the window is <see cref="Open"/>.
+/// The detailed stats button under the end-of-match recap: shown when the match's moves came
+/// (<see cref="Offered"/>), reading Hide while the window is <see cref="Open"/>, lit while <see cref="Hovered"/>.
 /// </summary>
 internal readonly record struct StatsButtons(bool Offered = false, bool Open = false, bool Hovered = false);
 
@@ -51,7 +51,7 @@ internal sealed record TabHint(string Text, PointF At, float FontPx);
 
 /// <summary>
 /// A spot on the panel with a hover box: where it is on the content bitmap, the box's text, and
-/// the colour of the dot before it (none for no dot). The shells, the health and the win meter.
+/// the colour of the dot before it (none for no dot). The shells, the health, the win meter and the update mark.
 /// A <paramref name="Header"/> spot is in the title bar (the version's update mark): it never
 /// scrolls, and its box is a size smaller.
 /// </summary>
@@ -75,7 +75,7 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     public RectangleF[] StatsButtons { get; init; } = [];
     /// <summary>A tab's "click to open", left off <see cref="Content"/>: drawn each frame by <see cref="OverlayPainter.DrawTabHint"/>, pulsing.</summary>
     public TabHint? Hint { get; init; }
-    /// <summary>The spots with hover boxes (shells, health, win meter), where they are on <see cref="Content"/>.</summary>
+    /// <summary>The spots with hover boxes (shells, health, win meter, update mark), where they are on <see cref="Content"/>.</summary>
     public IReadOnlyList<HoverSpot> Tips { get; init; } = [];
     public void Dispose() => Content.Dispose();
 }
@@ -795,8 +795,8 @@ internal static class OverlayPainter
     }
 
     /// <summary>
-    /// The small hover box for a spot under the mouse ("Round is live", "Health 3/4", "Win chance
-    /// 90.07%"), just under it, kept inside <paramref name="bounds"/> (the screen) from its first
+    /// The small hover box for a spot under the mouse ("Round is live", "Health 3/4", "90.07% win
+    /// chance", "Mod is up to date"), just under it, kept inside <paramref name="bounds"/> (the screen) from its first
     /// frame. <paramref name="at"/> is where the spot is now, in window pixels.
     /// </summary>
     public static void DrawHoverTip(Graphics g, RectangleF at, HoverSpot spot, RectangleF bounds, float scale)
@@ -812,10 +812,9 @@ internal static class OverlayPainter
         var size = g.MeasureString(text, font);
         float dot = spot.Dot == null ? 0 : 5 * scale;
         float pad = (spot.Header ? 5 : 6) * scale, w = size.Width + dot + 2 * pad - 2 * scale, h = size.Height + pad; // 2px off the right: MeasureString leaves room after the text
-        var shell = at;
-        float x = Math.Clamp(shell.X + shell.Width / 2 - w / 2, bounds.Left, Math.Max(bounds.Left, bounds.Right - w));
-        float below = shell.Bottom + 4 * scale;
-        float y = below + h <= bounds.Bottom ? below : shell.Top - 4 * scale - h;
+        float x = Math.Clamp(at.X + at.Width / 2 - w / 2, bounds.Left, Math.Max(bounds.Left, bounds.Right - w));
+        float below = at.Bottom + 4 * scale;
+        float y = below + h <= bounds.Bottom ? below : at.Top - 4 * scale - h;
         var box = new RectangleF(x, y, w, h);
         using (var path = Rounded(box with { Height = h - 2 * scale }, 4 * scale)) // 2px off the bottom, to match the gap above the text
         {
@@ -892,7 +891,7 @@ internal static class OverlayPainter
         PaintNotice(AdviceText.ModOutdatedTitle, Theme.Even, AdviceText.ModOutdatedText(latest, BuildVersion),
             [AdviceText.GetUpdateLabel, AdviceText.LaterLabel], hover, scale, out buttons);
 
-    // ---- the detailed stats window (see OverlayForm.ShowStatsWindow) ----
+    // ---- the detailed stats window (see OverlayForm.OpenStatsWindow) ----
 
     private const int StatsShortRows = 8;
     private const float StatsWidth = 820, TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10;

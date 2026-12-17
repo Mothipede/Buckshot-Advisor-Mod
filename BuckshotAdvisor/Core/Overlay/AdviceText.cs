@@ -223,8 +223,8 @@ public static class AdviceText
     /// <summary>
     /// How a luck flash is coloured, like the stats table's luck: your way (your Lucky, which also
     /// glows, and the dealer's Unlucky) or against you (your Unlucky, the dealer's Lucky). Null for any other status.
-    /// </summary>
     /// Matches the status as sent or as shown (<see cref="ForDisplay"/> drops the full stop).
+    /// </summary>
     public static (bool YourWay, bool Glow)? LuckFlash(string status) => (status.EndsWith('.') ? status : status + ".") switch
     {
         LuckyFlash => (true, true),
