@@ -91,6 +91,16 @@ public class OverlayTests
     }
 
     [Fact]
+    public void NotANumberStillGoesOverTheWire()
+    {
+        // System.Text.Json refuses NaN and Infinity by default; a line must never throw.
+        var back = OverlayMessage.TryParse(OverlayMessage.ForVolume(double.NaN).ToLine())!;
+        Assert.True(double.IsNaN(back.Volume!.Value));
+        back = OverlayMessage.TryParse(OverlayMessage.ForVolume(double.PositiveInfinity).ToLine())!;
+        Assert.Equal(double.PositiveInfinity, back.Volume);
+    }
+
+    [Fact]
     public void TheGameUpdatedLineRoundTrips() =>
         Assert.Equal(OverlayMessage.GameUpdatedType, OverlayMessage.TryParse(OverlayMessage.GameUpdated().ToLine())!.Type);
 

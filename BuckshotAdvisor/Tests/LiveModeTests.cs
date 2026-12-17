@@ -944,6 +944,80 @@ public class LiveModeTests
     }
 
     [Fact]
+    public void QuittingToTheMenuDuringTheDeathSceneDropsItsRecap()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(3, "singleplayer"),
+            Load(1, 1, 2, 2), PlayerTurn,
+            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
+            new PhaseMessage("Died", 1),
+            new HelloMessage(3, "unsupported"), // the death scene
+            new PhaseMessage("Menu"),           // quit instead of reviving
+            new HelloMessage(3, "singleplayer"),
+            new PhaseMessage("Door"),
+            new PhaseMessage("Lost"));
+
+        Assert.Equal("The dealer got you this time.", sink.Status[^1]); // nothing from the old match
+        Assert.Empty(sink.Stats);
+    }
+
+    [Fact]
+    public void AReconnectAtTheEndScreenKeepsTheRecap()
+    {
+        var (sink, live) = Play(
+            new HelloMessage(3, "singleplayer"),
+            Load(1, 1, 2, 2), PlayerTurn,
+            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
+            new PhaseMessage("Lost"));
+        string recap = sink.Status[^1];
+        Assert.StartsWith("The dealer got you this time. Recap:", recap);
+
+        // The bridge reconnects and sends the phase on screen again.
+        live.OnMessage(new HelloMessage(3, "singleplayer"));
+        live.OnMessage(new PhaseMessage("Lost"));
+
+        Assert.Equal(recap, sink.Status[^1]);
+        Assert.Equal(2, sink.Stats.Count);
+        Assert.Same(sink.Stats[0], sink.Stats[1]);
+    }
+
+    [Fact]
+    public void ALateShellEventDoesNotReplaceTheRecap()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(3, "singleplayer"),
+            Load(1, 1, 2, 2), PlayerTurn,
+            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
+            new PhaseMessage("Lost"),
+            new ShotMessage(Side.Dealer, Side.Player, Shell.Blank, 1)); // a blank, with only a live left
+
+        Assert.StartsWith("The dealer got you this time. Recap:", sink.Status[^1]);
+    }
+
+    [Fact]
+    public void ShellsThatDoNotAddUpMidRoundSaySo()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(3, "singleplayer"),
+            Load(1, 2, 4, 4), PlayerTurn,
+            new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
+            new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1)); // a second live, of one
+
+        Assert.StartsWith("Shells don't add up", sink.Status[^1]);
+    }
+
+    [Fact]
+    public void MissingPicksAreNoPicks()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(3, "singleplayer"),
+            BridgeJson.Parse("""{"type":"picks","picks":null}"""),
+            new PhaseMessage("Items"));
+
+        Assert.Equal("New items. Take your items from the box.", sink.Status[^1]);
+    }
+
+    [Fact]
     public void TheReasonsCarryTheSameWordsAsTheAdvice()
     {
         // A known blank, the last shell: "Shoot yourself / the dealer". Its reasons must match it, or

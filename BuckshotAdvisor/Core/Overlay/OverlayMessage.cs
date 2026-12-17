@@ -62,6 +62,9 @@ public sealed record OverlayMessage
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
         Converters = { new JsonStringEnumConverter() },
+        // NaN and Infinity go over as "NaN" and "Infinity" instead of throwing: a bad number must
+        // never take a line (or the flash's end, which shows its held lines) down with it.
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         WriteIndented = false,
     };

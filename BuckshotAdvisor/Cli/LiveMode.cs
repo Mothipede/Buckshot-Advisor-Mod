@@ -54,6 +54,8 @@ public sealed class LiveMode(IAdviceSink sink)
     private string? _lastPhase;      // the last phase: a GOD right after the box is the form pulled from it (GodHumWanted)
     private bool _warnedGameUpdated; // the game-updated pop-up has been put up this session (see CompatMessage)
     private int _replayLeft;         // messages still to come of the bridge's replay (see ReplayMessage)
+    private string? _endStatus;      // the "Lost"/"Ending" status with its recap, shown again if a reconnect re-sends the phase
+    private MatchStats? _endStats;   // and its detailed stats, if any
     private bool _replaySeenBefore;  // that replay is of a load this session already counted in the recap
 
     public const string WaitingForGame = "Waiting for the game to start...";
@@ -426,6 +428,17 @@ public sealed class LiveMode(IAdviceSink sink)
         {
             string? before = _lastPhase;
             _lastPhase = phase.Phase;
+            // A reconnect re-sends the phase on screen. The recap was taken the first time, so taking
+            // it again would come back empty: show the same status and stats again instead.
+            if (_matchEnded && phase.Phase == before && phase.Phase is "Lost" or "Ending" && _endStatus is { } end)
+            {
+                ShowStatus(end);
+                if (_endStats is { } again) Show(() => sink.ShowMatchStats(again), adds: true);
+                return;
+            }
+            // The main menu always means the match is over: one left during the death scene (whose
+            // "unsupported" hello keeps the recap for the revive) must not add to the next one.
+            if (phase.Phase == "Menu") _recap.Take();
             // Checked before the "unsupported" gate: the first step happens on the main menu.
             // The first box of a new round gets its own words; later boxes are "new items". The
             // last round's warning and the health counter come between the win and its box.
@@ -439,7 +452,11 @@ public sealed class LiveMode(IAdviceSink sink)
             {
                 if (CashOutNote(phase) is { } note) status += "\n" + note;
                 MatchStats? stats = null;
-                if (phase.Phase is "Lost" or "Ending" && _recap.Take(out stats) is { } recap) status += " " + recap;
+                if (phase.Phase is "Lost" or "Ending")
+                {
+                    if (_recap.Take(out stats) is { } recap) status += " " + recap;
+                    (_endStatus, _endStats) = (status, stats);
+                }
                 if (phase.Phase == "Waiver") ShowWaiver(status);
                 else if (phase.Phase == "Items") ShowBox(status);
                 else ShowStatus(status);
@@ -466,7 +483,7 @@ public sealed class LiveMode(IAdviceSink sink)
             // Each item taken counts up under the box line. When the box goes away (no count any
             // more) the items are down: "Hold on..." until the game moves on.
             bool boxGone = picks.Picks == "" && _picks != "";
-            _picks = picks.Picks;
+            _picks = picks.Picks ?? ""; // a malformed message may carry none
             if (boxGone && _boxStatus != null) ShowStatus(HoldOnStatus);
             else if (_boxStatus is { } box) ShowBox(box);
             return;
@@ -518,7 +535,9 @@ public sealed class LiveMode(IAdviceSink sink)
         if (Active.OutOfSyncReason != _lastProblem)
         {
             _lastProblem = Active.OutOfSyncReason;
-            if (_lastProblem != null)
+            // Not between loads or after the match: a late event there must not replace the phase's
+            // status (or the recap). The next load starts the count over anyway.
+            if (_lastProblem != null && !_waitForLoad && !_matchEnded)
                 ShowStatus($"Shells don't add up ({_lastProblem}). Advice is back at the next load.");
         }
 
