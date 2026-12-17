@@ -42,7 +42,7 @@ with the reasons.
 | **Detailed stats** | A button under the recap opens a window in the middle of the screen: your win chance through the match as a heart-monitor trace (its highest and lowest points marked), and a line per move saying whether you followed the advice, any luck, and how far your chance moved. Point at a spot on the trace for that move's whole advice and win chance. The table is wide enough for the longest advice, and repeated luck reads "Dealer lucky x3". Moves played with blind mode on are ticked in the table and shaded on the trace. A long match's table scrolls with the wheel, and a Taller button at the bottom gives it more room. Drag the window anywhere; its own [_] button shrinks it to a small tab like the panel's. The same button, now reading Hide detailed stats, closes it. Only the match just played: nothing is saved. |
 | **Game updates** | If a game update changes what the mod reads, a pop-up over the game says the advice may be off or blank until the mod is updated. **Acknowledge** closes it. |
 | **Mod updates** | At start-up the overlay asks GitHub once for the newest release. A small check after the version means you're up to date; an amber arrow means a newer version is out, and a pop-up says so once per launch (**Get it** opens the releases page, **Later** closes it). It never shows at the same time as the game-update pop-up: if both are due, this one comes first and the game warning follows once it's closed. The check says nothing if you're offline. |
-| **Results** | In simulated matches, following the advice wins 97.4 % of normal matches and 80.5 % of double or nothing runs. See [How well it plays](#how-well-it-plays). |
+| **Results** | In simulated matches against the mod's own copy of the dealer (not real games), following the advice wins 97.4 % of normal matches and 80.5 % of double or nothing runs. See [How well it plays](#how-well-it-plays). |
 
 The overlay looks like a defibrillator screen in a gun-metal box: green phosphor text, scanlines,
 charges as lightning bolts, shells drawn as shotgun shells. It's all drawn in code (VT323 font, SIL
@@ -164,12 +164,14 @@ with, the community mod loaders that patch the game's exe.
 
 ## How well it plays
 
-In short: if you follow the advice on every move, you win about **97 in 100** normal matches and
-**4 in 5** double or nothing runs. Its pick is the best move **98 %** of the time.
+In short: in simulated matches, if you follow the advice on every move, you win about **97 in 100**
+normal matches and **4 in 5** double or nothing runs. Its pick is the best move **98 %** of the time.
+Real games can go worse than this: see the note below.
 
 **These numbers come from simulated games, not real ones.** The player follows the advice on every
 move, and the dealer is the advisor's own copy of the game's dealer logic (`Core/DealerPolicy.cs`).
-So the numbers hold as long as that copy plays like the real dealer. Shells and items are dealt at
+So the numbers hold only as long as that copy plays like the real dealer, and they assume you
+follow every move as shown. They are not measured from real games. Shells and items are dealt at
 random, the way the game deals them. To run the tests yourself, see
 [Building from source](#building-from-source).
 
@@ -198,18 +200,19 @@ simulated matches.
 
 | Positions | Mode | Tested | Right | 95 % range | When it's wrong, you lose on average |
 |---|---|---|---|---|---|
-| Everyday | Normal | 2,000 | **98.3 %** | 97.6-98.8 % | 0.67 points (at most 0.98) |
-| Everyday | Double or nothing | 2,000 | **98.5 %** | 97.8-98.9 % | 0.58 points (at most 0.93) |
-| Hard | Normal | 100 | **92 %** | 85-96 % | 0.89 points (at most 1.61) |
-| Hard | Double or nothing | 100 | **87 %** | 79-92 % | 1.00 points (at most 2.89) |
+| Everyday | Normal | 2,000 | **98.4 %** | 97.8-98.9 % | 0.62 points (at most 0.98) |
+| Everyday | Double or nothing | 2,000 | **98.7 %** | 98.0-99.1 % | 0.64 points (at most 1.05) |
+| Hard | Normal | 100 | **96 %** | 90-98 % | 0.49 points (at most 0.64) |
+| Hard | Double or nothing | 100 | **94 %** | 88-97 % | 0.55 points (at most 0.99) |
 
-- **Everyday positions.** Measured at 1 second, before v1.2.2 gave the advisor 1.5. In more than
-  99.7 % of them, 1 second is enough to solve the load to the end, so the numbers are exact. The few "wrong" picks are on purpose: when using a magnifier or
+- **Everyday positions.** In 99.7 % of them or more, 1.5 seconds is enough to solve the load to
+  the end, so the numbers are exact. The few "wrong" picks are on purpose: when using a magnifier or
   phone scores within 1 point of the best move, the advisor looks first. Seeing the shell is worth
   more in practice than a fraction of a point on paper.
 - **Hard positions.** The rare ones, fewer than 3 in 1,000, where 1.5 seconds isn't enough to search
   to the end of the load: 5 to 8 shells with full trays. The pick is still right most of the time,
-  and a wrong one costs about a point of win chance. These are a harder set than the ones 1 second
+  and a wrong one costs about half a point of win chance. With only 100 positions each, these two
+  rows are rough: the ranges are wide. These are a harder set than the ones 1 second
   can't solve, so compare the two budgets on the same positions (`--compare`): on 200 double or
   nothing positions that 1 second can't solve, 1.5 seconds is right 89.0 % of the time against
   86.5 %, and gives up 0.084 points on average against 0.112.
