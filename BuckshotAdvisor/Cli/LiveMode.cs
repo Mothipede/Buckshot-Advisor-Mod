@@ -87,6 +87,21 @@ public sealed class LiveMode(IAdviceSink sink)
         }
     }
 
+    private string? _lastPhase;      // the last phase: a GOD right after the box is the form pulled from it
+    private bool _typedGodHummed;    // GOD typed on the waiver already hummed once this session
+
+    /// <summary>
+    /// The GOD hum: always for the rare form pulled from the item box, but for GOD typed on the
+    /// waiver only the first time this session, so retyping it can't spam it.
+    /// </summary>
+    private bool GodHumWanted(bool fromBox)
+    {
+        if (fromBox) return true;
+        if (_typedGodHummed) return false;
+        _typedGodHummed = true;
+        return true;
+    }
+
     /// <summary>What to say at the first item box of a new round.</summary>
     public const string FirstBoxStatus = "Take your items from the box.";
 
@@ -279,6 +294,8 @@ public sealed class LiveMode(IAdviceSink sink)
         }
         if (message is PhaseMessage phase)
         {
+            string? before = _lastPhase;
+            _lastPhase = phase.Phase;
             // Checked before the "unsupported" gate: the first step happens on the main menu.
             // The first box of a new round gets its own words; later boxes are "new items". The
             // last round's warning and the health counter come between the win and its box.
@@ -291,7 +308,8 @@ public sealed class LiveMode(IAdviceSink sink)
                 if (phase.Phase == "Waiver") ShowWaiver(status);
                 else if (phase.Phase == "Items") ShowBox(status);
                 else ShowStatus(status);
-                if (phase.Phase == "God") sink.PlayCue(SoundCue.God);
+                if (phase.Phase == "God" && GodHumWanted(fromBox: before is "Items" or "ItemsFull"))
+                    sink.PlayCue(SoundCue.God);
                 // The round, the match or the load is over: so is its advice. Not while the dealer
                 // loads the shells just counted: their advice comes with the player's turn.
                 if (!KeepsTheLoad(phase.Phase)) _waitForLoad = true;
