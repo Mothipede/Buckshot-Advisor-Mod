@@ -212,9 +212,8 @@ public static class AdviceText
     /// </summary>
     public static string ExactChanceTip(double chance)
     {
-        const double sure = 1e-9; // the same as Odds' certainty
-        double shown = chance >= 1 - sure ? 100
-            : chance <= sure ? 0
+        double shown = chance >= 1 - Odds.Sure ? 100
+            : chance <= Odds.Sure ? 0
             : Math.Clamp(Math.Round(chance * 100, 2, MidpointRounding.AwayFromZero), 0.01, 99.99);
         return shown.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "% win chance";
     }
