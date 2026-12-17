@@ -45,7 +45,7 @@ const QUICK_RETRY_FOR := 30.0   # seconds after the game starts; after that (or 
 # A connect to a closed port on this PC can hang for about 2 s on Windows before it is refused. While
 # retrying quickly, an attempt still pending after this long is dropped and a fresh one made.
 const QUICK_CONNECT_WAIT := 0.5
-const PROTOCOL_VERSION := 7     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"
+const PROTOCOL_VERSION := 8     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -1040,11 +1040,38 @@ func _set_phase(phase: String, number: int = 0) -> void:
 
 
 # {"type":"phase","phase":"RoundWon","round":1}; "round" only when the phase has one.
+# DoubleOrNothing also carries what cashing out now would pay, and whether the player already has
+# the achievement for cashing out over 1,000,000 (see _cash_out_fields).
 func _phase_line() -> String:
 	var message := {"type": "phase", "phase": _phase}
 	if _phase_round > 0:
 		message["round"] = _phase_round
+	if _phase == "DoubleOrNothing":
+		message.merge(_cash_out_fields())
 	return JSON.stringify(message)
+
+
+# RoundManager.endscore: the cash on the double or nothing screen (set by BeginScoreLerp before the
+# yes/no buttons show). EndingManager.BeginEnding unlocks "ach7" when it is over 1,000,000 at
+# cash-out. "has1000K" only when Steam answers: the game's GodotSteam singleton has getAchievement,
+# a read the game itself never makes. Without Steam (or not signed in) its "ret" is false: no field.
+const CASH_OUT_ACHIEVEMENT := "ach7"
+
+func _cash_out_fields() -> Dictionary:
+	var fields := {}
+	var cash = _rm.get("endscore")
+	if not (cash is int or cash is float):
+		return fields
+	fields["cash"] = int(cash)
+	if not Engine.has_singleton("Steam"):
+		return fields
+	var steam = Engine.get_singleton("Steam")
+	if not is_instance_valid(steam) or not steam.has_method("getAchievement"):
+		return fields
+	var result = steam.getAchievement(CASH_OUT_ACHIEVEMENT)
+	if result is Dictionary and result.get("ret") == true and result.get("achieved") is bool:
+		fields["has1000K"] = result["achieved"]
+	return fields
 
 
 # An InteractionBranch the player can click right now.
