@@ -205,9 +205,18 @@ public static class AdviceText
     public static string HealthTip(int hp, int max, bool wireCut = false) =>
         wireCut ? "Last life, can't heal" : $"Health {hp}/{max}";
 
-    /// <summary>The hover box on the win meter: the chance to two decimals, "90.07% win chance".</summary>
-    public static string ExactChanceTip(double chance) =>
-        (chance * 100).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "% win chance";
+    /// <summary>
+    /// The hover box on the win meter: the chance to two decimals, "90.07% win chance". Like the
+    /// panel's percentages (see <see cref="Odds.Percent"/>), only a certainty reads 100.00% or 0.00%:
+    /// anything short of it stops at 99.99% / 0.01%.
+    /// </summary>
+    public static string ExactChanceTip(double chance)
+    {
+        double shown = chance >= 1 - Odds.Sure ? 100
+            : chance <= Odds.Sure ? 0
+            : Math.Clamp(Math.Round(chance * 100, 2, MidpointRounding.AwayFromZero), 0.01, 99.99);
+        return shown.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "% win chance";
+    }
 
     /// <summary>The hover box on a shell of the panel's row; the first, the one in the chamber, is the current round.</summary>
     public static string ShellTip(ShellKnowledge kind, bool current = false) => (current ? "Current round" : "Round") + kind switch

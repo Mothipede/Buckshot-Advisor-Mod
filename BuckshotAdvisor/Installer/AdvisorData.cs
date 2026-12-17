@@ -6,6 +6,7 @@ namespace BuckshotAdvisor.Installer;
 /// It holds:
 ///   game-folder.txt  where the bridge went (<see cref="GameFolderMemory"/>)
 ///   overlay-corner.txt  the overlay's corner (Core.Overlay.CornerMemory)
+///   overlay-muted.txt   whether the mute button is on (Core.Overlay.MuteMemory)
 ///   session.log      the last session's status lines (Cli.GameSession.HideConsoleAndLog)
 /// `uninstall` deletes the whole folder (<see cref="Remove"/>, from Cli.InstallCommands.Uninstall),
 /// and the Windows uninstaller deletes it again afterwards ([UninstallDelete] in

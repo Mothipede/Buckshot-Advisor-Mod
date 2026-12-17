@@ -20,7 +20,7 @@ public enum SoundCue
     /// <summary>The put-back button: a clang played backwards.</summary>
     PutBack,
     /// <summary>
-    /// The four title bar buttons (info, eye, expand, minimise), the stats window's show and hide
+    /// The five title bar buttons (mute, info, eye, expand, minimise), the stats window's show and hide
     /// buttons and the pop-ups' buttons: a small tick (one of two).
     /// </summary>
     Button,
@@ -47,7 +47,7 @@ public enum SoundCue
 /// advisor_bridge.gd) and sends it as a <see cref="Bridge.VolumeMessage"/>; <c>LiveMode</c> passes
 /// it to <see cref="IAdviceSink.SetVolume"/>, and <see cref="OverlayProcessSink"/> on to the overlay
 /// (<see cref="OverlayMessage.ForVolume"/>), whose <c>SoundOut</c> plays at that volume. The overlay
-/// plays the screw, panel, switch, button and pop-up cues itself (<c>OverlayForm</c>, <c>HatchStage</c>);
+/// plays the screw, panel, switch, button, pop-up and hover-tick cues itself (<c>OverlayForm</c>, <c>HatchStage</c>);
 /// lucky, unlucky and GOD come from <c>LiveMode</c> through <see cref="IAdviceSink.PlayCue"/>.
 /// </summary>
 public static class Sounds

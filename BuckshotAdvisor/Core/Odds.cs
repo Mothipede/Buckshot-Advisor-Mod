@@ -3,7 +3,8 @@ namespace BuckshotAdvisor.Core;
 /// <summary>How chances are written for the player.</summary>
 public static class Odds
 {
-    private const double Sure = 1e-9;
+    /// <summary>How close to 0 or 1 a chance must be to count as certain, and only then read 0% or 100%.</summary>
+    public const double Sure = 1e-9;
 
     /// <summary>
     /// "74%". Only a certainty reads 100% or 0%: anything short of it stops at 99.9% / 0.1%, so a

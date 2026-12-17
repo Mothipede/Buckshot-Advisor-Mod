@@ -48,6 +48,18 @@ public class OverlayTests
         Assert.Equal("0.50% win chance", AdviceText.ExactChanceTip(0.005));
     }
 
+    // Like the panel's percentages, the win meter's box only reads 100% or 0% for a certainty.
+    [Theory]
+    [InlineData(0.99996, "99.99% win chance")]  // rounds to 100.00, but can still be lost
+    [InlineData(0.999999, "99.99% win chance")]
+    [InlineData(1.0, "100.00% win chance")]     // certain
+    [InlineData(1 - 1e-12, "100.00% win chance")] // certain, give or take the sums' rounding
+    [InlineData(0.00004, "0.01% win chance")]   // rounds to 0.00, but can still be won
+    [InlineData(0.0, "0.00% win chance")]
+    [InlineData(1e-12, "0.00% win chance")]
+    public void TheWinMeterBoxOnlyShowsCertaintyWhenItIsCertain(double chance, string expected) =>
+        Assert.Equal(expected, AdviceText.ExactChanceTip(chance));
+
     private const string Example = """
         { "live": 2, "blank": 2, "known": ["Unknown", "Unknown", "Blank", "Unknown"],
           "playerHp": 2, "dealerHp": 3, "maxHp": 4,
@@ -88,6 +100,16 @@ public class OverlayTests
 
         Assert.Equal("Waiting…", OverlayMessage.TryParse(OverlayMessage.ForStatus("Waiting…").ToLine())!.Status);
         Assert.Equal(OverlayMessage.QuitType, OverlayMessage.TryParse(OverlayMessage.Quit().ToLine())!.Type);
+    }
+
+    [Fact]
+    public void NotANumberStillGoesOverTheWire()
+    {
+        // System.Text.Json refuses NaN and Infinity by default; a line must never throw.
+        var back = OverlayMessage.TryParse(OverlayMessage.ForVolume(double.NaN).ToLine())!;
+        Assert.True(double.IsNaN(back.Volume!.Value));
+        back = OverlayMessage.TryParse(OverlayMessage.ForVolume(double.PositiveInfinity).ToLine())!;
+        Assert.Equal(double.PositiveInfinity, back.Volume);
     }
 
     [Fact]

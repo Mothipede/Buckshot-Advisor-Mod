@@ -247,14 +247,14 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }, zones: true, isButton: i => i == button || i == minimize, wheel: delta =>
         {
             int was = view.FirstRow;
-            view.FirstRow = Math.Max(0, was - Math.Sign(delta) * StatsWheelRows); // the painter keeps it within the table
-            return view.FirstRow != was;
+            view.FirstRow = Math.Clamp(was - Math.Sign(delta) * StatsWheelRows, 0, place.MaxFirst); // a table that fits doesn't scroll
+            return view.FirstRow != was; // nothing to paint again at either end
         }, movable: true, isDragZone: i => i == scroll, dragZone: (_, p, pressed) =>
         {
             // The table's thumb, dragged: the line at its top follows the mouse.
             if (place.ScrollArea.IsEmpty) return;
             if (pressed) grab = ScrollThumb.Grab(p.Y, ScrollThumb.Rect(place.ScrollArea, place.ScrollTop, place.From, place.To, DpiScale));
-            float from = ScrollThumb.FromAt(p.Y, grab, place.ScrollArea, place.ScrollTop, DpiScale);
+            float from = ScrollThumb.FromAt(p.Y, grab, place.ScrollArea, place.ScrollTop, place.To - place.From, DpiScale);
             view.FirstRow = Math.Max(0, (int)Math.Round(from * stats.Moves.Count)); // the painter keeps it within the table
         });
         // A tiny tap each time the hover lands on another move, on the trace or in the table. Only on
@@ -275,7 +275,11 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (i != button && i != minimize) return;
             _sound.Play(SoundCue.Button);
             if (i == button) view.Tall = !view.Tall;
-            else view.Minimized = !view.Minimized;
+            else
+            {
+                view.Minimized = !view.Minimized;
+                if (!IsDisposed && _panel != null) BeginInvoke(() => Render(Animate.Change)); // the panel's button reads Show while it is tucked away
+            }
         };
         window.FormClosed += (_, _) =>
         {
@@ -288,6 +292,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         window.Show();
         window.KeepOnTop();
     }
+
+    /// <summary>The stats window is open and not tucked into its tab: the panel's button reads Hide.</summary>
+    private bool StatsWindowInSight => _statsWindow is { IsDisposed: false } && _statsView is not { Minimized: true };
 
     private void CloseStatsWindow()
     {
@@ -441,7 +448,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _panel?.Dispose();
         if (!_view.Info) _scroll = 0; // only the info view keeps its place while it updates
         _panel = OverlayPainter.Paint(_advice, _status, _explanations, ShownView, DpiScale, new Effects(_clock.Elapsed.TotalSeconds), _waiverName,
-            new StatsButtons(_stats != null, _statsWindow is { IsDisposed: false }, _statsHover));
+            new StatsButtons(_stats != null, StatsWindowInSight, _statsHover));
         // The spots may have moved or changed (new advice under a still mouse): the box follows what is under it now.
         if (_hoverTip >= 0 && IsHandleCreated) _hoverTip = TipAt(PointToClient(MousePosition));
     }
@@ -603,6 +610,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         int scroll = PanelScroll.Wheel(_scroll, e.Delta, WheelStep96 * DpiScale, max);
         if (scroll == _scroll) return;
         _scroll = scroll;
+        _hoverTip = TipAt(PointToClient(MousePosition)); // the spots moved under a still mouse
         Tick();
     }
 
@@ -633,8 +641,26 @@ internal sealed class OverlayForm : Form, IAdviceSink
         return (float)(0.5 + 0.5 * Math.Sin(2 * Math.PI * s / PulseSeconds));
     }
 
-    // Covers the first show too.
-    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Render(); }
+    // Covers the first show too. Hidden, nothing stays held or under the mouse: it may be elsewhere when it shows again.
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (!Visible)
+        {
+            _thumbGrab = null;
+            _statsHover = false;
+            _hoverTip = -1;
+            _hoverTarget = null;
+        }
+        Render();
+    }
+
+    /// <summary>The mouse was taken away mid-drag (another window grabbed it): the thumb is let go, as on a mouse up.</summary>
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        base.OnMouseCaptureChanged(e);
+        _thumbGrab = null;
+    }
 
     // ---- showing only with the game in front ----
 
@@ -756,10 +782,11 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private void DragThumb(int y)
     {
         if (_thumbGrab is not { } grab || _panel == null) return;
-        var (screen, top, _, _) = ThumbPlace();
-        int scroll = Math.Clamp((int)Math.Round(ScrollThumb.FromAt(y, grab, screen, top, DpiScale) * _panel.Size.Height), 0, MaxScroll());
+        var (screen, top, from, to) = ThumbPlace();
+        int scroll = Math.Clamp((int)Math.Round(ScrollThumb.FromAt(y, grab, screen, top, to - from, DpiScale) * _panel.Size.Height), 0, MaxScroll());
         if (scroll == _scroll) return;
         _scroll = scroll;
+        _hoverTip = TipAt(PointToClient(MousePosition)); // the spots moved under the held mouse
         Tick();
     }
 
@@ -780,12 +807,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
         {
             case 0: // show, or hide while open: the button's label turns over
                 _sound.Play(SoundCue.Button);
-                if (_statsWindow is { IsDisposed: false }) CloseStatsWindow(); else OpenStatsWindow();
+                if (StatsWindowInSight) CloseStatsWindow(); else OpenStatsWindow(); // a tucked-away window comes back out of its tab
                 Render(Animate.Change);
                 return;
         }
         var button = ButtonAt(e.Location);
-        if (button != null) { _scroll = 0; _sound.Play(SoundCue.Button); } // a new view starts at its top
+        if (button != null) _sound.Play(SoundCue.Button);
+        if (button is not (null or PanelButton.Mute)) _scroll = 0; // a new view starts at its top; muting keeps the place
         switch (button)
         {
             case PanelButton.Info: _infoBloom.Stop(); _view = _view with { Info = !_view.Info }; Render(Animate.Change); break;
@@ -799,7 +827,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
                 _sound.Muted = !_sound.Muted;
                 MuteMemory.Save(_sound.Muted);
                 _sound.Play(SoundCue.Button); // with the click above, exactly one plays: before muting, or after unmuting
-                Render(Animate.None);
+                RepaintInPlace(); // only the speaker changes: the panel stays where it is scrolled to
                 break;
         }
     }
@@ -837,6 +865,12 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private void LightStatsButton(bool on)
     {
         _statsHover = on;
+        RepaintInPlace();
+    }
+
+    /// <summary>Repaints the panel for a change that doesn't move anything, keeping it where it is scrolled to.</summary>
+    private void RepaintInPlace()
+    {
         int scroll = _scroll;
         Repaint();
         _scroll = scroll;

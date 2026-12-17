@@ -224,7 +224,11 @@ internal sealed class NoticeWindow : Form
         base.OnVisibleChanged(e);
         if (Visible) { Repaint(); _timer.Start(); return; }
         _timer.Stop();
-        _hover = -1; // back to nothing lit when it shows again
+        // Back to nothing lit, held or dragged when it shows again: the mouse up may never come.
+        _tip = -1;
+        _pressed = _dragging = false;
+        _zoneDrag = -1;
+        if (_hover >= 0) { _hover = -1; Hovered?.Invoke(-1); }
         _content?.Dispose();
         _content = null;
         DropFrames();
