@@ -39,7 +39,8 @@ public abstract record BridgeMessage;
 
 /// <summary>
 /// Sent once per connection. Mode is "singleplayer", or "unsupported" (menus, multiplayer).
-/// Version is the bridge's protocol version (3: phases carry the round; 4: the cheat switch).
+/// Version is the bridge's protocol version (3: phases carry the round; 4: the cheat switch;
+/// 5: "volume"; 6: "compat" and loads that replace the shells left), PROTOCOL_VERSION in advisor_bridge.gd.
 /// </summary>
 public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 
@@ -139,7 +140,8 @@ public sealed record ShellsMessage(List<Shell> Order) : BridgeMessage;
 
 /// <summary>
 /// The game's own volume, 0 (muted) to 1 (full), from its master audio bus. Sent when the bridge
-/// connects and whenever the player changes it, so the overlay's sounds follow the game's volume.
+/// connects, whenever the player changes it and every 10 seconds anyway, so the overlay's sounds
+/// follow the game's volume (advisor_bridge.gd's _watch_volume). From protocol 5.
 /// </summary>
 public sealed record VolumeMessage(double Level) : BridgeMessage;
 

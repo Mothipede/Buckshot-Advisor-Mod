@@ -28,7 +28,7 @@ public class SoundTests
         var full = Sounds.Samples(SoundCue.God, 0, 1);
         var half = Sounds.Samples(SoundCue.God, 0, 0.5);
         int loud = Array.IndexOf(full, full.MaxBy(x => Math.Abs((int)x)));
-        Assert.True(full.Min() > short.MinValue, $"min {full.Min()} max {full.Max()} n {full.Length}");
+        Assert.True(full.Min() > short.MinValue); // not clipped at full volume, so halving it is exact
         Assert.Equal(Math.Round(full[loud] * 0.5), half[loud], 1.0);
         Assert.All(Sounds.Samples(SoundCue.God, 0, 0), x => Assert.Equal(0, x));
     }

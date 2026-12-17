@@ -17,8 +17,8 @@ namespace BuckshotAdvisor.Cli;
 public sealed class LiveMode(IAdviceSink sink)
 {
     private const int SolveBudgetMs = 1000;
-    private const int ExplainBudgetMs = 150;
-    private const int DealerTurnBudgetMs = 300; // the dealer's turn card: he acts again within a second or two // per outcome; small loads are exact well within it
+    private const int ExplainBudgetMs = 150;    // per outcome; small loads are exact well within it
+    private const int DealerTurnBudgetMs = 300; // the dealer's turn card: he acts again within a second or two
 
     /// <summary>
     /// Runs the "why" for each advice off the listener's thread, so the next game message isn't
@@ -45,6 +45,8 @@ public sealed class LiveMode(IAdviceSink sink)
     private string _waiverName = ""; // the name typed on the waiver so far
     private string? _boxStatus;      // the item box's line while it is on screen: the picks go under it
     private string _picks = "";      // items taken from the box so far, "1/4"
+    private string? _lastPhase;      // the last phase: a GOD right after the box is the form pulled from it (GodHumWanted)
+    private bool _warnedGameUpdated; // the game-updated pop-up has been put up this session (see CompatMessage)
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
@@ -87,9 +89,7 @@ public sealed class LiveMode(IAdviceSink sink)
         }
     }
 
-    private string? _lastPhase;      // the last phase: a GOD right after the box is the form pulled from it
-    private bool _typedGodHummed;    // GOD typed on the waiver already hummed once this session
-    private bool _warnedGameUpdated; // the game-updated pop-up has been put up this session
+    private bool _typedGodHummed; // GOD typed on the waiver already hummed once this session
 
     /// <summary>
     /// The GOD hum: always for the rare form pulled from the item box, but for GOD typed on the
@@ -502,6 +502,7 @@ public sealed class LiveMode(IAdviceSink sink)
         _held.Clear();
         _lastAdvised = null;
         sink.ShowStatus(word);
+        // The cue is for the player: the dealer's bad luck is good news, so it gets the lucky buzz.
         sink.PlayCue(word is LuckyStatus or DealerUnluckyStatus ? SoundCue.Lucky : SoundCue.Unlucky);
         Schedule(FlashTime, () =>
         {

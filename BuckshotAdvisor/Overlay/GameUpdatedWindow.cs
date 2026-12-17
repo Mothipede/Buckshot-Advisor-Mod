@@ -10,7 +10,7 @@ namespace BuckshotAdvisor.Overlay;
 /// over the game and the overlay, in the overlay's look (<see cref="OverlayPainter.PaintGameUpdated"/>),
 /// and stays until the player clicks Acknowledge. Like the overlay it is a layered, topmost window
 /// that never takes the focus from the game, and it hides and shows with the overlay
-/// (OverlayForm.ApplyVisibility). It is drawn once per change: no animation.
+/// (OverlayForm.FollowWithPopup). It is drawn once per change: no animation.
 /// </summary>
 internal sealed class GameUpdatedWindow : Form
 {
