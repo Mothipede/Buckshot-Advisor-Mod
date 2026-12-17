@@ -166,6 +166,12 @@ public static class AdviceText
     /// <summary>The stats window's title, and what its trace shows.</summary>
     public const string StatsTitle = "Match stats", StatsTraceLabel = "Your win chance, move by move";
 
+    /// <summary>The heading of the box that comes up over the stats window's trace or table for the move under the mouse.</summary>
+    public static string MoveLabel(int number) => $"Move {number}";
+
+    /// <summary>The win chance at a move and at the next one, in that box: "Win chance 58% -> 64%".</summary>
+    public static string ChanceStep(double before, double after) => $"Win chance {Percent(before)} -> {Percent(after)}";
+
     /// <summary>Whether a move in the stats table followed the advice.</summary>
     public static string FollowedLabel(bool followed) => followed ? "Followed" : "Ignored";
 

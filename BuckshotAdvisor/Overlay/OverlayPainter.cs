@@ -737,15 +737,26 @@ internal static class OverlayPainter
     /// win chance at each move, the highest and lowest points marked with their percentage; under it,
     /// a table with a line per move (the advice, followed or ignored, any luck, and how far the chance
     /// moved by the next move). A long match's table runs on in side-by-side columns so the window
-    /// stays within <paramref name="maxHeight"/> pixels. Painted once; nothing in it moves.
+    /// stays within <paramref name="maxHeight"/> pixels. Nothing in it moves: it is painted again only
+    /// when the mouse goes onto another move.
+    ///
+    /// <paramref name="zones"/> is where each move can be hovered: first a slice of the trace per move
+    /// (the move's point and halfway to its neighbours, top to bottom), then each move's table line.
+    /// With one of them hovered (<paramref name="hover"/>, -1 for none) the trace gets a cursor on that
+    /// move, its table line is lit, and a box beside it gives the whole advice (the table cuts long
+    /// ones), the win chance at that move and the next, followed or not, and any luck.
     /// </summary>
-    public static PanelImage PaintMatchStats(MatchStats stats, float scale, int maxHeight)
+    public static PanelImage PaintMatchStats(MatchStats stats, float scale, int maxHeight, int hover, out RectangleF[] zones)
     {
         var t = Theme;
         using var fonts = new Fonts(t, scale);
         float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale;
         float rowH = StatsRowHeight * scale, block = StatsBlockWidth * scale, gap = StatsBlockGap * scale;
         var moves = stats.Moves;
+        var hits = new RectangleF[2 * moves.Count];
+        int hovered = hover >= 0 && moves.Count > 0 ? hover % moves.Count : -1;
+        RectangleF? tipNear = null; // the hovered move's point on the trace (a dot) or its table line
+        bool tipFromTrace = hover >= 0 && hover < moves.Count;
 
         // Everything above the table, then as many table lines per column as the screen has room for.
         float above = 2 * (inset + pad) + TitleHeight * scale + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
@@ -761,7 +772,11 @@ internal static class OverlayPainter
             TextRow(Caps(t, AdviceText.StatsTitle), fonts.Head, t.Text),
             TextRow(Caps(t, AdviceText.StatsTraceLabel), fonts.Small, t.Dim),
             Spacer(6 * scale),
-            new(TraceHeight * scale, (g, r) => DrawTrace(g, r, stats, t, fonts, scale)),
+            new(TraceHeight * scale, (g, r) =>
+            {
+                var point = DrawTrace(g, r, stats, t, fonts, scale, hovered, hits);
+                if (tipFromTrace) tipNear = point;
+            }),
             Spacer(14 * scale),
             new(rowH + 4 * scale, (g, r) =>
             {
@@ -778,6 +793,13 @@ internal static class OverlayPainter
                     var m = moves[i];
                     int c = i / perColumn, line = i % perColumn;
                     var at = new RectangleF(r.X + c * (block + gap), r.Y + line * rowH, block, rowH);
+                    hits[moves.Count + i] = at;
+                    if (i == hovered)
+                    {
+                        using var lit = new SolidBrush(Color.FromArgb(40, t.Text));
+                        g.FillRectangle(lit, at);
+                        if (!tipFromTrace) tipNear = at;
+                    }
                     double change = m.Change;
                     var changeColor = change > 0.005 ? t.Good : change < -0.005 ? t.Bad : t.Dim;
                     DrawStatsLine(g, at, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Luck ?? "", AdviceText.Change(change),
@@ -785,7 +807,73 @@ internal static class OverlayPainter
                 }
             }),
         };
-        return Compose(rows, new PanelView(Locked: true), width, t, scale);
+        var image = Compose(rows, new PanelView(Locked: true), width, t, scale); // draws the rows, so hits are set
+        zones = hits;
+        if (hovered >= 0 && tipNear is { } near)
+        {
+            using var g = Graphics.FromImage(image.Content);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            var bounds = RectangleF.Inflate(new RectangleF(PointF.Empty, image.Size), -(inset + pad), -(inset + pad));
+            DrawMoveTip(g, hovered, moves[hovered], near, besideLine: tipFromTrace, bounds, t, fonts, scale);
+        }
+        return image;
+    }
+
+    private const float MoveTipWidth = 240;
+
+    /// <summary>
+    /// The box for the move under the mouse: "Move 5" and the change, the whole advice (wrapped), the
+    /// win chance at that move and the next, followed or ignored, and any luck. Beside the trace's
+    /// cursor (<paramref name="besideLine"/>: right of <paramref name="near"/>, or left where there is
+    /// no room), or under the table line <paramref name="near"/> (over it near the bottom), kept within
+    /// <paramref name="bounds"/>.
+    /// </summary>
+    private static void DrawMoveTip(Graphics g, int index, MoveStat m, RectangleF near, bool besideLine, RectangleF bounds, OverlayTheme t, Fonts fonts, float scale)
+    {
+        float pad = 8 * scale, w = MoveTipWidth * scale, inner = w - 2 * pad;
+        float small = fonts.Small.GetHeight(96f);
+        string head = Caps(t, AdviceText.MoveLabel(index + 1)), change = AdviceText.Change(m.Change);
+        string advice = Caps(t, m.Advice);
+        string chance = Caps(t, AdviceText.ChanceStep(m.Before, m.After));
+        string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Luck is { Length: > 0 } luck ? " · " + Caps(t, luck) : "");
+        float adviceH = (float)Math.Ceiling(g.MeasureString(advice, fonts.Body, (int)inner).Height);
+        float h = 2 * pad + small + 2 * scale + adviceH + 4 * scale + 2 * small;
+
+        float x, y;
+        if (besideLine)
+        {
+            float cx = near.X + near.Width / 2, gap = 12 * scale;
+            x = cx + gap + w <= bounds.Right ? cx + gap : cx - gap - w;
+            y = near.Y + near.Height / 2 - h / 2;
+        }
+        else
+        {
+            x = near.X + 24 * scale; // under the advice column
+            y = near.Bottom + 4 * scale + h <= bounds.Bottom ? near.Bottom + 4 * scale : near.Y - 4 * scale - h;
+        }
+        var box = new RectangleF(Math.Clamp(x, bounds.Left, Math.Max(bounds.Left, bounds.Right - w)), Math.Clamp(y, bounds.Top, Math.Max(bounds.Top, bounds.Bottom - h)), w, h);
+
+        using (var path = Rounded(box, 4 * scale))
+        {
+            using var fill = new SolidBrush(Color.FromArgb(240, t.Screen));
+            using var edge = new Pen(t.Dim, 1 * scale);
+            g.FillPath(fill, path);
+            g.DrawPath(edge, path);
+        }
+        var changeColor = m.Change > 0.005 ? t.Good : m.Change < -0.005 ? t.Bad : t.Dim;
+        using var dim = new SolidBrush(t.Dim);
+        using var ink = new SolidBrush(t.Text);
+        using var changeInk = new SolidBrush(changeColor);
+        using var youInk = new SolidBrush(m.Followed ? t.Text : t.Even);
+        float tx = box.X + pad, ty = box.Y + pad;
+        g.DrawString(head, fonts.Small, dim, new RectangleF(tx, ty, inner, small), OneLine);
+        g.DrawString(change, fonts.Small, changeInk, new RectangleF(tx, ty, inner, small), RightLine);
+        ty += small + 2 * scale;
+        g.DrawString(advice, fonts.Body, ink, new RectangleF(tx, ty, inner, adviceH + 1), Wrapped);
+        ty += adviceH + 4 * scale;
+        g.DrawString(chance, fonts.Small, ink, new RectangleF(tx, ty, inner, small), OneLine);
+        g.DrawString(you, fonts.Small, youInk, new RectangleF(tx, ty + small, inner, small), OneLine);
     }
 
     /// <summary>One line of the stats table: the move's number, advice, followed or not, luck and change, in fixed columns.</summary>
@@ -808,9 +896,11 @@ internal static class OverlayPainter
     /// <summary>
     /// The win chance as a heart-monitor trace: a faint grid like ECG paper, the line in phosphor
     /// green with a soft glow, sharp corners at each move and straight drops where a round ended, and
-    /// the highest and lowest points marked with their percentage.
+    /// the highest and lowest points marked with their percentage. Sets each move's slice of the trace
+    /// in <paramref name="zones"/>, and with a move <paramref name="hovered"/> puts a cursor on it and
+    /// returns the spot of its point (for the box beside it).
     /// </summary>
-    private static void DrawTrace(Graphics g, RectangleF r, MatchStats stats, OverlayTheme t, Fonts fonts, float scale)
+    private static RectangleF DrawTrace(Graphics g, RectangleF r, MatchStats stats, OverlayTheme t, Fonts fonts, float scale, int hovered, RectangleF[] zones)
     {
         var points = stats.Trace();
         float labelW = g.MeasureString("100%", fonts.Small).Width + 4 * scale;
@@ -834,7 +924,16 @@ internal static class OverlayPainter
             g.DrawLine(q % 2 == 0 ? strong : fine, plot.Left, y, plot.Right, y);
             if (q % 2 == 0) g.DrawString($"{q * 25}%", fonts.Small, dim, new RectangleF(r.X, y - 8 * scale, labelW - 4 * scale, 16 * scale), rightish);
         }
-        if (points.Count == 0) return;
+        // Each move's slice: from halfway back to the move before to halfway on to the next (the
+        // first from the left edge, the last on to the end of the trace).
+        int count = stats.Moves.Count;
+        for (int i = 0; i < count; i++)
+        {
+            float half = plot.Width / steps / 2, x = plot.X + plot.Width * i / steps;
+            float left = i == 0 ? r.X : x - half, right = i == count - 1 ? r.Right : x + half;
+            zones[i] = RectangleF.FromLTRB(left, r.Top, right, r.Bottom);
+        }
+        if (points.Count == 0) return RectangleF.Empty;
 
         PointF At((int Move, double Chance) p) => new(plot.X + plot.Width * p.Move / steps, plot.Bottom - (float)(plot.Height * p.Chance));
         var line = points.Select(At).ToArray();
@@ -853,6 +952,22 @@ internal static class OverlayPainter
         // The blip at the end of the trace, like the monitor's moving dot.
         using (var dot = new SolidBrush(color)) g.FillEllipse(dot, line[^1].X - 2.5f * scale, line[^1].Y - 2.5f * scale, 5 * scale, 5 * scale);
 
+        // The hovered move: a dashed cursor down the trace, a dot on its win chance and a ring on the next one.
+        var spot = RectangleF.Empty;
+        if (hovered >= 0 && hovered < count)
+        {
+            var m = stats.Moves[hovered];
+            var from = At((hovered, m.Before));
+            var to = At((hovered + 1, m.After));
+            using var cursor = new Pen(Color.FromArgb(150, t.Text), 1 * scale) { DashStyle = DashStyle.Dash };
+            g.DrawLine(cursor, from.X, plot.Top, from.X, plot.Bottom);
+            using var ink = new SolidBrush(t.Text);
+            using var ring = new Pen(t.Text, 1.4f * scale);
+            g.FillEllipse(ink, from.X - 3.5f * scale, from.Y - 3.5f * scale, 7 * scale, 7 * scale);
+            g.DrawEllipse(ring, to.X - 3.5f * scale, to.Y - 3.5f * scale, 7 * scale, 7 * scale);
+            spot = new RectangleF(from.X, from.Y, 0, 0);
+        }
+
         // The highest high and the lowest low (the first time each was reached), with their percentage.
         int high = 0, low = 0;
         for (int i = 1; i < points.Count; i++)
@@ -862,6 +977,7 @@ internal static class OverlayPainter
         }
         Mark(high, above: true);
         if (points[low].Chance < points[high].Chance) Mark(low, above: false);
+        return spot;
 
         void Mark(int i, bool above)
         {

@@ -212,12 +212,12 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         if (_stats is not { } stats) return;
         if (_statsWindow is { IsDisposed: false } open) { open.KeepOnTop(); return; }
-        var window = new NoticeWindow(AdviceText.StatsTitle, (int hover, float scale, out RectangleF[] buttons) =>
+        // Nothing to click on it (the panel's hide button closes it): its zones are the moves to hover.
+        var window = new NoticeWindow(AdviceText.StatsTitle, (int hover, float scale, out RectangleF[] zones) =>
         {
-            buttons = []; // nothing to click on it: the panel's hide button closes it
             var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
-            return OverlayPainter.PaintMatchStats(stats, scale, area.Height - 2 * (int)(Margin96 * scale));
-        });
+            return OverlayPainter.PaintMatchStats(stats, scale, area.Height - 2 * (int)(Margin96 * scale), hover, out zones);
+        }, zones: true);
         window.FormClosed += (_, _) =>
         {
             if (_statsWindow != window) return;
