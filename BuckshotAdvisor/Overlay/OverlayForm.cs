@@ -71,6 +71,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     // ---- scrolling a panel taller than the screen (the info view) ----
     private const float WheelStep96 = 48;
     private int _scroll; // pixels of content scrolled up under the title bar
+    private float? _thumbGrab; // while the scroll thumb is dragged: where the mouse holds it, from its top
 
     // ---- following the game window ----
     private GameWindowTracker? _tracker;
@@ -223,7 +224,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         // button (on the tab, the whole tab); the panel's hide button closes it. It can be dragged
         // anywhere, and opens in the middle of the screen.
         var view = _statsView = new StatsView();
-        int button = -1, minimize = -1;
+        int button = -1, minimize = -1, scroll = -1;
+        StatsLayout place = default;
+        float grab = 0;
         var window = new NoticeWindow(AdviceText.StatsTitle, (int hover, float scale, out RectangleF[] zones) =>
         {
             var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
@@ -232,13 +235,22 @@ internal sealed class OverlayForm : Form, IAdviceSink
             zones = layout.Zones;
             button = layout.Button;
             minimize = layout.Minimize;
+            scroll = layout.Scroll;
+            place = layout;
             return image;
         }, zones: true, isButton: i => i == button || i == minimize, wheel: delta =>
         {
             int was = view.FirstRow;
             view.FirstRow = Math.Max(0, was - Math.Sign(delta) * StatsWheelRows); // the painter keeps it within the table
             return view.FirstRow != was;
-        }, movable: true);
+        }, movable: true, isDragZone: i => i == scroll, dragZone: (_, p, pressed) =>
+        {
+            // The table's thumb, dragged: the line at its top follows the mouse.
+            if (place.ScrollArea.IsEmpty) return;
+            if (pressed) grab = ScrollThumb.Grab(p.Y, ScrollThumb.Rect(place.ScrollArea, place.ScrollTop, place.From, place.To, DpiScale));
+            float from = ScrollThumb.FromAt(p.Y, grab, place.ScrollArea, place.ScrollTop, DpiScale);
+            view.FirstRow = Math.Max(0, (int)Math.Round(from * stats.Moves.Count)); // the painter keeps it within the table
+        });
         window.Clicked += i =>
         {
             if (i != button && i != minimize) return;
@@ -679,10 +691,40 @@ internal sealed class OverlayForm : Form, IAdviceSink
         return -1;
     }
 
+    /// <summary>The scrolled panel's thumb as drawn now: the screen it runs in, where it starts, and the part in view.</summary>
+    private (RectangleF Screen, float Top, float From, float To) ThumbPlace()
+    {
+        var size = WindowSize();
+        float height = Math.Max(1, _panel?.Size.Height ?? 1), scroll = Math.Clamp(_scroll, 0, MaxScroll());
+        return (OverlayPainter.ScreenRect(size, false, DpiScale), OverlayPainter.HeaderHeight(DpiScale), scroll / height, (scroll + size.Height) / height);
+    }
+
+    /// <summary>A press on the scroll thumb's strip catches the thumb (or makes it jump there) to drag the panel up and down.</summary>
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left || _panel == null || _hatch.BoardShown || _view.Minimized || MaxScroll() <= 0) return;
+        var (screen, top, from, to) = ThumbPlace();
+        if (!ScrollThumb.InStrip(e.Location, screen, top, DpiScale)) return;
+        _thumbGrab = ScrollThumb.Grab(e.Y, ScrollThumb.Rect(screen, top, from, to, DpiScale));
+        DragThumb(e.Y);
+    }
+
+    private void DragThumb(int y)
+    {
+        if (_thumbGrab is not { } grab || _panel == null) return;
+        var (screen, top, _, _) = ThumbPlace();
+        int scroll = Math.Clamp((int)Math.Round(ScrollThumb.FromAt(y, grab, screen, top, DpiScale) * _panel.Size.Height), 0, MaxScroll());
+        if (scroll == _scroll) return;
+        _scroll = scroll;
+        Tick();
+    }
+
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
         if (e.Button != MouseButtons.Left) return;
+        if (_thumbGrab != null) { _thumbGrab = null; return; } // the end of a drag, not a click
         if (_hatch.BoardShown)
         {
             if (OverSwitch(e.Location)) FlipSwitch();
@@ -713,6 +755,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (_thumbGrab != null) { DragThumb(e.Y); return; }
         bool clickable = _hatch.BoardShown ? OverSwitch(e.Location) || OverPutBack(e.Location) : ButtonAt(e.Location) != null || ScrewAt(e.Location) != null || StatsButtonAt(e.Location) >= 0;
         Cursor = clickable ? Cursors.Hand : Cursors.Default;
     }

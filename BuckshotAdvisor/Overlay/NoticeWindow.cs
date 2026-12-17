@@ -34,6 +34,9 @@ internal sealed class NoticeWindow : Form
     private readonly Func<int, bool> _isButton; // with zones: which of them are buttons to click
     private readonly Func<int, bool>? _wheel;   // with zones: scroll by a wheel turn; true when that changed anything
     private readonly bool _movable;              // can be dragged anywhere
+    private readonly Func<int, bool> _isDragZone; // with zones: which of them are dragged in place (a scroll thumb), not clicked
+    private readonly Action<int, Point, bool>? _dragZone; // the mouse at this point on that zone; true on the press
+    private int _zoneDrag = -1;                    // the zone being dragged, while it is
     private Point? _at;                           // its top left once dragged; till then, the middle of the screen
     private Point _dragMouse, _dragFrom;         // where the mouse went down, and where the window was
     private bool _pressed, _dragging;
@@ -42,9 +45,14 @@ internal sealed class NoticeWindow : Form
     /// <param name="isButton">With zones: which of them are buttons after all (the rest are only hovered).</param>
     /// <param name="wheel">With zones: the wheel turned by this much over the window; true when that changed what it shows.</param>
     /// <param name="movable">It can be dragged anywhere by any part that isn't a button; it opens in the middle of the screen.</param>
-    public NoticeWindow(string title, Painter paint, bool zones = false, Func<int, bool>? isButton = null, Func<int, bool>? wheel = null, bool movable = false)
+    /// <param name="isDragZone">With zones: which of them are dragged in place, like a scroll thumb, instead of clicked.</param>
+    /// <param name="dragZone">Such a zone pressed (true) or dragged on (false) at a point on the window; it is painted again after.</param>
+    public NoticeWindow(string title, Painter paint, bool zones = false, Func<int, bool>? isButton = null, Func<int, bool>? wheel = null, bool movable = false,
+        Func<int, bool>? isDragZone = null, Action<int, Point, bool>? dragZone = null)
     {
         _movable = movable;
+        _isDragZone = isDragZone ?? (_ => false);
+        _dragZone = dragZone;
         _paint = paint;
         _zones = zones;
         _timer.Tick += (_, _) => Present();
@@ -169,6 +177,13 @@ internal sealed class NoticeWindow : Form
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
+        if (e.Button == MouseButtons.Left && _zones && _dragZone != null && ButtonAt(e.Location) is var zone && zone >= 0 && _isDragZone(zone))
+        {
+            _zoneDrag = zone; // dragged in place, not a window move
+            _dragZone(zone, e.Location, true);
+            Repaint();
+            return;
+        }
         if (!_movable || e.Button != MouseButtons.Left || _content == null) return;
         _pressed = true;
         _dragging = false;
@@ -224,6 +239,12 @@ internal sealed class NoticeWindow : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (_zoneDrag >= 0)
+        {
+            _dragZone?.Invoke(_zoneDrag, e.Location, false);
+            Repaint();
+            return;
+        }
         if (_pressed && _content != null)
         {
             // A drag starts once the mouse has moved a few pixels, so a click on a button stays a click.
@@ -277,8 +298,9 @@ internal sealed class NoticeWindow : Form
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        bool dragged = _dragging;
+        bool dragged = _dragging || _zoneDrag >= 0;
         _pressed = _dragging = false;
+        _zoneDrag = -1;
         if (dragged) { Rehover(); return; } // a drag isn't a click
         int at = e.Button == MouseButtons.Left ? ButtonAt(e.Location) : -1;
         if (at < 0 || (_zones && !_isButton(at))) return;

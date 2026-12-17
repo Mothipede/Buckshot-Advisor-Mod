@@ -29,10 +29,11 @@ internal sealed class StatsView
 
 /// <summary>
 /// Where things are on a painted stats window: <see cref="Zones"/> to hover (the trace's slices, the
-/// Taller/Shorter button, then the minimize button, which on the tab is the whole tab), and which of
-/// them are those buttons.
+/// Taller/Shorter button, the minimize button, which on the tab is the whole tab, then the table's
+/// scroll strip, empty when it all fits), and which of them are those. <see cref="ScrollArea"/>, from
+/// <see cref="ScrollTop"/>, is where the table's thumb runs (see <see cref="ScrollThumb"/>).
 /// </summary>
-internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int Minimize);
+internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int Minimize, int Scroll, RectangleF ScrollArea = default, float ScrollTop = 0, float From = 0, float To = 1);
 
 /// <summary>Moving bits baked into the content: <see cref="Time"/> (seconds) drives the hopping dots of a "Waiting..." message.</summary>
 internal readonly record struct Effects(double Time = 0);
@@ -196,9 +197,16 @@ internal static class OverlayPainter
         status = AdviceText.ForDisplay(NormalizeEllipsis(status));
         if (!HasWaitingDots(status))
         {
-            // Blocks after a blank line are small tables: a heading, then "label value" lines.
+            // Blocks after a blank line are small tables: a heading, then "label value" lines. The
+            // values line up in one column just after the longest label (of all the tables, so You
+            // and Dealer match), not out at the panel's right edge.
             var blocks = status.Split("\n\n");
             var plain = new List<Row> { Paragraph(Shout(t, blocks[0]), fonts.Body, t.Text, inner) };
+            var lines = blocks.Skip(1).SelectMany(b => b.Split('\n').Skip(1)).Where(l => l.LastIndexOf(' ') > 0).ToArray();
+            float labels;
+            using (var measure = Measurer())
+                labels = lines.Length == 0 ? 0 : lines.Max(l => measure.MeasureString(l[..l.LastIndexOf(' ')], fonts.Small).Width);
+            float indent = 10 * scale, valueAt = Math.Min(indent + labels + 14 * scale, inner * 0.7f);
             foreach (var block in blocks.Skip(1))
             {
                 var table = block.Split('\n');
@@ -207,7 +215,7 @@ internal static class OverlayPainter
                 foreach (var line in table.Skip(1))
                 {
                     int cut = line.LastIndexOf(' ');
-                    plain.Add(cut > 0 ? SplitRow(line[..cut], line[(cut + 1)..], fonts.Small, t.Dim, t.Text) : Paragraph(line, fonts.Small, t.Dim, inner));
+                    plain.Add(cut > 0 ? LabelValueRow(line[..cut], line[(cut + 1)..], fonts.Small, t.Dim, t.Text, indent, valueAt) : Paragraph(line, fonts.Small, t.Dim, inner));
                 }
             }
             if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale)); }
@@ -447,6 +455,16 @@ internal static class OverlayPainter
             float rw = g.MeasureString(right, font).Width;
             g.DrawString(right, font, rb, r, RightLine);
             g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, r.Width - rw - 4, r.Height), OneLine);
+        });
+
+    /// <summary>A label from <paramref name="indent"/> and its value in a column at <paramref name="valueAt"/>, e.g. a recap's "Lucky  2".</summary>
+    private static Row LabelValueRow(string label, string value, Font font, Color labelColor, Color valueColor, float indent, float valueAt) =>
+        new(font.GetHeight(96f), (g, r) =>
+        {
+            using var lb = new SolidBrush(labelColor);
+            using var vb = new SolidBrush(valueColor);
+            g.DrawString(label, font, lb, new RectangleF(r.X + indent, r.Y, valueAt - indent - 4, r.Height), OneLine);
+            g.DrawString(value, font, vb, new RectangleF(r.X + valueAt, r.Y, r.Width - valueAt, r.Height), OneLine);
         });
 
     /// <summary>Like <see cref="SplitRow"/>, but the left text wraps onto more lines instead of being cut off.</summary>
@@ -779,13 +797,14 @@ internal static class OverlayPainter
         var t = Theme;
         var moves = stats.Moves;
         int n = moves.Count;
-        var hits = new RectangleF[n + 2];
-        int button = n, minimize = n + 1;
+        var hits = new RectangleF[n + 3];
+        int button = n, minimize = n + 1, scroll = n + 2;
+        RectangleF scrollArea = default;
         if (view.Minimized)
         {
             var tab = PaintTab(t, scale, AdviceText.StatsTitle);
             hits[minimize] = new RectangleF(PointF.Empty, tab.Size); // all of it opens the window again
-            layout = new StatsLayout(hits, button, minimize);
+            layout = new StatsLayout(hits, button, minimize, scroll);
             return tab;
         }
 
@@ -856,10 +875,11 @@ internal static class OverlayPainter
                     DrawStatsLine(g, at, columns, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Blind, m.Luck ?? "", AdviceText.Change(change),
                         fonts.Small, t.Text, m.Followed ? t.Text : t.Even, t.Even, changeColor);
                 }
-                if (maxFirst > 0) // the thumb: which part of the table is in sight
+                if (maxFirst > 0) // the thumb: which part of the table is in sight; it can be dragged
                 {
-                    var track = new RectangleF(r.X, r.Y - 2 * scale, r.Width, r.Height + 4 * scale);
-                    DrawScrollThumb(g, track, track.Y, (float)first / n, (float)(first + shown) / n, scale);
+                    scrollArea = new RectangleF(r.X, r.Y - 2 * scale, r.Width, r.Height + 4 * scale);
+                    DrawScrollThumb(g, scrollArea, scrollArea.Y, (float)first / n, (float)(first + shown) / n, scale);
+                    hits[scroll] = RectangleF.FromLTRB(scrollArea.Right - ScrollThumb.Grab96 * scale, scrollArea.Top, scrollArea.Right, scrollArea.Bottom);
                 }
             }),
         };
@@ -884,7 +904,7 @@ internal static class OverlayPainter
                 DrawMoveTip(g, hovered, moves[hovered], near, besideLine: true, bounds, t, fonts, scale);
             }
         }
-        layout = new StatsLayout(hits, button, minimize);
+        layout = new StatsLayout(hits, button, minimize, scroll, scrollArea, scrollArea.Y, n == 0 ? 0 : (float)first / n, n == 0 ? 1 : (float)(first + shown) / n);
         return image;
     }
 
@@ -925,7 +945,7 @@ internal static class OverlayPainter
         string advice = Caps(t, m.Advice);
         string chance = Caps(t, AdviceText.ChanceStep(m.Before, m.After));
         string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Blind ? " · " + Caps(t, AdviceText.BlindLabel) : "")
-            + (m.Luck is { Length: > 0 } luck ? " · " + Caps(t, luck) : "");
+            + (m.Luck is { Length: > 0 } ? " · " : "");
         float adviceH = (float)Math.Ceiling(g.MeasureString(advice, fonts.Body, (int)inner).Height);
         float h = 2 * pad + small + 2 * scale + adviceH + 4 * scale + 2 * small;
 
@@ -963,6 +983,12 @@ internal static class OverlayPainter
         ty += adviceH + 4 * scale;
         g.DrawString(chance, fonts.Small, ink, new RectangleF(tx, ty, inner, small), OneLine);
         g.DrawString(you, fonts.Small, youInk, new RectangleF(tx, ty + small, inner, small), OneLine);
+        if (m.Luck is { Length: > 0 } luck) // after it, in its colours
+        {
+            using var trailing = new StringFormat(OneLine) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
+            float lx = tx + g.MeasureString(you, fonts.Small, PointF.Empty, trailing).Width - 3;
+            DrawLuck(g, Caps(t, luck), fonts.Small, lx, ty + small, tx + inner, small);
+        }
     }
 
     /// <summary>
@@ -982,10 +1008,14 @@ internal static class OverlayPainter
         g.DrawString(number, font, dim, new RectangleF(r.X, r.Y, adviceX - r.X - 2, r.Height), OneLine);
         g.DrawString(advice, font, ink, new RectangleF(adviceX, r.Y, youX - adviceX, r.Height), OneLine);
         g.DrawString(you, font, youInk, new RectangleF(youX, r.Y, c.You, r.Height), OneLine);
-        if (blind is not { } on) g.DrawString(Caps(Theme, "Blind"), font, dim, new RectangleF(blindX, r.Y, c.Blind, r.Height), OneLine);
+        if (blind is not { } on)
+        {
+            using var centred = new StringFormat(OneLine) { Alignment = StringAlignment.Center };
+            g.DrawString(Caps(Theme, "Blind"), font, dim, new RectangleF(blindX, r.Y, c.Blind, r.Height), centred);
+        }
         else
         {
-            float box = Math.Min(r.Height - 6, c.Blind * 0.25f), bx = blindX + 2, by = r.Y + (r.Height - box) / 2;
+            float box = Math.Min(r.Height - 6, c.Blind * 0.25f), bx = blindX + (c.Blind - box) / 2, by = r.Y + (r.Height - box) / 2;
             using var edge = new Pen(on ? text : Color.FromArgb(110, Theme.Dim), Math.Max(1, box / 9));
             g.DrawRectangle(edge, bx, by, box, box);
             if (on)
@@ -994,8 +1024,34 @@ internal static class OverlayPainter
                 g.DrawLines(tick, [new PointF(bx + box * 0.2f, by + box * 0.55f), new PointF(bx + box * 0.42f, by + box * 0.78f), new PointF(bx + box * 0.82f, by + box * 0.22f)]);
             }
         }
-        g.DrawString(luck, font, luckInk, new RectangleF(luckX, r.Y, c.Luck, r.Height), OneLine);
+        if (blind == null) g.DrawString(luck, font, luckInk, new RectangleF(luckX, r.Y, c.Luck, r.Height), OneLine); // the heading
+        else DrawLuck(g, luck, font, luckX, r.Y, luckX + c.Luck, r.Height);
         g.DrawString(change, font, changeInk, new RectangleF(changeX, r.Y, c.Change, r.Height), RightLine);
+    }
+
+    /// <summary>
+    /// A move's luck, each part in its colour: what went against you (Unlucky, Dealer lucky) in red,
+    /// what went your way (Lucky, Dealer unlucky) in yellow. Left to right from <paramref name="x"/>,
+    /// cut off at <paramref name="right"/>.
+    /// </summary>
+    private static void DrawLuck(Graphics g, string luck, Font font, float x, float y, float right, float height)
+    {
+        var t = Theme;
+        var parts = luck.Split(", ");
+        using var bad = new SolidBrush(t.Bad);
+        using var good = new SolidBrush(t.Even);
+        using var dim = new SolidBrush(t.Dim);
+        using var tight = new StringFormat(OneLine) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
+        for (int i = 0; i < parts.Length && x < right; i++)
+        {
+            string part = parts[i];
+            bool against = part.StartsWith("Unlucky", StringComparison.OrdinalIgnoreCase) || part.StartsWith("Dealer lucky", StringComparison.OrdinalIgnoreCase);
+            g.DrawString(part, font, against ? bad : good, new RectangleF(x, y, right - x, height), tight);
+            x += g.MeasureString(part, font, PointF.Empty, tight).Width - 3;
+            if (i == parts.Length - 1 || x >= right) break;
+            g.DrawString(",", font, dim, new RectangleF(x, y, right - x, height), tight);
+            x += g.MeasureString(", ", font, PointF.Empty, tight).Width - 3;
+        }
     }
 
     /// <summary>
@@ -1190,11 +1246,9 @@ internal static class OverlayPainter
     public static void DrawScrollThumb(Graphics g, RectangleF screen, float top, float from, float to, float scale)
     {
         var t = Theme;
-        float track = screen.Bottom - top - 4 * scale;
-        if (track <= 0) return;
-        float w = 3 * scale, x = screen.Right - w - 2 * scale;
-        var thumb = new RectangleF(x, top + 2 * scale + from * track, w, Math.Max(8 * scale, (to - from) * track));
-        using var path = Rounded(thumb, w / 2);
+        var thumb = ScrollThumb.Rect(screen, top, from, to, scale);
+        if (thumb.IsEmpty) return;
+        using var path = Rounded(thumb, thumb.Width / 2);
         using var brush = new SolidBrush(Color.FromArgb(150, t.Dim));
         g.FillPath(brush, path);
     }
