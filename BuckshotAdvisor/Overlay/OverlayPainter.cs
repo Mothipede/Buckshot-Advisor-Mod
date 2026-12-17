@@ -214,7 +214,12 @@ internal static class OverlayPainter
             // Blocks after a blank line are small tables: a heading with a rule under it, then
             // "label value" lines, the values at the right.
             var blocks = status.Split("\n\n");
-            var plain = new List<Row> { Paragraph(Shout(t, blocks[0]), fonts.Body, t.Text, inner) };
+            // A luck flash in the stats table's luck colours: your Lucky green and glowing, the
+            // dealer's Unlucky green, your Unlucky and the dealer's Lucky red.
+            var first = AdviceText.LuckFlash(status) is { } luck
+                ? LuckFlashRow(Shout(t, status), fonts.Body, luck.YourWay ? t.Text : t.Bad, luck.Glow, scale)
+                : Paragraph(Shout(t, blocks[0]), fonts.Body, t.Text, inner);
+            var plain = new List<Row> { first };
             foreach (var block in blocks.Skip(1))
             {
                 var table = block.Split('\n');
@@ -224,11 +229,7 @@ internal static class OverlayPainter
                 foreach (var line in table.Skip(1))
                 {
                     int cut = line.LastIndexOf(' ');
-                    if (cut <= 0) { plain.Add(Paragraph(line, fonts.Small, t.Dim, inner)); continue; }
-                    string label = line[..cut];
-                    plain.Add(RecapLuck(table[0], label, t) is { } luck
-                        ? SplitRow(label, line[(cut + 1)..], fonts.Small, luck.Color, t.Text, luck.Glow ? scale : 0)
-                        : SplitRow(label, line[(cut + 1)..], fonts.Small, t.Dim, t.Text));
+                    plain.Add(cut > 0 ? SplitRow(line[..cut], line[(cut + 1)..], fonts.Small, t.Dim, RecapCount(table[0], line[..cut], t)) : Paragraph(line, fonts.Small, t.Dim, inner));
                 }
             }
             if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale)); }
@@ -465,30 +466,33 @@ internal static class OverlayPainter
     private static Row Spacer(float height) => new(height, (_, _) => { });
 
     /// <summary>Text on the left and on the right of one line, e.g. a move and its win chance.</summary>
-    private static Row SplitRow(string left, string right, Font font, Color leftColor, Color rightColor, float bloomScale = 0) =>
+    private static Row SplitRow(string left, string right, Font font, Color leftColor, Color rightColor) =>
         new(font.GetHeight(96f), (g, r) =>
         {
             using var lb = new SolidBrush(leftColor);
             using var rb = new SolidBrush(rightColor);
             float rw = g.MeasureString(right, font).Width;
             g.DrawString(right, font, rb, r, RightLine);
-            var at = new RectangleF(r.X, r.Y, r.Width - rw - 4, r.Height);
-            if (bloomScale > 0) DrawBloomed(g, left, font, leftColor, at, OneLine, bloomScale); // with a soft glow, like the stats' Lucky
-            else g.DrawString(left, font, lb, at, OneLine);
+            g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, r.Width - rw - 4, r.Height), OneLine);
         });
 
     /// <summary>
-    /// A recap line's label in the stats table's luck colours: against you (your Unlucky, the
-    /// dealer's Lucky) red, your way (your Lucky, glowing; the dealer's Unlucky) green. Null for other lines.
+    /// A recap count's colour, zeros too: your Lucky and the dealer's Unlucky green, your Unlucky
+    /// and the dealer's Lucky red; any other count in the text colour.
     /// </summary>
-    private static (Color Color, bool Glow)? RecapLuck(string heading, string label, OverlayTheme t)
+    private static Color RecapCount(string heading, string label, OverlayTheme t) => (heading, label) switch
     {
-        bool you = heading == "You", dealer = heading == "Dealer";
-        if (!you && !dealer) return null;
-        if (label == "Lucky") return you ? (t.Text, true) : (t.Bad, false);
-        if (label == "Unlucky") return you ? (t.Bad, false) : (t.Text, false);
-        return null;
-    }
+        ("You", "Lucky") or ("Dealer", "Unlucky") => t.Text,
+        ("You", "Unlucky") or ("Dealer", "Lucky") => t.Bad,
+        _ => t.Text,
+    };
+
+    private static Row LuckFlashRow(string text, Font font, Color color, bool glow, float scale) =>
+        new(font.GetHeight(96f), (g, r) =>
+        {
+            if (glow) DrawBloomed(g, text, font, color, r, OneLine, scale);
+            else { using var ink = new SolidBrush(color); g.DrawString(text, font, ink, r, OneLine); }
+        });
 
     /// <summary>A thin rule under a small table's heading (the recap's You and Dealer), so its lines read as one group.</summary>
     private static Row HeadingRule(OverlayTheme t, float scale) => new(5 * scale, (g, r) =>

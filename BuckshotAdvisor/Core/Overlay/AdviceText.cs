@@ -197,4 +197,19 @@ public static class AdviceText
         ShellKnowledge.Blank => "Round is blank",
         _ => "Round unknown",
     };
+
+    /// <summary>The flashes on the panel when a shot goes the unlikely way (see LiveMode).</summary>
+    public const string LuckyFlash = "Lucky.", UnluckyFlash = "Unlucky.", DealerLuckyFlash = "Dealer got lucky.", DealerUnluckyFlash = "Dealer got unlucky.";
+
+    /// <summary>
+    /// How a luck flash is coloured, like the stats table's luck: your way (your Lucky, which also
+    /// glows, and the dealer's Unlucky) or against you (your Unlucky, the dealer's Lucky). Null for any other status.
+    /// </summary>
+    public static (bool YourWay, bool Glow)? LuckFlash(string status) => status switch
+    {
+        LuckyFlash => (true, true),
+        DealerUnluckyFlash => (true, false),
+        UnluckyFlash or DealerLuckyFlash => (false, false),
+        _ => null,
+    };
 }

@@ -1,11 +1,22 @@
 using BuckshotAdvisor.Core;
 using BuckshotAdvisor.Core.Overlay;
+using BuckshotAdvisor.Cli;
 
 namespace BuckshotAdvisor.Tests;
 
 /// <summary>The overlay's data and texts: advice cards, info view, statuses (<see cref="Core.Overlay.AdviceText"/>).</summary>
 public class OverlayTests
 {
+    [Fact]
+    public void LuckFlashesTakeTheStatsLuckColoursWithOnlyYourLuckyGlowing()
+    {
+        Assert.Equal((true, true), AdviceText.LuckFlash(LiveMode.LuckyStatus));
+        Assert.Equal((true, false), AdviceText.LuckFlash(LiveMode.DealerUnluckyStatus));
+        Assert.Equal((false, false), AdviceText.LuckFlash(LiveMode.UnluckyStatus));
+        Assert.Equal((false, false), AdviceText.LuckFlash(LiveMode.DealerLuckyStatus));
+        Assert.Null(AdviceText.LuckFlash("Recap: you followed the advice on 3 of 4 moves."));
+    }
+
     [Theory]
     [InlineData(ShellKnowledge.Live, "Round is live")]
     [InlineData(ShellKnowledge.Blank, "Round is blank")]
