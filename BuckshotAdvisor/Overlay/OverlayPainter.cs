@@ -459,8 +459,22 @@ internal static class OverlayPainter
     {
         float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale, size = ButtonSize * scale;
         float right = bitmapWidth - inset - pad, top = inset + pad;
-        int fromRight = button switch { PanelButton.Minimize => 0, PanelButton.Expand => 1, PanelButton.Blind => 2, PanelButton.Info => 3, _ => 4 };
-        return new RectangleF(right - size - fromRight * (size + 6 * scale), top, size, size);
+        int fromRight = button switch { PanelButton.Minimize => 0, PanelButton.Expand => 1, PanelButton.Blind => 2, PanelButton.Mute => 3, _ => 4 };
+        float gap = ButtonGap * scale;
+        // [i] stands apart on the left: a gap, the divider line, a gap, then the others.
+        float apart = button == PanelButton.Info ? gap + DividerWidth * scale : 0;
+        return new RectangleF(right - size - fromRight * (size + gap) - apart, top, size, size);
+    }
+
+    private const float ButtonGap = 5, DividerWidth = 1;
+
+    /// <summary>The thin line between [i] and the other buttons, a gap from each.</summary>
+    private static void DrawButtonDivider(Graphics g, int width, OverlayTheme t, float scale)
+    {
+        var info = ButtonRect(PanelButton.Info, width, t, scale);
+        float x = info.Right + ButtonGap * scale + DividerWidth * scale / 2;
+        using var pen = new Pen(Color.FromArgb(150, t.Dim), DividerWidth * scale);
+        g.DrawLine(pen, x, info.Top + 1 * scale, x, info.Bottom - 1 * scale);
     }
 
     // ---- rows ----
@@ -1395,6 +1409,7 @@ internal static class OverlayPainter
         if (view.Locked) return;
 
         using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        DrawButtonDivider(g, width, t, scale);
         foreach (var (button, label, on) in new[] { (PanelButton.Mute, "", false), (PanelButton.Info, "i", view.Info), (PanelButton.Blind, "", false), (PanelButton.Expand, view.Expanded ? "^" : "v", view.Expanded), (PanelButton.Minimize, "_", false) })
         {
             var r = ButtonRect(button, width, t, scale);
@@ -1420,7 +1435,7 @@ internal static class OverlayPainter
     /// </summary>
     private static void DrawSpeaker(Graphics g, RectangleF r, Color color, bool muted, float scale)
     {
-        float s = r.Width, x = r.X + s * 0.18f, cy = r.Y + s / 2;
+        float s = r.Width, x = r.X + s * 0.18f - 1 * scale, cy = r.Y + s / 2; // 1px left: the cross stays clear of the right edge
         using var ink = new SolidBrush(color);
         float mouth = x + s * 0.32f; // where the cone opens
         PointF[] body =
