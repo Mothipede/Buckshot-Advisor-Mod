@@ -36,7 +36,17 @@ internal sealed class SoundOut : IDisposable
         _samples = samples;
         _startedMs = _clock.ElapsedMilliseconds;
         _playing = GCHandle.Alloc(Sounds.ToWav(samples), GCHandleType.Pinned);
-        try { PlaySound(_playing.AddrOfPinnedObject(), IntPtr.Zero, SND_ASYNC | SND_MEMORY | SND_NODEFAULT); }
+        try
+        {
+            // PlaySound can refuse while the audio device is still waking up or was just switched:
+            // try once more, then just this sound is skipped (the next one tries afresh).
+            const uint flags = SND_ASYNC | SND_MEMORY | SND_NODEFAULT;
+            if (!PlaySound(_playing.AddrOfPinnedObject(), IntPtr.Zero, flags))
+            {
+                PlaySound(IntPtr.Zero, IntPtr.Zero, 0);
+                if (!PlaySound(_playing.AddrOfPinnedObject(), IntPtr.Zero, flags)) _samples = [];
+            }
+        }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { Volume = 0; } // no sound on this PC
     }
 
