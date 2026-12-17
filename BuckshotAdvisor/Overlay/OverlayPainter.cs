@@ -1375,7 +1375,7 @@ internal static class OverlayPainter
             // Cheat mode: a red tag right after the name, boxed like a stamp, before the version.
             using var tagFont = new Font(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
             var size = g.MeasureString("RIGGED", tagFont);
-            var box = new RectangleF(x + after, y - 2 * scale, size.Width + 2 * scale, size.Height);
+            var box = new RectangleF(x + after, y - 2 * scale, size.Width + 2 * scale, size.Height - 1 * scale); // 1px off the bottom: the gap under the text matched the one above
             using var red = new SolidBrush(t.Bad);
             using var edge = new Pen(t.Bad, 1 * scale);
             g.DrawRectangle(edge, box.X, box.Y, box.Width, box.Height);
@@ -1387,9 +1387,10 @@ internal static class OverlayPainter
         if (VersionLabel != null)
         {
             float vx = x + after - 3 * scale;
-            vx += DrawVersion(g, VersionLabel, font, dim, vx, y, t, scale);
+            float vy = y - 1 * scale; // the version and its mark sit 1px above the name's line
+            vx += DrawVersion(g, VersionLabel, font, dim, vx, vy, t, scale);
             // The check's bloom makes it look closer to the version than it is: a little more room for it.
-            DrawUpdateMark(g, UpdateState, vx + (UpdateState == ModUpdateState.UpToDate ? 3.5f : 1) * scale, y + Ascent(font), t, scale);
+            DrawUpdateMark(g, UpdateState, vx + (UpdateState == ModUpdateState.UpToDate ? 3.5f : 1) * scale, vy + Ascent(font), t, scale);
         }
         if (view.Locked) return;
 
