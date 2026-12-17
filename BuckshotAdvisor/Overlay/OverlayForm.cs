@@ -415,7 +415,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (!want) PutPanelBack(); // hidden mid-hatch: it is whole again when it comes back
         Visible = want;
         // Back above the game, in case it raised itself (e.g. going fullscreen) while we were hidden.
-        if (want) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        if (want) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        _stage?.KeepAbove(); // the hanging panel stays over the board
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -627,6 +628,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             return;
         }
 
+        if (_stage is { IsDisposed: false } stage) stage.KeepAbove(); // never under the board, whatever raised it
         bool wasOn = flipping ? _leverFrom > 0.5f : _cheat; // the words stay put until it's dark
         // The words on the switch and the button breathe like the charges, so they read as the parts to click.
         float pulse = (float)(0.5 + 0.5 * Math.Sin(2 * Math.PI * _clock.Elapsed.TotalSeconds / PulseSeconds));
