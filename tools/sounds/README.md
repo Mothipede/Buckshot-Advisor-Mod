@@ -16,3 +16,7 @@ scrapes and bites to replace the first ratchet (`python3 6_metal_screw_turn.py o
 screw turns.
 
 The levels are baked into the files. In the game they also play at the game's own volume.
+
+`7_popup_blip.py` writes the pop-up blip prototypes, already levelled, and a preview of each one
+followed by the button tick (`python3 7_popup_blip.py out/ ../../BuckshotAdvisor/Sounds/button-1.wav`).
+The CRT blip (A) is `popup.wav`.

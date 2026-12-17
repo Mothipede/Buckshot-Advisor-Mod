@@ -1,0 +1,61 @@
+import numpy as np, wave, os, sys
+# usage: 7_popup_blip.py <output folder>/ <the button-1.wav to compare with>
+# Prototypes for the soft blip as a pop-up (mod update, game updated) comes up. Each is written at
+# a trial level of 0.20 (as in 5_pick_and_level.py), plus a preview: each blip, then the button tick.
+SR = 44100
+OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
+rng = np.random.default_rng(7)
+
+def t(sec): return np.arange(int(sec*SR))/SR
+def drive(x, k): return np.tanh(k*x)/np.tanh(k)
+def crush(x, bits=6, hold=3):
+    y = np.repeat(x[::hold], hold)[:len(x)]; q = 2**bits
+    return np.round(y*q)/q
+def lp(x, cutoff):  # one-pole lowpass
+    a = np.exp(-2*np.pi*cutoff/SR); y = np.empty_like(x); s = 0.0
+    for i,v in enumerate(x): s = (1-a)*v + a*s; y[i] = s
+    return y
+def shape(tt, dur, attack=0.004, release=0.03):
+    return np.minimum(1, tt/attack)*np.clip((dur-tt)/release, 0, 1)
+def tone(freqs, dur, decay, k=1.0, attack=0.004):
+    tt = t(dur)
+    x = sum(a*np.sin(2*np.pi*np.cumsum(np.full_like(tt, f) if np.isscalar(f) else f)/SR) for f,a in freqs)
+    return drive(x, k)*np.exp(-tt/decay)*shape(tt, dur, attack)
+def seq(*parts):  # (start, sound)
+    n = max(int(s*SR)+len(x) for s,x in parts); y = np.zeros(n)
+    for s,x in parts: i = int(s*SR); y[i:i+len(x)] += x
+    return y
+LEVEL = 0.20
+def finish(x):
+    x = x/(np.max(np.abs(x)) or 1)*0.89
+    f = int(0.004*SR); x[-f:] *= np.linspace(1,0,f)
+    return x*LEVEL
+def save(name, x):
+    with wave.open(os.path.join(OUT, name+'.wav'), 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((x*32767).astype('<i2').tobytes())
+
+opts = {}
+# A: one CRT blip, a short square-ish bleep, bit-crushed like the luck buzzers.
+opts['A_crt-blip'] = crush(tone([(988,1),(1976,0.25)], 0.11, 0.06, k=3), 6, 3)
+# B: a terminal chirp, two quick rising blips.
+opts['B_terminal-chirp'] = crush(seq((0, tone([(740,1),(1480,0.2)], 0.06, 0.04, k=2.5)),
+                                     (0.075, tone([(1109,1),(2218,0.2)], 0.09, 0.05, k=2.5))), 6, 3)
+# C: a soft radar ping, a pure tone with a long, quiet tail.
+tt = t(0.45)
+ping = np.sin(2*np.pi*1320*tt)*np.exp(-tt/0.12) + 0.3*np.sin(2*np.pi*2640*tt)*np.exp(-tt/0.05)
+opts['C_radar-ping'] = ping*shape(tt, 0.45, 0.002, 0.1)
+# D: an old pager, a mellow low bleep, rounded off.
+opts['D_low-pager'] = lp(tone([(587,1),(1174,0.35)], 0.14, 0.12, k=4), 2200)
+# E: a CRT warming up, a tiny upward sweep into the blip.
+tt = t(0.13); f = 520 + 520*np.minimum(1, tt/0.05)
+opts['E_rising-blip'] = crush(tone([(f,1),(2*f,0.2)], 0.13, 0.09, k=2.5), 6, 3)
+
+tick = None
+if len(sys.argv) > 2:
+    with wave.open(sys.argv[2]) as w: tick = np.frombuffer(w.readframes(w.getnframes()), '<i2')/32767
+track = [np.zeros(int(0.4*SR))]
+for name, x in opts.items():
+    x = finish(x); save('popup-blip_'+name, x)
+    track += [x, np.zeros(int(0.9*SR))]
+    if tick is not None: track += [tick, np.zeros(int(0.9*SR))]
+save('preview_each-blip-then-close-click', np.concatenate(track))

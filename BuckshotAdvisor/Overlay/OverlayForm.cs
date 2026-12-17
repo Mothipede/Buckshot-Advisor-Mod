@@ -319,6 +319,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         if (_notice is { IsDisposed: false } || IsDisposed || !_notices.TryNext(out var make)) return;
         var popup = make();
+        popup.Shown += (_, _) => _sound.Play(SoundCue.Popup); // the first time only, not when it comes back with the overlay
         popup.FormClosed += (_, _) =>
         {
             _notice = null;
