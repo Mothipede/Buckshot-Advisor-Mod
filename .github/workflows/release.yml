@@ -1,16 +1,17 @@
-# Builds the player downloads (installer + portable zip) on every push and pull request, and
-# attaches them to a GitHub Release when a version tag like v1.0.0 is pushed.
+# Builds the player downloads (installer + portable zip) for main, for pull requests (once each,
+# not again for the branch push) and for version tags like v1.0.0, which also attach them to a
+# GitHub Release. Only that release step may write to the repository.
 name: Build release
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -52,8 +53,19 @@ jobs:
             artifacts/BuckshotAdvisorSetup.exe
             artifacts/BuckshotAdvisor-portable.zip
 
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: BuckshotAdvisor-downloads
+          path: artifacts
+
       - name: Publish GitHub Release
-        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v3
         with:
           files: |

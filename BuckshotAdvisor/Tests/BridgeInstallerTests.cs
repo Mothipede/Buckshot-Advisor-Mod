@@ -86,6 +86,55 @@ public sealed class BridgeInstallerTests : IDisposable
         Assert.Equal(new[] { BridgeInstaller.ExeName, "override.cfg" }, GameFiles());
     }
 
+    // Uninstall takes out only the advisor's lines: what was added to override.cfg since install
+    // (another mod, a setting) stays.
+    [Fact]
+    public void UninstallKeepsWhatWasAddedSinceInstall()
+    {
+        File.WriteAllText(Override, "[display]\nwindow/size/mode=3\n");
+        var installer = new BridgeInstaller(_game);
+        installer.Install("x", advisorExe: @"C:\Apps\BuckshotAdvisor.Launcher.exe");
+
+        string cfg = File.ReadAllText(Override);
+        cfg = OverrideCfg.SetAutoload(cfg, "LaterMod", "LaterMod=\"*res://later.gd\"");
+        File.WriteAllText(Override, cfg + "\n[audio]\nbuses/default=\"res://bus.tres\"\n");
+
+        installer.Uninstall();
+        string after = File.ReadAllText(Override);
+        Assert.Contains("window/size/mode=3", after);
+        Assert.Contains("LaterMod=\"*res://later.gd\"", after);
+        Assert.Contains("buses/default=\"res://bus.tres\"", after);
+        Assert.DoesNotContain("AdvisorBridge", after);
+        Assert.DoesNotContain("AdvisorLauncher", after);
+        Assert.Equal(new[] { BridgeInstaller.ExeName, "override.cfg" }, GameFiles());
+    }
+
+    // An override.cfg that install created, then another mod added to, is kept for that mod.
+    [Fact]
+    public void UninstallKeepsAFileInstallMadeIfAnotherModUsesIt()
+    {
+        var installer = new BridgeInstaller(_game);
+        installer.Install("x");
+        File.WriteAllText(Override, OverrideCfg.SetAutoload(File.ReadAllText(Override), "LaterMod", "LaterMod=\"*res://later.gd\""));
+
+        installer.Uninstall();
+        Assert.Equal("[autoload]\n\nLaterMod=\"*res://later.gd\"\n", File.ReadAllText(Override));
+    }
+
+    // The section install added to a file that had none goes again with its lines.
+    [Fact]
+    public void UninstallRestoresAFileWithoutAnAutoloadSectionExactly()
+    {
+        byte[] original = "[display]\r\nwindow/size/mode=3\r\n"u8.ToArray();
+        File.WriteAllBytes(Override, original);
+        var installer = new BridgeInstaller(_game);
+        installer.Install("x", advisorExe: @"C:\Apps\BuckshotAdvisor.Launcher.exe");
+        Assert.Contains("[autoload]", File.ReadAllText(Override));
+
+        installer.Uninstall();
+        Assert.Equal(original, File.ReadAllBytes(Override));
+    }
+
     [Fact]
     public void RefusesAFolderWithoutTheGame() =>
         Assert.Throws<DirectoryNotFoundException>(() => new BridgeInstaller(_root));

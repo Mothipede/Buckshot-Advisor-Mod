@@ -53,6 +53,8 @@ public sealed class LiveMode(IAdviceSink sink)
     private string _picks = "";      // items taken from the box so far, "1/4"
     private string? _lastPhase;      // the last phase: a GOD right after the box is the form pulled from it (GodHumWanted)
     private bool _warnedGameUpdated; // the game-updated pop-up has been put up this session (see CompatMessage)
+    private int _replayLeft;         // messages still to come of the bridge's replay (see ReplayMessage)
+    private bool _replaySeenBefore;  // that replay is of a load this session already counted in the recap
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
@@ -76,8 +78,10 @@ public sealed class LiveMode(IAdviceSink sink)
 
     /// <summary>
     /// Switches cheat mode on or off: tells the game's bridge (which only sends the real shell order
-    /// while it is on), the sinks, and the recap, then gives the advice again from the other tracker
-    /// if it is the player's turn. Safe from any thread.
+    /// while it is on), the sinks, and the recap. If the panel shows a position (the player's advice
+    /// or the dealer's turn card), it is worked out again from the other tracker: at once when
+    /// switching off, or once the real shell order is in when switching on (see
+    /// <see cref="_redoOnOrder"/>). Safe from any thread.
     /// </summary>
     public void SetCheat(bool on)
     {
@@ -85,14 +89,33 @@ public sealed class LiveMode(IAdviceSink sink)
         {
             if (_cheat == on) return;
             _cheat = on;
-            SendToGame(new CheatMessage(on));
+            bool told = SendToGame(new CheatMessage(on));
             sink.ShowCheat(on);
             _recap.OnCheat(on);
-            _lastAdvised = null;
             _lastProblem = Active.OutOfSyncReason;
-            if (on && _oldBridge) ShowStatus(OldBridgeStatus);
-            else ShowAdvice();
+            _redoOnOrder = false;
+            if (on && _oldBridge) { ShowStatus(OldBridgeStatus); return; }
+            // A status is up (between loads, a phase, a flash's end): the next turn brings the advice.
+            if (_lastAdvised == null) return;
+            // The bridge answers at once with the real shells: redo it then, not now and again then.
+            if (on && told) { _redoOnOrder = true; return; }
+            RedoPosition();
         }
+    }
+
+    /// <summary>
+    /// Cheat mode was switched on while the panel showed a position: the shell order the bridge sends
+    /// in answer redoes it (once), so the switch changes the numbers on screen without waiting for the
+    /// player's or the dealer's next move.
+    /// </summary>
+    private bool _redoOnOrder;
+
+    /// <summary>The position on the panel, worked out again: the dealer's turn card or the player's advice.</summary>
+    private void RedoPosition()
+    {
+        _lastAdvised = null;
+        if (DealersTurnInPlay()) ShowDealerTurn();
+        else ShowAdvice();
     }
 
     private bool _typedGodHummed; // GOD typed on the waiver already hummed once this session
@@ -252,10 +275,7 @@ public sealed class LiveMode(IAdviceSink sink)
 
         IAdviceSink sink = window != null ? new MultiAdviceSink(console, window) : console;
 
-        var live = new LiveMode(sink) { SendToGame = listener.Send };
-        live.Attach(listener, console);
-        // The switch behind the overlay's screws.
-        if (window != null) window.CheatSwitched += live.SetCheat;
+        Connect(sink, listener, console, window);
 
         try { listener.Start(); }
         catch (SocketException e)
@@ -281,6 +301,21 @@ public sealed class LiveMode(IAdviceSink sink)
         await quit.Task;
         Console.WriteLine("Buckshot Advisor closed.");
         return 0;
+    }
+
+    /// <summary>
+    /// A live mode plugged into everything it works with: the game's messages from
+    /// <paramref name="listener"/>, the cheat switch sent back to the game through it, and the switch
+    /// behind the overlay's screws (<paramref name="cheatSwitch"/>, none without an overlay). Both
+    /// `live` and the session the game starts (<see cref="GameSession"/>) are set up through here,
+    /// so neither can miss a part.
+    /// </summary>
+    public static LiveMode Connect(IAdviceSink sink, BridgeListener listener, IAdviceSink console, ICheatSwitch? cheatSwitch)
+    {
+        var live = new LiveMode(sink) { SendToGame = listener.Send };
+        live.Attach(listener, console);
+        if (cheatSwitch != null) cheatSwitch.CheatSwitched += live.SetCheat;
+        return live;
     }
 
     /// <summary>
@@ -313,6 +348,16 @@ public sealed class LiveMode(IAdviceSink sink)
 
     private void Handle(BridgeMessage message)
     {
+        if (message is ReplayMessage replay)
+        {
+            // A new connection re-sends the load so far. Played before (the connection dropped and
+            // came back), it is already in the recap; either way its shots are old news.
+            _replayLeft = Math.Max(0, replay.Count);
+            _replaySeenBefore = _tracker.HasLoad;
+            return;
+        }
+        bool replayed = _replayLeft > 0;
+        if (replayed) _replayLeft--;
         if (message is VolumeMessage volume)
         {
             sink.SetVolume(volume.Level);
@@ -407,13 +452,13 @@ public sealed class LiveMode(IAdviceSink sink)
         // The odds the player shot at, before the shot is counted. Not InPlay(): the new health of
         // a killing shot comes before it.
         // A dealer that may have known the shell (see DealerMayKnowShell) didn't get lucky: he knew.
-        string? luck = message is ShotMessage shot && !_waitForLoad && _tracker.IsReady && _tracker.State.Remaining > 0
+        string? luck = !replayed && message is ShotMessage shot && !_waitForLoad && _tracker.IsReady && _tracker.State.Remaining > 0
                 && !(shot.Shooter == Side.Dealer && DealerMayKnowShell(_tracker.State.DoubleOrNothing))
             ? LuckFor(shot, _tracker.State.ChanceCurrentLive())
             : null;
         WatchDealerKnowledge(message);
 
-        _recap.OnAction(message);
+        if (!(replayed && _replaySeenBefore)) _recap.OnAction(message);
         _tracker.Apply(message);
         _cheatTracker.Apply(message);
         if (luck != null && _tracker.IsReady)
@@ -422,22 +467,29 @@ public sealed class LiveMode(IAdviceSink sink)
             Flash(luck);
         }
 
+        // A replayed load puts nothing on the panel until it is all in: the bridge follows it with
+        // the turn, if it is the player's; if it is the dealer's, his card says where things stand.
+        bool show = !replayed;
         switch (message)
         {
             case LoadMessage load:
                 _waitForLoad = false;
                 _matchEnded = false;
                 // The advice waits for the player's turn: the dealer loads these shells first.
-                ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
+                if (show) ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
                 break;
-            case TurnMessage { Side: Side.Player }:
+            case TurnMessage { Side: Side.Player } when show:
                 ShowAdvice();
                 break;
-            case ShotMessage or ItemMessage or EjectMessage or InvertMessage
-                when InPlay() && Active.State.Turn == Side.Dealer && Active.State.Remaining > 0:
+            case ShotMessage or ItemMessage or EjectMessage or InvertMessage when show && DealersTurnInPlay():
                 ShowDealerTurn();
                 break;
+            case ShellsMessage when _redoOnOrder && _cheat:
+                _redoOnOrder = false;
+                if (_lastAdvised != null) RedoPosition(); // unless a status took its place meanwhile
+                break;
         }
+        if (replayed && _replayLeft == 0 && DealersTurnInPlay()) ShowDealerTurn();
 
         if (Active.OutOfSyncReason != _lastProblem)
         {
@@ -446,7 +498,7 @@ public sealed class LiveMode(IAdviceSink sink)
                 ShowStatus($"Shells don't add up ({_lastProblem}). Advice is back at the next load.");
         }
 
-        StartEarlySolve();
+        if (!replayed || _replayLeft == 0) StartEarlySolve();
     }
 
     /// <summary>A search started before the player's turn, for the position it was started on.</summary>
@@ -493,6 +545,9 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     private bool InPlay() =>
         !_waitForLoad && Active.IsReady && Active.State.PlayerHp > 0 && Active.State.DealerHp > 0;
+
+    /// <summary>The dealer is playing a load: his turn card is (or is about to be) on the panel.</summary>
+    private bool DealersTurnInPlay() => InPlay() && Active.State.Turn == Side.Dealer && Active.State.Remaining > 0;
 
     /// <summary>A status replaces the advice on screen, and any reasons still on their way for it.</summary>
     private void ShowStatus(string status)

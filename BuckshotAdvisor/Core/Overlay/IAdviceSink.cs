@@ -67,3 +67,12 @@ public sealed class MultiAdviceSink(params IAdviceSink[] sinks) : IAdviceSink
     public void ShowGameUpdated(IReadOnlyList<string> missing) { foreach (var s in sinks) s.ShowGameUpdated(missing); }
     public void ShowMatchStats(MatchStats stats) { foreach (var s in sinks) s.ShowMatchStats(stats); }
 }
+
+/// <summary>
+/// The cheat switch behind the overlay's screws (<see cref="OverlayProcessSink"/>): raised from a
+/// background thread with true when the player switches cheat mode on, false when off.
+/// </summary>
+public interface ICheatSwitch
+{
+    event Action<bool>? CheatSwitched;
+}

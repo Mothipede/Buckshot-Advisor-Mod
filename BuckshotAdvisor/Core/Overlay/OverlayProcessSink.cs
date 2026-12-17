@@ -18,7 +18,7 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// Never throws: if the overlay is missing or not on Windows, updates are dropped and
 /// <see cref="Problem"/> says why. Dispose closes the overlay.
 /// </summary>
-public sealed class OverlayProcessSink : IAdviceSink, IDisposable
+public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
 {
     public const string ExeName = "BuckshotAdvisor.Overlay.exe";
 

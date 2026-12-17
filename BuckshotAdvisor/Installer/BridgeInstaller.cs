@@ -126,18 +126,34 @@ public sealed class BridgeInstaller
             """;
     }
 
+    /// <summary>
+    /// Takes the bridge out: deletes its scripts and removes only its own two lines from
+    /// override.cfg, so whatever else was added there since install (another mod, a setting) stays.
+    /// When nothing else changed, the file comes back byte for byte as it was before install, or is
+    /// deleted if install created it. Safe to run any number of times.
+    /// </summary>
     public void Uninstall()
     {
-        if (IsInstalled)
+        InstallRecord? record = IsInstalled ? JsonSerializer.Deserialize<InstallRecord>(File.ReadAllText(RecordPath)) : null;
+        string? original = record is { OverrideExisted: true } && File.Exists(BackupPath) ? File.ReadAllText(BackupPath) : null;
+
+        if (File.Exists(OverridePath))
         {
-            var record = JsonSerializer.Deserialize<InstallRecord>(File.ReadAllText(RecordPath))!;
-            if (record.OverrideExisted && File.Exists(BackupPath))
-                File.Copy(BackupPath, OverridePath, overwrite: true);
-            else
-                File.Delete(OverridePath);
-            File.Delete(BackupPath);
-            File.Delete(RecordPath);
+            string cfg = File.ReadAllText(OverridePath);
+            string cleaned = OverrideCfg.RemoveAutoload(OverrideCfg.RemoveAutoload(cfg, AutoloadName), LauncherAutoloadName);
+            // An [autoload] section install added, now empty, goes too.
+            if (original == null || !OverrideCfg.HasAutoloadSection(original))
+                cleaned = OverrideCfg.RemoveEmptyAutoloadSection(cleaned);
+
+            if (original != null && OverrideCfg.SameSettings(cleaned, original))
+                File.Copy(BackupPath, OverridePath, overwrite: true); // exactly as it was, line endings and all
+            else if (record is { OverrideExisted: false } && string.IsNullOrWhiteSpace(cleaned))
+                File.Delete(OverridePath); // install made it, and only our lines were in it
+            else if (cleaned != cfg)
+                File.WriteAllText(OverridePath, cleaned);
         }
+        File.Delete(BackupPath);
+        File.Delete(RecordPath);
         File.Delete(ScriptPath); // no error if it's already gone
         File.Delete(LauncherPath);
     }
@@ -252,6 +268,36 @@ public static class OverrideCfg
         lines.RemoveAt(existing);
         return string.Join("\n", lines);
     }
+
+    /// <summary>True when <paramref name="cfg"/> has an [autoload] section, empty or not.</summary>
+    public static bool HasAutoloadSection(string cfg) =>
+        cfg.Replace("\r\n", "\n").Split('\n').Any(l => l.Trim() == "[autoload]");
+
+    /// <summary>
+    /// Returns <paramref name="cfg"/> without its [autoload] section if that holds nothing but blank
+    /// lines, along with the blank line <see cref="SetAutoload"/> puts before a section it adds at the end.
+    /// </summary>
+    public static string RemoveEmptyAutoloadSection(string cfg)
+    {
+        var lines = cfg.Replace("\r\n", "\n").Split('\n').ToList();
+        int section = lines.FindIndex(l => l.Trim() == "[autoload]");
+        if (section < 0) return cfg;
+        int end = lines.FindIndex(section + 1, l => l.TrimStart().StartsWith('['));
+        bool last = end < 0;
+        if (last) end = lines.Count;
+        for (int i = section + 1; i < end; i++)
+            if (!string.IsNullOrWhiteSpace(lines[i])) return cfg;
+
+        int from = section;
+        if (last && from > 0 && string.IsNullOrWhiteSpace(lines[from - 1])) from--;
+        lines.RemoveRange(from, end - from);
+        string result = string.Join("\n", lines);
+        return result.Length > 0 && last ? result + "\n" : result;
+    }
+
+    /// <summary>The same text apart from line endings and blank lines at the end.</summary>
+    public static bool SameSettings(string a, string b) =>
+        a.Replace("\r\n", "\n").TrimEnd('\n') == b.Replace("\r\n", "\n").TrimEnd('\n');
 
     /// <summary>
     /// Line indexes: the [autoload] header, the first line past its section, and the

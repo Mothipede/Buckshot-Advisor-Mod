@@ -53,7 +53,8 @@ public static class GameSession
             console.ShowStatus($"No overlay: {problem}");
         IAdviceSink sink = new MultiAdviceSink(console, window);
 
-        new LiveMode(sink).Attach(listener, console);
+        // The cheat switch too: the overlay's screws, and the game told to send the real shells.
+        LiveMode.Connect(sink, listener, console, window);
         sink.ShowStatus(firstStatus);
         // The panel is up; the brain isn't needed until the first load, so it warms up meanwhile.
         BrainWarmUp.Start();
