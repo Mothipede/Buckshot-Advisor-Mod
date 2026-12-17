@@ -24,6 +24,42 @@ public class LiveModeTests
         public void PlayCue(SoundCue cue) => Cues.Add(cue);
         public List<double> Volume { get; } = [];
         public void SetVolume(double volume) => Volume.Add(volume);
+        public List<IReadOnlyList<string>> GameUpdated { get; } = [];
+        public void ShowGameUpdated(IReadOnlyList<string> missing) => GameUpdated.Add(missing);
+    }
+
+    // --- The game is newer than the mod --------------------------------------------------------
+
+    [Fact]
+    public void AGameMissingWhatTheBridgeReadsGetsThePopUp()
+    {
+        // At the main menu: before any table, as the bridge checks the scripts at start-up.
+        var (sink, _) = Play(new HelloMessage(6, "unsupported"), new CompatMessage(["BurnerPhone.gd"]));
+        Assert.Equal([["BurnerPhone.gd"]], sink.GameUpdated);
+    }
+
+    [Fact]
+    public void ThePopUpComesOncePerSession()
+    {
+        // The bridge says it again with each new find and on every reconnect.
+        var (sink, _) = Play(new CompatMessage(["BurnerPhone.gd"]), new HelloMessage(6, "singleplayer"),
+            new CompatMessage(["BurnerPhone.gd", "RoundManager.endless"]), new CompatMessage(["BurnerPhone.gd", "RoundManager.endless"]));
+        Assert.Single(sink.GameUpdated);
+    }
+
+    [Fact]
+    public void NothingMissingNoPopUp()
+    {
+        var (sink, _) = Play(new HelloMessage(6, "singleplayer"), new CompatMessage([]));
+        Assert.Empty(sink.GameUpdated);
+    }
+
+    [Fact]
+    public void ThePopUpDoesNotTouchTheAdvice()
+    {
+        var (sink, _) = Play(new HelloMessage(6, "singleplayer"), Load(1, 2), new CompatMessage(["RoundManager.endless"]), PlayerTurn);
+        Assert.Single(sink.GameUpdated);
+        Assert.Single(sink.Advice);
     }
 
     [Fact]
@@ -703,6 +739,79 @@ public class LiveModeTests
             Health(4, 3), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1)); // known live
 
         Assert.DoesNotContain(sink.Status, s => s is "Lucky." or "Unlucky.");
+    }
+
+    // --- No luck for a dealer that knew the shell ---------------------------------------------
+
+    // 1 live in 5 (20%): the dealer shooting the player with the live one would be "Dealer got lucky.".
+    private static readonly ShotMessage DealerHitsPlayer = new(Side.Dealer, Side.Player, Shell.Live, 1);
+    private static bool DealerGotLucky(params BridgeMessage[] beforeTheShot) => DealerGotLucky(false, beforeTheShot);
+
+    private static bool DealerGotLucky(bool doubleOrNothing, params BridgeMessage[] beforeTheShot)
+    {
+        // The new health comes before the shot, and with it whether this is double or nothing.
+        var health = new StateMessage(3, 4, 4, new(), new(), false, false, false, DoubleOrNothing: doubleOrNothing);
+        var (sink, _) = Play([new HelloMessage(2, "singleplayer"), .. beforeTheShot, health, DealerHitsPlayer]);
+        return sink.Status.Contains(LiveMode.DealerLuckyStatus);
+    }
+
+    [Fact]
+    public void ADealerShootingBlindAtLowOddsGotLucky() =>
+        Assert.True(DealerGotLucky(Load(1, 4, 4, 4)));
+
+    [Fact]
+    public void ADealerThatLookedWithHisMagnifierDidNotGetLucky() =>
+        Assert.False(DealerGotLucky(Load(1, 4, 4, 4), new ItemMessage(Side.Dealer, Item.MagnifyingGlass)));
+
+    [Fact]
+    public void ADealerThatStoleAMagnifierAndLookedDidNotGetLuckyEither() =>
+        Assert.False(DealerGotLucky(Load(1, 4, 4, 4),
+            new ItemMessage(Side.Dealer, Item.Adrenaline, Stolen: Item.MagnifyingGlass)));
+
+    [Fact]
+    public void ADealerThatInvertedTheShellDidNotGetLucky() =>
+        // The game's dealer only inverts a blank he knows. Counts: 1 live 4 blank, inverted unknown.
+        Assert.False(DealerGotLucky(Load(1, 4, 4, 4), new ItemMessage(Side.Dealer, Item.Inverter), new InvertMessage(Side.Dealer)));
+
+    [Fact]
+    public void WhatTheDealerSawLeavesWithTheShell() =>
+        // He looked at the first shell and racked it (a blank); the next one he didn't see: 1 live in 4.
+        Assert.True(DealerGotLucky(Load(1, 5, 4, 4), new ItemMessage(Side.Dealer, Item.MagnifyingGlass),
+            new ItemMessage(Side.Dealer, Item.Beer), new EjectMessage(Side.Dealer, Shell.Blank)));
+
+    [Fact]
+    public void ANewLoadForgetsWhatTheDealerSaw() =>
+        Assert.True(DealerGotLucky(Load(1, 4, 4, 4), new ItemMessage(Side.Dealer, Item.MagnifyingGlass), Load(1, 4, 4, 4)));
+
+    [Fact]
+    public void ADealersPhoneDoesNotCountInANormalMatch() =>
+        // The normal dealer never uses what his phone told him (DealerIntelligence.FigureOutShell is
+        // double or nothing only), so his shot was still a gamble.
+        Assert.True(DealerGotLucky(Load(1, 4, 4, 4), new ItemMessage(Side.Dealer, Item.BurnerPhone)));
+
+    [Fact]
+    public void ADealersPhoneCountsInDoubleOrNothing()
+    {
+        Assert.True(DealerGotLucky(doubleOrNothing: true, Load(1, 4, 4, 4)));
+        Assert.False(DealerGotLucky(doubleOrNothing: true, Load(1, 4, 4, 4), new ItemMessage(Side.Dealer, Item.BurnerPhone)));
+    }
+
+    [Fact]
+    public void ThePlayersOwnLuckIsUnchangedByTheDealersMagnifier()
+    {
+        var (sink, _) = Play(new HelloMessage(2, "singleplayer"), Load(1, 4, 4, 4),
+            new ItemMessage(Side.Dealer, Item.MagnifyingGlass), PlayerTurn,
+            Health(3, 4), new ShotMessage(Side.Player, Side.Player, Shell.Live, 1));
+        Assert.Contains(LiveMode.UnluckyStatus, sink.Status);
+    }
+
+    [Fact]
+    public void TheRecapSkipsTheLuckTheDealerDidNotHave()
+    {
+        var (sink, live) = Play(new HelloMessage(2, "singleplayer"), Load(1, 4, 4, 4),
+            new ItemMessage(Side.Dealer, Item.MagnifyingGlass), Health(3, 4), DealerHitsPlayer,
+            new PhaseMessage("Lost"));
+        Assert.DoesNotContain(sink.Status, s => s.Contains("Dealer\nLucky 1"));
     }
 
     [Fact]

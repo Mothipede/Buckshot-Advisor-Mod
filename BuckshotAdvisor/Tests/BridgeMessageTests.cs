@@ -72,6 +72,14 @@ public class BridgeMessageTests
     }
 
     [Fact]
+    public void ParsesWhatTheGameLacks()
+    {
+        // As advisor_bridge.gd's _compat_line sends it.
+        var msg = BridgeJson.Parse("""{"missing":["BurnerPhone.gd","RoundManager.endless"],"type":"compat"}""");
+        Assert.Equal(["BurnerPhone.gd", "RoundManager.endless"], Assert.IsType<CompatMessage>(msg).Missing);
+    }
+
+    [Fact]
     public void UnknownPhaseNamesStillParse() =>
         Assert.Equal(new PhaseMessage("Bathtub"), BridgeJson.Parse("""{"phase":"Bathtub","type":"phase"}"""));
 

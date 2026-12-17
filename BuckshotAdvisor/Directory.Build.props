@@ -1,0 +1,10 @@
+<!--
+  Shared by every project under BuckshotAdvisor/. The version is the one the overlay shows beside
+  its name (AdviceText.VersionLabel). A release build sets it from the tag instead
+  (packaging/build-release.ps1 passes -p:Version), so bump this with each release.
+-->
+<Project>
+  <PropertyGroup>
+    <Version>1.2.1</Version>
+  </PropertyGroup>
+</Project>

@@ -24,7 +24,9 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// The four corner screws hide the cheat switch (see <see cref="CheatHatch"/>): each comes out after a few
 /// clicks and drops off the screen, the panel swings on the last one (<see cref="HatchStage"/>) and the
 /// circuit board behind it (<see cref="HatchPainter"/>) has the switch. Flipping it tells the advisor on
-/// standard output, the board goes dark and the panel fades back in, red while cheat mode is on. <see cref="ShowAdvice"/>,
+/// standard output, the board goes dark and the panel fades back in, red while cheat mode is on.
+/// After a game update the bridge can't fully read, a pop-up (<see cref="GameUpdatedWindow"/>) sits
+/// over the game beside the panel until the player acknowledges it. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus(string)"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
 internal sealed class OverlayForm : Form, IAdviceSink
@@ -82,6 +84,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     // ---- sounds, at the game's volume (see SoundOut) ----
     private readonly SoundOut _sound = new();
+
+    // ---- the game-updated pop-up (see GameUpdatedWindow) ----
+    private GameUpdatedWindow? _gameUpdated; // on screen until acknowledged
+    private bool _gameUpdatedPutUp;          // once per overlay: acknowledged stays acknowledged
 
     public OverlayForm()
     {
@@ -162,7 +168,24 @@ internal sealed class OverlayForm : Form, IAdviceSink
             case OverlayMessage.CheatType when m.On is { } on: OnUi(() => SetCheat(on)); break;
             case OverlayMessage.VolumeType when m.Volume is { } volume: OnUi(() => _sound.Volume = volume); break;
             case OverlayMessage.CueType when m.Cue is { } cue: OnUi(() => _sound.Play(cue)); break;
+            case OverlayMessage.GameUpdatedType: OnUi(ShowGameUpdated); break;
         }
+    }
+
+    /// <summary>
+    /// Puts up the game-updated pop-up over the game, beside the panel (which carries on as usual).
+    /// Once: after Acknowledge it doesn't come back for this overlay. If the overlay is hidden right
+    /// now (game not in front, Ctrl+Alt+O), it shows when the overlay does (see <see cref="ApplyVisibility"/>).
+    /// </summary>
+    private void ShowGameUpdated()
+    {
+        if (_gameUpdatedPutUp || IsDisposed) return;
+        _gameUpdatedPutUp = true;
+        var popup = new GameUpdatedWindow();
+        popup.Acknowledged += () => _sound.Play(SoundCue.Button);
+        popup.FormClosed += (_, _) => _gameUpdated = null;
+        _gameUpdated = popup;
+        if (Visible) popup.Show();
     }
 
     /// <summary>Closes the overlay from any thread.</summary>
@@ -404,6 +427,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         _tracker?.Dispose();
         _tracker = null;
+        _gameUpdated?.Close();
         _sound.Dispose();
         base.OnFormClosed(e);
     }
@@ -418,6 +442,11 @@ internal sealed class OverlayForm : Form, IAdviceSink
         // Back above the game, in case it raised itself (e.g. going fullscreen) while we were hidden.
         if (want) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         _stage?.KeepAbove(); // the hanging panel stays over the board
+        if (_gameUpdated is { IsDisposed: false } popup)
+        {
+            popup.Visible = want; // hides and shows with the overlay, until acknowledged
+            if (want) popup.KeepOnTop(); // above the panel too
+        }
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)

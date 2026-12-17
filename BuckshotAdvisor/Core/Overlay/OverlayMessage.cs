@@ -16,6 +16,8 @@ namespace BuckshotAdvisor.Core.Overlay;
 ///   {"type":"cheat","on":true}         cheat mode is on (or off): the overlay looks the part
 ///   {"type":"volume","volume":0.8}     the game's volume, 0 to 1: the overlay's sounds follow it
 ///   {"type":"cue","cue":"Lucky"}       play one of the overlay's sounds (see SoundCue)
+///   {"type":"gameUpdated"}             the game is newer than the mod: show the pop-up that says so
+///                                      (OverlayForm.ShowGameUpdated), until the player acknowledges it
 ///
 /// The cheat line also goes the other way, on the overlay's standard output: the player flipped the
 /// switch behind the screws, and the advisor should start (or stop) using the real shell order.
@@ -35,7 +37,7 @@ public sealed record OverlayMessage
     /// <summary>With a cue message: the sound to play.</summary>
     public SoundCue? Cue { get; init; }
 
-    public const string AdviceType = "advice", StatusType = "status", QuitType = "quit", ExplainType = "explain", CheatType = "cheat", VolumeType = "volume", CueType = "cue";
+    public const string AdviceType = "advice", StatusType = "status", QuitType = "quit", ExplainType = "explain", CheatType = "cheat", VolumeType = "volume", CueType = "cue", GameUpdatedType = "gameUpdated";
 
     public static OverlayMessage ForAdvice(Advice a) => new() { Type = AdviceType, Advice = a };
     public static OverlayMessage ForStatus(string s, string? name = null) => new() { Type = StatusType, Status = s, Name = name };
@@ -44,6 +46,7 @@ public sealed record OverlayMessage
     public static OverlayMessage ForCheat(bool on) => new() { Type = CheatType, On = on };
     public static OverlayMessage ForVolume(double volume) => new() { Type = VolumeType, Volume = volume };
     public static OverlayMessage ForCue(SoundCue cue) => new() { Type = CueType, Cue = cue };
+    public static OverlayMessage GameUpdated() => new() { Type = GameUpdatedType };
 
     public static readonly JsonSerializerOptions Options = new()
     {

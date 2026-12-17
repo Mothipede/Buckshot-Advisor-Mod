@@ -89,6 +89,7 @@ public sealed class LiveMode(IAdviceSink sink)
 
     private string? _lastPhase;      // the last phase: a GOD right after the box is the form pulled from it
     private bool _typedGodHummed;    // GOD typed on the waiver already hummed once this session
+    private bool _warnedGameUpdated; // the game-updated pop-up has been put up this session
 
     /// <summary>
     /// The GOD hum: always for the rare form pulled from the item box, but for GOD typed on the
@@ -185,6 +186,49 @@ public sealed class LiveMode(IAdviceSink sink)
             : good ? DealerLuckyStatus : DealerUnluckyStatus;
     }
 
+    // What the dealer did this load that could tell him the chambered shell (see DealerMayKnowShell).
+    // Public moves only: the player sees him use these items too. Neither touches the advice, which
+    // models the dealer's knowledge itself (Rules, DealerPolicy).
+    private bool _dealerSawShell; // he used a magnifier or an inverter on the shell now chambered
+    private bool _dealerPhoned;   // he used a burner phone at some point this load
+
+    /// <summary>
+    /// True when the dealer may have known the chambered shell, so his shot was no gamble and gets
+    /// no "Dealer got lucky." / "Dealer got unlucky.":
+    /// - he looked at it with a magnifier, or inverted it (the game's dealer only inverts a blank he
+    ///   knows; DealerIntelligence.DealerChoice), until it leaves the gun;
+    /// - in double or nothing, he used a burner phone this load: that dealer remembers the shell the
+    ///   phone told him and shoots by it when it comes up (DealerIntelligence.FigureOutShell). Which
+    ///   shell it was is his secret, so any of his later shots this load may be informed. In a normal
+    ///   match the game's dealer never uses what his phone told him, so it doesn't count there.
+    /// A dealer that knew from the counts alone (all live, all blank, the last shell) shot at 0% or
+    /// 100%, which <see cref="LuckFor"/> never flashes anyway.
+    /// </summary>
+    private bool DealerMayKnowShell(bool doubleOrNothing) => _dealerSawShell || (doubleOrNothing && _dealerPhoned);
+
+    /// <summary>
+    /// Keeps <see cref="_dealerSawShell"/> and <see cref="_dealerPhoned"/> up to date: a load forgets
+    /// both, a shell leaving the gun (shot or racked) forgets what he saw of it.
+    /// </summary>
+    private void WatchDealerKnowledge(BridgeMessage message)
+    {
+        switch (message)
+        {
+            case LoadMessage:
+                _dealerSawShell = _dealerPhoned = false;
+                break;
+            case ShotMessage or EjectMessage:
+                _dealerSawShell = false;
+                break;
+            case ItemMessage { By: Side.Dealer } item:
+                // With adrenaline, what he took from the player is what he used.
+                Item used = item.Item == Item.Adrenaline && item.Stolen is { } stolen ? stolen : item.Item;
+                if (used is Item.MagnifyingGlass or Item.Inverter) _dealerSawShell = true;
+                if (used == Item.BurnerPhone) _dealerPhoned = true;
+                break;
+        }
+    }
+
     /// <summary>
     /// Listens for the game's bridge on 127.0.0.1:<paramref name="port"/> (newline-delimited JSON, see
     /// <see cref="Core.Bridge.BridgeListener"/>) and plays each match along: statuses between turns, advice
@@ -267,6 +311,17 @@ public sealed class LiveMode(IAdviceSink sink)
             sink.SetVolume(volume.Level);
             return;
         }
+        if (message is CompatMessage compat)
+        {
+            // Before the table gate: the bridge checks the game's scripts at the main menu. The
+            // pop-up comes once per session, however often the bridge (re)connects and says it.
+            if (compat.Missing.Count > 0 && !_warnedGameUpdated)
+            {
+                _warnedGameUpdated = true;
+                sink.ShowGameUpdated(compat.Missing);
+            }
+            return;
+        }
         if (message is HelloMessage hello)
         {
             // "unsupported" means no singleplayer table: the main menu, or multiplayer. Forget the
@@ -338,9 +393,12 @@ public sealed class LiveMode(IAdviceSink sink)
 
         // The odds the player shot at, before the shot is counted. Not InPlay(): the new health of
         // a killing shot comes before it.
+        // A dealer that may have known the shell (see DealerMayKnowShell) didn't get lucky: he knew.
         string? luck = message is ShotMessage shot && !_waitForLoad && _tracker.IsReady && _tracker.State.Remaining > 0
+                && !(shot.Shooter == Side.Dealer && DealerMayKnowShell(_tracker.State.DoubleOrNothing))
             ? LuckFor(shot, _tracker.State.ChanceCurrentLive())
             : null;
+        WatchDealerKnowledge(message);
 
         _recap.OnAction(message);
         _tracker.Apply(message);

@@ -101,9 +101,12 @@ public static class InstallCommands
             Console.Error.WriteLine($"Couldn't uninstall: {e.Message}");
             return 1;
         }
-        GameFolderMemory.Forget();
         Console.WriteLine($"Removed the bridge from {installer.GameFolder}; the game's files are as they were.");
         RemoveAppFolder();
+        // Last: the remembered game folder and the session log. Only once the bridge is out, as the
+        // remembered folder is what finds a game outside Steam for another try.
+        if (AdvisorData.Remove()) Console.WriteLine($"Removed the advisor's data from {AdvisorData.Folder}.");
+        else Console.WriteLine($"Some files in {AdvisorData.Folder} are in use; delete that folder once the game is closed.");
         return 0;
     }
 

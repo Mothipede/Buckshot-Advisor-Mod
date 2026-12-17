@@ -186,6 +186,9 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
 
     public void PlayCue(SoundCue cue) => Send(OverlayMessage.ForCue(cue));
 
+    /// <summary>The list stays in the session log (the console sink); the pop-up just says it.</summary>
+    public void ShowGameUpdated(IReadOnlyList<string> missing) => Send(OverlayMessage.GameUpdated());
+
     /// <summary>
     /// Reopens an overlay that went away (not by Ctrl+Alt+Q) without waiting for the next update,
     /// showing what it showed before. Cheap when it's running; call it every second or two.

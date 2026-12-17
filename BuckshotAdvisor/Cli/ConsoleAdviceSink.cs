@@ -27,6 +27,9 @@ public sealed class ConsoleAdviceSink : IAdviceSink
     public void ShowCheat(bool on) =>
         ShowStatus(on ? "Cheat mode on: the advice now uses the real shell order." : "Cheat mode off: back to what you can see.");
 
+    public void ShowGameUpdated(IReadOnlyList<string> missing) =>
+        ShowStatus($"{AdviceText.GameUpdatedText} The game no longer has: {string.Join(", ", missing)}.");
+
     public void ShowStatus(string message)
     {
         lock (_gate)

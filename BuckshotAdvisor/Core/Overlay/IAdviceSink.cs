@@ -38,6 +38,13 @@ public interface IAdviceSink
 
     /// <summary>Plays one of the overlay's sounds; sinks without sound ignore it.</summary>
     void PlayCue(SoundCue cue) { }
+
+    /// <summary>
+    /// The game is newer than the mod: it lacks <paramref name="missing"/> (see
+    /// <see cref="Bridge.CompatMessage"/>). The overlay puts up its pop-up over the game until the
+    /// player acknowledges it; the console logs the list. Live mode calls it once per session.
+    /// </summary>
+    void ShowGameUpdated(IReadOnlyList<string> missing) { }
 }
 
 /// <summary>Sends to several sinks at once, e.g. the console and the overlay.</summary>
@@ -50,4 +57,5 @@ public sealed class MultiAdviceSink(params IAdviceSink[] sinks) : IAdviceSink
     public void ShowCheat(bool on) { foreach (var s in sinks) s.ShowCheat(on); }
     public void SetVolume(double volume) { foreach (var s in sinks) s.SetVolume(volume); }
     public void PlayCue(SoundCue cue) { foreach (var s in sinks) s.PlayCue(cue); }
+    public void ShowGameUpdated(IReadOnlyList<string> missing) { foreach (var s in sinks) s.ShowGameUpdated(missing); }
 }

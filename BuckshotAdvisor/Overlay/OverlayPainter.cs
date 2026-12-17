@@ -604,6 +604,49 @@ internal static class OverlayPainter
         });
     }
 
+    // ---- the game-updated pop-up (see GameUpdatedWindow) ----
+
+    private const float PopupWidth = 300, PopupButtonHeight = 22;
+
+    /// <summary>
+    /// The pop-up after a game update: the panel's title bar (with the version, no buttons), a red
+    /// "GAME UPDATED", what that means for the advice, and the Acknowledge button, lit while the
+    /// mouse is over it (<paramref name="hover"/>). <paramref name="button"/> is where the button is
+    /// on the bitmap, for the window's clicks.
+    /// </summary>
+    public static PanelImage PaintGameUpdated(float scale, bool hover, out RectangleF button)
+    {
+        var t = Theme;
+        using var fonts = new Fonts(t, scale);
+        float inner = InnerWidth(PopupWidth, t, scale);
+        string label = Caps(t, AdviceText.AcknowledgeLabel);
+        var hit = RectangleF.Empty;
+        var rows = new List<Row>
+        {
+            TextRow(Caps(t, AdviceText.GameUpdatedTitle), fonts.Head, t.Bad),
+            Spacer(4 * scale),
+            Paragraph(Shout(t, AdviceText.GameUpdatedText), fonts.Body, t.Text, inner),
+            Spacer(12 * scale),
+            // The button, centred, drawn like the title bar's buttons: lit (filled) under the mouse.
+            new(PopupButtonHeight * scale, (g, r) =>
+            {
+                float w = g.MeasureString(label, fonts.Body).Width + 24 * scale;
+                hit = new RectangleF(r.X + (r.Width - w) / 2, r.Y, w, r.Height);
+                using var path = Rounded(hit, 3 * scale);
+                using var fill = new SolidBrush(hover ? t.Text : t.ChargeOff);
+                using var edge = new Pen(t.Dim, 1 * scale);
+                using var text = new SolidBrush(hover ? t.Screen : t.Text);
+                using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                g.FillPath(fill, path);
+                g.DrawPath(edge, path);
+                g.DrawString(label, fonts.Body, text, hit, center);
+            }),
+        };
+        var image = Compose(rows, new PanelView(Locked: true), PopupWidth, t, scale); // draws the rows, so hit is set
+        button = hit;
+        return image;
+    }
+
     // ---- panel ----
 
     /// <summary>Lays out the title bar and rows on a transparent bitmap the size of the whole panel.</summary>
@@ -638,11 +681,14 @@ internal static class OverlayPainter
         return bmp;
     }
 
-    /// <summary>The box behind the content: frame (if the theme has one) and screen, at any size.</summary>
-    public static void DrawChrome(Graphics g, Size size, bool tab, float scale)
+    /// <summary>
+    /// The box behind the content: frame (if the theme has one) and screen, at any size. Without
+    /// <paramref name="screws"/> the frame has none: the game-updated pop-up, whose corners hide nothing.
+    /// </summary>
+    public static void DrawChrome(Graphics g, Size size, bool tab, float scale, bool screws = true)
     {
         var t = Theme;
-        if (t.HasFrame) DrawFrame(g, new RectangleF(0, 0, size.Width, size.Height), t, scale, screws: !tab);
+        if (t.HasFrame) DrawFrame(g, new RectangleF(0, 0, size.Width, size.Height), t, scale, screws: screws && !tab);
         DrawScreen(g, ScreenRect(size, tab, scale), t, scale);
     }
 
@@ -679,16 +725,26 @@ internal static class OverlayPainter
         return new RectangleF(inset, inset, Math.Max(0, size.Width - 2 * inset), Math.Max(0, size.Height - 2 * inset));
     }
 
-    /// <summary>"BUCKSHOT ADVISOR" on the left, the [i], [v]/[^] (expand) and [_] (minimize) buttons on the right.</summary>
+    /// <summary>
+    /// The version beside the panel's name (see <see cref="AdviceText.VersionLabel"/>): the overlay's
+    /// own build version, which is the advisor's (both get it from BuckshotAdvisor/Directory.Build.props).
+    /// </summary>
+    private static readonly string? VersionLabel = AdviceText.VersionLabel(typeof(OverlayPainter).Assembly.GetName().Version);
+
+    /// <summary>
+    /// "BUCKSHOT ADVISOR v1.2.1" on the left, the [i], [v]/[^] (expand) and [_] (minimize) buttons on
+    /// the right. The version is small, slanted and in lower case, whatever the theme.
+    /// </summary>
     private static void DrawTitleBar(Graphics g, PanelView view, int width, float x, float y, OverlayTheme t, float scale)
     {
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         using var dim = new SolidBrush(t.Dim);
         g.DrawString(Caps(t, "Buckshot advisor"), font, dim, x, y);
+        float after = g.MeasureString(Caps(t, "Buckshot advisor"), font).Width + 4 * scale;
+        if (VersionLabel != null) after += DrawVersion(g, VersionLabel, font, dim, x + after - 3 * scale, y, t, scale) + 2 * scale;
         if (t.IsRigged)
         {
-            // Cheat mode: a red tag after the name, boxed like a stamp.
-            float after = g.MeasureString(Caps(t, "Buckshot advisor"), font).Width + 4 * scale;
+            // Cheat mode: a red tag after the name (and the version), boxed like a stamp.
             using var tagFont = new Font(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
             var size = g.MeasureString("RIGGED", tagFont);
             var box = new RectangleF(x + after, y + 1 * scale, size.Width + 2 * scale, size.Height);
@@ -712,6 +768,29 @@ internal static class OverlayPainter
             g.DrawString(label, font, text, r, center);
         }
     }
+
+    /// <summary>
+    /// The version label at <paramref name="x"/>, on the title's baseline: smaller than the name and
+    /// slanted with a shear, like <see cref="ItalicParagraph"/> (VT323 has no italic face). Returns its width.
+    /// </summary>
+    private static float DrawVersion(Graphics g, string label, Font nameFont, Brush brush, float x, float y, OverlayTheme t, float scale)
+    {
+        const float Slant = 0.2f;
+        using var font = new Font(t.Font, 9 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        var size = g.MeasureString(label, font);
+        // Share the name's baseline: the smaller font sits lower by the difference in ascent.
+        float drop = Ascent(nameFont) - Ascent(font);
+        var saved = g.Transform;
+        g.TranslateTransform(x + Slant * size.Height, y + drop);
+        g.MultiplyTransform(new Matrix(1, 0, -Slant, 1, 0, 0));
+        g.DrawString(label, font, brush, 0, 0);
+        g.Transform = saved;
+        return size.Width;
+    }
+
+    /// <summary>How far below the top of a line of <paramref name="font"/> its baseline is, in pixels.</summary>
+    private static float Ascent(Font font) =>
+        font.Size * font.FontFamily.GetCellAscent(font.Style) / font.FontFamily.GetEmHeight(font.Style);
 
     /// <summary>A scuffed gun-metal box with a flathead screw in each corner, slots turned every which way.</summary>
     private static void DrawFrame(Graphics g, RectangleF r, OverlayTheme t, float scale, bool screws = true)

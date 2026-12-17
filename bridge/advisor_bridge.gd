@@ -24,6 +24,10 @@
 # It also sends the game's volume ({"type":"volume","level":0.8}, see _watch_volume), so the
 # overlay's few sounds are as loud as the game is, muted with it, with no slider of their own.
 #
+# And it checks that the game still has the scripts and fields it reads (see _check_game): after a
+# game update that renamed any of them it says {"type":"compat","missing":[...]}, and the advisor
+# warns the player that its advice may be off or blank.
+#
 # It draws nothing in the game. The only thing it reads back is the cheat switch above. The advice
 # shows in the advisor's own overlay window.
 #
@@ -34,7 +38,7 @@ extends Node
 const HOST := "127.0.0.1"
 const PORT := 47615
 const RETRY_SECONDS := 2.0
-const PROTOCOL_VERSION := 5     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"
+const PROTOCOL_VERSION := 6     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -71,6 +75,30 @@ var _volume_resend_in := 0.0
 var _cheat := false
 var _cheat_order = null       # the shell order last sent, so it is only sent when it changes
 
+# ---- game compatibility (see _check_game; the advisor's side: CompatMessage in BridgeMessages.cs) ----
+# Every game script the bridge finds by path, and the fields it can't do without: the ones the
+# advice is built from (health, shells, items, cuffs, saw, whose turn) and the ones that say who
+# shot and what was used. The walkthrough's many smaller reads are left out: if one of those goes,
+# a status line is missed, not the advice. Checked against the game's own scripts (RoundManager.gd
+# and the rest); a game update that renames any of these makes the bridge partly blind.
+const REQUIRED_SCRIPTS := [
+	"res://scripts/RoundManager.gd", "res://scripts/ShellSpawner.gd", "res://scripts/ItemManager.gd",
+	"res://scripts/ItemInteraction.gd", "res://scripts/DealerIntelligence.gd", "res://scripts/ShotgunShooting.gd",
+	"res://scripts/BurnerPhone.gd", "res://scripts/ShellExamine.gd", "res://scripts/MenuManager.gd",
+]
+# Fields per node, keyed by the name the "missing" list uses (see _check_fields).
+const REQUIRED_FIELDS := {
+	"RoundManager": ["health_player", "health_opponent", "roundArray", "currentRound", "shellSpawner",
+		"itemManager", "dealerAI", "playerCuffed", "dealerCuffed", "barrelSawedOff",
+		"currentShotgunDamage", "deskUI_shotgun", "endless", "playerData"],
+	"ShellSpawner": ["sequenceArray"],
+	"ItemManager": ["itemSpawnParent", "interaction"],
+	"ItemInteraction": ["animator_playerHands", "shellEject_player", "stealing"],
+	"DealerIntelligence": ["animator_shotgun", "shellEject_dealer"],
+	"RoundClass": ["amountLive", "amountBlank", "startingHealth"],
+}
+var _missing: Array[String] = []  # what the game lacks, "RoundManager.gd" / "RoundManager.health_player"
+
 # ---- game nodes (found at runtime by script path) ----
 var _rm: Node            # RoundManager: HP, cuffs, saw, rounds, the desk UI
 var _spawner: Node       # ShellSpawner: sequenceArray, read for its SIZE only
@@ -84,6 +112,10 @@ var _mode := ""
 
 # ---- what we saw last frame ----
 var _shell_count := 0
+# ShellSpawner.sequenceArray of the last load. Every load gets a new array (ShellSpawner.SpawnShells
+# assigns a fresh one), while shots, beers and inverters change it in place: so a new array is a new
+# load, even when it holds no more shells than the last one had left (see _watch_shells).
+var _load_shells = null
 var _on_table := {}           # item node -> [side, item]
 var _inventory := {}          # "Player"/"Dealer" -> { item: count }
 var _last_state := ""
@@ -139,6 +171,7 @@ var _waiver_name := ""        # the name last sent from the waiver machine (see 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # keep the connection alive on the pause menu
+	_check_scripts()  # at start-up, at the menu: the fields are checked once a table is found
 
 
 func _process(delta: float) -> void:
@@ -166,6 +199,8 @@ func _update_connection(delta: float) -> void:
 				_queue(line)
 			if _phase != "":
 				_queue(_phase_line())  # after the replay, so the walkthrough has the last word
+			if not _missing.is_empty():
+				_queue(_compat_line())  # every connection: the advisor may have started after the game
 			_last_state = ""        # resend the current table and turn too
 			_picks = ""
 			_waiver_name = ""       # and the name on the waiver, if one is being typed
@@ -333,7 +368,9 @@ func _update_game_nodes(delta: float) -> void:
 	if hands is AnimationPlayer and not hands.animation_started.is_connected(_on_player_hands_animation):
 		hands.animation_started.connect(_on_player_hands_animation)
 
+	_check_fields()
 	_shell_count = _sequence_size()
+	_load_shells = _sequence()  # shells already in the gun when we arrive aren't a new load
 	_read_table()
 	_last_state = ""
 	_desk_visible = false
@@ -414,8 +451,15 @@ func _watch_shells() -> void:
 		_watch_state()  # the new HP first, so the advisor knows whether anyone is left to take a turn
 		_send_shot(true)
 
+	# A new load: a new shell array with shells in it. The game empties the gun first (a new, empty
+	# array at the start of ShellSpawner.MainShellRoutine), but a round won with shells left keeps
+	# them until then, so the count alone could miss a load of no more shells than were left.
+	# A count that grows covers a game that refills the same array instead.
+	var sequence = _sequence()
 	var count := _sequence_size()
-	if count > _shell_count:
+	var new_array: bool = count > 0 and not is_same(sequence, _load_shells)
+	if new_array or count > _shell_count:
+		_load_shells = sequence
 		_send_load()
 	elif count == _shell_count - 1:
 		_shell_left()
@@ -452,6 +496,10 @@ func _send_load() -> void:
 	_pending_shot = {}
 	_beer_by = ""
 	_desk_since_load = false
+	# The load starts the advisor from a clean slate (KnowledgeTracker.Load), which knows nothing of
+	# cuffs or a sawn-off barrel carried over from the last load: send the whole table again right
+	# after it (_observe runs _watch_state after _watch_shells, in this same frame).
+	_last_state = ""
 	_send({
 		"type": "load", "live": int(current.get("amountLive")), "blank": int(current.get("amountBlank")),
 		"playerHp": _hp("Player"), "dealerHp": _hp("Dealer"), "maxHp": _max_hp(),
@@ -1011,3 +1059,48 @@ func _max_hp() -> int:
 	if rounds is Array and rounds.size() > 0 and rounds[0] != null:
 		return int(rounds[0].get("startingHealth"))
 	return max(_hp("Player"), _hp("Dealer"))
+
+
+# --- game compatibility (see REQUIRED_SCRIPTS / REQUIRED_FIELDS) ------------------------------------
+
+# At start-up: every script the bridge looks for is still in the game.
+func _check_scripts() -> void:
+	for path in REQUIRED_SCRIPTS:
+		if not ResourceLoader.exists(path):
+			_note_missing(path.get_file())
+
+
+# Once per table: the fields the bridge reads are still on the game's nodes. A node the game no
+# longer has counts as missing as a whole ("ItemManager"), its fields aren't checked.
+func _check_fields() -> void:
+	var items := _node(_rm.get("itemManager"))
+	var rounds = _rm.get("roundArray")
+	var nodes := {
+		"RoundManager": _rm, "ShellSpawner": _node(_rm.get("shellSpawner")), "ItemManager": items,
+		"ItemInteraction": _node(items.get("interaction")) if items else null,
+		"DealerIntelligence": _node(_rm.get("dealerAI")),
+		# RoundClass is a Resource, not a Node: the first round's settings.
+		"RoundClass": rounds[0] if rounds is Array and rounds.size() > 0 and rounds[0] is Object else null,
+	}
+	for name in REQUIRED_FIELDS:
+		var object = nodes[name]
+		if object == null:
+			_note_missing(name)
+			continue
+		for field in REQUIRED_FIELDS[name]:
+			if not (field in object):
+				_note_missing(name + "." + field)
+
+
+# Adds one missing thing and tells the advisor the whole list so far (and every new connection, see
+# _update_connection). Each is listed once, however many tables are found.
+func _note_missing(what: String) -> void:
+	if _missing.has(what):
+		return
+	_missing.append(what)
+	if _was_connected:
+		_queue(_compat_line())
+
+
+func _compat_line() -> String:
+	return JSON.stringify({"type": "compat", "missing": _missing})

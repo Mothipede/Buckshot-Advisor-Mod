@@ -48,6 +48,26 @@ public class OverlayTests
         Assert.Equal(OverlayMessage.QuitType, OverlayMessage.TryParse(OverlayMessage.Quit().ToLine())!.Type);
     }
 
+    [Fact]
+    public void TheGameUpdatedLineRoundTrips() =>
+        Assert.Equal(OverlayMessage.GameUpdatedType, OverlayMessage.TryParse(OverlayMessage.GameUpdated().ToLine())!.Type);
+
+    [Theory]
+    [InlineData(1, 2, 1, "v1.2.1")]
+    [InlineData(1, 3, 0, "v1.3.0")]
+    [InlineData(2, 0, -1, "v2.0.0")]  // a two-part version
+    [InlineData(0, 0, 0, null)]       // a development build (build-release.ps1 without -Version)
+    public void TheVersionIsShortAndLowerCase(int major, int minor, int patch, string? label) =>
+        Assert.Equal(label, AdviceText.VersionLabel(patch < 0 ? new Version(major, minor) : new Version(major, minor, patch, 0)));
+
+    [Fact]
+    public void ThisBuildHasAVersionToShow() =>
+        // From BuckshotAdvisor/Directory.Build.props, shared by the advisor and the overlay.
+        Assert.Matches(@"^v\d+\.\d+\.\d+$", AdviceText.VersionLabel(typeof(AdviceText).Assembly.GetName().Version));
+
+    [Fact]
+    public void NoVersionNoLabel() => Assert.Null(AdviceText.VersionLabel(null));
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

@@ -34,6 +34,7 @@ public enum MedicineResult { Healed, Hurt }
 [JsonDerivedType(typeof(PicksMessage), "picks")]
 [JsonDerivedType(typeof(CheatMessage), "cheat")]
 [JsonDerivedType(typeof(ShellsMessage), "shells")]
+[JsonDerivedType(typeof(CompatMessage), "compat")]
 public abstract record BridgeMessage;
 
 /// <summary>
@@ -141,6 +142,15 @@ public sealed record ShellsMessage(List<Shell> Order) : BridgeMessage;
 /// connects and whenever the player changes it, so the overlay's sounds follow the game's volume.
 /// </summary>
 public sealed record VolumeMessage(double Level) : BridgeMessage;
+
+/// <summary>
+/// What the game lacks of the scripts and fields the bridge reads (advisor_bridge.gd's
+/// REQUIRED_SCRIPTS and REQUIRED_FIELDS), e.g. "BurnerPhone.gd" or "RoundManager.health_player":
+/// a game update renamed or removed them, so the advice may be off or missing. Sent only when
+/// something is missing, again with the longer list whenever more is found, and on every new
+/// connection. From protocol 6.
+/// </summary>
+public sealed record CompatMessage(List<string> Missing) : BridgeMessage;
 
 /// <summary>Reads and writes bridge messages as single JSON lines.</summary>
 public static class BridgeJson

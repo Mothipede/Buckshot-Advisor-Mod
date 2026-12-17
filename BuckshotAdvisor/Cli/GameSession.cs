@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using BuckshotAdvisor.Core.Bridge;
 using BuckshotAdvisor.Core.Overlay;
+using BuckshotAdvisor.Installer;
 
 namespace BuckshotAdvisor.Cli;
 
@@ -110,9 +111,9 @@ public static class GameSession
         Native.HideConsole();
         try
         {
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BuckshotAdvisor");
-            Directory.CreateDirectory(dir);
-            var writer = new StreamWriter(Path.Combine(dir, "session.log"), append: false) { AutoFlush = true };
+            // In the advisor's data folder, which uninstalling deletes (see AdvisorData).
+            Directory.CreateDirectory(AdvisorData.Folder);
+            var writer = new StreamWriter(AdvisorData.SessionLogPath, append: false) { AutoFlush = true };
             Console.SetOut(writer);
             Console.SetError(writer);
             return writer;
