@@ -85,8 +85,13 @@ public sealed class Solver
     /// </summary>
     public void Stop() => _stopped = true;
 
-    /// <summary>Rates every legal move for the side whose turn it is, best first for that side.</summary>
-    public List<MoveValue> Analyze(GameState state, int timeBudgetMs = 1500)
+    /// <summary>
+    /// Rates every legal move for the side whose turn it is, best first for that side. With
+    /// <paramref name="depth"/> it searches exactly that many shots ahead, however long it takes, and
+    /// ignores the budget: the same search, step for step, as an earlier one that reached that depth,
+    /// so it gives the same numbers (see <see cref="Explainer"/>).
+    /// </summary>
+    public List<MoveValue> Analyze(GameState state, int timeBudgetMs = 1500, int depth = 0)
     {
         state.Normalize();
         // Nothing to decide with an empty gun (the reload comes next) or once someone is dead.
@@ -104,10 +109,11 @@ public sealed class Solver
         DepthReached = 0;
         Exact = false;
 
-        for (int depth = 1; depth <= Math.Max(1, state.Remaining); depth++)
+        int deepest = depth > 0 ? Math.Min(depth, state.Remaining) : state.Remaining;
+        for (int d = 1; d <= Math.Max(1, deepest); d++)
         {
-            // Always finish depth 1 so there's an answer, then respect the budget.
-            _mustFinish = depth == 1;
+            // Always finish depth 1 so there's an answer, then respect the budget (unless a depth was asked for).
+            _mustFinish = d == 1 || depth > 0;
             _hitHorizon = false;
             try
             {
@@ -115,19 +121,19 @@ public sealed class Solver
                 // At the root every move gets a number, forced ones too, so the player can see what
                 // skipping the advised item would cost. Inside the tree the shortcut keeps search fast.
                 foreach (var m in LegalMoves(state, forceObvious: false))
-                    result.Add(new MoveValue(m, ExpectedValue(state, m, depth)));
+                    result.Add(new MoveValue(m, ExpectedValue(state, m, d)));
                 bool maximise = state.Turn == Side.Player;
                 result.Sort((a, b) => maximise ? b.WinChance.CompareTo(a.WinChance) : a.WinChance.CompareTo(b.WinChance));
                 best = maximise ? PreferPressOnNearTies(state, result) : result;
                 if (SmokingIsFree(state)) SmokeFirst(best);
-                DepthReached = depth;
+                DepthReached = d;
                 Exact = !_hitHorizon;
             }
             catch (OperationCanceledException)
             {
                 break;
             }
-            if (Exact || _stopped || _clock.ElapsedMilliseconds > _budgetMs) break;
+            if (Exact || _stopped || (depth == 0 && _clock.ElapsedMilliseconds > _budgetMs)) break;
         }
         return best ?? [];
     }
@@ -219,12 +225,19 @@ public sealed class Solver
     /// call, e.g. to explain a move by valuing each of its outcomes. Call it with states reached from the
     /// analysed one; the value is exact when <see cref="Exact"/> was.
     /// </summary>
-    public double ValueOf(GameState s)
+    public double ValueOf(GameState s) => ValueOf(s, Math.Max(1, DepthReached));
+
+    /// <summary>
+    /// Like <see cref="ValueOf(GameState)"/>, <paramref name="shotsLeft"/> shots ahead: one less than
+    /// the analysed position's depth for the outcome of a shot, the same for the outcome of an item,
+    /// as the search itself valued it.
+    /// </summary>
+    public double ValueOf(GameState s, int shotsLeft)
     {
         s.Normalize();
         bool saveFinish = _mustFinish, saveHit = _hitHorizon;
         _mustFinish = true;
-        try { return Value(s, Math.Max(1, DepthReached)); }
+        try { return Value(s, shotsLeft); }
         finally { _mustFinish = saveFinish; _hitHorizon = saveHit; }
     }
 

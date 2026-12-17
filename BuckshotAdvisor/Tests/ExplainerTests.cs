@@ -106,4 +106,33 @@ public class ExplainerTests
         Assert.Equal(ranked.Take(3).Select(m => m.Move), top.Select(e => e.Move));
         Assert.All(top, e => Assert.Equal("Dealer holds Handcuffs: the odds assume he uses them at his best.", e.Lines[^1]));
     }
+
+    /// <summary>
+    /// A big position the search can't finish in its time: the reasons, worked out from one search
+    /// to the advice's own depth, add up to the win chance each move shows, short searches or not.
+    /// (Each outcome searched on its own used to read 82% under a move the panel rated 59%.)
+    /// </summary>
+    [Theory]
+    [InlineData(50)]
+    [InlineData(300)]
+    public void ReasonsFromTheAdvicesDepthAddUpToTheAdvice(int budgetMs)
+    {
+        var state = new GameState
+        {
+            Live = 4, Blank = 3, Known = [0, 0, ShellKnowledge.Live, 0, 0, 0, 0], PlayerHp = 2, DealerHp = 5, MaxHp = 5,
+            PlayerItems = [1, 1, 1, 0, 2, 1, 0, 1, 1], DealerItems = [1, 2, 1, 2, 1, 1, 0, 0, 0], ItemsPerBox = 3,
+        };
+        var solver = new Solver();
+        var ranked = Recommender.Rank(state, solver.Analyze(state.Clone(), budgetMs));
+        Assert.False(solver.Exact);
+
+        var why = Explainer.ExplainTop(state, ranked, 3, solver.DepthReached);
+        Assert.Equal(3, why.Count);
+        for (int i = 0; i < why.Count; i++)
+        {
+            Assert.Equal(ranked[i].Move, why[i].Move);
+            Assert.Equal(ranked[i].WinChance, why[i].WinChance, 6);
+            Assert.Equal(1, why[i].Branches.Sum(b => b.Probability), 9);
+        }
+    }
 }

@@ -61,7 +61,7 @@ public static class BrainWarmUp
             _ = OverlayMessage.ForAdvice(advice).ToLine();
             var ranked = Recommender.Rank(state, moves);
             var shown = ranked.Take(Advice.MaxOptions).ToArray();
-            var why = MoveExplanation.From(Explainer.ExplainTop(state, new Solver(), shown, shown.Length, ExplainBudgetMs), state.Turn, advice.Labels);
+            var why = MoveExplanation.From(Explainer.ExplainTop(state, shown, shown.Length, solver.DepthReached), state.Turn, advice.Labels);
             _ = OverlayMessage.ForExplanations(why).ToLine();
 
             // The dealer's turn card.
