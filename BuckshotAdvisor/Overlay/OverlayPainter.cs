@@ -87,7 +87,7 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
 /// </summary>
 internal static class OverlayPainter
 {
-    private const float PanelWidth = 330, InfoWidth = 400, FrameInset = 10, TabInset = 5, Padding = 12, TitleHeight = 20, ButtonSize = 16;
+    private const float PanelWidth = 352, InfoWidth = 400, FrameInset = 10, TabInset = 5, Padding = 12, TitleHeight = 20, ButtonSize = 16;
 
     /// <summary>The theme used when none is passed. Set once at start-up.</summary>
     public static OverlayTheme Theme { get; set; } = OverlayTheme.Roulette;
@@ -1420,25 +1420,26 @@ internal static class OverlayPainter
     /// </summary>
     private static void DrawSpeaker(Graphics g, RectangleF r, Color color, bool muted, float scale)
     {
-        float s = r.Width, x = r.X + s * 0.2f, cy = r.Y + s / 2 + 0.5f * scale;
+        float s = r.Width, x = r.X + s * 0.18f, cy = r.Y + s / 2;
         using var ink = new SolidBrush(color);
+        float mouth = x + s * 0.32f; // where the cone opens
         PointF[] body =
         [
-            new(x, cy - s * 0.1f), new(x + s * 0.14f, cy - s * 0.1f), new(x + s * 0.33f, cy - s * 0.26f),
-            new(x + s * 0.33f, cy + s * 0.26f), new(x + s * 0.14f, cy + s * 0.1f), new(x, cy + s * 0.1f),
+            new(x, cy - s * 0.1f), new(x + s * 0.13f, cy - s * 0.1f), new(mouth, cy - s * 0.25f),
+            new(mouth, cy + s * 0.25f), new(x + s * 0.13f, cy + s * 0.1f), new(x, cy + s * 0.1f),
         ];
         g.FillPolygon(ink, body);
         using var pen = new Pen(color, 1.1f * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        float wx = x + s * 0.42f;
         if (muted)
         {
-            float d = s * 0.13f, mx = wx + d + 0.5f * scale;
+            float d = s * 0.11f, mx = mouth + s * 0.2f;
             g.DrawLine(pen, mx - d, cy - d, mx + d, cy + d);
             g.DrawLine(pen, mx - d, cy + d, mx + d, cy - d);
             return;
         }
-        g.DrawArc(pen, wx - s * 0.1f, cy - s * 0.12f, s * 0.2f, s * 0.24f, -60, 120);
-        g.DrawArc(pen, wx - s * 0.12f, cy - s * 0.24f, s * 0.36f, s * 0.48f, -55, 110);
+        // Two sound waves: arcs round the cone's mouth, a small one and a wider one.
+        foreach (float radius in new[] { s * 0.15f, s * 0.29f })
+            g.DrawArc(pen, mouth - radius, cy - radius, 2 * radius, 2 * radius, -45, 90);
     }
 
     /// <summary>
