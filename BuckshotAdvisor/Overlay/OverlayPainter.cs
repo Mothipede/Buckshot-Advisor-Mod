@@ -1647,13 +1647,13 @@ internal static class OverlayPainter
     }
 
     /// <summary>
-    /// GOD: huge, centred, red, in full bloom: wide soft halos stacked under heavy letters, far
+    /// GOD: big, centred, red, in full bloom: wide soft halos stacked under heavy letters, far
     /// past the headline's glow. Whatever the theme.
     /// </summary>
     private static Row GodRow(OverlayTheme t, float scale)
     {
-        float size = 64 * t.FontScale * scale, h;
-        using (var font = new Font(t.Font, size, FontStyle.Regular, GraphicsUnit.Pixel)) h = font.GetHeight(96f) + 16 * scale;
+        float size = 46 * t.FontScale * scale, h;
+        using (var font = new Font(t.Font, size, FontStyle.Regular, GraphicsUnit.Pixel)) h = font.GetHeight(96f) * 0.8f; // VT323's line has room to spare above and below
         var family = t.Font;
         return new(h, (g, r) =>
         {
