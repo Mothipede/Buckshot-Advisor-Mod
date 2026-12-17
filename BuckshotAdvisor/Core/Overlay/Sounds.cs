@@ -5,7 +5,7 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// <summary>The overlay's few sounds (see <see cref="Sounds"/>).</summary>
 public enum SoundCue
 {
-    /// <summary>A screw turns a notch: a low ratchet (one of two, at random).</summary>
+    /// <summary>A screw turns a notch: a metal scrape or a thread grind (one of two, at random).</summary>
     ScrewTurn,
     /// <summary>A screw comes out: a thick, dull pop.</summary>
     ScrewOut,
