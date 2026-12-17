@@ -118,6 +118,38 @@ public sealed class AutostartTests : IDisposable
         }
     }
 
+    // Same class as above for the same reason. The game folder given has no game in it, as when the
+    // game was moved or uninstalled before the advisor.
+    [Fact]
+    public void UninstallWithTheGameGoneStillRemovesAppAndData()
+    {
+        string savedData = AdvisorData.Folder, savedMemory = GameFolderMemory.FilePath, savedApp = AppFolder.DefaultPath;
+        string home = Directory.CreateTempSubdirectory("advisor-home-").FullName;
+        AdvisorData.Folder = Path.Combine(home, "BuckshotAdvisor");
+        GameFolderMemory.FilePath = Path.Combine(AdvisorData.Folder, "game-folder.txt");
+        AppFolder.DefaultPath = Path.Combine(home, "Programs", "Buckshot Advisor"); // never the real one
+        try
+        {
+            Directory.CreateDirectory(AppFolder.DefaultPath);
+            File.WriteAllText(Path.Combine(AppFolder.DefaultPath, "BuckshotAdvisor.dll"), "the app");
+            GameFolderMemory.Save(_game);
+            File.WriteAllText(AdvisorData.SessionLogPath, "a session's status lines");
+            string noGame = Directory.CreateDirectory(Path.Combine(home, "empty")).FullName;
+
+            Assert.Equal(1, Cli.InstallCommands.Uninstall(noGame)); // the bridge couldn't be reached
+
+            Assert.False(Directory.Exists(AppFolder.DefaultPath));
+            Assert.False(Directory.Exists(AdvisorData.Folder));
+        }
+        finally
+        {
+            AdvisorData.Folder = savedData;
+            GameFolderMemory.FilePath = savedMemory;
+            AppFolder.DefaultPath = savedApp;
+            Directory.Delete(home, recursive: true);
+        }
+    }
+
     [Fact]
     public void RemovingDataThatIsNotThereIsFine()
     {

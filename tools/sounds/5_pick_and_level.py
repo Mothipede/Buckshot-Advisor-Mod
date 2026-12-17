@@ -15,8 +15,8 @@ picks=[ # slot, source, level
  ('08_put-back','round-2/put-back_D_reverse-clang',0.124),
  ('09_button-1','button_A_dry-tick',0.28),
  ('10_button-2','round-2/button_F_single-tick-tight',0.35),
- ('11_lucky','round-3/lucky_G_higher-buzzer',0.15),
- ('12_unlucky','round-2/unlucky_D_wrong-buzzer',0.17),
+ ('11_lucky','round-3/lucky_G_higher-buzzer',0.1425),
+ ('12_unlucky','round-2/unlucky_D_wrong-buzzer',0.1615),
  ('13_god','round-2/god_A_sub-drone',0.70),
 ]
 SR=44100; track=array.array('h')

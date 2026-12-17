@@ -91,7 +91,16 @@ public static class InstallCommands
     public static int Uninstall(string? gamePath)
     {
         var installer = Locate(gamePath);
-        if (installer == null) return 1;
+        if (installer == null)
+        {
+            // No game to take the bridge out of (it was moved or uninstalled first). Still remove our
+            // own app folder and data, so a portable install doesn't stay behind; 1 as the bridge
+            // itself wasn't touched.
+            Console.WriteLine("The game wasn't found, so the bridge couldn't be removed from it.");
+            RemoveAppFolder();
+            RemoveData();
+            return 1;
+        }
         try
         {
             installer.Uninstall();
@@ -105,9 +114,15 @@ public static class InstallCommands
         RemoveAppFolder();
         // Last: the remembered game folder and the session log. Only once the bridge is out, as the
         // remembered folder is what finds a game outside Steam for another try.
+        RemoveData();
+        return 0;
+    }
+
+    /// <summary>Deletes %LocalAppData%\BuckshotAdvisor (see <see cref="AdvisorData"/>), or says what's in use.</summary>
+    private static void RemoveData()
+    {
         if (AdvisorData.Remove()) Console.WriteLine($"Removed the advisor's data from {AdvisorData.Folder}.");
         else Console.WriteLine($"Some files in {AdvisorData.Folder} are in use; delete that folder once the game is closed.");
-        return 0;
     }
 
     /// <summary>Deletes the app folder `install` copied; the Windows installer's own is left to its uninstaller.</summary>

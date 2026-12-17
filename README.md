@@ -41,7 +41,7 @@ with the reasons.
 | **Recap** | At the end of a match: how often you followed the advice, and the lucky and unlucky shots for you and the dealer. |
 | **Detailed stats** | A button under the recap opens a window in the middle of the screen: your win chance through the match as a heart-monitor trace (its highest and lowest points marked), and a line per move saying whether you followed the advice, any luck, and how far your chance moved. Point at a spot on the trace for that move's whole advice and win chance. The table is wide enough for the longest advice, and repeated luck reads "Dealer lucky x3". Moves played with blind mode on are ticked in the table and shaded on the trace. A long match's table scrolls with the wheel, and a Taller button at the bottom gives it more room. Drag the window anywhere; its own [_] button shrinks it to a small tab like the panel's. The same button, now reading Hide detailed stats, closes it. Only the match just played: nothing is saved. |
 | **Game updates** | If a game update changes what the mod reads, a pop-up over the game says the advice may be off or blank until the mod is updated. **Acknowledge** closes it. |
-| **Mod updates** | At start-up the overlay asks GitHub once for the newest release. A small check after the version means you're up to date; an amber arrow means a newer version is out, and a pop-up says so once per launch (**Get it** opens the releases page, **Later** closes it). It never shows at the same time as the game-update pop-up: if both are due, this one comes first and the game warning follows once it's closed, and says nothing if you're offline. |
+| **Mod updates** | At start-up the overlay asks GitHub once for the newest release. A small check after the version means you're up to date; an amber arrow means a newer version is out, and a pop-up says so once per launch (**Get it** opens the releases page, **Later** closes it). It never shows at the same time as the game-update pop-up: if both are due, this one comes first and the game warning follows once it's closed. The check says nothing if you're offline. |
 | **Results** | In simulated matches, following the advice wins 96.7 % of normal matches and 80 % of double or nothing runs. See [How well it plays](#how-well-it-plays). |
 
 The overlay looks like a defibrillator screen in a gun-metal box: green phosphor text, scanlines,
@@ -51,7 +51,7 @@ isn't in front, and scrolls with the mouse wheel when it's taller than your scre
 
 It has a few quiet sounds (buttons, a blip when a pop-up comes up, lucky and unlucky shots, and a couple of surprises), also made
 in code, with no recorded samples (see `tools/sounds`). They follow the game's own volume: turn the game down or mute it and
-they go with it. There's no separate slider.
+they go with it. There's no separate slider (the speaker button mutes them).
 
 ## Install
 
@@ -76,7 +76,7 @@ says what changed. If the game is open, it changes nothing and asks you to close
 **Uninstall:** Windows Settings > Apps > Installed apps > *Buckshot Advisor* > Uninstall. The mod's
 files and its lines in `override.cfg` are taken out of the game folder (anything else added to that
 file since, such as another mod's lines, stays), and the app and its data (`%LocalAppData%\BuckshotAdvisor`,
-with the session log and the overlay's corner) are deleted, so nothing is left behind. (Verifying the game files in Steam does **not** remove the mod.)
+with the session log, the remembered game folder, the overlay's corner and the mute setting) are deleted, so nothing is left behind. (Verifying the game files in Steam does **not** remove the mod.)
 
 **No installer?** Download `BuckshotAdvisor-portable.zip`, unzip it and double-click
 `BuckshotAdvisor.exe`. It installs to `%LocalAppData%\Programs\Buckshot Advisor`; run it again to
@@ -104,10 +104,10 @@ with, the community mod loaders that patch the game's exe.
 | `Ctrl+Alt+Q` | Close the advisor until the game's next start |
 | **Speaker** | Mute every sound of the mod but the GOD hum; press again to bring them back (it stays as you left it next time) |
 | **i** | How the numbers work, and why each move scores what it does (press again to close) |
-| **Eye** | Blind mode: hides the moves (best move, the dealer's likely move, the other moves and their reasons) and keeps your chance to win, the shell counts and the next-shell %. The eye gets a stripe through it and **v** is dulled and can't be clicked until you press the eye again |
+| **Eye** | Blind mode: hides the moves (best move, the dealer's likely move, the other moves and their reasons) and keeps your chance to win, the shell counts and the next-shell %. The eye gets a stripe through it and **v** is dulled and can't be clicked until you press the eye again (**v** is also dulled when no advice is up, and at the recap) |
 | **v** / **^** | Expand: charges, shell counts and the other moves; collapse again |
 | **_** | Shrink to a small tab; click the tab to bring it back |
-| Mouse wheel | Scroll a view that's taller than the screen |
+| Mouse wheel | Scroll a view that's taller than the screen, or drag the scroll bar |
 
 ## How it works
 
