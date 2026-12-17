@@ -20,5 +20,4 @@ The levels are baked into the files. In the game they also play at the game's ow
 `7_popup_blip.py` writes the pop-up blip prototypes, already levelled, and a preview of each one
 followed by the button tick (`python3 7_popup_blip.py out/ ../../BuckshotAdvisor/Sounds/button-1.wav`).
 A second round in `round-2/` takes the low pager (D) much deeper, and a third in `round-3/` plays those twice ("duh-dun"). Round 4 (`round-4/`) makes the second hit higher, gliding up
-("duh, din"), and round 5 (`round-5/`) makes its fourth (A) grittier in three steps. The middle
-one (A2) is `popup.wav`.
+("duh, din"); its fourth (A) is `popup.wav`. Round 6 (`round-6/`) gives that one a rolling-R growl.
