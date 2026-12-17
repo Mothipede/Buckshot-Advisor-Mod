@@ -27,6 +27,15 @@ public class OverlayTests
     public void EachShellOnThePanelIsNamedInItsHoverBox(ShellKnowledge kind, string tip) =>
         Assert.Equal(tip, AdviceText.ShellTip(kind));
 
+    [Fact]
+    public void HealthAndWinMeterHoverBoxesGiveTheExactValues()
+    {
+        Assert.Equal("Health 3/4", AdviceText.HealthTip(3, 4));
+        Assert.Equal("Win chance 90.07%", AdviceText.ExactChanceTip(0.90071));
+        Assert.Equal("Win chance 100.00%", AdviceText.ExactChanceTip(1));
+        Assert.Equal("Win chance 0.50%", AdviceText.ExactChanceTip(0.005));
+    }
+
     private const string Example = """
         { "live": 2, "blank": 2, "known": ["Unknown", "Unknown", "Blank", "Unknown"],
           "playerHp": 2, "dealerHp": 3, "maxHp": 4,

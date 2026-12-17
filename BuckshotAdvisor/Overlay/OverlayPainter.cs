@@ -49,8 +49,11 @@ internal readonly record struct BoltSpot(RectangleF Box, bool LastCharge);
 /// <summary>Where a tab's "click to open" goes, and its font size in pixels.</summary>
 internal sealed record TabHint(string Text, PointF At, float FontPx);
 
-/// <summary>One shell on the panel, where it is on the content bitmap, for the hover box that names it.</summary>
-internal readonly record struct ShellSpot(RectangleF Box, ShellKnowledge Kind);
+/// <summary>
+/// A spot on the panel with a hover box: where it is on the content bitmap, the box's text, and
+/// the colour of the dot before it (none for no dot). The shells, the health and the win meter.
+/// </summary>
+internal readonly record struct HoverSpot(RectangleF Box, string Text, Color? Dot = null);
 
 /// <summary>
 /// One painted panel: the size it wants and its content (title bar and rows) on a transparent
@@ -70,8 +73,8 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     public RectangleF[] StatsButtons { get; init; } = [];
     /// <summary>A tab's "click to open", left off <see cref="Content"/>: drawn each frame by <see cref="OverlayPainter.DrawTabHint"/>, pulsing.</summary>
     public TabHint? Hint { get; init; }
-    /// <summary>The shells in the advice, where they are on <see cref="Content"/>.</summary>
-    public IReadOnlyList<ShellSpot> Shells { get; init; } = [];
+    /// <summary>The spots with hover boxes (shells, health, win meter), where they are on <see cref="Content"/>.</summary>
+    public IReadOnlyList<HoverSpot> Tips { get; init; } = [];
     public void Dispose() => Content.Dispose();
 }
 
@@ -139,9 +142,9 @@ internal static class OverlayPainter
         float inner = InnerWidth(PanelWidth, t, scale);
         var rows = new List<Row>();
         var bolts = new List<BoltSpot>();
-        var shells = new List<ShellSpot>();
+        var tips = new List<HoverSpot>();
 
-        if (c.MaxHp > 0) { rows.Add(ChargeRow(c, t, fonts, scale, bolts)); rows.Add(Divider(t, scale)); }
+        if (c.MaxHp > 0) { rows.Add(ChargeRow(c, t, fonts, scale, bolts, tips)); rows.Add(Divider(t, scale)); }
 
         // The move is the one bold thing on the panel. On the dealer's turn the colour marks it as theirs.
         // Blind: whose turn it is instead of the move (yours or the dealer's likely one).
@@ -160,13 +163,13 @@ internal static class OverlayPainter
         if (c.WinChance is { } win)
         {
             rows.Add(WinRow(c, t, fonts, scale));
-            rows.Add(MeterRow(win, ColorOf(c.Outlook, t), t, scale));
+            rows.Add(MeterRow(win, ColorOf(c.Outlook, t), t, scale, tips));
         }
 
-        if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, t, fonts, scale, shells));
+        if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, t, fonts, scale, tips));
         if (c.DealerPlaying || view.Blind) rows.Add(TextRow(c.CountLine, fonts.Body, t.Text));
         rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
-        if (!view.Expanded) return WithShells(Compose(rows, view, PanelWidth, t, scale, bolts), shells);
+        if (!view.Expanded) return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
 
         rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim));
         if (c.Alternatives.Count > 0)
@@ -175,11 +178,11 @@ internal static class OverlayPainter
             rows.Add(TextRow(Caps(t, c.AlternativesHeading) + ":", fonts.Small, t.Dim));
             rows.AddRange(c.Alternatives.Select(alt => WrappedSplitRow(alt.Move, alt.WinPercent + " win", fonts.Body, t.Dim, t.Text, inner)));
         }
-        return WithShells(Compose(rows, view, PanelWidth, t, scale, bolts), shells);
+        return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
     }
 
-    private static PanelImage WithShells(PanelImage image, List<ShellSpot> shells) =>
-        shells.Count == 0 ? image : new PanelImage(image.Content, image.Tab, image.Bolts) { Shells = shells };
+    private static PanelImage WithTips(PanelImage image, List<HoverSpot> tips) =>
+        tips.Count == 0 ? image : new PanelImage(image.Content, image.Tab, image.Bolts) { Tips = tips };
 
     /// <summary>
     /// A message, wrapped onto as many lines as it needs. A line ending in "..." (a status of its
@@ -590,7 +593,7 @@ internal static class OverlayPainter
     }
 
     /// <summary>"YOU ϟϟϟ" on the left, "DEALER ϟϟ" on the right: charges as lightning bolts, lit up to HP.</summary>
-    private static Row ChargeRow(AdviceCard c, OverlayTheme t, Fonts f, float scale, List<BoltSpot> lit)
+    private static Row ChargeRow(AdviceCard c, OverlayTheme t, Fonts f, float scale, List<BoltSpot> lit, List<HoverSpot> tips)
     {
         float boltW = 9 * scale, boltH = 15 * scale, gap = 3 * scale;
         float h = Math.Max(boltH, f.Small.GetHeight(96f)) + 4 * scale;
@@ -604,10 +607,13 @@ internal static class OverlayPainter
             float youW = g.MeasureString(you, f.Small).Width;
             g.DrawString(you, f.Small, label, r.X, r.Y + 2 * scale);
             Bolts(g, r.X + youW + 5 * scale, y, c.PlayerHp, c.MaxHp, boltW, boltH, gap, t, lit);
+            tips.Add(new HoverSpot(new RectangleF(r.X, r.Y, youW + 5 * scale + boltsW, h), AdviceText.HealthTip(c.PlayerHp, c.MaxHp), t.Charge));
 
             float right = r.Right - boltsW;
             Bolts(g, right, y, c.DealerHp, c.MaxHp, boltW, boltH, gap, t, lit);
+            float dealerW = g.MeasureString(dealer, f.Small).Width;
             g.DrawString(dealer, f.Small, label, new RectangleF(r.X, r.Y + 2 * scale, right - r.X - 5 * scale, h), RightLine);
+            tips.Add(new HoverSpot(RectangleF.FromLTRB(right - 5 * scale - dealerW, r.Y, r.Right, r.Y + h), AdviceText.HealthTip(c.DealerHp, c.MaxHp), t.Charge));
         });
     }
 
@@ -702,11 +708,12 @@ internal static class OverlayPainter
     }
 
     /// <summary>An LCD-style meter: 20 segments, lit up to the win chance.</summary>
-    private static Row MeterRow(double chance, Color color, OverlayTheme t, float scale)
+    private static Row MeterRow(double chance, Color color, OverlayTheme t, float scale, List<HoverSpot> tips)
     {
         const int segments = 20;
         return new(12 * scale, (g, r) =>
         {
+            tips.Add(new HoverSpot(r, AdviceText.ExactChanceTip(chance), color));
             float gap = 2 * scale, segW = (r.Width - (segments - 1) * gap) / segments, segH = 6 * scale;
             int lit = (int)Math.Round(chance * segments);
             using var on = new SolidBrush(color);
@@ -720,7 +727,7 @@ internal static class OverlayPainter
     /// One shotgun shell per round left, chambered first: red = live, blue = blank, dark with "?" =
     /// unknown. The chambered shell has a marker under it.
     /// </summary>
-    private static Row ShellRow(IReadOnlyList<ShellKnowledge> shells, OverlayTheme t, Fonts f, float scale, List<ShellSpot> spots)
+    private static Row ShellRow(IReadOnlyList<ShellKnowledge> shells, OverlayTheme t, Fonts f, float scale, List<HoverSpot> spots)
     {
         float w = 13 * scale, h = 30 * scale, gap = 7 * scale, marker = 7 * scale;
         return new(h + marker + 6 * scale, (g, r) =>
@@ -739,7 +746,8 @@ internal static class OverlayPainter
                 var hull = new RectangleF(x, y, w, h - baseH);
                 var head = new RectangleF(x - 1 * scale, y + h - baseH, w + 2 * scale, baseH);
                 var kind = shells[i];
-                spots.Add(new ShellSpot(RectangleF.FromLTRB(head.Left, hull.Top, head.Right, head.Bottom), kind));
+                var dot = kind switch { ShellKnowledge.Live => t.LiveShell, ShellKnowledge.Blank => t.BlankShell, _ => t.Dim };
+                spots.Add(new HoverSpot(RectangleF.FromLTRB(head.Left, hull.Top, head.Right, head.Bottom), AdviceText.ShellTip(kind), dot));
 
                 using (var hullPath = Rounded(hull, 3 * scale, topOnly: true))
                 {
@@ -764,33 +772,38 @@ internal static class OverlayPainter
     }
 
     /// <summary>
-    /// The small box naming the shell under the mouse ("Round is live"), just under it, kept inside
-    /// <paramref name="bounds"/> (the screen). <paramref name="shell"/> is where the shell is now, in window pixels.
+    /// The small hover box for a spot under the mouse ("Round is live", "Health 3/4", "Win chance
+    /// 90.07%"), just under it, kept inside <paramref name="bounds"/> (the screen) from its first
+    /// frame. <paramref name="at"/> is where the spot is now, in window pixels.
     /// </summary>
-    public static void DrawShellTip(Graphics g, RectangleF shell, ShellKnowledge kind, RectangleF bounds, float scale)
+    public static void DrawHoverTip(Graphics g, RectangleF at, HoverSpot spot, RectangleF bounds, float scale)
     {
         var t = Theme;
         using var fonts = new Fonts(t, scale);
-        string text = Caps(t, AdviceText.ShellTip(kind));
+        string text = Caps(t, spot.Text);
         var size = g.MeasureString(text, fonts.Small);
-        float pad = 6 * scale, w = size.Width + 2 * pad, h = size.Height + pad;
+        float dot = spot.Dot == null ? 0 : 5 * scale;
+        float pad = 6 * scale, w = size.Width + dot + 2 * pad - (dot > 0 ? 1 * scale : 0), h = size.Height + pad;
+        var shell = at;
         float x = Math.Clamp(shell.X + shell.Width / 2 - w / 2, bounds.Left, Math.Max(bounds.Left, bounds.Right - w));
         float below = shell.Bottom + 4 * scale;
         float y = below + h <= bounds.Bottom ? below : shell.Top - 4 * scale - h;
         var box = new RectangleF(x, y, w, h);
-        using (var path = Rounded(box with { Height = h - 1 * scale }, 4 * scale)) // 1px off the bottom, to match the gap above the text
+        using (var path = Rounded(box with { Height = h - 2 * scale }, 4 * scale)) // 2px off the bottom, to match the gap above the text
         {
             using var fill = new SolidBrush(Color.FromArgb(240, t.Screen));
             using var edge = new Pen(t.Dim, 1 * scale);
             g.FillPath(fill, path);
             g.DrawPath(edge, path);
         }
-        var color = kind switch { ShellKnowledge.Live => t.LiveShell, ShellKnowledge.Blank => t.BlankShell, _ => t.Dim };
-        using var mark = new SolidBrush(color);
         using var ink = new SolidBrush(t.Text);
-        float dot = 5 * scale;
-        g.FillEllipse(mark, box.X + pad - 1 * scale, box.Y + h / 2 - dot / 2 - 1 * scale, dot, dot);
-        g.DrawString(text, fonts.Small, ink, box.X + pad + dot - 1 * scale, box.Y + pad / 2 + 2 * scale); // VT323 sits high in its line: down to the box's middle
+        if (spot.Dot is { } color)
+        {
+            using var mark = new SolidBrush(color);
+            g.FillEllipse(mark, box.X + pad - 1 * scale, box.Y + h / 2 - dot / 2 - 1 * scale, dot, dot);
+        }
+        float tx = box.X + pad + (dot > 0 ? dot - 1 * scale : -1 * scale);
+        g.DrawString(text, fonts.Small, ink, tx, box.Y + pad / 2 + 2 * scale); // VT323 sits high in its line: down to the box's middle
     }
 
     // ---- the pop-ups (see NoticeWindow): game updated, mod update available ----
@@ -1404,7 +1417,7 @@ internal static class OverlayPainter
             float vy = y - 1 * scale; // the version and its mark sit 1px above the name's line
             vx += DrawVersion(g, VersionLabel, font, dim, vx, vy, t, scale);
             // The check's bloom makes it look closer to the version than it is: a little more room for it.
-            DrawUpdateMark(g, UpdateState, vx + (UpdateState == ModUpdateState.UpToDate ? 3.5f : 1) * scale, vy + Ascent(font), t, scale);
+            DrawUpdateMark(g, UpdateState, vx + (UpdateState == ModUpdateState.UpToDate ? 3.5f : 1) * scale, vy + Ascent(font) - 1 * scale, t, scale); // the mark 1px above the version's line
         }
         if (view.Locked) return;
 
@@ -1423,8 +1436,8 @@ internal static class OverlayPainter
             g.DrawPath(edge, path);
             if (button == PanelButton.Mute) DrawSpeaker(g, r, ink, view.Muted, scale);
             else if (button == PanelButton.Blind) DrawEye(g, r, ink, on ? t.Text : off ? t.Screen : t.ChargeOff, shut: view.Blind, scale);
-            else if (button == PanelButton.Info) g.DrawString(label, font, text, r with { Y = r.Y + 2 * scale }, center); // the i's dot sits high in VT323: down a touch, clear of the top edge
-            else if (button == PanelButton.Expand) g.DrawString(label, font, text, new RectangleF(r.X + 1 * scale, r.Y + 1 * scale, r.Width, r.Height), center); // v and ^ alike: 1px right and down, to the button's middle
+            else if (button == PanelButton.Info) g.DrawString(label, font, text, r with { X = r.X + 1 * scale, Y = r.Y + 2 * scale }, center); // the i's dot sits high in VT323: down a touch, clear of the top edge; 1px right to its middle
+            else if (button == PanelButton.Expand) g.DrawString(label, font, text, new RectangleF(r.X, r.Y + 1 * scale, r.Width, r.Height), center); // v and ^ alike: 1px down, to the button's middle
             else g.DrawString(label, font, text, r, center);
         }
     }
@@ -1435,7 +1448,7 @@ internal static class OverlayPainter
     /// </summary>
     private static void DrawSpeaker(Graphics g, RectangleF r, Color color, bool muted, float scale)
     {
-        float s = r.Width, x = r.X + s * 0.18f - 1 * scale, cy = r.Y + s / 2; // 1px left: the cross stays clear of the right edge
+        float s = r.Width, x = r.X + s * 0.18f, cy = r.Y + s / 2;
         using var ink = new SolidBrush(color);
         float mouth = x + s * 0.32f; // where the cone opens
         PointF[] body =

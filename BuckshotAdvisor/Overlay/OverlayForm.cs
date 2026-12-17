@@ -61,7 +61,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private (Size Size, bool Tab, int Screws) _chromeKey;
     private bool _lastChargeOn = true;
     private bool _statsHover;         // the mouse is on the show/hide stats button: it is lit
-    private int _hoverShell = -1;     // the shell under the mouse, named in a small box, -1 for none
+    private int _hoverShell = -1;     // the hover spot under the mouse (shell, health, meter), its box shown, -1 for none
     private object? _hoverTarget;     // what the mouse is over that ticks: a button or a shell
     private long _lastHoverTick = -HoverTickMs;
     private float _flicker = 1f;
@@ -536,12 +536,12 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
         OverlayPainter.DrawButtonBloom(g, PanelButton.Info, _panel.Size.Width, infoBloom * Math.Clamp(reveal * 1.5f, 0, 1), DpiScale);
         OverlayPainter.DrawBolts(g, _panel.Bolts, bloom, _lastChargeOn, DpiScale);
-        if (_hoverShell >= 0 && _hoverShell < _panel.Shells.Count && reveal >= 1)
+        if (_hoverShell >= 0 && _hoverShell < _panel.Tips.Count && reveal >= 1)
         {
-            var spot = _panel.Shells[_hoverShell];
+            var spot = _panel.Tips[_hoverShell];
             var box = spot.Box;
             box.Offset(0, -Math.Clamp(_scroll, 0, MaxScroll())); // the rows scroll under the title bar
-            OverlayPainter.DrawShellTip(g, box, spot.Kind, screen, DpiScale);
+            OverlayPainter.DrawHoverTip(g, box, spot, screen, DpiScale);
         }
         OverlayPainter.DrawScanBar(g, screen, scanBar, DpiScale);
         return frame;
@@ -811,7 +811,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         object? target = _hatch.BoardShown ? null
             : ButtonAt(e.Location) is { } b ? b
             : StatsButtonAt(e.Location) is var s and >= 0 ? (object)("stats", s)
-            : shell >= 0 ? (object)("shell", shell) : null;
+            : shell >= 0 ? (object)("tip", shell) : null;
         if (Equals(target, _hoverTarget)) return;
         _hoverTarget = target;
         if (target != null) HoverTick();
@@ -838,7 +838,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     }
 
     /// <summary>
-    /// The quiet tap of the stats window's hover, for a button or a shell coming under the mouse.
+    /// The quiet tap of the stats window's hover, for a button or a hover spot coming under the mouse.
     /// Never closer together than HoverTickMs, so a quick sweep stays a patter.
     /// </summary>
     private void HoverTick()
@@ -849,14 +849,14 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _sound.Play(SoundCue.HoverTick);
     }
 
-    /// <summary>The shell under <paramref name="p"/> (window pixels) in the advice's row of shells, or -1.</summary>
+    /// <summary>The hover spot (shell, health, win meter) under <paramref name="p"/> (window pixels), or -1.</summary>
     private int ShellAt(Point p)
     {
-        if (_panel == null || _view.Minimized || _view.Info || _view.Locked || _panel.Shells.Count == 0) return -1;
+        if (_panel == null || _view.Minimized || _view.Info || _view.Locked || _panel.Tips.Count == 0) return -1;
         var onPanel = new PointF(p.X, p.Y + Math.Clamp(_scroll, 0, MaxScroll())); // the rows under the title bar scroll
         if (p.Y < OverlayPainter.HeaderHeight(DpiScale)) return -1;
-        for (int i = 0; i < _panel.Shells.Count; i++)
-            if (_panel.Shells[i].Box.Contains(onPanel)) return i;
+        for (int i = 0; i < _panel.Tips.Count; i++)
+            if (_panel.Tips[i].Box.Contains(onPanel)) return i;
         return -1;
     }
 
