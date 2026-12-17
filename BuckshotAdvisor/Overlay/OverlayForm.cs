@@ -39,6 +39,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
 {
     private const int HotkeyToggle = 1, HotkeyCorner = 2, HotkeyQuit = 3;
     private const float Margin96 = 16;
+    /// <summary>The panel's gap to the screen's corner: 10 less than <see cref="Margin96"/>, as the panel is 10 wider.</summary>
+    private const float CornerMargin96 = 6;
 
     private Advice? _advice;
     private string? _shownKey; // the advice on screen, as sent: the same again isn't replayed
@@ -498,7 +500,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_panel == null) return Size.Empty;
         if (_panel.Tab) return _panel.Size;
         var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
-        int room = area.Height - 2 * (int)(Margin96 * DpiScale);
+        int room = area.Height - 2 * (int)(CornerMargin96 * DpiScale);
         int minimum = (int)(OverlayPainter.HeaderHeight(DpiScale) * 3);
         var size = new Size(_panel.Size.Width, PanelScroll.VisibleHeight(_panel.Size.Height, room, minimum));
         if (!_hatch.BoardShown) return size; // screws in, or put back: its own size
@@ -532,7 +534,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private Point CornerPosition(Size size)
     {
         var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
-        int m = (int)(Margin96 * DpiScale);
+        int m = (int)(CornerMargin96 * DpiScale);
         int left = area.Left + m, right = area.Right - m - size.Width;
         int top = area.Top + m, bottom = area.Bottom - m - size.Height;
         return _corner switch

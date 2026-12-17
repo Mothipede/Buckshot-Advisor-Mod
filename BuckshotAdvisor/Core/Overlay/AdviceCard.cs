@@ -35,7 +35,7 @@ public sealed record AdviceCard
     public int DealerHp { get; init; }
     public int MaxHp { get; init; }
 
-    /// <summary>Small label over the headline: "Best move" or "Dealer's turn".</summary>
+    /// <summary>Small label over the headline: "Best move" or "Dealer's turn". Empty while the dealer is playing.</summary>
     public string HeadlineLabel { get; init; } = "";
 
     /// <summary>
@@ -64,7 +64,7 @@ public sealed record AdviceCard
             PlayerHp = a.PlayerHp,
             DealerHp = a.DealerHp,
             MaxHp = a.MaxHp,
-            HeadlineLabel = a.DealerPlaying ? "Your chance so far" : a.Turn == Side.Dealer ? "Dealer's turn" : "Best move",
+            HeadlineLabel = a.DealerPlaying ? "" : a.Turn == Side.Dealer ? "Dealer's turn" : "Best move",
             Alternatives = a.Options.Skip(1).Take(2)
                 .Select(o => new AdviceAlternative(o.Move, AdviceText.Percent(o.WinChance))).ToArray(),
             AlternativesHeading = a.Turn == Side.Dealer ? "If the dealer does this instead" : "If you do this instead",

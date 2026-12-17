@@ -55,7 +55,7 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
 /// </summary>
 internal static class OverlayPainter
 {
-    private const float PanelWidth = 320, InfoWidth = 400, FrameInset = 10, TabInset = 5, Padding = 12, TitleHeight = 20, ButtonSize = 16;
+    private const float PanelWidth = 330, InfoWidth = 400, FrameInset = 10, TabInset = 5, Padding = 12, TitleHeight = 20, ButtonSize = 16;
 
     /// <summary>The theme used when none is passed. Set once at start-up.</summary>
     public static OverlayTheme Theme { get; set; } = OverlayTheme.Roulette;
@@ -116,7 +116,8 @@ internal static class OverlayPainter
             rows.Add(TextRow(Caps(t, (c.DealersTurn ? "Dealer's turn" : "Your turn") + " · blind mode"), fonts.Small, c.DealersTurn ? t.DealerAccent : t.Dim));
         else
         {
-            rows.Add(TextRow(Caps(t, c.HeadlineLabel), fonts.Small, c.DealersTurn ? t.DealerAccent : t.Dim));
+            // The dealer playing has no label: "Dealer's turn..." says it, and the win row under it is yours.
+            if (c.HeadlineLabel.Length > 0) rows.Add(TextRow(Caps(t, c.HeadlineLabel), fonts.Small, c.DealersTurn ? t.DealerAccent : t.Dim));
             rows.Add(c.DealerPlaying
                 // "Dealer's turn..." with the hopping dots, as on the other waiting lines.
                 ? HoppingDotsRow(Caps(t, c.Headline[..^3]), fonts.Head, t.DealerAccent, scale, fx, glow: t)
@@ -359,7 +360,7 @@ internal static class OverlayPainter
         rows.Add(Divider(t, scale));
         rows.Add(TextRow(Caps(t, view.Blind ? "Blind mode (on)" : "Blind mode (the eye)"), fonts.Body, t.Text));
         rows.Add(Spacer(2 * scale));
-        foreach (var paragraph in AdviceText.BlindMode)
+        foreach (var paragraph in AdviceText.BlindMode(view.Blind))
         {
             rows.Add(Paragraph(paragraph, fonts.Small, t.Dim, inner));
             rows.Add(Spacer(5 * scale));
@@ -1018,24 +1019,35 @@ internal static class OverlayPainter
             using var text = new SolidBrush(ink);
             if (!off) g.FillPath(fill, path);
             g.DrawPath(edge, path);
-            if (button == PanelButton.Blind) DrawEye(g, r, ink, shut: view.Blind, scale);
+            if (button == PanelButton.Blind) DrawEye(g, r, ink, on ? t.Text : t.ChargeOff, shut: view.Blind, scale);
             else g.DrawString(label, font, text, r, center);
         }
     }
 
-    /// <summary>The blind-mode button's eye: open, or with a stripe through it while blind mode is on.</summary>
-    private static void DrawEye(Graphics g, RectangleF r, Color color, bool shut, float scale)
+    /// <summary>
+    /// The blind-mode button's eye: a pointed almond with a ring for the iris and a dot for the pupil,
+    /// kept well inside the button's border. While blind mode is on a stripe goes through it, with a
+    /// gap of <paramref name="background"/> (the button's fill) either side so the eye stays readable.
+    /// </summary>
+    private static void DrawEye(Graphics g, RectangleF r, Color color, Color background, bool shut, float scale)
     {
-        float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, w = r.Width * 0.36f, h = r.Height * 0.22f;
-        using var pen = new Pen(color, 1.2f * scale);
+        float s = r.Width, cx = r.X + s / 2, cy = r.Y + s / 2, w = s * 0.34f, c = s * 0.253f;
+        using var pen = new Pen(color, 1.2f * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
         using var lid = new GraphicsPath();
-        lid.AddBezier(cx - w, cy, cx - w / 2, cy - 2 * h, cx + w / 2, cy - 2 * h, cx + w, cy);
-        lid.AddBezier(cx + w, cy, cx + w / 2, cy + 2 * h, cx - w / 2, cy + 2 * h, cx - w, cy);
+        lid.AddBezier(cx - w, cy, cx - w / 2, cy - c, cx + w / 2, cy - c, cx + w, cy);
+        lid.AddBezier(cx + w, cy, cx + w / 2, cy + c, cx - w / 2, cy + c, cx - w, cy);
         g.DrawPath(pen, lid);
-        float p = h * 0.9f;
-        using var pupil = new SolidBrush(color);
-        g.FillEllipse(pupil, cx - p, cy - p, 2 * p, 2 * p);
-        if (shut) g.DrawLine(pen, cx - w, cy + w * 0.8f, cx + w, cy - w * 0.8f);
+        float iris = s * 0.13f, pupil = s * 0.045f;
+        using var ring = new Pen(color, 0.96f * scale);
+        g.DrawEllipse(ring, cx - iris, cy - iris, 2 * iris, 2 * iris);
+        using var ink = new SolidBrush(color);
+        g.FillEllipse(ink, cx - pupil, cy - pupil, 2 * pupil, 2 * pupil);
+        if (!shut) return;
+        var from = new PointF(cx - s * 0.28f, cy + s * 0.24f);
+        var to = new PointF(cx + s * 0.28f, cy - s * 0.24f);
+        using var gap = new Pen(background, 3.6f * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawLine(gap, from, to);
+        g.DrawLine(pen, from, to);
     }
 
     /// <summary>

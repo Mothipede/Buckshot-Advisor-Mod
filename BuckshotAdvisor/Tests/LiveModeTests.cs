@@ -131,7 +131,7 @@ public class LiveModeTests
         foreach (var step in SimulateCommand.Parse(File.ReadLines(demo)).OfType<SimulateCommand.SendStep>())
             live.OnMessage(BridgeJson.Parse(step.Line));
 
-        // Six player turns; the dealer's turns get their own card (your chance so far), not advice.
+        // Six player turns; the dealer's turns get their own card ("Dealer's turn..." and your chance), not advice.
         var advice = sink.Advice.Where(a => !a.DealerPlaying).ToList();
         Assert.Equal(6, advice.Count);
         Assert.All(advice, a => Assert.Equal(Side.Player, a.Turn));

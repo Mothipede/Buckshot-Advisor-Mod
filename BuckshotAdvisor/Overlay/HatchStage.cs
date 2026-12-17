@@ -174,9 +174,11 @@ internal sealed class HatchStage : Form
         var box = Rectangle.FromLTRB(
             (int)Math.Floor(points.Min(p => p.X) - pad), (int)Math.Floor(points.Min(p => p.Y) - pad),
             (int)Math.Ceiling(points.Max(p => p.X) + pad), (int)Math.Ceiling(points.Max(p => p.Y) + pad));
-        // Never bigger than the screen: what falls past the bottom is gone anyway.
+        // Kept inside the screen, every side: a panel swinging past the edge is cut off there. A
+        // window mostly off the screen can stop being drawn over a full-screen game, so the panel
+        // would vanish until it swung back.
         var screen = (Owner != null ? Screen.FromHandle(Owner.Handle) : Screen.PrimaryScreen)!.Bounds;
-        box.Intersect(Rectangle.Inflate(screen, (int)(200 * _scale), 0));
+        box.Intersect(screen);
         if (box.Width <= 0 || box.Height <= 0) return;
 
         using var frame = new Bitmap(box.Width, box.Height, PixelFormat.Format32bppPArgb);
