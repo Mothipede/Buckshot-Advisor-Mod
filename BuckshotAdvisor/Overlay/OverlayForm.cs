@@ -273,7 +273,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         float scanBar = (float)(seconds / ScanBarSeconds % 1.0);
 
         long now = _clock.ElapsedMilliseconds;
-        bool infoBloom = _infoBloom.Active && !_view.Info && !_view.Locked && !_view.Minimized;
+        bool infoBloom = _infoBloom.Active && !_view.Info && !_view.Locked && !_view.Minimized && !_view.Blind; // blind: the reasons are hidden
         using (var frame = ComposeFrame(Size.Round(_shownSize), reveal, bloom, scanBar, infoBloom ? _infoBloom.Amount(now) : 0))
         {
             // Back from the cheat switch: the panel fades in out of the dark.
@@ -483,7 +483,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         {
             var r = OverlayPainter.ButtonRect(b, _panel?.Size.Width ?? 0, OverlayPainter.Theme, DpiScale);
             r.Inflate(3 * DpiScale, 3 * DpiScale); // a little slack around small targets
-            if (r.Contains(p)) return b;
+            if (r.Contains(p)) return b == PanelButton.Expand && _view.Blind ? null : b; // blind mode turns expand off
         }
         return null;
     }
@@ -505,6 +505,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         switch (button)
         {
             case PanelButton.Info: _infoBloom.Stop(); _view = _view with { Info = !_view.Info }; Render(Animate.Change); break;
+            case PanelButton.Blind: _view = _view.ToggleBlind(); Render(Animate.Change); break;
             case PanelButton.Expand:
                 _view = new PanelView(Expanded: !_view.Expanded);
                 Render(_view.Expanded ? Animate.Expand : Animate.Change);

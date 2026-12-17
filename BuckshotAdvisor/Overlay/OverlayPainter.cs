@@ -7,7 +7,7 @@ using BuckshotAdvisor.Core.Overlay;
 namespace BuckshotAdvisor.Overlay;
 
 /// <summary>The panel's clickable buttons.</summary>
-internal enum PanelButton { Info, Expand, Minimize }
+internal enum PanelButton { Info, Blind, Expand, Minimize }
 
 /// <summary>Moving bits baked into the content: <see cref="Time"/> (seconds) drives the hopping dots of a "Waiting..." message.</summary>
 internal readonly record struct Effects(double Time = 0);
@@ -88,7 +88,7 @@ internal static class OverlayPainter
     {
         var t = Theme;
         if (view.Minimized) return PaintTab(t, scale);
-        if (view.Info) return PaintInfo(view, t, scale, advice != null ? why : null);
+        if (view.Info) return PaintInfo(view, t, scale, advice != null && !view.Blind ? why : null); // blind: no reasons, they name the moves
         return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale, fx) : PaintStatus(status, view, t, scale, fx, waiverName);
     }
 
@@ -102,11 +102,17 @@ internal static class OverlayPainter
         if (c.MaxHp > 0) { rows.Add(ChargeRow(c, t, fonts, scale, bolts)); rows.Add(Divider(t, scale)); }
 
         // The move is the one bold thing on the panel. On the dealer's turn the colour marks it as theirs.
-        rows.Add(TextRow(Caps(t, c.HeadlineLabel), fonts.Small, c.DealersTurn ? t.DealerAccent : t.Dim));
-        rows.Add(c.DealerPlaying
-            // "Dealer's turn..." with the hopping dots, as on the other waiting lines.
-            ? HoppingDotsRow(Caps(t, c.Headline[..^3]), fonts.Head, t.DealerAccent, scale, fx, glow: t)
-            : HeadlineRow(Caps(t, c.Headline), fonts.Head, c.DealersTurn ? t.DealerAccent : t.Text, t, inner, scale));
+        // Blind: whose turn it is instead of the move (yours or the dealer's likely one).
+        if (view.Blind && !c.DealerPlaying)
+            rows.Add(TextRow(Caps(t, (c.DealersTurn ? "Dealer's turn" : "Your turn") + " · blind mode"), fonts.Small, c.DealersTurn ? t.DealerAccent : t.Dim));
+        else
+        {
+            rows.Add(TextRow(Caps(t, c.HeadlineLabel), fonts.Small, c.DealersTurn ? t.DealerAccent : t.Dim));
+            rows.Add(c.DealerPlaying
+                // "Dealer's turn..." with the hopping dots, as on the other waiting lines.
+                ? HoppingDotsRow(Caps(t, c.Headline[..^3]), fonts.Head, t.DealerAccent, scale, fx, glow: t)
+                : HeadlineRow(Caps(t, c.Headline), fonts.Head, c.DealersTurn ? t.DealerAccent : t.Text, t, inner, scale));
+        }
 
         if (c.WinChance is { } win)
         {
@@ -115,7 +121,7 @@ internal static class OverlayPainter
         }
 
         if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, t, fonts, scale));
-        if (c.DealerPlaying) rows.Add(TextRow(c.CountLine, fonts.Body, t.Text));
+        if (c.DealerPlaying || view.Blind) rows.Add(TextRow(c.CountLine, fonts.Body, t.Text));
         rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
         if (!view.Expanded) return Compose(rows, view, PanelWidth, t, scale, bolts);
 
@@ -299,6 +305,14 @@ internal static class OverlayPainter
             rows.Add(Spacer(5 * scale));
         }
         rows.Add(Divider(t, scale));
+        rows.Add(TextRow(Caps(t, view.Blind ? "Blind mode (on)" : "Blind mode (the eye)"), fonts.Body, t.Text));
+        rows.Add(Spacer(2 * scale));
+        foreach (var paragraph in AdviceText.BlindMode)
+        {
+            rows.Add(Paragraph(paragraph, fonts.Small, t.Dim, inner));
+            rows.Add(Spacer(5 * scale));
+        }
+        rows.Add(Divider(t, scale));
         rows.Add(TextRow(Caps(t, "Hotkeys"), fonts.Body, t.Text));
         rows.Add(Spacer(2 * scale));
         foreach (var (keys, what) in AdviceText.Hotkeys)
@@ -341,7 +355,7 @@ internal static class OverlayPainter
     {
         float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale, size = ButtonSize * scale;
         float right = bitmapWidth - inset - pad, top = inset + pad;
-        int fromRight = button switch { PanelButton.Minimize => 0, PanelButton.Expand => 1, _ => 2 };
+        int fromRight = button switch { PanelButton.Minimize => 0, PanelButton.Expand => 1, PanelButton.Blind => 2, _ => 3 };
         return new RectangleF(right - size - fromRight * (size + 6 * scale), top, size, size);
     }
 
@@ -732,8 +746,10 @@ internal static class OverlayPainter
     private static readonly string? VersionLabel = AdviceText.VersionLabel(typeof(OverlayPainter).Assembly.GetName().Version);
 
     /// <summary>
-    /// "BUCKSHOT ADVISOR v1.2.1" on the left, the [i], [v]/[^] (expand) and [_] (minimize) buttons on
-    /// the right. The version is small, slanted and in lower case, whatever the theme.
+    /// "BUCKSHOT ADVISOR v1.2.1" on the left, the [i], eye (blind mode), [v]/[^] (expand) and [_]
+    /// (minimize) buttons on the right. Blind, the eye has a stripe through it and the expand button is
+    /// dulled: outline and arrow faint, no fill, so it reads as one that can't be clicked. The
+    /// version is small, slanted and in lower case, whatever the theme.
     /// </summary>
     private static void DrawTitleBar(Graphics g, PanelView view, int width, float x, float y, OverlayTheme t, float scale)
     {
@@ -756,17 +772,35 @@ internal static class OverlayPainter
         if (view.Locked) return;
 
         using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        foreach (var (button, label, on) in new[] { (PanelButton.Info, "i", view.Info), (PanelButton.Expand, view.Expanded ? "^" : "v", view.Expanded), (PanelButton.Minimize, "_", false) })
+        foreach (var (button, label, on) in new[] { (PanelButton.Info, "i", view.Info), (PanelButton.Blind, "", false), (PanelButton.Expand, view.Expanded ? "^" : "v", view.Expanded), (PanelButton.Minimize, "_", false) })
         {
             var r = ButtonRect(button, width, t, scale);
+            bool off = button == PanelButton.Expand && view.Blind;
             using var path = Rounded(r, 3 * scale);
             using var fill = new SolidBrush(on ? t.Text : t.ChargeOff);
-            using var edge = new Pen(t.Dim, 1 * scale);
-            using var text = new SolidBrush(on ? t.Screen : t.Text);
-            g.FillPath(fill, path);
+            using var edge = new Pen(off ? Color.FromArgb(70, t.Dim) : t.Dim, 1 * scale);
+            var ink = on ? t.Screen : off ? Color.FromArgb(70, t.Text) : t.Text;
+            using var text = new SolidBrush(ink);
+            if (!off) g.FillPath(fill, path);
             g.DrawPath(edge, path);
-            g.DrawString(label, font, text, r, center);
+            if (button == PanelButton.Blind) DrawEye(g, r, ink, shut: view.Blind, scale);
+            else g.DrawString(label, font, text, r, center);
         }
+    }
+
+    /// <summary>The blind-mode button's eye: open, or with a stripe through it while blind mode is on.</summary>
+    private static void DrawEye(Graphics g, RectangleF r, Color color, bool shut, float scale)
+    {
+        float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, w = r.Width * 0.36f, h = r.Height * 0.22f;
+        using var pen = new Pen(color, 1.2f * scale);
+        using var lid = new GraphicsPath();
+        lid.AddBezier(cx - w, cy, cx - w / 2, cy - 2 * h, cx + w / 2, cy - 2 * h, cx + w, cy);
+        lid.AddBezier(cx + w, cy, cx + w / 2, cy + 2 * h, cx - w / 2, cy + 2 * h, cx - w, cy);
+        g.DrawPath(pen, lid);
+        float p = h * 0.9f;
+        using var pupil = new SolidBrush(color);
+        g.FillEllipse(pupil, cx - p, cy - p, 2 * p, 2 * p);
+        if (shut) g.DrawLine(pen, cx - w, cy + w * 0.8f, cx + w, cy - w * 0.8f);
     }
 
     /// <summary>

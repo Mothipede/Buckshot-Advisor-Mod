@@ -100,6 +100,7 @@ with, the community mod loaders that patch the game's exe.
 | `Ctrl+Alt+P` | Move it to the next corner (it stays there next time) |
 | `Ctrl+Alt+Q` | Close the advisor until the game's next start |
 | **i** | How the numbers work, and why each move scores what it does (press again to close) |
+| **Eye** | Blind mode: hides the moves (best move, the dealer's likely move, the other moves and their reasons) and keeps your chance to win, the shell counts and the next-shell %. The eye gets a stripe through it and **v** is dulled and can't be clicked until you press the eye again |
 | **v** / **^** | Expand: charges, shell counts and the other moves; collapse again |
 | **_** | Shrink to a small tab; click the tab to bring it back |
 | Mouse wheel | Scroll a view that's taller than the screen |
