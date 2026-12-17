@@ -562,9 +562,11 @@ public sealed class LiveMode(IAdviceSink sink)
         if (key == _lastAdvised || _early?.Key == key) return;
 
         _early?.Solver.Stop();
-        // Task.Run, not RunInBackground: the advice waits for this one, so it must always run.
+        // Not RunInBackground: the advice waits for this one, so it must always run. Its own thread,
+        // not the thread pool, so it starts at once even while pool threads are busy or blocked.
         var solver = new Solver();
-        _early = new EarlySolve(key, solver, Task.Run(() => solver.Analyze(state, SolveBudgetMs)));
+        _early = new EarlySolve(key, solver, Task.Factory.StartNew(() => solver.Analyze(state, SolveBudgetMs),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
     }
 
     /// <summary>The search for <paramref name="state"/>: the early one when it was for this position, else a new one.</summary>
