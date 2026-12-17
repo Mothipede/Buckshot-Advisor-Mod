@@ -43,7 +43,17 @@ internal sealed class InfoBloom
     private long _start = -1;
 
     /// <summary>
-    /// A new advice is on screen: blooms if its move differs from the last advice's.
+    /// A new advice is on screen. It doesn't bloom by itself (its reasons come a moment later, see
+    /// <see cref="OnAdvice"/>), but a bloom for another move stops: those reasons are gone.
+    /// </summary>
+    public void OnNewAdvice(string headline)
+    {
+        if (headline != _headline) _start = -1;
+    }
+
+    /// <summary>
+    /// The reasons for the advice on screen arrived, so the info view now says more than its usual
+    /// help: blooms if the move differs from the last one that had reasons.
     /// <paramref name="quiet"/> (the info view is open already) only notes the move.
     /// </summary>
     public void OnAdvice(string headline, long now, bool quiet = false)

@@ -109,7 +109,7 @@ public sealed class LiveMode(IAdviceSink sink)
         "Waiver" => "Sign the waiver.",
         "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
         "Rounds" => "Looking at the rounds and health...", // the counter shows the round, then the charges
-        "Charges" => "The dealer checks the charges...",
+        "Charges" => "Checking the health...", // the camera on the counter: your look, like the opening one
         "Items" => "New items. Take your items from the box.",
         "ItemsFull" => "Out of space. The rest stays in the box.",
         "Loading" => "The dealer is loading the shotgun...",

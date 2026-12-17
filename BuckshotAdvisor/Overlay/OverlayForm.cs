@@ -57,7 +57,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private long _animStart = -1_000_000;
     private SizeF _fromSize, _shownSize;
     private bool _bloom;
-    private readonly InfoBloom _infoBloom = new(); // the i button, when the best move changes
+    private readonly InfoBloom _infoBloom = new(); // the i button, when a new move's reasons arrive
 
     // ---- scrolling a panel taller than the screen (the info view) ----
     private const float WheelStep96 = 48;
@@ -115,7 +115,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (key == _shownKey) return;
         _shownKey = key;
         _view = _viewLock.OnMessage(_view, null);
-        _infoBloom.OnAdvice(AdviceText.Headline(advice), _clock.ElapsedMilliseconds, quiet: _view.Info || advice.DealerPlaying); // no reasons for the dealer's turn
+        _infoBloom.OnNewAdvice(AdviceText.Headline(advice)); // it blooms when the reasons arrive, not before
         _advice = advice;
         _explanations = [];
         Render(Animate.Change);
@@ -126,6 +126,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         if (_advice?.Best is not { } best || explanations.Count == 0 || explanations[0].Move != best.Move) return;
         _explanations = explanations;
+        // The info view now holds this move's reasons, beyond its usual help: point at the button.
+        if (!_advice.DealerPlaying) _infoBloom.OnAdvice(AdviceText.Headline(_advice), _clock.ElapsedMilliseconds, quiet: _view.Info);
         if (_view.Info) Render(Animate.Change);
     });
 
