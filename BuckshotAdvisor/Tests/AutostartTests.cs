@@ -81,9 +81,49 @@ public sealed class AutostartTests : IDisposable
             Assert.Null(GameFolderMemory.Load());
             GameFolderMemory.Save(_game);
             Assert.Equal(_game, GameFolderMemory.Load());
-            GameFolderMemory.Forget();
+            File.Delete(GameFolderMemory.FilePath);
             Assert.Null(GameFolderMemory.Load());
         }
         finally { GameFolderMemory.FilePath = saved; }
+    }
+
+    // In this class, not its own: it moves GameFolderMemory.FilePath too, and tests in one class
+    // never run at the same time.
+    [Fact]
+    public void UninstallLeavesNothingBehind()
+    {
+        string savedData = AdvisorData.Folder, savedMemory = GameFolderMemory.FilePath, savedApp = AppFolder.DefaultPath;
+        string home = Directory.CreateTempSubdirectory("advisor-home-").FullName;
+        AdvisorData.Folder = Path.Combine(home, "BuckshotAdvisor");
+        GameFolderMemory.FilePath = Path.Combine(AdvisorData.Folder, "game-folder.txt");
+        AppFolder.DefaultPath = Path.Combine(home, "Programs", "Buckshot Advisor"); // never the real one
+        try
+        {
+            string[] gameBefore = Directory.GetFiles(_game);
+            new BridgeInstaller(_game).Install("extends Node", Exe);
+            GameFolderMemory.Save(_game);
+            File.WriteAllText(AdvisorData.SessionLogPath, "a session's status lines");
+
+            Assert.Equal(0, Cli.InstallCommands.Uninstall(_game));
+
+            Assert.False(Directory.Exists(AdvisorData.Folder)); // session.log and game-folder.txt with it
+            Assert.Equal(gameBefore, Directory.GetFiles(_game));
+        }
+        finally
+        {
+            AdvisorData.Folder = savedData;
+            GameFolderMemory.FilePath = savedMemory;
+            AppFolder.DefaultPath = savedApp;
+            Directory.Delete(home, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RemovingDataThatIsNotThereIsFine()
+    {
+        string saved = AdvisorData.Folder;
+        AdvisorData.Folder = Path.Combine(_game, "no such folder");
+        try { Assert.True(AdvisorData.Remove()); }
+        finally { AdvisorData.Folder = saved; }
     }
 }

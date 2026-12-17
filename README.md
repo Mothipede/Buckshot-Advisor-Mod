@@ -37,8 +37,9 @@ with the reasons.
 | **Odds** | The chance the next shell is live, and what is known about each shell (red live, blue blank, `?` unknown). |
 | **Why** | The **i** button explains each move: what can happen, how likely it is, and your chance after each outcome. **v** shows the other moves ("If you do this instead"). |
 | **Companion** | Between turns it walks you through the match: the intro, the waiver, the item box (with a "2 of 4 picked" counter), the dealer's turn (shells left and the live chance), the final round's cut wire, revives, double or nothing. |
-| **Luck** | A shot that goes the unlikely way (3 in 10 or less) flashes "Lucky." or "Unlucky.", for you and for the dealer. |
+| **Luck** | A shot that goes the unlikely way (3 in 10 or less) flashes "Lucky." or "Unlucky.", for you and for the dealer. Not for a dealer that knew the shell (he looked with his magnifier, or inverted it). |
 | **Recap** | At the end of a match: how often you followed the advice, and the lucky and unlucky shots for you and the dealer. |
+| **Game updates** | If a game update changes what the mod reads, a pop-up over the game says the advice may be off or blank until the mod is updated. **Acknowledge** closes it. |
 | **Results** | In simulated matches, following the advice wins 96.7 % of normal matches and 80 % of double or nothing runs. See [How well it plays](#how-well-it-plays). |
 
 The overlay looks like a defibrillator screen in a gun-metal box: green phosphor text, scanlines,
@@ -67,7 +68,8 @@ No terminal, no Visual Studio and no .NET to install.
 says what changed. If the game is open, it changes nothing and asks you to close it.
 
 **Uninstall:** Windows Settings > Apps > Installed apps > *Buckshot Advisor* > Uninstall. The game
-folder goes back exactly as it was. (Verifying the game files in Steam does **not** remove the mod.)
+folder goes back exactly as it was, and the app and its data (`%LocalAppData%\BuckshotAdvisor`,
+with the session log) are deleted, so nothing is left behind. (Verifying the game files in Steam does **not** remove the mod.)
 
 **No installer?** Download `BuckshotAdvisor-portable.zip`, unzip it and double-click
 `BuckshotAdvisor.exe`. It installs to `%LocalAppData%\Programs\Buckshot Advisor`; run it again to
@@ -250,7 +252,10 @@ Run `install` again after each build to try it in the game. Close the game first
 | `dotnet run -- live` | Live mode in the console, with the overlay (`--no-overlay` without it) |
 | `dotnet run -- install --no-autostart` | Installs only the bridge, so you can start `live` by hand |
 | `dotnet run -- simulate Samples/demo-game.jsonl` | Plays a recorded game into a running `live` |
-| `dotnet run -- uninstall` | Puts the game folder back exactly as it was |
+| `dotnet run -- uninstall` | Puts the game folder back exactly as it was and deletes the advisor's data |
+
+The in-game bridge script (`bridge/advisor_bridge.gd`) has its own check, in a headless Godot
+against a fake table: see `tools/bridge-harness`.
 
 To measure the advisor, run the bench from the `BuckshotAdvisor` folder. It's a separate tool and
 isn't part of the downloads. These are the runs behind [How well it plays](#how-well-it-plays):

@@ -3,13 +3,13 @@ namespace BuckshotAdvisor.Installer;
 /// <summary>
 /// Remembers which game folder the bridge went into (%LocalAppData%\BuckshotAdvisor\game-folder.txt),
 /// so `uninstall` and later updates find a game that isn't in a Steam library without being told
-/// again. Losing this file is harmless: the Steam search still runs.
+/// again. Losing this file is harmless: the Steam search still runs. It lives in the advisor's data
+/// folder (<see cref="AdvisorData"/>), which `uninstall` deletes as a whole.
 /// </summary>
 public static class GameFolderMemory
 {
     /// <summary>Where it's kept; tests point this somewhere else.</summary>
-    public static string FilePath { get; set; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BuckshotAdvisor", "game-folder.txt");
+    public static string FilePath { get; set; } = Path.Combine(AdvisorData.Folder, "game-folder.txt");
 
     public static void Save(string gameFolder)
     {
@@ -31,11 +31,5 @@ public static class GameFolderMemory
             return File.Exists(Path.Combine(folder, BridgeInstaller.ExeName)) ? folder : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
-    }
-
-    public static void Forget()
-    {
-        try { File.Delete(FilePath); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

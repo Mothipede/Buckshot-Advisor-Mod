@@ -1,0 +1,22 @@
+# Bridge harness
+
+Checks `bridge/advisor_bridge.gd` in a real (headless) Godot 4.1, the engine the game runs on,
+against a fake table. The fake nodes in `scripts/` have the same script paths and field names as
+the game's (`res://scripts/RoundManager.gd` and the rest), so the bridge finds and reads them as it
+would in the game. `main.gd` plays the advisor's side: it listens on the advisor's port, moves the
+fake game along and checks the lines the bridge sends.
+
+    tools/bridge-harness/run.sh /path/to/Godot_v4.1.4-stable_linux.x86_64
+
+Scenarios (each prints PASS or FAIL):
+
+- `empty_first`: a round won with shells left, then the next load the way the game does it (an
+  empty gun first). One load message, followed by the whole table (cuffs and saw kept).
+- `replace`: the same, but the new shells replace the old ones directly, and there are fewer of
+  them than were left. Bridges before protocol 6 missed this load.
+- `replace_same`: as many new shells as were left. Also missed before protocol 6.
+- `missing_fields`: the dealer's node has lost its script, as after a game update that renamed
+  things. The bridge says which fields are missing (`{"type":"compat",...}`).
+
+Every scenario also checks that a shell leaving the gun or being inverted (the array changing in
+place) is never taken for a load. Not run by CI, which has no Godot.

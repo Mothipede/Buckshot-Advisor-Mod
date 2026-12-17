@@ -74,7 +74,7 @@ public static class AdviceText
         "The next load isn't played out: when the gun runs empty the position is judged by health and items left.",
         "Final round (not double or nothing): once you or the dealer drop to 2 HP or less, that side's defibrillator wire is cut. They go to 1 HP and can't heal any more (cigarettes and medicine do nothing). The odds count this in.",
         "The lines under \"If you do this instead\" are not advice: they show your win % if you picked that move.",
-        "Lucky / Unlucky: a shot that went a way it had a 30% chance or less of going (from the next-shell % before it). \"Lucky.\" or \"Unlucky.\" for yours, \"Dealer got lucky.\" or \"Dealer got unlucky.\" for his. Above 30%, nothing shows.",
+        "Lucky / Unlucky: a shot that went a way it had a 30% chance or less of going (from the next-shell % before it). \"Lucky.\" or \"Unlucky.\" for yours, \"Dealer got lucky.\" or \"Dealer got unlucky.\" for his. Above 30%, nothing shows. Nor when the dealer knew the shell: he looked at it with his magnifier or turned it with his inverter (or, in double or nothing, used a phone earlier in the load).",
     ];
 
     /// <summary>The info view's hotkey list: the keys, then what they do.</summary>
@@ -113,6 +113,27 @@ public static class AdviceText
         if (letters.Length > WaiverNameSlots) letters = letters[..WaiverNameSlots];
         return letters.PadRight(WaiverNameSlots);
     }
+
+    /// <summary>
+    /// The version beside the panel's name, "v1.2.1", from the running build's version (set in
+    /// BuckshotAdvisor/Directory.Build.props, or by packaging/build-release.ps1 for a release). Null
+    /// for no version. Lower case like the rest of it: the painter doesn't put it in capitals.
+    /// </summary>
+    public static string? VersionLabel(Version? version)
+    {
+        if (version == null) return null;
+        int patch = Math.Max(0, version.Build); // -1 when the version has only two parts
+        return (version.Major, version.Minor, patch) == (0, 0, 0) ? null : $"v{version.Major}.{version.Minor}.{patch}";
+    }
+
+    /// <summary>The pop-up after a game update that the bridge can't fully read (see CompatMessage).</summary>
+    public const string GameUpdatedTitle = "Game updated";
+
+    /// <summary>What the game-updated pop-up says.</summary>
+    public const string GameUpdatedText = "Buckshot Roulette is running a newer version than this mod. The advice might be slightly off, or blank, until the mod is updated.";
+
+    /// <summary>The game-updated pop-up's only button, which closes it.</summary>
+    public const string AcknowledgeLabel = "Acknowledge";
 
     private static string Lower(string s) => s.Length == 0 ? s : char.ToLower(s[0]) + s[1..];
 }

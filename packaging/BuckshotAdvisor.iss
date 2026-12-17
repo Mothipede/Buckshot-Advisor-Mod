@@ -8,7 +8,8 @@
 ;   2. runs "BuckshotAdvisor.exe install", which finds the game through Steam and adds the bridge
 ;      and the launcher to override.cfg; if the game isn't found it asks for the folder,
 ;   3. on uninstall (Settings > Apps) runs "BuckshotAdvisor.exe uninstall" first, which puts the
-;      game folder back exactly as it was.
+;      game folder back exactly as it was and deletes the advisor's data folder
+;      (%LocalAppData%\BuckshotAdvisor), then deletes the app folder and, again, the data folder.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0-dev"
@@ -39,6 +40,13 @@ CloseApplications=force
 
 [Files]
 Source: "..\artifacts\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[UninstallDelete]
+; After "BuckshotAdvisor.exe uninstall" (which already deletes the data folder, see AdvisorData.cs):
+; anything still there, so uninstalling leaves nothing behind. The data folder holds session.log and
+; game-folder.txt; the app folder only what the advisor or Windows added to it after setup.
+Type: filesandordirs; Name: "{localappdata}\BuckshotAdvisor"
+Type: filesandordirs; Name: "{app}"
 
 [Icons]
 ; Double-clicking the exe runs setup again: update, point it at another game folder, or uninstall.

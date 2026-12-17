@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Runs every scenario in main.gd against bridge/advisor_bridge.gd with a headless Godot 4.1.
+# Usage: tools/bridge-harness/run.sh path/to/Godot_v4.1.x_linux.x86_64 (or godot.exe in Git Bash)
+set -u
+godot="${1:?pass the path to a Godot 4.1 executable}"
+here="$(cd "$(dirname "$0")" && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cp -r "$here/project.godot" "$here/main.tscn" "$here/main.gd" "$here/scripts" "$work/"
+cp "$here/../../bridge/advisor_bridge.gd" "$work/"
+failed=0
+for scenario in empty_first replace replace_same missing_fields; do
+	rm -rf "$work/.godot"
+	result="$(timeout 60 "$godot" --headless --path "$work" -- "$scenario" 2>&1 | grep -E '^(PASS|FAIL)')"
+	echo "${result:-FAIL $scenario: no result (Godot error?)}"
+	[[ "$result" == PASS* ]] || failed=1
+done
+exit $failed
