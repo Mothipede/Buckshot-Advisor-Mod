@@ -161,6 +161,7 @@ internal sealed class NoticeWindow : Form
         base.OnVisibleChanged(e);
         if (Visible) { Repaint(); _timer.Start(); return; }
         _timer.Stop();
+        _hover = -1; // back to nothing lit when it shows again
         _content?.Dispose();
         _content = null;
         DropFrames();

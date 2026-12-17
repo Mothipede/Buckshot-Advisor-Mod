@@ -27,9 +27,9 @@ internal sealed class StatsView
 
 /// <summary>
 /// Where things are on a painted stats window: <see cref="Zones"/> to hover (the trace's slices, the
-/// table's lines, then the Taller/Shorter button), and which of them is that button.
+/// table's lines, the Taller/Shorter button, then the minimize button), and which of them are those buttons.
 /// </summary>
-internal readonly record struct StatsLayout(RectangleF[] Zones, int Button);
+internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int Minimize);
 
 /// <summary>Moving bits baked into the content: <see cref="Time"/> (seconds) drives the hopping dots of a "Waiting..." message.</summary>
 internal readonly record struct Effects(double Time = 0);
@@ -776,8 +776,8 @@ internal static class OverlayPainter
         float rowH = StatsRowHeight * scale;
         var moves = stats.Moves;
         int n = moves.Count;
-        var hits = new RectangleF[2 * n + 1];
-        int button = 2 * n;
+        var hits = new RectangleF[2 * n + 2];
+        int button = 2 * n, minimize = 2 * n + 1;
         int hovered = hover >= 0 && hover < button ? hover % n : -1;
         RectangleF? tipNear = null; // the hovered move's point on the trace (a dot) or its table line
         bool tipFromTrace = hover >= 0 && hover < n;
@@ -845,7 +845,15 @@ internal static class OverlayPainter
         }
         float width = StatsWidth + 2 * ((t.HasFrame ? FrameInset : 0) + Padding); // see InnerWidth
         var image = Compose(rows, new PanelView(Locked: true), width, t, scale); // draws the rows, so hits are set
-        layout = new StatsLayout(hits, button);
+        // The title bar's minimize button, like the panel's: tucks the window away until the panel's show button.
+        using (var g = Graphics.FromImage(image.Content))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            hits[minimize] = ButtonRect(PanelButton.Minimize, image.Size.Width, t, scale);
+            DrawTitleButton(g, hits[minimize], "_", hover == minimize, t, scale);
+        }
+        layout = new StatsLayout(hits, button, minimize);
         if (hovered >= 0 && tipNear is { } near)
         {
             using var g = Graphics.FromImage(image.Content);
@@ -855,6 +863,20 @@ internal static class OverlayPainter
             DrawMoveTip(g, hovered, moves[hovered], near, besideLine: tipFromTrace, bounds, t, fonts, scale);
         }
         return image;
+    }
+
+    /// <summary>A title-bar button drawn like the panel's (see DrawTitleBar): filled with the text colour while <paramref name="lit"/>.</summary>
+    private static void DrawTitleButton(Graphics g, RectangleF r, string label, bool lit, OverlayTheme t, float scale)
+    {
+        using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        using var path = Rounded(r, 3 * scale);
+        using var fill = new SolidBrush(lit ? t.Text : t.ChargeOff);
+        using var edge = new Pen(t.Dim, 1 * scale);
+        using var ink = new SolidBrush(lit ? t.Screen : t.Text);
+        g.FillPath(fill, path);
+        g.DrawPath(edge, path);
+        g.DrawString(label, font, ink, r, center);
     }
 
     private const float MoveTipWidth = 240;
