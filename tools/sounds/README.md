@@ -22,3 +22,6 @@ followed by the button tick (`python3 7_popup_blip.py out/ ../../BuckshotAdvisor
 A second round in `round-2/` takes the low pager (D) much deeper, and a third in `round-3/` plays those twice ("duh-dun"). Round 4 (`round-4/`) makes the second hit higher, gliding up
 ("duh, din"). Round 6 (`round-6/`) gives that one a rolling-R growl, and round 7 (`round-7/`) is a deeper,
 rounder "dun, din" with a low growl; its second take (147 Hz, growl) is `popup.wav`.
+
+`8_hover_tick.py` writes `hover-tick.wav`, already levelled about a third under the button ticks: the tiny tap the
+stats window plays as the hover moves from move to move (`python3 8_hover_tick.py out/`).

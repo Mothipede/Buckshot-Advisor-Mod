@@ -28,6 +28,9 @@ internal sealed class NoticeWindow : Form
     private RectangleF[] _buttons = []; // the buttons on the window, from the last paint
     private int _hover = -1;
 
+    /// <summary>The mouse moved onto another button or zone (-1: off them all).</summary>
+    public event Action<int>? Hovered;
+
     /// <summary>The player clicked the button at this index; the window closes right after, unless it has zones.</summary>
     public event Action<int>? Clicked;
 
@@ -263,6 +266,7 @@ internal sealed class NoticeWindow : Form
         Cursor = hover >= 0 && (!_zones || _isButton(hover)) ? Cursors.Hand : Cursors.Default;
         if (hover == _hover) return;
         _hover = hover;
+        Hovered?.Invoke(hover);
         Repaint();
     }
 
@@ -284,6 +288,7 @@ internal sealed class NoticeWindow : Form
         int hover = ButtonAt(PointToClient(MousePosition));
         if (hover == _hover) return;
         _hover = hover;
+        Hovered?.Invoke(hover);
         Repaint();
     }
 
@@ -292,6 +297,7 @@ internal sealed class NoticeWindow : Form
         base.OnMouseLeave(e);
         if (_hover < 0) return;
         _hover = -1;
+        Hovered?.Invoke(-1);
         Repaint();
     }
 

@@ -29,11 +29,16 @@ internal sealed class StatsView
 
 /// <summary>
 /// Where things are on a painted stats window: <see cref="Zones"/> to hover (the trace's slices, the
-/// Taller/Shorter button, the minimize button, which on the tab is the whole tab, then the table's
-/// scroll strip, empty when it all fits), and which of them are those. <see cref="ScrollArea"/>, from
+/// table's lines, empty while scrolled out of sight, the Taller/Shorter button, the minimize button,
+/// which on the tab is the whole tab, then the table's scroll strip, empty when it all fits), and
+/// which of them are those. <see cref="Move"/> says which move a zone stands for, -1 for none. <see cref="ScrollArea"/>, from
 /// <see cref="ScrollTop"/>, is where the table's thumb runs (see <see cref="ScrollThumb"/>).
 /// </summary>
-internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int Minimize, int Scroll, RectangleF ScrollArea = default, float ScrollTop = 0, float From = 0, float To = 1);
+internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int Minimize, int Scroll, RectangleF ScrollArea = default, float ScrollTop = 0, float From = 0, float To = 1)
+{
+    /// <summary>The move a zone stands for (a slice of the trace or a table line), -1 for the rest.</summary>
+    public int Move(int zone) => zone >= 0 && zone < Button ? zone % Math.Max(1, Button / 2) : -1;
+}
 
 /// <summary>Moving bits baked into the content: <see cref="Time"/> (seconds) drives the hopping dots of a "Waiting..." message.</summary>
 internal readonly record struct Effects(double Time = 0);
@@ -197,25 +202,20 @@ internal static class OverlayPainter
         status = AdviceText.ForDisplay(NormalizeEllipsis(status));
         if (!HasWaitingDots(status))
         {
-            // Blocks after a blank line are small tables: a heading, then "label value" lines. The
-            // values line up in one column just after the longest label (of all the tables, so You
-            // and Dealer match), not out at the panel's right edge.
+            // Blocks after a blank line are small tables: a heading with a rule under it, then
+            // "label value" lines, the values at the right.
             var blocks = status.Split("\n\n");
             var plain = new List<Row> { Paragraph(Shout(t, blocks[0]), fonts.Body, t.Text, inner) };
-            var lines = blocks.Skip(1).SelectMany(b => b.Split('\n').Skip(1)).Where(l => l.LastIndexOf(' ') > 0).ToArray();
-            float labels;
-            using (var measure = Measurer())
-                labels = lines.Length == 0 ? 0 : lines.Max(l => measure.MeasureString(l[..l.LastIndexOf(' ')], fonts.Small).Width);
-            float indent = 10 * scale, valueAt = Math.Min(indent + labels + 14 * scale, inner * 0.7f);
             foreach (var block in blocks.Skip(1))
             {
                 var table = block.Split('\n');
                 plain.Add(Spacer(8 * scale));
                 plain.Add(TextRow(Shout(t, table[0]), fonts.Body, t.Text));
+                if (table.Length > 1) plain.Add(HeadingRule(t, scale));
                 foreach (var line in table.Skip(1))
                 {
                     int cut = line.LastIndexOf(' ');
-                    plain.Add(cut > 0 ? LabelValueRow(line[..cut], line[(cut + 1)..], fonts.Small, t.Dim, t.Text, indent, valueAt) : Paragraph(line, fonts.Small, t.Dim, inner));
+                    plain.Add(cut > 0 ? SplitRow(line[..cut], line[(cut + 1)..], fonts.Small, t.Dim, t.Text) : Paragraph(line, fonts.Small, t.Dim, inner));
                 }
             }
             if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale)); }
@@ -457,15 +457,13 @@ internal static class OverlayPainter
             g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, r.Width - rw - 4, r.Height), OneLine);
         });
 
-    /// <summary>A label from <paramref name="indent"/> and its value in a column at <paramref name="valueAt"/>, e.g. a recap's "Lucky  2".</summary>
-    private static Row LabelValueRow(string label, string value, Font font, Color labelColor, Color valueColor, float indent, float valueAt) =>
-        new(font.GetHeight(96f), (g, r) =>
-        {
-            using var lb = new SolidBrush(labelColor);
-            using var vb = new SolidBrush(valueColor);
-            g.DrawString(label, font, lb, new RectangleF(r.X + indent, r.Y, valueAt - indent - 4, r.Height), OneLine);
-            g.DrawString(value, font, vb, new RectangleF(r.X + valueAt, r.Y, r.Width - valueAt, r.Height), OneLine);
-        });
+    /// <summary>A thin rule under a small table's heading (the recap's You and Dealer), so its lines read as one group.</summary>
+    private static Row HeadingRule(OverlayTheme t, float scale) => new(5 * scale, (g, r) =>
+    {
+        using var pen = new Pen(Color.FromArgb(120, t.Dim), 1 * scale);
+        float y = r.Y + 2 * scale;
+        g.DrawLine(pen, r.X, y, r.Right, y);
+    });
 
     /// <summary>Like <see cref="SplitRow"/>, but the left text wraps onto more lines instead of being cut off.</summary>
     private static Row WrappedSplitRow(string left, string right, Font font, Color leftColor, Color rightColor, float width)
@@ -797,8 +795,8 @@ internal static class OverlayPainter
         var t = Theme;
         var moves = stats.Moves;
         int n = moves.Count;
-        var hits = new RectangleF[n + 3];
-        int button = n, minimize = n + 1, scroll = n + 2;
+        var hits = new RectangleF[2 * n + 3];
+        int button = 2 * n, minimize = 2 * n + 1, scroll = 2 * n + 2;
         RectangleF scrollArea = default;
         if (view.Minimized)
         {
@@ -811,8 +809,8 @@ internal static class OverlayPainter
         using var fonts = new Fonts(t, scale);
         float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale;
         float rowH = StatsRowHeight * scale;
-        int hovered = hover >= 0 && hover < n ? hover : -1;
-        RectangleF? tipNear = null; // the hovered move's point on the trace
+        int hovered = hover >= 0 && hover < 2 * n ? hover % n : -1; // on the trace or its table line: the same move
+        RectangleF? tipNear = null; // the hovered move's point on the trace, where its box goes either way
 
         // The columns: the luck as wide as this match's longest, the advice gets the rest, at least
         // its longest. The window widens past StatsWidth for them, up to the screen's width.
@@ -865,7 +863,8 @@ internal static class OverlayPainter
                 {
                     var m = moves[i];
                     var at = new RectangleF(r.X, r.Y + (i - first) * rowH, r.Width - StatsScrollRoom * scale, rowH);
-                    if (i == hovered) // the move under the mouse on the trace
+                    hits[n + i] = maxFirst > 0 ? at with { Width = r.Width - ScrollThumb.Grab96 * scale } : at; // clear of the thumb's strip
+                    if (i == hovered) // the move under the mouse, here or on the trace
                     {
                         using var lit = new SolidBrush(Color.FromArgb(40, t.Text));
                         g.FillRectangle(lit, at);

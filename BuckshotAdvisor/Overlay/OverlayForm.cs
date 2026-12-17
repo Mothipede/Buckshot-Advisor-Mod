@@ -104,7 +104,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private MatchStats? _stats;         // the match just ended, while its recap is on the panel
     private NoticeWindow? _statsWindow; // open until the hide button, or the recap goes
     private StatsView? _statsView;      // how it is set (taller, scrolled, minimized), while open
-    private const int StatsWheelRows = 3; // table lines the stats window scrolls per notch of the wheel
+    private const int StatsWheelRows = 3, HoverTickMs = 35; // table lines the stats window scrolls per notch of the wheel
 
     public OverlayForm()
     {
@@ -251,6 +251,19 @@ internal sealed class OverlayForm : Form, IAdviceSink
             float from = ScrollThumb.FromAt(p.Y, grab, place.ScrollArea, place.ScrollTop, DpiScale);
             view.FirstRow = Math.Max(0, (int)Math.Round(from * stats.Moves.Count)); // the painter keeps it within the table
         });
+        // A tiny tap each time the hover lands on another move, on the trace or in the table. Only on
+        // a change of move, and never closer together than HoverTickMs, so a quick sweep stays a patter.
+        int tickedMove = -1;
+        long lastTick = -HoverTickMs;
+        window.Hovered += zone =>
+        {
+            int move = place.Move(zone);
+            if (move == tickedMove) return;
+            tickedMove = move;
+            if (move < 0 || _clock.ElapsedMilliseconds - lastTick < HoverTickMs) return;
+            lastTick = _clock.ElapsedMilliseconds;
+            _sound.Play(SoundCue.HoverTick);
+        };
         window.Clicked += i =>
         {
             if (i != button && i != minimize) return;
