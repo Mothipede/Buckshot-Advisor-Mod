@@ -19,4 +19,5 @@ The levels are baked into the files. In the game they also play at the game's ow
 
 `7_popup_blip.py` writes the pop-up blip prototypes, already levelled, and a preview of each one
 followed by the button tick (`python3 7_popup_blip.py out/ ../../BuckshotAdvisor/Sounds/button-1.wav`).
+A second round in `round-2/` takes the low pager (D) much deeper.
 The CRT blip (A) is `popup.wav`.

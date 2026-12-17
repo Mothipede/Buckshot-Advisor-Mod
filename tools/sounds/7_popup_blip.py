@@ -50,6 +50,11 @@ opts['D_low-pager'] = lp(tone([(587,1),(1174,0.35)], 0.14, 0.12, k=4), 2200)
 tt = t(0.13); f = 520 + 520*np.minimum(1, tt/0.05)
 opts['E_rising-blip'] = crush(tone([(f,1),(2*f,0.2)], 0.13, 0.09, k=2.5), 6, 3)
 
+# Round 2: D, much deeper. Same shape and level, the pitch down (the rounding-off follows it).
+deeper = {}
+for name, f in {'D2_pager-294hz':294, 'D3_pager-220hz':220, 'D4_pager-165hz':165, 'D5_pager-110hz':110}.items():
+    deeper[name] = lp(tone([(f,1),(2*f,0.35)], 0.16, 0.13, k=4), 2200*f/587)
+
 tick = None
 if len(sys.argv) > 2:
     with wave.open(sys.argv[2]) as w: tick = np.frombuffer(w.readframes(w.getnframes()), '<i2')/32767
@@ -59,3 +64,10 @@ for name, x in opts.items():
     track += [x, np.zeros(int(0.9*SR))]
     if tick is not None: track += [tick, np.zeros(int(0.9*SR))]
 save('preview_each-blip-then-close-click', np.concatenate(track))
+OUT = os.path.join(OUT, 'round-2'); os.makedirs(OUT, exist_ok=True)
+track = [np.zeros(int(0.4*SR))]
+for name, x in deeper.items():
+    x = finish(x); save('popup-blip_'+name, x)
+    track += [x, np.zeros(int(0.9*SR))]
+    if tick is not None: track += [tick, np.zeros(int(0.9*SR))]
+save('preview_deeper-D-then-close-click', np.concatenate(track))
