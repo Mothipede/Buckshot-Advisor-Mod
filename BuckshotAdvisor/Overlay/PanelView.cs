@@ -31,8 +31,8 @@ internal static class PanelScroll
 }
 
 /// <summary>
-/// The info button blooms in and out a few times when the best move changes, a quiet hint that
-/// the reasons for the new move are behind it: a soft swell and fade, a pause, again, until clicked.
+/// The info button blooms in and out a few times when the reasons for a new best move arrive, a
+/// quiet hint that they are behind it: a soft swell and fade, a pause, again, until clicked.
 /// Times are in milliseconds on any steady clock. No WinForms here, so the tests can use it.
 /// </summary>
 internal sealed class InfoBloom
@@ -44,7 +44,7 @@ internal sealed class InfoBloom
 
     /// <summary>
     /// A new advice is on screen. It doesn't bloom by itself (its reasons come a moment later, see
-    /// <see cref="OnAdvice"/>), but a bloom for another move stops: those reasons are gone.
+    /// <see cref="OnReasons"/>), but a bloom for another move stops: those reasons are gone.
     /// </summary>
     public void OnNewAdvice(string headline)
     {
@@ -56,7 +56,7 @@ internal sealed class InfoBloom
     /// help: blooms if the move differs from the last one that had reasons.
     /// <paramref name="quiet"/> (the info view is open already) only notes the move.
     /// </summary>
-    public void OnAdvice(string headline, long now, bool quiet = false)
+    public void OnReasons(string headline, long now, bool quiet = false)
     {
         if (headline == _headline) return;
         _headline = headline;

@@ -26,7 +26,7 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// circuit board behind it (<see cref="HatchPainter"/>) has the switch. Flipping it tells the advisor on
 /// standard output, the board goes dark and the panel fades back in, red while cheat mode is on.
 /// After a game update the bridge can't fully read, a pop-up (<see cref="GameUpdatedWindow"/>) sits
-/// over the game beside the panel until the player acknowledges it. <see cref="ShowAdvice"/>,
+/// in the middle of the screen, over the game and the panel, until the player acknowledges it. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus(string)"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
 internal sealed class OverlayForm : Form, IAdviceSink
@@ -132,7 +132,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_advice?.Best is not { } best || explanations.Count == 0 || explanations[0].Move != best.Move) return;
         _explanations = explanations;
         // The info view now holds this move's reasons, beyond its usual help: point at the button.
-        if (!_advice.DealerPlaying) _infoBloom.OnAdvice(AdviceText.Headline(_advice), _clock.ElapsedMilliseconds, quiet: _view.Info);
+        if (!_advice.DealerPlaying) _infoBloom.OnReasons(AdviceText.Headline(_advice), _clock.ElapsedMilliseconds, quiet: _view.Info);
         if (_view.Info) Render(Animate.Change);
     });
 
@@ -173,7 +173,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
     }
 
     /// <summary>
-    /// Puts up the game-updated pop-up over the game, beside the panel (which carries on as usual).
+    /// Puts up the game-updated pop-up in the middle of the screen, over the game and the panel (which
+    /// carries on as usual).
     /// Once: after Acknowledge it doesn't come back for this overlay. If the overlay is hidden right
     /// now (game not in front, Ctrl+Alt+O), it shows when the overlay does (see <see cref="ApplyVisibility"/>).
     /// </summary>

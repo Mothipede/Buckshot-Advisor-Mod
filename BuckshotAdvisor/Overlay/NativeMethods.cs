@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace BuckshotAdvisor.Overlay;
 
-/// <summary>The Win32 calls WinForms doesn't wrap: per-pixel-alpha layered windows and global hotkeys.</summary>
+/// <summary>The Win32 calls WinForms doesn't wrap: per-pixel-alpha layered windows, global hotkeys, following the game's window and playing sounds.</summary>
 internal static class NativeMethods
 {
     public const int WS_EX_LAYERED = 0x00080000;
@@ -89,7 +89,7 @@ internal static class NativeMethods
     public const uint GA_ROOTOWNER = 3;
     public const int DWMWA_CLOAKED = 14;
     public static readonly IntPtr HWND_TOPMOST = new(-1);
-    public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOACTIVATE = 0x0010, SWP_NOOWNERZORDER = 0x0200;
+    public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOACTIVATE = 0x0010;
 
     public delegate void WinEventProc(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
 
@@ -131,4 +131,13 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+    // ---- sound (SoundOut) ----
+
+    public const uint SND_ASYNC = 0x0001, SND_NODEFAULT = 0x0002, SND_MEMORY = 0x0004;
+
+    /// <summary>Plays a WAV held in memory (with SND_MEMORY), or stops the one playing (null sound).</summary>
+    [DllImport("winmm.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool PlaySound(IntPtr sound, IntPtr module, uint flags);
 }

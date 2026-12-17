@@ -13,7 +13,7 @@ public enum SoundCue
     ScrewGone,
     /// <summary>The last screw is out and the panel lets go: a toggle snap.</summary>
     PlateDrop,
-    /// <summary>The falling panel leaves the bottom of the screen: a distant landing (one of two).</summary>
+    /// <summary>The falling panel leaves the bottom of the screen: a distant steel landing or a heavy thud (one of two).</summary>
     PlateGone,
     /// <summary>The cheat switch: an arc's crackle.</summary>
     Switch,

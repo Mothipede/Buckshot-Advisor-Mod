@@ -2,7 +2,7 @@ using BuckshotAdvisor.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
-/// <summary>The info button blooms, rests and blooms again after the best move changes, until clicked.</summary>
+/// <summary>The info button blooms, rests and blooms again once a new best move's reasons arrive, until clicked.</summary>
 public class InfoBloomTests
 {
     private const long Peak = InfoBloom.DelayMs + InfoBloom.PulseMs / 2;
@@ -13,7 +13,7 @@ public class InfoBloomTests
     public void ANewMoveBloomsRestsAndBloomsAgain()
     {
         var bloom = new InfoBloom();
-        bloom.OnAdvice("Shoot the dealer", now: 0);
+        bloom.OnReasons("Shoot the dealer", now: 0);
 
         Assert.Equal(0, bloom.Amount(InfoBloom.DelayMs / 2)); // the advice prints in first
         Assert.Equal(1f, bloom.Amount(Peak), 3);
@@ -26,11 +26,11 @@ public class InfoBloomTests
     public void TheSameMoveAgainDoesNotStartOver()
     {
         var bloom = new InfoBloom();
-        bloom.OnAdvice("Shoot the dealer", now: 0, quiet: true);
-        bloom.OnAdvice("Shoot the dealer", now: End);
+        bloom.OnReasons("Shoot the dealer", now: 0, quiet: true);
+        bloom.OnReasons("Shoot the dealer", now: End);
         Assert.False(bloom.Active);
 
-        bloom.OnAdvice("Use Beer", now: End);
+        bloom.OnReasons("Use Beer", now: End);
         Assert.True(bloom.Active);
     }
 
@@ -38,7 +38,7 @@ public class InfoBloomTests
     public void ClickingTheButtonStopsIt()
     {
         var bloom = new InfoBloom();
-        bloom.OnAdvice("Shoot yourself", now: 0);
+        bloom.OnReasons("Shoot yourself", now: 0);
         bloom.Stop();
         Assert.False(bloom.Active);
         Assert.Equal(0, bloom.Amount(Peak));
@@ -48,10 +48,10 @@ public class InfoBloomTests
     public void WithTheInfoViewOpenItOnlyNotesTheMove()
     {
         var bloom = new InfoBloom();
-        bloom.OnAdvice("Shoot yourself", now: 0, quiet: true);
+        bloom.OnReasons("Shoot yourself", now: 0, quiet: true);
         Assert.False(bloom.Active);
 
-        bloom.OnAdvice("Shoot yourself", now: End); // back on the advice, same move: nothing new
+        bloom.OnReasons("Shoot yourself", now: End); // back on the advice, same move: nothing new
         Assert.False(bloom.Active);
     }
 
@@ -61,7 +61,7 @@ public class InfoBloomTests
         var bloom = new InfoBloom();
         bloom.OnNewAdvice("Shoot yourself");
         Assert.False(bloom.Active);          // the info view still holds only its usual help
-        bloom.OnAdvice("Shoot yourself", now: 0); // the reasons arrived
+        bloom.OnReasons("Shoot yourself", now: 0); // the reasons arrived
         Assert.True(bloom.Active);
 
         bloom.OnNewAdvice("Shoot yourself");  // the same move again: still pointing at its reasons

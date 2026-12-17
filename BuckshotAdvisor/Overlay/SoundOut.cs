@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using BuckshotAdvisor.Core.Overlay;
+using static BuckshotAdvisor.Overlay.NativeMethods;
 
 namespace BuckshotAdvisor.Overlay;
 
@@ -12,15 +13,10 @@ namespace BuckshotAdvisor.Overlay;
 /// </summary>
 internal sealed class SoundOut : IDisposable
 {
-    private const uint SND_ASYNC = 0x0001, SND_NODEFAULT = 0x0002, SND_MEMORY = 0x0004;
-
-    [DllImport("winmm.dll", SetLastError = false)]
-    private static extern bool PlaySound(IntPtr sound, IntPtr module, uint flags);
-
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private GCHandle _playing;             // the WAV being played: PlaySound reads it from memory
-    private short[] _samples = [];         // its samples, and when it started
-    private long _startedMs;
+    private GCHandle _playing;     // the WAV being played: PlaySound reads it from memory
+    private short[] _samples = []; // its samples, for mixing the next sound over what's left
+    private long _startedMs;       // when it started, on _clock
 
     /// <summary>The game's volume, 0 to 1.</summary>
     public double Volume { get; set; }
