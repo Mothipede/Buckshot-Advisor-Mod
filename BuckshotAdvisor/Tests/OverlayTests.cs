@@ -15,6 +15,9 @@ public class OverlayTests
         Assert.Equal((false, false), AdviceText.LuckFlash(LiveMode.UnluckyStatus));
         Assert.Equal((false, false), AdviceText.LuckFlash(LiveMode.DealerLuckyStatus));
         Assert.Null(AdviceText.LuckFlash("Recap: you followed the advice on 3 of 4 moves."));
+        // As the panel paints them: ForDisplay drops the full stop first.
+        Assert.Equal((true, true), AdviceText.LuckFlash(AdviceText.ForDisplay(LiveMode.LuckyStatus)));
+        Assert.Equal((false, false), AdviceText.LuckFlash(AdviceText.ForDisplay(LiveMode.DealerLuckyStatus)));
     }
 
     [Theory]
