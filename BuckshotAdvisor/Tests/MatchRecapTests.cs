@@ -1,6 +1,7 @@
 using BuckshotAdvisor.Cli;
 using BuckshotAdvisor.Core;
 using BuckshotAdvisor.Core.Bridge;
+using BuckshotAdvisor.Core.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
@@ -52,5 +53,60 @@ public class MatchRecapTests
         recap.OnAction(new ItemMessage(Side.Player, Item.Beer));                     // other items as before
 
         Assert.StartsWith("Recap: you followed the advice on 2 of 4 moves.", recap.Take());
+    }
+
+    [Fact]
+    public void KeepsEachMoveForTheStatsWindowThenForgetsThem()
+    {
+        var recap = new MatchRecap();
+        recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: "Shoot the dealer", winChance: 0.6);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0)); // followed, unlucky
+        recap.OnLuck(LiveMode.UnluckyStatus);
+        recap.OnLuck(LiveMode.DealerLuckyStatus);                                 // the dealer's turn after it
+        recap.OnAdvice(new Move(MoveKind.ShootSelf), label: "Shoot yourself", winChance: 0.4);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));  // ignored
+        recap.OnRoundEnd(won: true);
+        recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: "Shoot the dealer", winChance: 0.5); // next round
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0));
+        recap.OnRoundEnd(won: false);
+
+        Assert.NotNull(recap.Take(out var stats));
+        Assert.Equal(
+            [
+                new MoveStat("Shoot the dealer", true, 0.6, 0.4, "Unlucky, Dealer lucky"),
+                new MoveStat("Shoot yourself", false, 0.4, 1),
+                new MoveStat("Shoot the dealer", true, 0.5, 0),
+            ], stats!.Moves);
+        Assert.Equal(-0.2, stats.Moves[0].Change, 9);
+
+        Assert.Null(recap.Take(out var none)); // the next match starts empty: nothing carries over
+        Assert.Null(none);
+    }
+
+    [Fact]
+    public void TheTraceJoinsMovesAndDropsWhereARoundEnds()
+    {
+        var stats = new MatchStats([
+            new MoveStat("a", true, 0.6, 0.4),
+            new MoveStat("b", false, 0.4, 1),
+            new MoveStat("c", true, 0.5, 0),
+        ]);
+        Assert.Equal([(0, 0.6), (1, 0.4), (2, 1.0), (2, 0.5), (3, 0.0)], stats.Trace());
+    }
+
+    [Theory]
+    [InlineData(0.08, "+8%")]
+    [InlineData(-0.124, "-12%")]
+    [InlineData(0.001, "0%")]
+    [InlineData(-1, "-100%")]
+    public void ChangesAreSigned(double change, string shown) => Assert.Equal(shown, AdviceText.Change(change));
+
+    [Fact]
+    public void TheStatsTravelToTheOverlay()
+    {
+        var stats = new MatchStats([new MoveStat("Shoot the dealer", true, 0.6, 0.4, "Unlucky")]);
+        var back = OverlayMessage.TryParse(OverlayMessage.ForStats(stats).ToLine());
+        Assert.Equal(OverlayMessage.StatsType, back!.Type);
+        Assert.Equal(stats.Moves, back.Stats!.Moves);
     }
 }

@@ -18,6 +18,9 @@ namespace BuckshotAdvisor.Core.Overlay;
 ///   {"type":"cue","cue":"Lucky"}       play one of the overlay's sounds (see SoundCue)
 ///   {"type":"gameUpdated"}             the game is newer than the mod: show the pop-up that says so
 ///                                      (OverlayForm.ShowGameUpdated), until the player acknowledges it
+///   {"type":"stats","stats":{"moves":[...]}}
+///                                      the moves of the match just ended, after the status with its
+///                                      recap: the panel offers the detailed stats window until the next status
 ///
 /// The cheat line also goes the other way, on the overlay's standard output: the player flipped the
 /// switch behind the screws, and the advisor should start (or stop) using the real shell order.
@@ -36,8 +39,10 @@ public sealed record OverlayMessage
     public double? Volume { get; init; }
     /// <summary>With a cue message: the sound to play.</summary>
     public SoundCue? Cue { get; init; }
+    /// <summary>With a stats message: the moves of the match just ended.</summary>
+    public MatchStats? Stats { get; init; }
 
-    public const string AdviceType = "advice", StatusType = "status", QuitType = "quit", ExplainType = "explain", CheatType = "cheat", VolumeType = "volume", CueType = "cue", GameUpdatedType = "gameUpdated";
+    public const string AdviceType = "advice", StatusType = "status", QuitType = "quit", ExplainType = "explain", CheatType = "cheat", VolumeType = "volume", CueType = "cue", GameUpdatedType = "gameUpdated", StatsType = "stats";
 
     public static OverlayMessage ForAdvice(Advice a) => new() { Type = AdviceType, Advice = a };
     public static OverlayMessage ForStatus(string s, string? name = null) => new() { Type = StatusType, Status = s, Name = name };
@@ -47,6 +52,7 @@ public sealed record OverlayMessage
     public static OverlayMessage ForVolume(double volume) => new() { Type = VolumeType, Volume = volume };
     public static OverlayMessage ForCue(SoundCue cue) => new() { Type = CueType, Cue = cue };
     public static OverlayMessage GameUpdated() => new() { Type = GameUpdatedType };
+    public static OverlayMessage ForStats(MatchStats stats) => new() { Type = StatsType, Stats = stats };
 
     public static readonly JsonSerializerOptions Options = new()
     {

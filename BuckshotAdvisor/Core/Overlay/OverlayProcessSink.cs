@@ -34,7 +34,7 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
     private int _starts;
     private bool _disposed, _quitByUser, _quitReported;
     // What a reopened overlay needs to show the same as before: the advice or status, then the
-    // explanations that go with it.
+    // explanations or match stats that go with it.
     private string? _lastMain, _lastExplain;
     private bool _cheat; // cheat mode as last sent; a reopened overlay is told when it's on
     private double _volume; // the game's volume as last sent; a reopened overlay is told it too
@@ -189,6 +189,8 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
     /// <summary>The list stays in the session log (the console sink); the pop-up just says it.</summary>
     public void ShowGameUpdated(IReadOnlyList<string> missing) => Send(OverlayMessage.GameUpdated());
 
+    public void ShowMatchStats(MatchStats stats) => Send(OverlayMessage.ForStats(stats));
+
     /// <summary>
     /// Reopens an overlay that went away (not by Ctrl+Alt+Q) without waiting for the next update,
     /// showing what it showed before. Cheap when it's running; call it every second or two.
@@ -212,7 +214,7 @@ public sealed class OverlayProcessSink : IAdviceSink, IDisposable
                 if (_lastExplain != null) Write(_lastExplain);
             }
             if (m == null || line == null) return;
-            if (m.Type == OverlayMessage.ExplainType) _lastExplain = line;
+            if (m.Type is OverlayMessage.ExplainType or OverlayMessage.StatsType) _lastExplain = line; // each comes after its main one
             else if (m.Type is OverlayMessage.AdviceType or OverlayMessage.StatusType) { _lastMain = line; _lastExplain = null; }
             Write(line);
         }

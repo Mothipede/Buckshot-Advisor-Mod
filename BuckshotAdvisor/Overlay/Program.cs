@@ -8,6 +8,7 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --stdin        advice as JSON lines on standard input (how the advisor runs it)
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
 //   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
+//   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
 //   add --theme plain to any of these for the original flat look
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
 internal static class Program
@@ -34,9 +35,10 @@ internal static class Program
         {
             case "--stdin": form.Shown += (_, _) => StartStdin(form); break;
             case "--demo": form.Shown += (_, _) => StartDemo(form); break;
+            case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form); break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
                 return 1;
         }
         using (source) Application.Run(form);
@@ -73,6 +75,23 @@ internal static class Program
             Thread.Sleep(3000);
         }
     });
+
+    /// <summary>An example lost match: its recap, and the moves behind the detailed stats button.</summary>
+    private static void ShowStatsDemo(OverlayForm form)
+    {
+        form.ShowStatus("The dealer got you this time. Recap: you followed the advice on 6 of 8 moves."
+            + "\n\nYou\nLucky 1\nUnlucky 2\n\nDealer\nLucky 1\nUnlucky 0");
+        form.ShowMatchStats(new MatchStats([
+            new MoveStat("Use the magnifying glass", true, 0.58, 0.64),
+            new MoveStat("Shoot the dealer", true, 0.64, 0.81, "Lucky"),
+            new MoveStat("Shoot the dealer", true, 0.81, 1),
+            new MoveStat("Shoot yourself", true, 0.52, 0.31, "Unlucky"),
+            new MoveStat("Use the handsaw", false, 0.31, 0.22),
+            new MoveStat("Shoot the dealer", true, 0.22, 0.47, "Dealer unlucky"),
+            new MoveStat("Use the beer", false, 0.47, 0.18, "Dealer lucky"),
+            new MoveStat("Shoot yourself", true, 0.18, 0, "Unlucky"),
+        ]));
+    }
 
     /// <summary>Solves the file now and again after each change (debounced: editors save in bursts).</summary>
     private static IDisposable WatchFile(OverlayForm form, string path)

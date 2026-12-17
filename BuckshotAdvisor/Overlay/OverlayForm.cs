@@ -29,7 +29,10 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// in the middle of the screen, over the game and the panel, until the player acknowledges it. At
 /// start-up the overlay asks GitHub once for the mod's newest release (<see cref="ModUpdate"/>): a small
 /// mark after the version says whether this is it, and if a newer one is out a pop-up says so, once per
-/// launch. The pop-ups take turns: never two on screen at once. <see cref="ShowAdvice"/>,
+/// launch. The pop-ups take turns: never two on screen at once.
+/// At the end of a match the recap gets a button that opens the detailed stats window (a
+/// <see cref="NoticeWindow"/> with the match's moves, see <see cref="OverlayPainter.PaintMatchStats"/>) in
+/// the middle of the screen, and a second one under it that closes it. Both go with the recap. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus(string)"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
 internal sealed class OverlayForm : Form, IAdviceSink
@@ -94,6 +97,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private bool _gameUpdatedPutUp, _modOutdatedPutUp;        // each once per overlay: dismissed stays dismissed
     private readonly CancellationTokenSource _closing = new(); // stops the update check if we close first
 
+    // ---- the detailed stats window, offered with the end-of-match recap ----
+    private MatchStats? _stats;         // the match just ended, while its recap is on the panel
+    private NoticeWindow? _statsWindow; // open until the hide button, or the recap goes
+
     public OverlayForm()
     {
         FormBorderStyle = FormBorderStyle.None;
@@ -124,6 +131,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         string key = OverlayMessage.ForAdvice(advice).ToLine();
         if (key == _shownKey) return;
         _shownKey = key;
+        DropStats();
         _view = _viewLock.OnMessage(_view, null);
         _infoBloom.OnNewAdvice(AdviceText.Headline(advice)); // it blooms when the reasons arrive, not before
         _advice = advice;
@@ -152,6 +160,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (sameStatus && waiverName == _waiverName) return; // already showing it
         // A letter typed on the waiver lands in its slot at once, like a key strike: no print-in.
         bool typing = sameStatus && waiverName != null && _waiverName != null;
+        if (!sameStatus) DropStats(); // a new status: the recap's stats are gone with it
         _view = _viewLock.OnMessage(_view, message);
         _shownKey = null;
         _advice = null;
@@ -174,7 +183,55 @@ internal sealed class OverlayForm : Form, IAdviceSink
             case OverlayMessage.VolumeType when m.Volume is { } volume: OnUi(() => _sound.Volume = volume); break;
             case OverlayMessage.CueType when m.Cue is { } cue: OnUi(() => _sound.Play(cue)); break;
             case OverlayMessage.GameUpdatedType: OnUi(ShowGameUpdated); break;
+            case OverlayMessage.StatsType when m.Stats != null: ShowMatchStats(m.Stats); break;
         }
+    }
+
+    /// <summary>
+    /// The moves of the match whose recap is on the panel: the button for the stats window appears
+    /// under it, in place, without printing the recap in again.
+    /// </summary>
+    public void ShowMatchStats(MatchStats stats) => OnUi(() =>
+    {
+        if (_advice != null) return; // the recap is gone already
+        _stats = stats;
+        if (IsHandleCreated && Visible) { Repaint(); Tick(); }
+    });
+
+    /// <summary>Forgets the stats and closes their window: the recap they belong to is no longer on the panel.</summary>
+    private void DropStats()
+    {
+        _stats = null;
+        CloseStatsWindow();
+    }
+
+    /// <summary>Opens the stats window in the middle of the screen, or brings it back on top if it is open.</summary>
+    private void OpenStatsWindow()
+    {
+        if (_stats is not { } stats) return;
+        if (_statsWindow is { IsDisposed: false } open) { open.KeepOnTop(); return; }
+        var window = new NoticeWindow(AdviceText.StatsTitle, (int hover, float scale, out RectangleF[] buttons) =>
+        {
+            buttons = []; // nothing to click on it: the panel's hide button closes it
+            var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
+            return OverlayPainter.PaintMatchStats(stats, scale, area.Height - 2 * (int)(Margin96 * scale));
+        });
+        window.FormClosed += (_, _) =>
+        {
+            if (_statsWindow != window) return;
+            _statsWindow = null;
+            if (!IsDisposed && _panel != null) BeginInvoke(() => Render(Animate.Change)); // the hide button goes
+        };
+        _statsWindow = window;
+        window.Show();
+        window.KeepOnTop();
+    }
+
+    private void CloseStatsWindow()
+    {
+        var window = _statsWindow;
+        _statsWindow = null; // before Close: its FormClosed sees it is already let go
+        window?.Close();
     }
 
     /// <summary>
@@ -305,7 +362,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         _panel?.Dispose();
         if (!_view.Info) _scroll = 0; // only the info view keeps its place while it updates
-        _panel = OverlayPainter.Paint(_advice, _status, _explanations, _view, DpiScale, new Effects(_clock.Elapsed.TotalSeconds), _waiverName);
+        _panel = OverlayPainter.Paint(_advice, _status, _explanations, _view, DpiScale, new Effects(_clock.Elapsed.TotalSeconds), _waiverName,
+            new StatsButtons(_stats != null, _statsWindow is { IsDisposed: false }));
     }
 
     /// <summary>
@@ -501,6 +559,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _closing.Cancel();
         _notices.Clear();
         _notice?.Close();
+        CloseStatsWindow();
         _sound.Dispose();
         base.OnFormClosed(e);
     }
@@ -530,9 +589,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// </summary>
     private void FollowWithPopup()
     {
-        if (_notice is not { IsDisposed: false } popup || popup.Visible == Visible) return;
-        popup.Visible = Visible;
-        if (Visible) popup.KeepOnTop(); // above the panel too
+        // The stats window first, so a pop-up comes out on top of it.
+        foreach (var window in new[] { _statsWindow, _notice })
+        {
+            if (window is not { IsDisposed: false } || window.Visible == Visible) continue;
+            window.Visible = Visible;
+            if (Visible) window.KeepOnTop(); // above the panel too
+        }
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -560,6 +623,20 @@ internal sealed class OverlayForm : Form, IAdviceSink
         return null;
     }
 
+    /// <summary>The stats button under <paramref name="p"/> (0: show, 1: hide), or -1 for none.</summary>
+    private int StatsButtonAt(Point p)
+    {
+        if (_panel == null || _view.Minimized || _view.Info || _view.Locked) return -1;
+        var onPanel = new PointF(p.X, p.Y + Math.Clamp(_scroll, 0, MaxScroll())); // the rows under the title bar scroll
+        for (int i = 0; i < _panel.StatsButtons.Length; i++)
+        {
+            var r = _panel.StatsButtons[i];
+            r.Inflate(3 * DpiScale, 3 * DpiScale);
+            if (r.Contains(onPanel)) return i;
+        }
+        return -1;
+    }
+
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
@@ -572,6 +649,11 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
         if (_hatch.Phase == HatchPhase.FadingIn) return;
         if (ScrewAt(e.Location) is { } screw) { TurnScrew(screw); return; }
+        switch (StatsButtonAt(e.Location))
+        {
+            case 0: _sound.Play(SoundCue.Button); OpenStatsWindow(); Render(Animate.Change); return; // the hide button appears under it
+            case 1: _sound.Play(SoundCue.Button); CloseStatsWindow(); Render(Animate.Change); return;
+        }
         var button = ButtonAt(e.Location);
         if (button != null) { _scroll = 0; _sound.Play(SoundCue.Button); } // a new view starts at its top
         switch (button)
@@ -588,7 +670,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        bool clickable = _hatch.BoardShown ? OverSwitch(e.Location) || OverPutBack(e.Location) : ButtonAt(e.Location) != null || ScrewAt(e.Location) != null;
+        bool clickable = _hatch.BoardShown ? OverSwitch(e.Location) || OverPutBack(e.Location) : ButtonAt(e.Location) != null || ScrewAt(e.Location) != null || StatsButtonAt(e.Location) >= 0;
         Cursor = clickable ? Cursors.Hand : Cursors.Default;
     }
 

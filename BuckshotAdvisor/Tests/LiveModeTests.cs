@@ -26,6 +26,8 @@ public class LiveModeTests
         public void SetVolume(double volume) => Volume.Add(volume);
         public List<IReadOnlyList<string>> GameUpdated { get; } = [];
         public void ShowGameUpdated(IReadOnlyList<string> missing) => GameUpdated.Add(missing);
+        public List<MatchStats> Stats { get; } = [];
+        public void ShowMatchStats(MatchStats stats) => Stats.Add(stats);
     }
 
     // --- The game is newer than the mod --------------------------------------------------------
@@ -894,6 +896,33 @@ public class LiveModeTests
             new PhaseMessage("Lost"));
 
         Assert.StartsWith("The dealer got you this time. Recap: you followed the advice on", sink.Status[^1]);
+    }
+
+    [Fact]
+    public void TheMatchStatsComeWithTheRecapOnly()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(3, "singleplayer"),
+            Load(1, 1, 2, 2), PlayerTurn,
+            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
+            new PhaseMessage("Died", 1),
+            new HelloMessage(3, "unsupported"),
+            new HelloMessage(3, "singleplayer"));
+        Assert.Empty(sink.Stats); // a death mid-match: no recap yet, so no stats
+
+        var (ended, _) = Play(
+            new HelloMessage(3, "singleplayer"),
+            Load(1, 1, 2, 2), PlayerTurn,
+            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
+            new PhaseMessage("Died", 1),
+            new HelloMessage(3, "unsupported"),
+            new HelloMessage(3, "singleplayer"),
+            new PhaseMessage("Lost"));
+        var stats = Assert.Single(ended.Stats);
+        var move = Assert.Single(stats.Moves);
+        Assert.Equal(ended.Advice[0].Best!.Move, move.Advice);
+        Assert.Equal(ended.Advice[0].Best!.WinChance, move.Before, 9);
+        Assert.Equal(0, move.After); // the round ended with the player down
     }
 
     [Fact]

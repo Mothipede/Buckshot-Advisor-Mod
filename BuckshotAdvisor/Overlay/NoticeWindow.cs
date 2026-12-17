@@ -8,6 +8,8 @@ namespace BuckshotAdvisor.Overlay;
 /// advisor sent {"type":"gameUpdated"}: the bridge found game scripts or fields missing, see
 /// Core.Bridge.CompatMessage; <see cref="OverlayPainter.PaintGameUpdated"/>), or a newer release of
 /// the mod is out (<see cref="Core.Overlay.ModUpdate"/>; <see cref="OverlayPainter.PaintModOutdated"/>).
+/// The detailed stats window at the end of a match is one too, apart from the queue, with no buttons:
+/// the panel's hide button closes it (<see cref="OverlayPainter.PaintMatchStats"/>).
 /// It sits in the middle of the screen, over the game and the overlay, in the overlay's look, and
 /// stays until the player clicks one of its buttons. Like the overlay it is a layered, topmost window
 /// that never takes the focus from the game, and it hides and shows with the overlay

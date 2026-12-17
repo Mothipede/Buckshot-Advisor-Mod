@@ -9,6 +9,12 @@ namespace BuckshotAdvisor.Overlay;
 /// <summary>The panel's clickable buttons.</summary>
 internal enum PanelButton { Info, Expand, Minimize }
 
+/// <summary>
+/// The detailed stats buttons under the end-of-match recap: shown when the match's moves came
+/// (<see cref="Offered"/>), the hide button under the show button while the window is <see cref="Open"/>.
+/// </summary>
+internal readonly record struct StatsButtons(bool Offered = false, bool Open = false);
+
 /// <summary>Moving bits baked into the content: <see cref="Time"/> (seconds) drives the hopping dots of a "Waiting..." message.</summary>
 internal readonly record struct Effects(double Time = 0);
 
@@ -32,6 +38,8 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     public Size Size => Content.Size;
     /// <summary>The minimized tab, which has a slimmer frame and no screws.</summary>
     public bool Tab { get; } = tab;
+    /// <summary>The detailed stats buttons under the recap, where they are on <see cref="Content"/>: show, then hide (only while open).</summary>
+    public RectangleF[] StatsButtons { get; init; } = [];
     public void Dispose() => Content.Dispose();
 }
 
@@ -84,12 +92,13 @@ internal static class OverlayPainter
     /// <param name="scale">DPI scale: 1 at 96 dpi.</param>
     /// <param name="fx">Animation clock for the CRT effects and the hopping dots.</param>
     /// <param name="waiverName">With a status: the name typed on the waiver so far, drawn in its slots under it.</param>
-    public static PanelImage Paint(Advice? advice, string status, IReadOnlyList<MoveExplanation> why, PanelView view, float scale, Effects fx = default, string? waiverName = null)
+    /// <param name="stats">With a status: the detailed stats buttons under it, if any.</param>
+    public static PanelImage Paint(Advice? advice, string status, IReadOnlyList<MoveExplanation> why, PanelView view, float scale, Effects fx = default, string? waiverName = null, StatsButtons stats = default)
     {
         var t = Theme;
         if (view.Minimized) return PaintTab(t, scale);
         if (view.Info) return PaintInfo(view, t, scale, advice != null ? why : null);
-        return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale, fx) : PaintStatus(status, view, t, scale, fx, waiverName);
+        return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale, fx) : PaintStatus(status, view, t, scale, fx, waiverName, stats);
     }
 
     public static PanelImage PaintCard(AdviceCard c, PanelView view, OverlayTheme t, float scale, Effects fx = default)
@@ -134,8 +143,28 @@ internal static class OverlayPainter
     /// own, like "Walking to the table...", or a heading with details under it, like "Dealer's
     /// turn...") gets three dots that hop in turn instead.
     /// </summary>
-    public static PanelImage PaintStatus(string status, PanelView view, OverlayTheme t, float scale, Effects fx = default, string? waiverName = null)
+    public static PanelImage PaintStatus(string status, PanelView view, OverlayTheme t, float scale, Effects fx = default, string? waiverName = null, StatsButtons stats = default)
     {
+        var image = PaintStatusRows(status, view, t, scale, fx, waiverName, stats, out var hits);
+        return hits.Length == 0 ? image : new PanelImage(image.Content, image.Tab, image.Bolts) { StatsButtons = hits };
+    }
+
+    private static PanelImage PaintStatusRows(string status, PanelView view, OverlayTheme t, float scale, Effects fx, string? waiverName, StatsButtons stats, out RectangleF[] statsHits)
+    {
+        // Under the recap: show the stats window (lit while it is open), and under that, hide it.
+        bool offer = stats.Offered && !view.Locked;
+        var hits = new RectangleF[offer ? stats.Open ? 2 : 1 : 0];
+        statsHits = hits;
+        void AddStatsButtons(List<Row> rows)
+        {
+            if (!offer) return;
+            rows.Add(Spacer(12 * scale));
+            rows.Add(PanelButtonRow(AdviceText.ShowStatsLabel, stats.Open, hits, 0, t, scale));
+            if (!stats.Open) return;
+            rows.Add(Spacer(6 * scale));
+            rows.Add(PanelButtonRow(AdviceText.HideStatsLabel, false, hits, 1, t, scale));
+        }
+
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
         status = AdviceText.ForDisplay(NormalizeEllipsis(status));
@@ -156,6 +185,7 @@ internal static class OverlayPainter
                 }
             }
             if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale)); }
+            AddStatsButtons(plain);
             return Compose(plain, view, PanelWidth, t, scale);
         }
 
@@ -170,8 +200,30 @@ internal static class OverlayPainter
             if (dots) rows.Add(HoppingDotsRow(wrapped[^1], font, t.Text, scale, fx));
         }
         if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale)); }
+        AddStatsButtons(rows);
         return Compose(rows, view, PanelWidth, t, scale);
     }
+
+    /// <summary>
+    /// A button on its own line, centred and drawn like the pop-ups' buttons: filled while
+    /// <paramref name="lit"/>. Its place on the bitmap goes into <paramref name="hits"/> at <paramref name="index"/>.
+    /// </summary>
+    private static Row PanelButtonRow(string label, bool lit, RectangleF[] hits, int index, OverlayTheme t, float scale) =>
+        new(PopupButtonHeight * scale, (g, r) =>
+        {
+            using var font = new Font(t.Font, 14 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+            string shown = Caps(t, label);
+            float w = g.MeasureString(shown, font).Width + 24 * scale;
+            hits[index] = new RectangleF(r.X + (r.Width - w) / 2, r.Y, w, r.Height);
+            using var path = Rounded(hits[index], 3 * scale);
+            using var fill = new SolidBrush(lit ? t.Text : t.ChargeOff);
+            using var ink = new SolidBrush(lit ? t.Screen : t.Text);
+            using var edge = new Pen(t.Dim, 1 * scale);
+            using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.FillPath(fill, path);
+            g.DrawPath(edge, path);
+            g.DrawString(shown, font, ink, hits[index], center);
+        });
 
     /// <summary>
     /// One line of text with three dots after it that hop one after the other, then all rest. With
@@ -660,6 +712,161 @@ internal static class OverlayPainter
     public static PanelImage PaintModOutdated(Version latest, int hover, float scale, out RectangleF[] buttons) =>
         PaintNotice(AdviceText.ModOutdatedTitle, Theme.Even, AdviceText.ModOutdatedText(latest, BuildVersion),
             [AdviceText.GetUpdateLabel, AdviceText.LaterLabel], hover, scale, out buttons);
+
+    // ---- the detailed stats window (see OverlayForm.ShowStatsWindow) ----
+
+    private const float StatsBlockWidth = 400, StatsBlockGap = 24, TraceHeight = 120, StatsRowHeight = 17;
+
+    /// <summary>
+    /// The match's moves, for the window the recap's button opens: on top, an ECG-style trace of the
+    /// win chance at each move, the highest and lowest points marked with their percentage; under it,
+    /// a table with a line per move (the advice, followed or ignored, any luck, and how far the chance
+    /// moved by the next move). A long match's table runs on in side-by-side columns so the window
+    /// stays within <paramref name="maxHeight"/> pixels. Painted once; nothing in it moves.
+    /// </summary>
+    public static PanelImage PaintMatchStats(MatchStats stats, float scale, int maxHeight)
+    {
+        var t = Theme;
+        using var fonts = new Fonts(t, scale);
+        float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale;
+        float rowH = StatsRowHeight * scale, block = StatsBlockWidth * scale, gap = StatsBlockGap * scale;
+        var moves = stats.Moves;
+
+        // Everything above the table, then as many table lines per column as the screen has room for.
+        float above = 2 * (inset + pad) + TitleHeight * scale + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
+            + 6 * scale + TraceHeight * scale + 14 * scale + rowH + 4 * scale;
+        int perColumn = Math.Max(4, (int)((maxHeight - above) / rowH));
+        int columns = Math.Max(1, (moves.Count + perColumn - 1) / perColumn);
+        perColumn = (moves.Count + columns - 1) / columns; // even columns
+        float inner = columns * block + (columns - 1) * gap;
+        float width = inner / scale + 2 * ((t.HasFrame ? FrameInset : 0) + Padding); // see InnerWidth
+
+        var rows = new List<Row>
+        {
+            TextRow(Caps(t, AdviceText.StatsTitle), fonts.Head, t.Text),
+            TextRow(Caps(t, AdviceText.StatsTraceLabel), fonts.Small, t.Dim),
+            Spacer(6 * scale),
+            new(TraceHeight * scale, (g, r) => DrawTrace(g, r, stats, t, fonts, scale)),
+            Spacer(14 * scale),
+            new(rowH + 4 * scale, (g, r) =>
+            {
+                for (int c = 0; c < columns; c++)
+                    DrawStatsLine(g, new RectangleF(r.X + c * (block + gap), r.Y, block, rowH), "#", Caps(t, "Advice"), Caps(t, "You"), Caps(t, "Luck"), "+/-",
+                        fonts.Small, t.Dim, t.Dim, t.Dim, t.Dim);
+                using var line = new Pen(t.ChargeOff, 1 * scale);
+                g.DrawLine(line, r.X, r.Bottom - 2 * scale, r.Right, r.Bottom - 2 * scale);
+            }),
+            new(perColumn * rowH, (g, r) =>
+            {
+                for (int i = 0; i < moves.Count; i++)
+                {
+                    var m = moves[i];
+                    int c = i / perColumn, line = i % perColumn;
+                    var at = new RectangleF(r.X + c * (block + gap), r.Y + line * rowH, block, rowH);
+                    double change = m.Change;
+                    var changeColor = change > 0.005 ? t.Good : change < -0.005 ? t.Bad : t.Dim;
+                    DrawStatsLine(g, at, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Luck ?? "", AdviceText.Change(change),
+                        fonts.Small, t.Text, m.Followed ? t.Text : t.Even, t.Even, changeColor);
+                }
+            }),
+        };
+        return Compose(rows, new PanelView(Locked: true), width, t, scale);
+    }
+
+    /// <summary>One line of the stats table: the move's number, advice, followed or not, luck and change, in fixed columns.</summary>
+    private static void DrawStatsLine(Graphics g, RectangleF r, string number, string advice, string you, string luck, string change,
+        Font font, Color text, Color youColor, Color luckColor, Color changeColor)
+    {
+        float s = r.Width / StatsBlockWidth; // the columns, in 96-dpi pixels of a 400-wide block
+        using var dim = new SolidBrush(Theme.Dim);
+        using var ink = new SolidBrush(text);
+        using var youInk = new SolidBrush(youColor);
+        using var luckInk = new SolidBrush(luckColor);
+        using var changeInk = new SolidBrush(changeColor);
+        g.DrawString(number, font, dim, new RectangleF(r.X, r.Y, 22 * s, r.Height), OneLine);
+        g.DrawString(advice, font, ink, new RectangleF(r.X + 24 * s, r.Y, 178 * s, r.Height), OneLine);
+        g.DrawString(you, font, youInk, new RectangleF(r.X + 206 * s, r.Y, 62 * s, r.Height), OneLine);
+        g.DrawString(luck, font, luckInk, new RectangleF(r.X + 270 * s, r.Y, 84 * s, r.Height), OneLine);
+        g.DrawString(change, font, changeInk, new RectangleF(r.X + 354 * s, r.Y, 46 * s, r.Height), RightLine);
+    }
+
+    /// <summary>
+    /// The win chance as a heart-monitor trace: a faint grid like ECG paper, the line in phosphor
+    /// green with a soft glow, sharp corners at each move and straight drops where a round ended, and
+    /// the highest and lowest points marked with their percentage.
+    /// </summary>
+    private static void DrawTrace(Graphics g, RectangleF r, MatchStats stats, OverlayTheme t, Fonts fonts, float scale)
+    {
+        var points = stats.Trace();
+        float labelW = g.MeasureString("100%", fonts.Small).Width + 4 * scale;
+        float markRoom = fonts.Small.GetHeight(96f) + 8 * scale; // the high's label above, the low's below
+        var plot = RectangleF.FromLTRB(r.X + labelW, r.Y + markRoom, r.Right - 4 * scale, r.Bottom - markRoom);
+        int steps = Math.Max(1, stats.Moves.Count);
+
+        // ECG paper: a fine grid, every 25% a stronger line, labelled on the left.
+        using var fine = new Pen(Color.FromArgb(40, t.Dim), 1);
+        using var strong = new Pen(Color.FromArgb(80, t.Dim), 1);
+        using var dim = new SolidBrush(t.Dim);
+        using var rightish = new StringFormat(RightLine) { LineAlignment = StringAlignment.Center };
+        for (int i = 0; i <= steps; i++)
+        {
+            float x = plot.X + plot.Width * i / steps;
+            g.DrawLine(fine, x, plot.Top, x, plot.Bottom);
+        }
+        for (int q = 0; q <= 4; q++)
+        {
+            float y = plot.Bottom - plot.Height * q / 4;
+            g.DrawLine(q % 2 == 0 ? strong : fine, plot.Left, y, plot.Right, y);
+            if (q % 2 == 0) g.DrawString($"{q * 25}%", fonts.Small, dim, new RectangleF(r.X, y - 8 * scale, labelW - 4 * scale, 16 * scale), rightish);
+        }
+        if (points.Count == 0) return;
+
+        PointF At((int Move, double Chance) p) => new(plot.X + plot.Width * p.Move / steps, plot.Bottom - (float)(plot.Height * p.Chance));
+        var line = points.Select(At).ToArray();
+        var color = t.Good;
+        if (line.Length > 1)
+        {
+            if (t.GlowAlpha > 0)
+                foreach (float w in new[] { 7f, 4f })
+                {
+                    using var halo = new Pen(Color.FromArgb(t.GlowAlpha / 2, color), w * scale) { LineJoin = LineJoin.Miter };
+                    g.DrawLines(halo, line);
+                }
+            using var pen = new Pen(color, 1.6f * scale) { LineJoin = LineJoin.Miter };
+            g.DrawLines(pen, line);
+        }
+        // The blip at the end of the trace, like the monitor's moving dot.
+        using (var dot = new SolidBrush(color)) g.FillEllipse(dot, line[^1].X - 2.5f * scale, line[^1].Y - 2.5f * scale, 5 * scale, 5 * scale);
+
+        // The highest high and the lowest low (the first time each was reached), with their percentage.
+        int high = 0, low = 0;
+        for (int i = 1; i < points.Count; i++)
+        {
+            if (points[i].Chance > points[high].Chance) high = i;
+            if (points[i].Chance < points[low].Chance) low = i;
+        }
+        Mark(high, above: true);
+        if (points[low].Chance < points[high].Chance) Mark(low, above: false);
+
+        void Mark(int i, bool above)
+        {
+            var p = line[i];
+            string label = AdviceText.Percent(points[i].Chance);
+            var size = g.MeasureString(label, fonts.Small);
+            float m = 4 * scale, x = Math.Clamp(p.X - size.Width / 2, r.X + labelW, r.Right - size.Width);
+            using var ink = new SolidBrush(t.Text);
+            if (above)
+            {
+                g.FillPolygon(ink, [new PointF(p.X, p.Y - 2 * scale), new PointF(p.X - m, p.Y - 2 * scale - m), new PointF(p.X + m, p.Y - 2 * scale - m)]);
+                g.DrawString(label, fonts.Small, ink, x, p.Y - 3 * scale - m - size.Height);
+            }
+            else
+            {
+                g.FillPolygon(ink, [new PointF(p.X, p.Y + 2 * scale), new PointF(p.X - m, p.Y + 2 * scale + m), new PointF(p.X + m, p.Y + 2 * scale + m)]);
+                g.DrawString(label, fonts.Small, ink, x, p.Y + 3 * scale + m);
+            }
+        }
+    }
 
     // ---- panel ----
 

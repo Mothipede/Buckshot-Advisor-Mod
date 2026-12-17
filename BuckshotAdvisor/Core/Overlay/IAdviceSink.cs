@@ -45,6 +45,13 @@ public interface IAdviceSink
     /// player acknowledges it; the console logs the list. Live mode calls it once per session.
     /// </summary>
     void ShowGameUpdated(IReadOnlyList<string> missing) { }
+
+    /// <summary>
+    /// The moves of the match just ended, sent right after the status with its recap. The overlay
+    /// offers them in its detailed stats window while that status is up; the next status or advice
+    /// drops them. Sinks without the window ignore it.
+    /// </summary>
+    void ShowMatchStats(MatchStats stats) { }
 }
 
 /// <summary>Sends to several sinks at once, e.g. the console and the overlay.</summary>
@@ -58,4 +65,5 @@ public sealed class MultiAdviceSink(params IAdviceSink[] sinks) : IAdviceSink
     public void SetVolume(double volume) { foreach (var s in sinks) s.SetVolume(volume); }
     public void PlayCue(SoundCue cue) { foreach (var s in sinks) s.PlayCue(cue); }
     public void ShowGameUpdated(IReadOnlyList<string> missing) { foreach (var s in sinks) s.ShowGameUpdated(missing); }
+    public void ShowMatchStats(MatchStats stats) { foreach (var s in sinks) s.ShowMatchStats(stats); }
 }
