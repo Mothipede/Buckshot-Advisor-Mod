@@ -217,7 +217,7 @@ internal static class OverlayPainter
             // A luck flash in the stats table's luck colours: your Lucky green and glowing, the
             // dealer's Unlucky green, your Unlucky and the dealer's Lucky red.
             var first = AdviceText.LuckFlash(status) is { } luck
-                ? LuckFlashRow(Shout(t, status), fonts.Body, luck.YourWay ? t.Text : t.Bad, luck.Glow, scale)
+                ? LuckFlashRow(Shout(t, status), fonts.Body, luck.YourWay ? t.Good : t.Bad, luck.Glow, scale)
                 : Paragraph(Shout(t, blocks[0]), fonts.Body, t.Text, inner);
             var plain = new List<Row> { first };
             foreach (var block in blocks.Skip(1))
@@ -482,7 +482,7 @@ internal static class OverlayPainter
     /// </summary>
     private static Color RecapCount(string heading, string label, OverlayTheme t) => (heading, label) switch
     {
-        ("You", "Lucky") or ("Dealer", "Unlucky") => t.Text,
+        ("You", "Lucky") or ("Dealer", "Unlucky") => t.Good,
         ("You", "Unlucky") or ("Dealer", "Lucky") => t.Bad,
         _ => t.Text,
     };
@@ -945,7 +945,7 @@ internal static class OverlayPainter
                     double change = m.Change;
                     var changeColor = change > 0.005 ? t.Good : change < -0.005 ? t.Bad : t.Dim;
                     DrawStatsLine(g, at, columns, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Blind, m.Luck ?? "", AdviceText.Change(change),
-                        fonts.Small, t.Text, m.Followed ? t.Text : t.Even, t.Even, changeColor);
+                        fonts.Small, t.Text, m.Followed ? t.Good : t.Even, t.Even, changeColor);
                 }
                 if (maxFirst > 0) // the thumb: which part of the table is in sight; it can be dragged
                 {
@@ -1052,7 +1052,7 @@ internal static class OverlayPainter
         using var dim = new SolidBrush(t.Dim);
         using var ink = new SolidBrush(t.Text);
         using var changeInk = new SolidBrush(changeColor);
-        using var youInk = new SolidBrush(m.Followed ? t.Text : t.Even);
+        using var youInk = new SolidBrush(m.Followed ? t.Good : t.Even);
         float tx = box.X + pad, ty = box.Y + pad;
         g.DrawString(head, fonts.Small, dim, new RectangleF(tx, ty, inner, small), OneLine);
         g.DrawString(change, fonts.Small, changeInk, new RectangleF(tx, ty, inner, small), RightLine);
@@ -1109,7 +1109,7 @@ internal static class OverlayPainter
 
     /// <summary>
     /// A move's luck, each part in its colour: what went against you (Unlucky, Dealer lucky) in red,
-    /// what went your way (Lucky, Dealer unlucky) in the green of Followed, Lucky with a soft bloom. Left to right from <paramref name="x"/>,
+    /// what went your way (Lucky, Dealer unlucky) in the theme's green (Good, which stays green in cheat mode, as Followed does), Lucky with a soft bloom. Left to right from <paramref name="x"/>,
     /// cut off at <paramref name="right"/>.
     /// </summary>
     private static void DrawLuck(Graphics g, string luck, Font font, float x, float y, float right, float height)
@@ -1117,7 +1117,7 @@ internal static class OverlayPainter
         var t = Theme;
         var parts = luck.Split(", ");
         using var bad = new SolidBrush(t.Bad);
-        using var good = new SolidBrush(t.Text);
+        using var good = new SolidBrush(t.Good);
         using var dim = new SolidBrush(t.Dim);
         using var tight = new StringFormat(OneLine) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
         for (int i = 0; i < parts.Length && x < right; i++)
@@ -1126,8 +1126,8 @@ internal static class OverlayPainter
             bool against = part.StartsWith("Unlucky", StringComparison.OrdinalIgnoreCase) || part.StartsWith("Dealer lucky", StringComparison.OrdinalIgnoreCase);
             var at = new RectangleF(x, y, right - x, height);
             if (against) g.DrawString(part, font, bad, at, tight);
-            else if (part.StartsWith("Lucky", StringComparison.OrdinalIgnoreCase)) // yours: the Followed green, glowing like the version's check
-                DrawBloomed(g, part, font, t.Text, at, tight, font.Size / (12 * t.FontScale));
+            else if (part.StartsWith("Lucky", StringComparison.OrdinalIgnoreCase)) // yours: green, glowing like the version's check
+                DrawBloomed(g, part, font, t.Good, at, tight, font.Size / (12 * t.FontScale));
             else g.DrawString(part, font, good, at, tight);
             x += g.MeasureString(part, font, PointF.Empty, tight).Width - 3;
             if (i == parts.Length - 1 || x >= right) break;
