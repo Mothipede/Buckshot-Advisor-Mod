@@ -713,10 +713,12 @@ public class LiveModeTests
     }
 
     [Fact]
-    public void OnceEveryItemIsTakenItSaysHoldOn()
+    public void OnceTheBoxIsPutAwayItSaysHoldOn()
     {
-        var (sink, _) = Play(new HelloMessage(2, "singleplayer"), new PhaseMessage("Items"), new PicksMessage("1/2"), new PicksMessage("2/2"));
-        Assert.Equal("New items. Take your items from the box.\nHold on...", sink.Status[^1]);
+        var (sink, live) = Play(new HelloMessage(2, "singleplayer"), new PhaseMessage("Items"), new PicksMessage("1/2"), new PicksMessage("2/2"));
+        Assert.Equal("New items. Take your items from the box.\n2 of 2 picked.", sink.Status[^1]); // the last one still in hand
+        live.OnMessage(new PicksMessage("")); // put down, the box goes away
+        Assert.Equal(LiveMode.HoldOnStatus, sink.Status[^1]);
     }
 
     [Fact]

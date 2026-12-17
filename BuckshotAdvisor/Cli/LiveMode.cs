@@ -308,9 +308,12 @@ public sealed class LiveMode(IAdviceSink sink)
         }
         if (message is PicksMessage picks)
         {
-            // Each item taken counts up under the box line.
+            // Each item taken counts up under the box line. When the box goes away (no count any
+            // more) the items are down: "Hold on..." until the game moves on.
+            bool boxGone = picks.Picks == "" && _picks != "";
             _picks = picks.Picks;
-            if (_boxStatus is { } box) ShowBox(box);
+            if (boxGone && _boxStatus != null) ShowStatus(HoldOnStatus);
+            else if (_boxStatus is { } box) ShowBox(box);
             return;
         }
         if (!_atTable) return;
@@ -372,9 +375,9 @@ public sealed class LiveMode(IAdviceSink sink)
     }
 
     /// <summary>
-    /// The box's status with the items taken so far under it, "1 of 4 picked."; each pick updates it.
-    /// Once all are taken there is nothing left to pick: "Hold on..." (with the hopping dots) until
-    /// the game moves on.
+    /// The box's status with the items taken so far under it, "1 of 4 picked."; each pick updates it,
+    /// up to "4 of 4 picked." while the last item is still in hand. Once the box is put away it is
+    /// "Hold on..." (with the hopping dots) until the game moves on.
     /// </summary>
     private void ShowBox(string status)
     {
@@ -382,11 +385,10 @@ public sealed class LiveMode(IAdviceSink sink)
         _boxStatus = status;
     }
 
-    /// <summary>"1 of 4 picked." while the player picks, "Hold on..." once every item is taken.</summary>
-    public static string BoxProgress(string picked, string allowed) =>
-        picked == allowed ? HoldOnStatus : $"{picked} of {allowed} picked.";
+    /// <summary>"1 of 4 picked.", up to "4 of 4 picked.".</summary>
+    public static string BoxProgress(string picked, string allowed) => $"{picked} of {allowed} picked.";
 
-    /// <summary>Under the box's line once every item is taken.</summary>
+    /// <summary>Once the box is put away, until the game moves on.</summary>
     public const string HoldOnStatus = "Hold on...";
 
     /// <summary>The waiver's status with the name typed so far in its slots; each letter updates it.</summary>
