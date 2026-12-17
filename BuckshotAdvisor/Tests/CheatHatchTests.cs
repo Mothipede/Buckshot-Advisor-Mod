@@ -84,4 +84,19 @@ public class CheatHatchTests
         for (int i = 0; i < 300 && !plate.Gone(1080); i++) plate.Step(1 / 60f);
         Assert.True(plate.Gone(1080));
     }
+
+    [Fact]
+    public void AHangingPlateMovesWithThePanelAndKeepsSwinging()
+    {
+        var plate = new SwingingPlate(new SizeF(320, 200), new PointF(1000, 50), new PointF(8, 8), 1);
+        for (int i = 0; i < 10; i++) plate.Step(1 / 60f);
+        var (angle, spin, centre) = (plate.Angle, plate.Spin, plate.Centre);
+
+        plate.MoveBy(-900, 700);
+
+        Assert.Equal(new PointF(108, 758), plate.Pivot);
+        Assert.Equal((angle, spin), (plate.Angle, plate.Spin));
+        Assert.Equal(centre.X - 900, plate.Centre.X, 3);
+        Assert.Equal(centre.Y + 700, plate.Centre.Y, 3);
+    }
 }

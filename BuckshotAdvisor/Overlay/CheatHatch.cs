@@ -157,7 +157,7 @@ internal sealed class SwingingPlate
 
     public SizeF Size { get; }
     /// <summary>The pivot (the last screw) on screen while it hangs.</summary>
-    public PointF Pivot { get; }
+    public PointF Pivot { get; private set; }
     /// <summary>The pivot within the plate, from its top left.</summary>
     public PointF PivotInPlate { get; }
     public float Angle { get; private set; }
@@ -219,6 +219,16 @@ internal sealed class SwingingPlate
             Spin += (_gravity * arm / _inertia - Damping * Spin) * h;
             Angle += Spin * h;
         }
+    }
+
+    /// <summary>
+    /// Shifts the plate by (<paramref name="dx"/>, <paramref name="dy"/>) pixels, swing and all: the
+    /// panel moved to another corner while it hangs.
+    /// </summary>
+    public void MoveBy(float dx, float dy)
+    {
+        Pivot = new PointF(Pivot.X + dx, Pivot.Y + dy);
+        _centre = new PointF(_centre.X + dx, _centre.Y + dy);
     }
 
     /// <summary>The last screw is out: the plate keeps its speed and spin and falls.</summary>

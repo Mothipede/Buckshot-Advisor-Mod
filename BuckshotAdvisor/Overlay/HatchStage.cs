@@ -102,6 +102,17 @@ internal sealed class HatchStage : Form
         Start();
     }
 
+    /// <summary>
+    /// The panel moved to another corner: a hanging plate moves with it, by (<paramref name="dx"/>,
+    /// <paramref name="dy"/>) pixels, still swinging. A falling one keeps falling where it is.
+    /// </summary>
+    public void MovePlate(int dx, int dy)
+    {
+        if (_plate is not { Falling: false }) return;
+        _plate.MoveBy(dx, dy);
+        Draw();
+    }
+
     /// <summary>The last screw is out: the panel falls with the speed it had.</summary>
     public void DropPlate()
     {

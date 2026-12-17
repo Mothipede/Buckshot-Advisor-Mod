@@ -876,6 +876,27 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// Moved, hidden or rescaled halfway: the screws go back in and the panel is whole again. The
     /// switch, if it was flipped, stays flipped.
     /// </summary>
+    /// <summary>
+    /// Ctrl+Alt+P: the panel moves to the next corner as it is. The view (info, expanded, blind,
+    /// minimized) and the cheat hatch stay as they were: turned and missing screws, and a panel
+    /// hanging on its last screw, which moves with the board and keeps swinging.
+    /// </summary>
+    private void NextCorner()
+    {
+        bool hanging = _hatch.Phase != HatchPhase.Closed && _hatch.Pivot != null && _stage is { IsDisposed: false };
+        var before = CornerPosition(_boardSize);
+        _corner = (Corner)(((int)_corner + 1) % CornerMemory.Corners);
+        CornerMemory.Save((int)_corner);
+        if (hanging)
+        {
+            var after = CornerPosition(_boardSize);
+            int dx = after.X - before.X, dy = after.Y - before.Y;
+            _pivotOnScreen = new PointF(_pivotOnScreen.X + dx, _pivotOnScreen.Y + dy);
+            _stage!.MovePlate(dx, dy);
+        }
+        Render();
+    }
+
     private void PutPanelBack()
     {
         if (!_hatch.Touched) return;
@@ -932,12 +953,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
                 switch ((int)m.WParam)
                 {
                     case HotkeyToggle: if (_followShow) { _userHidden = !_userHidden; ApplyVisibility(); } break; // nothing to toggle while the game is away
-                    case HotkeyCorner:
-                        PutPanelBack();
-                        _corner = (Corner)(((int)_corner + 1) % CornerMemory.Corners);
-                        CornerMemory.Save((int)_corner);
-                        Render();
-                        break;
+                    case HotkeyCorner: NextCorner(); break;
                     case HotkeyQuit: QuitByUser = true; Close(); break;
                 }
                 return;
