@@ -8,6 +8,12 @@ namespace BuckshotAdvisor.Overlay;
 internal readonly record struct PanelView(bool Expanded = false, bool Info = false, bool Minimized = false, bool Locked = false, bool Blind = false)
 {
     /// <summary>
+    /// Set by the painter when no advice is up (a status line, the recap): the expand button is
+    /// dulled like in blind mode, since there are no other moves to show.
+    /// </summary>
+    public bool NoMoves { get; init; }
+
+    /// <summary>
     /// The eye button: blind mode on or off. Either way the panel ends up compact, since the
     /// expanded view only adds moves and the expand button is off while blind.
     /// </summary>

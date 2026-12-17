@@ -16,16 +16,17 @@ public sealed class MatchRecap
     private int _advised, _followed, _lucky, _unlucky, _dealerLucky, _dealerUnlucky;
     private bool _cheated; // cheat mode was on at some point in this match
     private bool _cheatOn; // cheat mode is on now, so the next match starts with it
+    private bool _blind;   // blind mode is on now, for each move's line in the stats
     private string _expectedLabel = ""; // the advice as the panel worded it
     private double _expectedChance;     // and its win chance
     private readonly List<Row> _moves = [];
 
     /// <summary>A move of <see cref="MatchStats"/> still being filled in: its After comes with the next advice or the round's end.</summary>
-    private sealed class Row(string advice, bool followed, double before)
+    private sealed class Row(string advice, bool followed, double before, bool blind)
     {
         public double? After;
         public readonly List<string> Luck = []; // in the order it came
-        public MoveStat ToStat() => new(advice, followed, before, After ?? before, LuckText(Luck));
+        public MoveStat ToStat() => new(advice, followed, before, After ?? before, LuckText(Luck), blind);
     }
 
     /// <summary>
@@ -75,9 +76,12 @@ public sealed class MatchRecap
         bool followed = _expected.Contains(step);
         if (followed) _followed++;
         if (_moves.Count > 0 && _moves[^1].After == null) _moves[^1].After = _expectedChance; // no new advice in between
-        _moves.Add(new Row(_expectedLabel, followed, _expectedChance));
+        _moves.Add(new Row(_expectedLabel, followed, _expectedChance, _blind));
         _expected = null;
     }
+
+    /// <summary>Blind mode was turned on or off: the moves played from now on say so in the stats. It carries over to the next match.</summary>
+    public void OnBlind(bool on) => _blind = on;
 
     /// <summary>Cheat mode was switched on or off. A match played with it on for any time says so.</summary>
     public void OnCheat(bool on)

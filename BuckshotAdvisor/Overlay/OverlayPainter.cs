@@ -117,7 +117,7 @@ internal static class OverlayPainter
         var t = Theme;
         if (view.Minimized) return PaintTab(t, scale);
         if (view.Info) return PaintInfo(view, t, scale, advice != null && !view.Blind ? why : null); // blind: no reasons, they name the moves
-        return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale, fx) : PaintStatus(status, view, t, scale, fx, waiverName, stats);
+        return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale, fx) : PaintStatus(status, view with { NoMoves = true }, t, scale, fx, waiverName, stats);
     }
 
     public static PanelImage PaintCard(AdviceCard c, PanelView view, OverlayTheme t, float scale, Effects fx = default)
@@ -804,7 +804,7 @@ internal static class OverlayPainter
             adviceW = moves.Select(m => m.Advice).Append(adviceHead).Max(a => measure.MeasureString(a, fonts.Small).Width);
             luckW = moves.Select(m => m.Luck ?? "").Append(luckHead).Max(l => measure.MeasureString(l, fonts.Small).Width);
         }
-        var columns = new StatsColumns(Number: 30 * scale, You: 70 * scale, Luck: luckW + 14 * scale, Change: 50 * scale);
+        var columns = new StatsColumns(Number: 30 * scale, You: 70 * scale, Blind: 50 * scale, Luck: luckW + 14 * scale, Change: 50 * scale);
         float frame = 2 * (inset + pad);
         float needed = columns.Fixed + adviceW + 10 * scale + StatsScrollRoom * scale;
         float innerW = Math.Clamp(needed, StatsWidth * scale, Math.Max(StatsWidth * scale, room.Width - frame));
@@ -835,7 +835,7 @@ internal static class OverlayPainter
             Spacer(14 * scale),
             new(rowH + 4 * scale, (g, r) =>
             {
-                DrawStatsLine(g, new RectangleF(r.X, r.Y, r.Width - StatsScrollRoom * scale, rowH), columns, "#", adviceHead, Caps(t, "You"), luckHead, "+/-",
+                DrawStatsLine(g, new RectangleF(r.X, r.Y, r.Width - StatsScrollRoom * scale, rowH), columns, "#", adviceHead, Caps(t, "You"), null, luckHead, "+/-",
                     fonts.Small, t.Dim, t.Dim, t.Dim, t.Dim);
                 using var line = new Pen(t.ChargeOff, 1 * scale);
                 g.DrawLine(line, r.X, r.Bottom - 2 * scale, r.Right, r.Bottom - 2 * scale);
@@ -853,7 +853,7 @@ internal static class OverlayPainter
                     }
                     double change = m.Change;
                     var changeColor = change > 0.005 ? t.Good : change < -0.005 ? t.Bad : t.Dim;
-                    DrawStatsLine(g, at, columns, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Luck ?? "", AdviceText.Change(change),
+                    DrawStatsLine(g, at, columns, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Blind, m.Luck ?? "", AdviceText.Change(change),
                         fonts.Small, t.Text, m.Followed ? t.Text : t.Even, t.Even, changeColor);
                 }
                 if (maxFirst > 0) // the thumb: which part of the table is in sight
@@ -889,9 +889,9 @@ internal static class OverlayPainter
     }
 
     /// <summary>The stats table's fixed columns, in pixels; the advice takes what is left of the line.</summary>
-    private readonly record struct StatsColumns(float Number, float You, float Luck, float Change)
+    private readonly record struct StatsColumns(float Number, float You, float Blind, float Luck, float Change)
     {
-        public float Fixed => Number + You + Luck + Change;
+        public float Fixed => Number + You + Blind + Luck + Change;
     }
 
     /// <summary>A title-bar button drawn like the panel's (see DrawTitleBar): filled with the text colour while <paramref name="lit"/>.</summary>
@@ -924,7 +924,8 @@ internal static class OverlayPainter
         string head = Caps(t, AdviceText.MoveLabel(index + 1)), change = AdviceText.Change(m.Change);
         string advice = Caps(t, m.Advice);
         string chance = Caps(t, AdviceText.ChanceStep(m.Before, m.After));
-        string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Luck is { Length: > 0 } luck ? " · " + Caps(t, luck) : "");
+        string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Blind ? " · " + Caps(t, AdviceText.BlindLabel) : "")
+            + (m.Luck is { Length: > 0 } luck ? " · " + Caps(t, luck) : "");
         float adviceH = (float)Math.Ceiling(g.MeasureString(advice, fonts.Body, (int)inner).Height);
         float h = 2 * pad + small + 2 * scale + adviceH + 4 * scale + 2 * small;
 
@@ -964,11 +965,15 @@ internal static class OverlayPainter
         g.DrawString(you, fonts.Small, youInk, new RectangleF(tx, ty + small, inner, small), OneLine);
     }
 
-    /// <summary>One line of the stats table: the move's number, advice, followed or not, luck and change, in <paramref name="c"/>'s columns.</summary>
-    private static void DrawStatsLine(Graphics g, RectangleF r, StatsColumns c, string number, string advice, string you, string luck, string change,
+    /// <summary>
+    /// One line of the stats table, in <paramref name="c"/>'s columns: the move's number, advice,
+    /// followed or not, blind mode (a box, ticked when on; null for the heading, which names the
+    /// column), luck and change.
+    /// </summary>
+    private static void DrawStatsLine(Graphics g, RectangleF r, StatsColumns c, string number, string advice, string you, bool? blind, string luck, string change,
         Font font, Color text, Color youColor, Color luckColor, Color changeColor)
     {
-        float changeX = r.Right - c.Change, luckX = changeX - c.Luck, youX = luckX - c.You, adviceX = r.X + c.Number;
+        float changeX = r.Right - c.Change, luckX = changeX - c.Luck, blindX = luckX - c.Blind, youX = blindX - c.You, adviceX = r.X + c.Number;
         using var dim = new SolidBrush(Theme.Dim);
         using var ink = new SolidBrush(text);
         using var youInk = new SolidBrush(youColor);
@@ -977,6 +982,18 @@ internal static class OverlayPainter
         g.DrawString(number, font, dim, new RectangleF(r.X, r.Y, adviceX - r.X - 2, r.Height), OneLine);
         g.DrawString(advice, font, ink, new RectangleF(adviceX, r.Y, youX - adviceX, r.Height), OneLine);
         g.DrawString(you, font, youInk, new RectangleF(youX, r.Y, c.You, r.Height), OneLine);
+        if (blind is not { } on) g.DrawString(Caps(Theme, "Blind"), font, dim, new RectangleF(blindX, r.Y, c.Blind, r.Height), OneLine);
+        else
+        {
+            float box = Math.Min(r.Height - 6, c.Blind * 0.25f), bx = blindX + 2, by = r.Y + (r.Height - box) / 2;
+            using var edge = new Pen(on ? text : Color.FromArgb(110, Theme.Dim), Math.Max(1, box / 9));
+            g.DrawRectangle(edge, bx, by, box, box);
+            if (on)
+            {
+                using var tick = new Pen(text, Math.Max(1.2f, box / 6)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+                g.DrawLines(tick, [new PointF(bx + box * 0.2f, by + box * 0.55f), new PointF(bx + box * 0.42f, by + box * 0.78f), new PointF(bx + box * 0.82f, by + box * 0.22f)]);
+            }
+        }
         g.DrawString(luck, font, luckInk, new RectangleF(luckX, r.Y, c.Luck, r.Height), OneLine);
         g.DrawString(change, font, changeInk, new RectangleF(changeX, r.Y, c.Change, r.Height), RightLine);
     }
@@ -995,6 +1012,28 @@ internal static class OverlayPainter
         float markRoom = fonts.Small.GetHeight(96f) + 8 * scale; // the high's label above, the low's below
         var plot = RectangleF.FromLTRB(r.X + labelW, r.Y + markRoom, r.Right - 4 * scale, r.Bottom - markRoom);
         int steps = Math.Max(1, stats.Moves.Count);
+
+        // Moves played in blind mode: their stretch of the trace is tinted, with a bar along the top,
+        // and a key in the corner.
+        if (stats.Moves.Any(m => m.Blind))
+        {
+            using var band = new SolidBrush(Color.FromArgb(26, t.Text));
+            using var bar = new SolidBrush(Color.FromArgb(110, t.Dim));
+            for (int i = 0; i < stats.Moves.Count; i++)
+            {
+                if (!stats.Moves[i].Blind) continue;
+                float x0 = plot.X + plot.Width * i / steps, x1 = plot.X + plot.Width * (i + 1) / steps;
+                g.FillRectangle(band, x0, plot.Top, x1 - x0, plot.Height);
+                g.FillRectangle(bar, x0, plot.Top - 3 * scale, x1 - x0, 2 * scale);
+            }
+            string key = Caps(t, AdviceText.BlindLabel);
+            var keySize = g.MeasureString(key, fonts.Small);
+            float kx = r.Right - keySize.Width, ky = r.Y;
+            using (var keyInk = new SolidBrush(t.Dim)) g.DrawString(key, fonts.Small, keyInk, kx, ky);
+            float sw = 10 * scale;
+            g.FillRectangle(band, kx - sw - 4 * scale, ky + keySize.Height / 2 - sw / 2, sw, sw);
+            g.FillRectangle(bar, kx - sw - 4 * scale, ky + keySize.Height / 2 - sw / 2 - 3 * scale, sw, 2 * scale);
+        }
 
         // ECG paper: a fine grid, every 25% a stronger line, labelled on the left.
         using var fine = new Pen(Color.FromArgb(40, t.Dim), 1);
@@ -1217,7 +1256,7 @@ internal static class OverlayPainter
         foreach (var (button, label, on) in new[] { (PanelButton.Info, "i", view.Info), (PanelButton.Blind, "", false), (PanelButton.Expand, view.Expanded ? "^" : "v", view.Expanded), (PanelButton.Minimize, "_", false) })
         {
             var r = ButtonRect(button, width, t, scale);
-            bool off = button == PanelButton.Expand && view.Blind;
+            bool off = button == PanelButton.Expand && (view.Blind || view.NoMoves);
             using var path = Rounded(r, 3 * scale);
             using var fill = new SolidBrush(on ? t.Text : t.ChargeOff);
             using var edge = new Pen(off ? Color.FromArgb(70, t.Dim) : t.Dim, 1 * scale);

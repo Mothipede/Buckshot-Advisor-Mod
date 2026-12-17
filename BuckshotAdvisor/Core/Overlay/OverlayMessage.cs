@@ -18,6 +18,8 @@ namespace BuckshotAdvisor.Core.Overlay;
 ///   {"type":"cue","cue":"Lucky"}       play one of the overlay's sounds (see SoundCue)
 ///   {"type":"gameUpdated"}             the game is newer than the mod: show the pop-up that says so
 ///                                      (OverlayForm.ShowGameUpdated), until the player acknowledges it
+///   {"type":"blind","on":true}         (overlay to advisor only) the player turned blind mode on or off,
+///                                      for the stats: each move says whether it was played blind
 ///   {"type":"stats","stats":{"moves":[...]}}
 ///                                      the moves of the match just ended, after the status with its
 ///                                      recap: the panel offers the detailed stats window until the next status
@@ -42,13 +44,14 @@ public sealed record OverlayMessage
     /// <summary>With a stats message: the moves of the match just ended.</summary>
     public MatchStats? Stats { get; init; }
 
-    public const string AdviceType = "advice", StatusType = "status", QuitType = "quit", ExplainType = "explain", CheatType = "cheat", VolumeType = "volume", CueType = "cue", GameUpdatedType = "gameUpdated", StatsType = "stats";
+    public const string AdviceType = "advice", StatusType = "status", QuitType = "quit", ExplainType = "explain", CheatType = "cheat", VolumeType = "volume", CueType = "cue", GameUpdatedType = "gameUpdated", StatsType = "stats", BlindType = "blind";
 
     public static OverlayMessage ForAdvice(Advice a) => new() { Type = AdviceType, Advice = a };
     public static OverlayMessage ForStatus(string s, string? name = null) => new() { Type = StatusType, Status = s, Name = name };
     public static OverlayMessage ForExplanations(IReadOnlyList<MoveExplanation> e) => new() { Type = ExplainType, Explanations = e };
     public static OverlayMessage Quit() => new() { Type = QuitType };
     public static OverlayMessage ForCheat(bool on) => new() { Type = CheatType, On = on };
+    public static OverlayMessage ForBlind(bool on) => new() { Type = BlindType, On = on };
     public static OverlayMessage ForVolume(double volume) => new() { Type = VolumeType, Volume = volume };
     public static OverlayMessage ForCue(SoundCue cue) => new() { Type = CueType, Cue = cue };
     public static OverlayMessage GameUpdated() => new() { Type = GameUpdatedType };

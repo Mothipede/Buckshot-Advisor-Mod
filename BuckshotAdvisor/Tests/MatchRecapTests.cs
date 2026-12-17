@@ -84,6 +84,24 @@ public class MatchRecapTests
     }
 
     [Fact]
+    public void NotesBlindModeOnEachMovePlayedWithIt()
+    {
+        var recap = new MatchRecap();
+        recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: "Shoot the dealer", winChance: 0.6);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));
+        recap.OnBlind(true);
+        recap.OnAdvice(new Move(MoveKind.ShootSelf), label: "Shoot yourself", winChance: 0.7);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0));
+        recap.OnBlind(false);
+        recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: "Shoot the dealer", winChance: 0.8);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));
+        recap.OnRoundEnd(won: true);
+
+        recap.Take(out var stats);
+        Assert.Equal([false, true, false], stats!.Moves.Select(m => m.Blind));
+    }
+
+    [Fact]
     public void CountsRepeatedLuckOnAMoveInsteadOfRepeatingIt()
     {
         var recap = new MatchRecap();

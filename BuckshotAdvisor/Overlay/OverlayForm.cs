@@ -660,7 +660,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         {
             var r = OverlayPainter.ButtonRect(b, _panel?.Size.Width ?? 0, OverlayPainter.Theme, DpiScale);
             r.Inflate(3 * DpiScale, 3 * DpiScale); // a little slack around small targets
-            if (r.Contains(p)) return b == PanelButton.Expand && _view.Blind ? null : b; // blind mode turns expand off
+            if (r.Contains(p)) return b == PanelButton.Expand && (_view.Blind || _advice == null) ? null : b; // off while blind, and with no moves to add
         }
         return null;
     }
@@ -701,7 +701,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         switch (button)
         {
             case PanelButton.Info: _infoBloom.Stop(); _view = _view with { Info = !_view.Info }; Render(Animate.Change); break;
-            case PanelButton.Blind: _view = _view.ToggleBlind(); Render(Animate.Change); break;
+            case PanelButton.Blind: _view = _view.ToggleBlind(); Render(Animate.Change); TellAdvisor(OverlayMessage.ForBlind(_view.Blind)); break;
             case PanelButton.Expand:
                 _view = new PanelView(Expanded: !_view.Expanded);
                 Render(_view.Expanded ? Animate.Expand : Animate.Change);
@@ -800,6 +800,17 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
     }
 
+    /// <summary>A line to the advisor on standard output: the cheat switch, blind mode. Nobody may be listening (demo mode).</summary>
+    private static void TellAdvisor(OverlayMessage m)
+    {
+        try
+        {
+            Console.Out.WriteLine(m.ToLine());
+            Console.Out.Flush();
+        }
+        catch (IOException) { /* no advisor listening (demo mode): the look still changes */ }
+    }
+
     private bool OverSwitch(Point p) =>
         _hatch.Phase is HatchPhase.Hanging or HatchPhase.Open
         && RectangleF.Inflate(HatchPainter.SwitchRect(_boardSize, _hatch.SwitchOnRight, DpiScale), 4 * DpiScale, 4 * DpiScale).Contains(p);
@@ -816,12 +827,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _puttingBack = false;
         _leverFrom = _cheat ? 1 : 0;
         _cheat = !_cheat;
-        try
-        {
-            Console.Out.WriteLine(OverlayMessage.ForCheat(_cheat).ToLine());
-            Console.Out.Flush();
-        }
-        catch (IOException) { /* no advisor listening (demo mode): the look still changes */ }
+        TellAdvisor(OverlayMessage.ForCheat(_cheat));
         _flipStart = _clock.ElapsedMilliseconds;
         Tick();
     }

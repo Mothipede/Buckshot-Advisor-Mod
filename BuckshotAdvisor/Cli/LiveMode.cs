@@ -76,6 +76,12 @@ public sealed class LiveMode(IAdviceSink sink)
     /// <summary>True while cheat mode is on.</summary>
     public bool Cheat { get { lock (_gate) return _cheat; } }
 
+    /// <summary>Blind mode (the overlay's eye) went on or off: the recap notes it on each move after. Safe from any thread.</summary>
+    public void SetBlind(bool on)
+    {
+        lock (_gate) _recap.OnBlind(on);
+    }
+
     /// <summary>
     /// Switches cheat mode on or off: tells the game's bridge (which only sends the real shell order
     /// while it is on), the sinks, and the recap. If the panel shows a position (the player's advice
@@ -327,7 +333,11 @@ public sealed class LiveMode(IAdviceSink sink)
     {
         var live = new LiveMode(sink) { SendToGame = listener.Send };
         live.Attach(listener, console);
-        if (cheatSwitch != null) cheatSwitch.CheatSwitched += live.SetCheat;
+        if (cheatSwitch != null)
+        {
+            cheatSwitch.CheatSwitched += live.SetCheat;
+            cheatSwitch.BlindSwitched += live.SetBlind;
+        }
         return live;
     }
 

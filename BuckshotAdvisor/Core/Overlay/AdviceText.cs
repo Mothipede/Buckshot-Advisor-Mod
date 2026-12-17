@@ -175,6 +175,9 @@ public static class AdviceText
     /// <summary>The win chance at a move and at the next one, in that box: "Win chance 58% -> 64%".</summary>
     public static string ChanceStep(double before, double after) => $"Win chance {Percent(before)} -> {Percent(after)}";
 
+    /// <summary>In the stats: the move was played with blind mode on (the trace's key, the move's box).</summary>
+    public const string BlindLabel = "Blind mode";
+
     /// <summary>Whether a move in the stats table followed the advice.</summary>
     public static string FollowedLabel(bool followed) => followed ? "Followed" : "Ignored";
 
