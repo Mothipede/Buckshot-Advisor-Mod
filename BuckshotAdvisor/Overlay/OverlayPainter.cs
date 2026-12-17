@@ -224,7 +224,11 @@ internal static class OverlayPainter
                 foreach (var line in table.Skip(1))
                 {
                     int cut = line.LastIndexOf(' ');
-                    plain.Add(cut > 0 ? SplitRow(line[..cut], line[(cut + 1)..], fonts.Small, t.Dim, t.Text) : Paragraph(line, fonts.Small, t.Dim, inner));
+                    if (cut <= 0) { plain.Add(Paragraph(line, fonts.Small, t.Dim, inner)); continue; }
+                    string label = line[..cut];
+                    plain.Add(RecapLuck(table[0], label, t) is { } luck
+                        ? SplitRow(label, line[(cut + 1)..], fonts.Small, luck.Color, t.Text, luck.Glow ? scale : 0)
+                        : SplitRow(label, line[(cut + 1)..], fonts.Small, t.Dim, t.Text));
                 }
             }
             if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale)); }
@@ -461,15 +465,30 @@ internal static class OverlayPainter
     private static Row Spacer(float height) => new(height, (_, _) => { });
 
     /// <summary>Text on the left and on the right of one line, e.g. a move and its win chance.</summary>
-    private static Row SplitRow(string left, string right, Font font, Color leftColor, Color rightColor) =>
+    private static Row SplitRow(string left, string right, Font font, Color leftColor, Color rightColor, float bloomScale = 0) =>
         new(font.GetHeight(96f), (g, r) =>
         {
             using var lb = new SolidBrush(leftColor);
             using var rb = new SolidBrush(rightColor);
             float rw = g.MeasureString(right, font).Width;
             g.DrawString(right, font, rb, r, RightLine);
-            g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, r.Width - rw - 4, r.Height), OneLine);
+            var at = new RectangleF(r.X, r.Y, r.Width - rw - 4, r.Height);
+            if (bloomScale > 0) DrawBloomed(g, left, font, leftColor, at, OneLine, bloomScale); // with a soft glow, like the stats' Lucky
+            else g.DrawString(left, font, lb, at, OneLine);
         });
+
+    /// <summary>
+    /// A recap line's label in the stats table's luck colours: against you (your Unlucky, the
+    /// dealer's Lucky) red, your way (your Lucky, glowing; the dealer's Unlucky) green. Null for other lines.
+    /// </summary>
+    private static (Color Color, bool Glow)? RecapLuck(string heading, string label, OverlayTheme t)
+    {
+        bool you = heading == "You", dealer = heading == "Dealer";
+        if (!you && !dealer) return null;
+        if (label == "Lucky") return you ? (t.Text, true) : (t.Bad, false);
+        if (label == "Unlucky") return you ? (t.Bad, false) : (t.Text, false);
+        return null;
+    }
 
     /// <summary>A thin rule under a small table's heading (the recap's You and Dealer), so its lines read as one group.</summary>
     private static Row HeadingRule(OverlayTheme t, float scale) => new(5 * scale, (g, r) =>
@@ -871,7 +890,7 @@ internal static class OverlayPainter
             adviceW = moves.Select(m => m.Advice).Append(adviceHead).Max(a => measure.MeasureString(a, fonts.Small).Width);
             luckW = moves.Select(m => m.Luck ?? "").Append(luckHead).Max(l => measure.MeasureString(l, fonts.Small).Width);
         }
-        var columns = new StatsColumns(Number: 23 * scale, You: youW + 2 * scale, Blind: blindW + 6 * scale, Luck: luckW + 14 * scale, Change: 50 * scale);
+        var columns = new StatsColumns(Number: 22 * scale, You: youW + 2 * scale, Blind: blindW + 6 * scale, Luck: luckW + 14 * scale, Change: 50 * scale);
         float frame = 2 * (inset + pad);
         float needed = columns.Fixed + adviceW + 10 * scale + StatsScrollRoom * scale;
         float innerW = Math.Clamp(needed, StatsWidth * scale, Math.Max(StatsWidth * scale, room.Width - frame));
@@ -952,7 +971,7 @@ internal static class OverlayPainter
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             // The title bar's minimize button, like the panel's: down to a tab, which opens it again.
             hits[minimize] = ButtonRect(PanelButton.Minimize, image.Size.Width, t, scale);
-            DrawTitleButton(g, hits[minimize], "_", hover == minimize, t, scale);
+            DrawTitleButton(g, hits[minimize], "_", false, t, scale); // unlit under the mouse, like the panel's [_]
             if (hovered >= 0 && tipNear is { } near)
             {
                 var bounds = RectangleF.Inflate(new RectangleF(PointF.Empty, image.Size), -(inset + pad), -(inset + pad));
