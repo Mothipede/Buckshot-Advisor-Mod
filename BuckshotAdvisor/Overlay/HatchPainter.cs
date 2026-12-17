@@ -28,25 +28,22 @@ internal static class HatchPainter
     private static readonly Color Chip = Color.FromArgb(255, 22, 22, 24);
 
     /// <summary>
-    /// The smallest panel the board fits behind: wide and tall enough for the switch, its words (in
-    /// either mode) and the put-back button. When the plate starts to hang the panel grows to at least this,
-    /// so the board behind it is always exactly the panel's size.
+    /// The smallest panel the board fits behind: wide and tall enough for the label, the switch and
+    /// the put-back button. When the plate starts to hang (see <c>OverlayForm.TurnScrew</c>) the
+    /// panel grows to at least this (<c>OverlayForm.WindowSize</c>), so the board behind it is always
+    /// exactly the panel's size.
     /// </summary>
     public static Size BoardNeeds(float scale)
     {
-        float needed = 0;
-        foreach (bool on in new[] { false, true })
-        {
-            var label = MeasureLabel(on, scale);
-            needed = Math.Max(needed, 2 * Margin * scale + label.Height + 14 * scale + SwitchHeight * scale + 22 * scale + PutBackSize * scale + 6 * scale);
-        }
+        var label = MeasureLabel(scale);
+        float needed = 2 * Margin * scale + label.Height + 14 * scale + SwitchHeight * scale + 22 * scale + PutBackSize * scale + 6 * scale;
         return new Size((int)Math.Ceiling(MinWidth * scale), (int)Math.Ceiling(needed));
     }
 
     /// <summary>Where the switch is on a board of <paramref name="size"/>, for clicks.</summary>
-    public static RectangleF SwitchRect(Size size, bool right, bool on, float scale)
+    public static RectangleF SwitchRect(Size size, bool right, float scale)
     {
-        var label = LabelRect(size, right, on, scale);
+        var label = LabelRect(size, right, scale);
         // Room on its right for ON and the LED.
         return new RectangleF(label.Right - SwitchWidth * scale - 36 * scale, label.Bottom + 14 * scale, SwitchWidth * scale, SwitchHeight * scale);
     }
@@ -58,10 +55,10 @@ internal static class HatchPainter
     /// the screw the panel hangs on, so the hanging panel never covers it. It closes the panel again
     /// without touching the mode.
     /// </summary>
-    public static RectangleF PutBackRect(Size size, bool right, bool on, float scale)
+    public static RectangleF PutBackRect(Size size, bool right, float scale)
     {
-        var label = LabelRect(size, right, on, scale);
-        var sw = SwitchRect(size, right, on, scale);
+        var label = LabelRect(size, right, scale);
+        var sw = SwitchRect(size, right, scale);
         float s = PutBackSize * scale;
         float x = right ? label.Right - 92 * scale : label.X + 8 * scale;
         return new RectangleF(x, sw.Bottom + 22 * scale, s, s);
@@ -79,6 +76,32 @@ internal static class HatchPainter
         var bmp = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), PixelFormat.Format32bppPArgb);
         using var g = Graphics.FromImage(bmp);
         g.Clear(Color.Transparent);
+        g.DrawImageUnscaled(Still(size, right, on, scale, t), 0, 0);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        // Only the parts that move or pulse are drawn each frame.
+        DrawSwitch(g, SwitchRect(size, right, scale), lever, scale, t, pulse);
+        DrawPutBack(g, PutBackRect(size, right, scale), pressed, scale, t, pulse);
+        return bmp;
+    }
+
+    private static Bitmap? _still;
+    private static (Size, bool, bool, float, OverlayTheme)? _stillKey;
+
+    /// <summary>
+    /// Everything on the board that doesn't change while it shows: the board, its traces and parts,
+    /// the mounting holes and the label. Drawn once and kept until the size, side, mode, scale or
+    /// theme changes, since the board repaints a dozen times a second for the pulse.
+    /// </summary>
+    private static Bitmap Still(Size size, bool right, bool on, float scale, OverlayTheme t)
+    {
+        var key = (size, right, on, scale, t);
+        if (_still != null && _stillKey == key) return _still;
+        _still?.Dispose();
+        _still = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), PixelFormat.Format32bppPArgb);
+        _stillKey = key;
+        using var g = Graphics.FromImage(_still);
+        g.Clear(Color.Transparent);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
@@ -89,7 +112,7 @@ internal static class HatchPainter
                 g.FillPath(fill, path);
             var clip = g.Clip;
             g.SetClip(path);
-            DrawTraces(g, size, right, scale);
+            DrawTraces(g, size, scale);
             DrawParts(g, size, right, scale);
             g.Clip = clip;
             using var edge = new Pen(Color.FromArgb(255, 30, 90, 52), 1.2f * scale);
@@ -99,15 +122,29 @@ internal static class HatchPainter
         // Plated mounting holes where the screws were.
         foreach (var c in OverlayPainter.ScrewCentres(size, scale)) MountingHole(g, c, scale);
 
-        DrawLabel(g, LabelRect(size, right, on, scale), on, t, scale);
-        DrawSwitch(g, SwitchRect(size, right, on, scale), lever, scale, t, pulse);
-        DrawPutBack(g, PutBackRect(size, right, on, scale), pressed, scale, t, pulse);
-        return bmp;
+        DrawLabel(g, LabelRect(size, right, scale), on, t, scale);
+        return _still;
     }
 
     // ---- the label and the switch ----
 
-    private static SizeF MeasureLabel(bool on, float scale)
+    private static readonly Dictionary<float, SizeF> LabelSizes = [];
+
+    /// <summary>
+    /// The label's size at a scale. Its height doesn't depend on the mode (the title is one line
+    /// either way). Measured once per scale: the board asks for it several times a frame while it
+    /// pulses.
+    /// </summary>
+    private static SizeF MeasureLabel(float scale)
+    {
+        lock (LabelSizes)
+        {
+            if (!LabelSizes.TryGetValue(scale, out var size)) LabelSizes[scale] = size = Measure(scale);
+            return size;
+        }
+    }
+
+    private static SizeF Measure(float scale)
     {
         using var fonts = new LabelFonts(scale);
         using var g = Graphics.FromHwnd(IntPtr.Zero);
@@ -118,9 +155,9 @@ internal static class HatchPainter
         return new SizeF(LabelWidth * scale, h + 2 * LabelPad * scale);
     }
 
-    private static RectangleF LabelRect(Size size, bool right, bool on, float scale)
+    private static RectangleF LabelRect(Size size, bool right, float scale)
     {
-        var m = MeasureLabel(on, scale);
+        var m = MeasureLabel(scale);
         float x = right ? size.Width - Margin * scale - m.Width : Margin * scale;
         return new RectangleF(x, Margin * scale + 4 * scale, m.Width, m.Height);
     }
@@ -257,7 +294,7 @@ internal static class HatchPainter
     /// Copper traces under the mask: runs of straight and 45-degree segments from the edges, each
     /// ending in a via. Seeded, so the board looks the same every time.
     /// </summary>
-    private static void DrawTraces(Graphics g, Size size, bool right, float scale)
+    private static void DrawTraces(Graphics g, Size size, float scale)
     {
         var rng = new Random(1107);
         using var trace = new Pen(Trace, 2 * scale) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
