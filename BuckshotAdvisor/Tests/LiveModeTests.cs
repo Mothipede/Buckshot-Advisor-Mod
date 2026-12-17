@@ -784,4 +784,15 @@ public class LiveModeTests
         Assert.StartsWith("Adrenaline: steal Handsaw, then", best);
         Assert.Equal(best, sink.Explained[^1][0].Move);
     }
+
+    [Fact]
+    public void TypedGodHumsOnceButTheFormFromTheBoxAlwaysDoes()
+    {
+        var (sink, live) = Play(new PhaseMessage("Menu"), new HelloMessage(2, "singleplayer"));
+        foreach (var p in new[] { "Waiver", "God", "Waiver", "God", "Waiver", "God" }) live.OnMessage(new PhaseMessage(p));
+        Assert.Equal([SoundCue.God], sink.Cues); // typed three times: one hum
+
+        foreach (var p in new[] { "Rounds", "Items", "God", "Items" }) live.OnMessage(new PhaseMessage(p));
+        Assert.Equal([SoundCue.God, SoundCue.God], sink.Cues); // pulled from the box: hums anyway
+    }
 }

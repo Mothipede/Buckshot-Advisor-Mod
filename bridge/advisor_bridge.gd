@@ -717,7 +717,9 @@ func _watch_phase(delta: float) -> void:
 	var detected := _table_phase(_saw_backroom_door and not door_open)
 	var rank: int = TABLE_PHASES.get(detected, -1)
 	var current: int = TABLE_PHASES.get(_phase, -1)
-	if detected != "" and rank >= current:
+	# GOD from the item box ranks with the waiver's, below the box: let it through from the box.
+	var from_box: bool = detected == "God" and _phase in ["Items", "ItemsFull"]
+	if detected != "" and (rank >= current or from_box):
 		if detected == "Table":
 			_past_intro = true
 			_round = _batch_index()
