@@ -363,12 +363,18 @@ public sealed class LiveMode(IAdviceSink sink)
             bool firstBox = _afterRoundWon && phase.Phase is "Items" or "ItemsFull" or "God";
             _afterRoundWon = phase.Phase == "RoundWon" || firstBox
                 || (_afterRoundWon && phase.Phase is "FinalRound" or "Rounds");
+            // Where the last move's win chance ended up, for the detailed stats.
+            if (phase.Phase is "RoundWon" or "Won") _recap.OnRoundEnd(won: true);
+            else if (phase.Phase is "Died" or "Lost") _recap.OnRoundEnd(won: false);
             if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
             {
-                if (phase.Phase is "Lost" or "Ending" && _recap.Take() is { } recap) status += " " + recap;
+                MatchStats? stats = null;
+                if (phase.Phase is "Lost" or "Ending" && _recap.Take(out stats) is { } recap) status += " " + recap;
                 if (phase.Phase == "Waiver") ShowWaiver(status);
                 else if (phase.Phase == "Items") ShowBox(status);
                 else ShowStatus(status);
+                // With the recap: the button for the detailed stats window. Gone with the next status.
+                if (stats != null) Show(() => sink.ShowMatchStats(stats), adds: true);
                 if (phase.Phase == "God" && GodHumWanted(fromBox: before is "Items" or "ItemsFull"))
                     sink.PlayCue(SoundCue.God);
                 // The round, the match or the load is over: so is its advice. Not while the dealer
@@ -597,7 +603,8 @@ public sealed class LiveMode(IAdviceSink sink)
         Show(() => sink.ShowAdvice(advice));
         _lastAdvised = key; // only once it's really on screen, so a failure is retried
         var ranked = Recommender.Rank(state, moves);
-        if (ranked.Count > 0) _recap.OnAdvice(ranked[0].Move, eitherShot: advice.Best?.Move == Advice.EitherShot);
+        if (ranked.Count > 0 && advice.Best is { } best)
+            _recap.OnAdvice(ranked[0].Move, eitherShot: best.Move == Advice.EitherShot, label: best.Move, winChance: best.WinChance);
         ExplainLater(state, ranked.Take(Advice.MaxOptions).ToArray(), advice.Labels, key);
     }
 

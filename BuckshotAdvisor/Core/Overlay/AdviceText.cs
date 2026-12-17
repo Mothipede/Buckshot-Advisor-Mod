@@ -148,5 +148,21 @@ public static class AdviceText
     /// <summary>The mod-update pop-up's buttons: open the releases page, or close it until the next launch.</summary>
     public const string GetUpdateLabel = "Get it", LaterLabel = "Later";
 
+    /// <summary>The panel's buttons under the end-of-match recap: open the stats window, and close it again.</summary>
+    public const string ShowStatsLabel = "Show detailed stats", HideStatsLabel = "Hide detailed stats";
+
+    /// <summary>The stats window's title, and what its trace shows.</summary>
+    public const string StatsTitle = "Match stats", StatsTraceLabel = "Your win chance, move by move";
+
+    /// <summary>Whether a move in the stats table followed the advice.</summary>
+    public static string FollowedLabel(bool followed) => followed ? "Followed" : "Ignored";
+
+    /// <summary>How far the win chance moved, with its sign: "+8%", "-12%", "0%".</summary>
+    public static string Change(double change)
+    {
+        int points = (int)Math.Round(change * 100, MidpointRounding.AwayFromZero);
+        return points > 0 ? $"+{points}%" : $"{points}%";
+    }
+
     private static string Lower(string s) => s.Length == 0 ? s : char.ToLower(s[0]) + s[1..];
 }
