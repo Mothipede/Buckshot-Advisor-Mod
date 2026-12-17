@@ -190,6 +190,14 @@ public static class AdviceText
 
     private static string Lower(string s) => s.Length == 0 ? s : char.ToLower(s[0]) + s[1..];
 
+    /// <summary>The hover box on the version's update mark, or null when no mark is shown.</summary>
+    public static string? UpdateTip(ModUpdateState state) => state switch
+    {
+        ModUpdateState.UpToDate => "Mod is up to date",
+        ModUpdateState.Outdated => "Update available",
+        _ => null,
+    };
+
     /// <summary>The hover box on a side's charges: "Health 3/4".</summary>
     public static string HealthTip(int hp, int max) => $"Health {hp}/{max}";
 

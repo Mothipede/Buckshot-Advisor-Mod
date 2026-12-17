@@ -31,6 +31,9 @@ public class OverlayTests
     public void HealthAndWinMeterHoverBoxesGiveTheExactValues()
     {
         Assert.Equal("Health 3/4", AdviceText.HealthTip(3, 4));
+        Assert.Equal("Mod is up to date", AdviceText.UpdateTip(ModUpdateState.UpToDate));
+        Assert.Equal("Update available", AdviceText.UpdateTip(ModUpdateState.Outdated));
+        Assert.Null(AdviceText.UpdateTip(ModUpdateState.Unknown));
         Assert.Equal("90.07% win chance", AdviceText.ExactChanceTip(0.90071));
         Assert.Equal("100.00% win chance", AdviceText.ExactChanceTip(1));
         Assert.Equal("0.50% win chance", AdviceText.ExactChanceTip(0.005));

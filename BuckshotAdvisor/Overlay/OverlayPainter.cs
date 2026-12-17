@@ -52,8 +52,10 @@ internal sealed record TabHint(string Text, PointF At, float FontPx);
 /// <summary>
 /// A spot on the panel with a hover box: where it is on the content bitmap, the box's text, and
 /// the colour of the dot before it (none for no dot). The shells, the health and the win meter.
+/// A <paramref name="Header"/> spot is in the title bar (the version's update mark): it never
+/// scrolls, and its box is a size smaller.
 /// </summary>
-internal readonly record struct HoverSpot(RectangleF Box, string Text, Color? Dot = null);
+internal readonly record struct HoverSpot(RectangleF Box, string Text, Color? Dot = null, bool Header = false);
 
 /// <summary>
 /// One painted panel: the size it wants and its content (title bar and rows) on a transparent
@@ -182,7 +184,7 @@ internal static class OverlayPainter
     }
 
     private static PanelImage WithTips(PanelImage image, List<HoverSpot> tips) =>
-        tips.Count == 0 ? image : new PanelImage(image.Content, image.Tab, image.Bolts) { Tips = tips };
+        tips.Count == 0 ? image : new PanelImage(image.Content, image.Tab, image.Bolts) { Tips = [.. image.Tips, .. tips] };
 
     /// <summary>
     /// A message, wrapped onto as many lines as it needs. A line ending in "..." (a status of its
@@ -192,7 +194,7 @@ internal static class OverlayPainter
     public static PanelImage PaintStatus(string status, PanelView view, OverlayTheme t, float scale, Effects fx = default, string? waiverName = null, StatsButtons stats = default)
     {
         var image = PaintStatusRows(status, view, t, scale, fx, waiverName, stats, out var hits);
-        return hits.Length == 0 ? image : new PanelImage(image.Content, image.Tab, image.Bolts) { StatsButtons = hits };
+        return hits.Length == 0 ? image : new PanelImage(image.Content, image.Tab, image.Bolts) { StatsButtons = hits, Tips = image.Tips };
     }
 
     private static PanelImage PaintStatusRows(string status, PanelView view, OverlayTheme t, float scale, Effects fx, string? waiverName, StatsButtons stats, out RectangleF[] statsHits)
@@ -783,10 +785,12 @@ internal static class OverlayPainter
         var hint = g.TextRenderingHint;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         using var fonts = new Fonts(t, scale);
+        using var compact = new Font(t.Font, 10 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel); // the title bar's: a size smaller
+        var font = spot.Header ? compact : fonts.Small;
         string text = Caps(t, spot.Text);
-        var size = g.MeasureString(text, fonts.Small);
+        var size = g.MeasureString(text, font);
         float dot = spot.Dot == null ? 0 : 5 * scale;
-        float pad = 6 * scale, w = size.Width + dot + 2 * pad - (dot > 0 ? 1 * scale : 0) - 2 * scale, h = size.Height + pad; // 2px off the right: MeasureString leaves room after the text
+        float pad = (spot.Header ? 5 : 6) * scale, w = size.Width + dot + 2 * pad - (dot > 0 ? 1 * scale : 0) - 2 * scale, h = size.Height + pad; // 2px off the right: MeasureString leaves room after the text
         var shell = at;
         float x = Math.Clamp(shell.X + shell.Width / 2 - w / 2, bounds.Left, Math.Max(bounds.Left, bounds.Right - w));
         float below = shell.Bottom + 4 * scale;
@@ -806,7 +810,7 @@ internal static class OverlayPainter
             g.FillEllipse(mark, box.X + pad - 1 * scale, box.Y + h / 2 - dot / 2 - 1 * scale, dot, dot);
         }
         float tx = box.X + pad + (dot > 0 ? dot - 1 * scale : -1 * scale);
-        g.DrawString(text, fonts.Small, ink, tx, box.Y + pad / 2 + 2 * scale); // VT323 sits high in its line: down to the box's middle
+        g.DrawString(text, font, ink, tx, box.Y + pad / 2 + (spot.Header ? 1.5f : 2) * scale); // VT323 sits high in its line: down to the box's middle
         g.TextRenderingHint = hint;
     }
 
@@ -1308,9 +1312,10 @@ internal static class OverlayPainter
         int height = (int)Math.Ceiling(2 * (inset + pad) + title + rows.Sum(r => r.Height));
 
         var bmp = NewCanvas(width, height, out var g);
+        HoverSpot? mark = null;
         using (g)
         {
-            if (titleBar) DrawTitleBar(g, view, width, inset + pad, inset + pad, t, scale);
+            if (titleBar) mark = DrawTitleBar(g, view, width, inset + pad, inset + pad, t, scale);
             float y = inset + pad + title;
             foreach (var row in rows)
             {
@@ -1318,7 +1323,7 @@ internal static class OverlayPainter
                 y += row.Height;
             }
         }
-        return new PanelImage(bmp, tab: false, bolts);
+        return new PanelImage(bmp, tab: false, bolts) { Tips = mark is { } m ? [m] : [] };
     }
 
     private static Bitmap NewCanvas(int width, int height, out Graphics g)
@@ -1395,8 +1400,10 @@ internal static class OverlayPainter
     /// has a stripe through it and the expand button is dulled: outline and arrow faint, no fill, so it
     /// reads as one that can't be clicked. At the recap the eye is dulled the same way, in the state it was left in. The version is small, slanted and in lower case, whatever the theme.
     /// </summary>
-    private static void DrawTitleBar(Graphics g, PanelView view, int width, float x, float y, OverlayTheme t, float scale)
+    /// <returns>The hover spot of the version's update mark, when one is shown.</returns>
+    private static HoverSpot? DrawTitleBar(Graphics g, PanelView view, int width, float x, float y, OverlayTheme t, float scale)
     {
+        HoverSpot? markTip = null;
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         using var dim = new SolidBrush(t.Dim);
         g.DrawString(Caps(t, "Buckshot advisor"), font, dim, x, y);
@@ -1421,9 +1428,12 @@ internal static class OverlayPainter
             float vy = y - 1 * scale; // the version and its mark sit 1px above the name's line
             vx += DrawVersion(g, VersionLabel, font, dim, vx, vy, t, scale);
             // The check's bloom makes it look closer to the version than it is: a little more room for it.
-            DrawUpdateMark(g, UpdateState, vx + (UpdateState == ModUpdateState.UpToDate ? 3.5f : 1) * scale, vy + Ascent(font) - 1 * scale, t, scale); // the mark 1px above the version's line
+            float mx = vx + (UpdateState == ModUpdateState.UpToDate ? 3.5f : 1) * scale, baseline = vy + Ascent(font) - 1 * scale; // the mark 1px above the version's line
+            DrawUpdateMark(g, UpdateState, mx, baseline, t, scale);
+            if (AdviceText.UpdateTip(UpdateState) is { } tip)
+                markTip = new HoverSpot(RectangleF.FromLTRB(mx - 3 * scale, baseline - 9 * scale, mx + 8 * scale, baseline + 2 * scale), tip, Header: true);
         }
-        if (view.Locked) return;
+        if (view.Locked) return markTip;
 
         using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         DrawButtonDivider(g, width, t, scale);
@@ -1444,6 +1454,7 @@ internal static class OverlayPainter
             else if (button == PanelButton.Expand) g.DrawString(label, font, text, new RectangleF(r.X, r.Y + 1 * scale, r.Width, r.Height), center); // v and ^ alike: 1px down, to the button's middle
             else g.DrawString(label, font, text, r, center);
         }
+        return markTip;
     }
 
     /// <summary>

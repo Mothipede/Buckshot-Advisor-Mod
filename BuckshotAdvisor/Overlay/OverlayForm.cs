@@ -540,7 +540,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         {
             var spot = _panel.Tips[_hoverShell];
             var box = spot.Box;
-            box.Offset(0, -Math.Clamp(_scroll, 0, MaxScroll())); // the rows scroll under the title bar
+            if (!spot.Header) box.Offset(0, -Math.Clamp(_scroll, 0, MaxScroll())); // the rows scroll under the title bar
             OverlayPainter.DrawHoverTip(g, box, spot, screen, DpiScale);
         }
         OverlayPainter.DrawScanBar(g, screen, scanBar, DpiScale);
@@ -852,11 +852,14 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// <summary>The hover spot (shell, health, win meter) under <paramref name="p"/> (window pixels), or -1.</summary>
     private int ShellAt(Point p)
     {
-        if (_panel == null || _view.Minimized || _view.Info || _view.Locked || _panel.Tips.Count == 0) return -1;
+        if (_panel == null || _view.Minimized || _view.Locked || _panel.Tips.Count == 0) return -1;
+        bool header = p.Y < OverlayPainter.HeaderHeight(DpiScale);
         var onPanel = new PointF(p.X, p.Y + Math.Clamp(_scroll, 0, MaxScroll())); // the rows under the title bar scroll
-        if (p.Y < OverlayPainter.HeaderHeight(DpiScale)) return -1;
         for (int i = 0; i < _panel.Tips.Count; i++)
-            if (_panel.Tips[i].Box.Contains(onPanel)) return i;
+        {
+            var spot = _panel.Tips[i];
+            if (spot.Header ? spot.Box.Contains(p) : !header && !_view.Info && spot.Box.Contains(onPanel)) return i;
+        }
         return -1;
     }
 
