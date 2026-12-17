@@ -31,6 +31,12 @@ internal sealed class HatchStage : Form
     /// <summary>The screw the panel hangs on was clicked.</summary>
     public event Action? PivotClicked;
 
+    /// <summary>A falling screw left the bottom of the screen.</summary>
+    public event Action? ScrewGone;
+
+    /// <summary>The falling panel left the bottom of the screen.</summary>
+    public event Action? PlateGone;
+
     public HatchStage(Form owner, float scale)
     {
         Owner = owner; // always above the overlay
@@ -129,10 +135,11 @@ internal sealed class HatchStage : Form
 
         float bottom = ScreenBottom;
         foreach (var s in _screws) s.Step(dt);
-        _screws.RemoveAll(s => s.Gone(bottom));
+        if (_screws.RemoveAll(s => s.Gone(bottom)) > 0) ScrewGone?.Invoke();
         _plate?.Step(dt);
         if (_plate != null && _plate.Gone(bottom))
         {
+            PlateGone?.Invoke();
             _plate = null;
             _plateImage?.Dispose();
             _plateImage = null;

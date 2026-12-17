@@ -29,4 +29,9 @@
     <EmbeddedResource Include="../bridge/advisor_bridge.gd" LogicalName="advisor_bridge.gd" />
   </ItemGroup>
 
+  <!-- The overlay's sounds, made in code by tools/sounds (no samples or licences), at their final levels. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Sounds/*.wav" LogicalName="sounds/%(Filename).wav" />
+  </ItemGroup>
+
 </Project>

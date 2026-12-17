@@ -1,61 +1,112 @@
+using System.Reflection;
+
 namespace BuckshotAdvisor.Core.Overlay;
 
-/// <summary>The overlay's few sounds. Each is made in code (see <see cref="Sounds"/>): no audio files.</summary>
+/// <summary>The overlay's few sounds (see <see cref="Sounds"/>).</summary>
 public enum SoundCue
 {
-    /// <summary>A screw turns a notch: a small ratchet.</summary>
+    /// <summary>A screw turns a notch: a low ratchet (one of two, at random).</summary>
     ScrewTurn,
-    /// <summary>A screw comes out: a light metal tink.</summary>
+    /// <summary>A screw comes out: a thick, dull pop.</summary>
     ScrewOut,
-    /// <summary>The last screw is out and the panel drops: a metal clang.</summary>
+    /// <summary>A falling screw leaves the bottom of the screen: a soft, distant clink.</summary>
+    ScrewGone,
+    /// <summary>The last screw is out and the panel lets go: a toggle snap.</summary>
     PlateDrop,
-    /// <summary>The cheat switch: a solid clunk.</summary>
+    /// <summary>The falling panel leaves the bottom of the screen: a distant landing (one of two).</summary>
+    PlateGone,
+    /// <summary>The cheat switch: an arc's crackle.</summary>
     Switch,
-    /// <summary>The put-back button: a soft press.</summary>
+    /// <summary>The put-back button: a clang played backwards.</summary>
     PutBack,
-    /// <summary>The info, expand and minimise buttons: a short tick.</summary>
+    /// <summary>The info, expand and minimise buttons: a small tick (one of two).</summary>
     Button,
-    /// <summary>A shot went your way against the odds: two rising blips.</summary>
+    /// <summary>A shot went your way against the odds: a short, higher buzzer.</summary>
     Lucky,
-    /// <summary>A shot went against you against the odds: two falling blips.</summary>
+    /// <summary>A shot went against you against the odds: a gritty wrong-answer buzzer.</summary>
     Unlucky,
-    /// <summary>GOD on the waiver or from the box: a low, uneasy hum.</summary>
+    /// <summary>GOD on the waiver or from the box: a sub-bass drone.</summary>
     God,
 }
 
 /// <summary>
-/// Makes the overlay's sounds from sine waves and a little noise, as 16-bit mono WAV files in memory,
-/// so the app ships no audio files. The volume is the game's own (see the bridge's "volume" message):
-/// a muted or turned-down game makes the overlay quiet too, and there is no slider of its own.
+/// The overlay's sounds: short 16-bit mono WAVs built into the app. They were made in code by the
+/// scripts in tools/sounds (sine waves, noise and filters, no recorded samples, so nothing to
+/// license) and picked and levelled by ear; the levels are in the files. On top of that they play at
+/// the game's own volume (see the bridge's "volume" message): turn the game down or mute it and they
+/// follow. There is no slider of their own.
 /// </summary>
 public static class Sounds
 {
-    public const int SampleRate = 22050;
-
-    /// <summary>How loud the sounds are at the game's full volume: kept well under the game itself.</summary>
-    public const double BaseGain = 0.32;
-
-    private static readonly Dictionary<SoundCue, float[]> Cache = [];
-
-    /// <summary>The cue's samples, -1 to 1, at full volume.</summary>
-    public static float[] Samples(SoundCue cue)
+    private static readonly Dictionary<SoundCue, string[]> Files = new()
     {
-        lock (Cache)
+        [SoundCue.ScrewTurn] = ["screw-turn-1", "screw-turn-2"],
+        [SoundCue.ScrewOut] = ["screw-out"],
+        [SoundCue.ScrewGone] = ["screw-gone"],
+        [SoundCue.PlateDrop] = ["plate-drop"],
+        [SoundCue.PlateGone] = ["plate-gone-1", "plate-gone-2"],
+        [SoundCue.Switch] = ["switch"],
+        [SoundCue.PutBack] = ["put-back"],
+        [SoundCue.Button] = ["button-1", "button-2"],
+        [SoundCue.Lucky] = ["lucky"],
+        [SoundCue.Unlucky] = ["unlucky"],
+        [SoundCue.God] = ["god"],
+    };
+
+    private static readonly Dictionary<string, byte[]> Loaded = [];
+
+    /// <summary>How many takes a cue has; one is picked at random each time it plays.</summary>
+    public static int Variants(SoundCue cue) => Files[cue].Length;
+
+    /// <summary>A take of the cue as it is built in (its own level, full game volume).</summary>
+    public static byte[] Original(SoundCue cue, int variant)
+    {
+        string name = Files[cue][variant];
+        lock (Loaded)
         {
-            if (!Cache.TryGetValue(cue, out var s)) Cache[cue] = s = Make(cue);
-            return s;
+            if (Loaded.TryGetValue(name, out var wav)) return wav;
+            using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"sounds/{name}.wav")
+                ?? throw new InvalidOperationException($"Sound {name} is missing from the build.");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            return Loaded[name] = ms.ToArray();
         }
     }
 
-    /// <summary>
-    /// The cue as a WAV file at <paramref name="volume"/> (0 to 1, the game's volume), or null when
-    /// it would be silent.
-    /// </summary>
-    public static byte[]? Wav(SoundCue cue, double volume)
+    /// <summary>The rate all the sounds are recorded at (mono, 16-bit).</summary>
+    public const int SampleRate = 44100;
+
+    /// <summary>A take's samples at <paramref name="volume"/> (0 to 1, the game's volume).</summary>
+    public static short[] Samples(SoundCue cue, int variant, double volume)
     {
-        double gain = Math.Clamp(volume, 0, 1) * BaseGain;
-        if (gain < 0.002) return null;
-        var samples = Samples(cue);
+        var wav = Original(cue, variant);
+        var (data, bytes) = DataChunk(wav);
+        volume = Math.Clamp(volume, 0, 1);
+        var samples = new short[bytes / 2];
+        for (int i = 0; i < samples.Length; i++)
+            samples[i] = (short)Math.Round((short)(wav[data + 2 * i] | wav[data + 2 * i + 1] << 8) * volume);
+        return samples;
+    }
+
+    /// <summary>
+    /// What's left of a sound already playing (from sample <paramref name="playedSoFar"/> on) with a
+    /// new one over it, so a click doesn't cut off the clink before it. Clipped, not wrapped.
+    /// </summary>
+    public static short[] Mix(short[] playing, int playedSoFar, short[] next)
+    {
+        int rest = Math.Max(0, playing.Length - Math.Max(0, playedSoFar));
+        var mixed = new short[Math.Max(rest, next.Length)];
+        for (int i = 0; i < mixed.Length; i++)
+        {
+            int sum = (i < rest ? playing[playedSoFar + i] : 0) + (i < next.Length ? next[i] : 0);
+            mixed[i] = (short)Math.Clamp(sum, short.MinValue, short.MaxValue);
+        }
+        return mixed;
+    }
+
+    /// <summary>Samples as a WAV file, for Windows' PlaySound.</summary>
+    public static byte[] ToWav(short[] samples)
+    {
         using var ms = new MemoryStream(44 + samples.Length * 2);
         using var w = new BinaryWriter(ms);
         int data = samples.Length * 2;
@@ -63,103 +114,21 @@ public static class Sounds
         w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1);
         w.Write(SampleRate); w.Write(SampleRate * 2); w.Write((short)2); w.Write((short)16);
         w.Write("data"u8); w.Write(data);
-        foreach (float x in samples) w.Write((short)Math.Round(Math.Clamp(x * gain, -1, 1) * short.MaxValue));
+        foreach (short x in samples) w.Write(x);
         w.Flush();
         return ms.ToArray();
     }
 
-    private static float[] Make(SoundCue cue) => cue switch
+    /// <summary>Where the samples start (just after the "data" chunk's header), and how many bytes they take.</summary>
+    private static (int Start, int Bytes) DataChunk(byte[] wav)
     {
-        SoundCue.ScrewTurn => Mix(0.07, Click(0.000, 0.9, 3400), Click(0.022, 0.7, 3100), Click(0.044, 0.5, 3600)),
-        SoundCue.ScrewOut => Mix(0.22, Click(0.0, 0.6, 2800), Ring(0.004, 0.45, 0.10, 2650, 4170, 6310)),
-        SoundCue.PlateDrop => Mix(0.75, Noise(0.0, 0.8, 0.025), Ring(0.0, 0.55, 0.42, 187, 413, 738, 1162), Click(0.09, 0.5, 900), Ring(0.09, 0.25, 0.18, 520, 1240)),
-        SoundCue.Switch => Mix(0.16, Noise(0.0, 0.7, 0.006), Thump(0.0, 0.9, 0.05, 115), Click(0.045, 0.45, 1900)),
-        SoundCue.PutBack => Mix(0.10, Thump(0.0, 0.6, 0.03, 180), Click(0.012, 0.35, 1500)),
-        SoundCue.Button => Mix(0.05, Click(0.0, 0.55, 1750)),
-        SoundCue.Lucky => Mix(0.24, Blip(0.0, 0.5, 0.08, 660), Blip(0.11, 0.5, 0.10, 990)),
-        SoundCue.Unlucky => Mix(0.28, Blip(0.0, 0.5, 0.09, 440), Blip(0.12, 0.5, 0.13, 294)),
-        SoundCue.God => Mix(1.1, Hum(0.0, 0.5, 1.1, 55, 82.5, 110, 164.8)),
-        _ => [],
-    };
-
-    // ---- building blocks: each adds itself into the buffer at a start time, in seconds ----
-
-    private delegate void Part(float[] buffer);
-
-    private static float[] Mix(double seconds, params Part[] parts)
-    {
-        var buffer = new float[(int)(seconds * SampleRate)];
-        foreach (var p in parts) p(buffer);
-        // A few milliseconds of fade at the end, so nothing stops with a pop.
-        int fade = Math.Min(buffer.Length, SampleRate / 200);
-        for (int i = 0; i < fade; i++) buffer[buffer.Length - 1 - i] *= i / (float)fade;
-        return buffer;
+        int at = 12;
+        while (at + 8 <= wav.Length)
+        {
+            int size = BitConverter.ToInt32(wav, at + 4);
+            if (wav[at] == 'd' && wav[at + 1] == 'a' && wav[at + 2] == 't' && wav[at + 3] == 'a') return (at + 8, Math.Min(size, wav.Length - at - 8));
+            at += 8 + size + (size & 1);
+        }
+        throw new InvalidDataException("No data chunk in the sound.");
     }
-
-    private static IEnumerable<(int Index, double T)> From(float[] b, double start, double length)
-    {
-        int first = (int)(start * SampleRate), last = Math.Min(b.Length, first + (int)(length * SampleRate));
-        for (int i = first; i < last; i++) yield return (i, (i - first) / (double)SampleRate);
-    }
-
-    /// <summary>A sharp tick: a short noise burst and a quickly dying ring at <paramref name="hz"/>.</summary>
-    private static Part Click(double start, double level, double hz) => b =>
-    {
-        var rng = new Random(7 + (int)hz);
-        foreach (var (i, t) in From(b, start, 0.03))
-            b[i] += (float)(level * (0.6 * (rng.NextDouble() * 2 - 1) * Math.Exp(-t / 0.0015) + Math.Sin(2 * Math.PI * hz * t) * Math.Exp(-t / 0.006)));
-    };
-
-    /// <summary>Metal ringing: inharmonic partials, the higher ones dying faster.</summary>
-    private static Part Ring(double start, double level, double decay, params double[] hz) => b =>
-    {
-        foreach (var (i, t) in From(b, start, decay * 5))
-        {
-            double x = 0;
-            for (int k = 0; k < hz.Length; k++) x += Math.Sin(2 * Math.PI * hz[k] * t) * Math.Exp(-t / (decay / (1 + 0.5 * k))) / (1 + 0.4 * k);
-            b[i] += (float)(level * x / Math.Sqrt(hz.Length));
-        }
-    };
-
-    private static Part Noise(double start, double level, double decay) => b =>
-    {
-        var rng = new Random(11);
-        foreach (var (i, t) in From(b, start, decay * 6))
-            b[i] += (float)(level * (rng.NextDouble() * 2 - 1) * Math.Exp(-t / decay));
-    };
-
-    /// <summary>A low knock: a sine that drops in pitch as it dies.</summary>
-    private static Part Thump(double start, double level, double decay, double hz) => b =>
-    {
-        double phase = 0;
-        foreach (var (i, t) in From(b, start, decay * 5))
-        {
-            phase += 2 * Math.PI * hz * (1 + Math.Exp(-t / 0.01)) / SampleRate;
-            b[i] += (float)(level * Math.Sin(phase) * Math.Exp(-t / decay));
-        }
-    };
-
-    /// <summary>A soft square-ish beep, like an old terminal's.</summary>
-    private static Part Blip(double start, double level, double length, double hz) => b =>
-    {
-        foreach (var (i, t) in From(b, start, length))
-        {
-            double s = Math.Sin(2 * Math.PI * hz * t);
-            double shape = Math.Tanh(3 * s) * 0.7 + s * 0.3;
-            double env = Math.Min(1, t / 0.004) * Math.Min(1, (length - t) / 0.02);
-            b[i] += (float)(level * shape * env);
-        }
-    };
-
-    /// <summary>A low chord that swells and fades, wavering slowly.</summary>
-    private static Part Hum(double start, double level, double length, params double[] hz) => b =>
-    {
-        foreach (var (i, t) in From(b, start, length))
-        {
-            double x = 0;
-            for (int k = 0; k < hz.Length; k++) x += Math.Sin(2 * Math.PI * hz[k] * t * (1 + 0.003 * Math.Sin(2 * Math.PI * 0.7 * t + k)));
-            double env = Math.Sin(Math.PI * t / length);
-            b[i] += (float)(level * env * (0.75 + 0.25 * Math.Sin(2 * Math.PI * 5.5 * t)) * x / hz.Length);
-        }
-    };
 }

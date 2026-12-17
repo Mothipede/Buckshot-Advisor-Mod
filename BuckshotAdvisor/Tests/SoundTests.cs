@@ -6,25 +6,42 @@ namespace BuckshotAdvisor.Tests;
 public class SoundTests
 {
     [Fact]
-    public void EveryCueIsAShortWavThatStaysInRange()
+    public void EveryCueIsBuiltInAndShort()
     {
         foreach (var cue in Enum.GetValues<SoundCue>())
-        {
-            var samples = Sounds.Samples(cue);
-            Assert.InRange(samples.Length, Sounds.SampleRate / 50, Sounds.SampleRate * 2);
-            Assert.All(samples, x => Assert.InRange(x, -2f, 2f));
-            Assert.Contains(samples, x => Math.Abs(x) > 0.05f); // not silent
-            var wav = Sounds.Wav(cue, 1)!;
-            Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(wav, 0, 4));
-            Assert.Equal(44 + samples.Length * 2, wav.Length);
-        }
+            for (int take = 0; take < Sounds.Variants(cue); take++)
+            {
+                var wav = Sounds.Original(cue, take);
+                Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(wav, 0, 4));
+                Assert.Equal(1, BitConverter.ToInt16(wav, 22));                 // mono
+                Assert.Equal(Sounds.SampleRate, BitConverter.ToInt32(wav, 24));
+                Assert.Equal(16, BitConverter.ToInt16(wav, 34));
+                var samples = Sounds.Samples(cue, take, 1);
+                Assert.InRange(samples.Length, Sounds.SampleRate / 100, Sounds.SampleRate * 3);
+                Assert.Contains(samples, x => Math.Abs(x) > 300); // not silent
+            }
     }
 
     [Fact]
-    public void AMutedGameMakesNoSound()
+    public void TheGamesVolumeScalesTheSamples()
     {
-        Assert.Null(Sounds.Wav(SoundCue.ScrewTurn, 0));
-        Assert.NotNull(Sounds.Wav(SoundCue.ScrewTurn, 0.5));
+        var full = Sounds.Samples(SoundCue.God, 0, 1);
+        var half = Sounds.Samples(SoundCue.God, 0, 0.5);
+        int loud = Array.IndexOf(full, full.MaxBy(x => Math.Abs((int)x)));
+        Assert.True(full.Min() > short.MinValue, $"min {full.Min()} max {full.Max()} n {full.Length}");
+        Assert.Equal(Math.Round(full[loud] * 0.5), half[loud], 1.0);
+        Assert.All(Sounds.Samples(SoundCue.God, 0, 0), x => Assert.Equal(0, x));
+    }
+
+    [Fact]
+    public void ANewSoundIsMixedOverTheRestOfTheLast()
+    {
+        short[] playing = [100, 200, 300, 400], next = [10, 20];
+        Assert.Equal(new short[] { 310, 420 }, Sounds.Mix(playing, 2, next));
+        Assert.Equal(new short[] { 10, 20 }, Sounds.Mix(playing, 9, next));
+        Assert.Equal(short.MaxValue, Sounds.Mix([short.MaxValue], 0, [1000])[0]);
+        var wav = Sounds.ToWav(next);
+        Assert.Equal(48, wav.Length);
     }
 
     [Fact]
