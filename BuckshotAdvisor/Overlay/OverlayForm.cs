@@ -435,18 +435,31 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// <summary>On screen when the game is in front (or there is no game yet) and the player hasn't hidden it.</summary>
     private void ApplyVisibility()
     {
+        if (IsDisposed) return;
         bool want = _followShow && !_userHidden;
-        if (Visible == want || IsDisposed) return;
-        if (!want) PutPanelBack(); // hidden mid-hatch: it is whole again when it comes back
-        Visible = want;
-        // Back above the game, in case it raised itself (e.g. going fullscreen) while we were hidden.
-        if (want) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        _stage?.KeepAbove(); // the hanging panel stays over the board
-        if (_gameUpdated is { IsDisposed: false } popup)
+        if (Visible != want)
         {
-            popup.Visible = want; // hides and shows with the overlay, until acknowledged
-            if (want) popup.KeepOnTop(); // above the panel too
+            if (!want) PutPanelBack(); // hidden mid-hatch: it is whole again when it comes back
+            Visible = want;
+            // Back above the game, in case it raised itself (e.g. going fullscreen) while we were hidden.
+            if (want) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            _stage?.KeepAbove(); // the hanging panel stays over the board
         }
+        FollowWithPopup();
+    }
+
+    /// <summary>
+    /// The game-updated pop-up copies the panel: on screen exactly when the panel is, until
+    /// acknowledged. It follows the panel's actual state on every call, not the wanted one: setting
+    /// Visible lets Windows run other messages, so a quick minimize and restore can call
+    /// <see cref="ApplyVisibility"/> again from inside it, and an outer call's wish is stale by the
+    /// time it finishes.
+    /// </summary>
+    private void FollowWithPopup()
+    {
+        if (_gameUpdated is not { IsDisposed: false } popup || popup.Visible == Visible) return;
+        popup.Visible = Visible;
+        if (Visible) popup.KeepOnTop(); // above the panel too
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
