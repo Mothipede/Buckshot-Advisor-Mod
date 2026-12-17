@@ -53,12 +53,14 @@ they go with it. There's no separate slider.
 
 ## Install
 
-No terminal, no Visual Studio and no .NET to install.
+No terminal, no Visual Studio and no .NET to install: the .NET runtime is built into the app, so
+it works whether or not your PC already has .NET.
 
 1. Download **`BuckshotAdvisorSetup.exe`** from the
    [Releases page](https://github.com/alexmartheze/Buckshot-Advisor-Mod/releases/latest).
-2. Double-click it and click **Install**. It finds the game in your Steam libraries (or asks for
-   the folder).
+2. Double-click it. The setup window opens: click **Install**, wait a few seconds while it
+   installs, then click **Finish**. It finds the game in your Steam libraries (or asks for the
+   folder).
 3. Start Buckshot Roulette from Steam. The overlay starts with the game and closes with it.
 
 > Windows may say "Windows protected your PC" because the download isn't signed by a company.
