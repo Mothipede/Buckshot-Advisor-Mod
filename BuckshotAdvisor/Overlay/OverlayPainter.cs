@@ -609,13 +609,13 @@ internal static class OverlayPainter
             float youW = g.MeasureString(you, f.Small).Width;
             g.DrawString(you, f.Small, label, r.X, r.Y + 2 * scale);
             Bolts(g, r.X + youW + 5 * scale, y, c.PlayerHp, c.MaxHp, boltW, boltH, gap, t, lit);
-            tips.Add(new HoverSpot(new RectangleF(r.X, r.Y, youW + 5 * scale + boltsW, h), AdviceText.HealthTip(c.PlayerHp, c.MaxHp)));
+            tips.Add(new HoverSpot(new RectangleF(r.X, r.Y, youW + 5 * scale + boltsW, h), AdviceText.HealthTip(c.PlayerHp, c.MaxHp, c.PlayerWireCut)));
 
             float right = r.Right - boltsW;
             Bolts(g, right, y, c.DealerHp, c.MaxHp, boltW, boltH, gap, t, lit);
             float dealerW = g.MeasureString(dealer, f.Small).Width;
             g.DrawString(dealer, f.Small, label, new RectangleF(r.X, r.Y + 2 * scale, right - r.X - 5 * scale, h), RightLine);
-            tips.Add(new HoverSpot(RectangleF.FromLTRB(right - 5 * scale - dealerW, r.Y, r.Right, r.Y + h), AdviceText.HealthTip(c.DealerHp, c.MaxHp)));
+            tips.Add(new HoverSpot(RectangleF.FromLTRB(right - 5 * scale - dealerW, r.Y, r.Right, r.Y + h), AdviceText.HealthTip(c.DealerHp, c.MaxHp, c.DealerWireCut)));
         });
     }
 

@@ -198,8 +198,12 @@ public static class AdviceText
         _ => null,
     };
 
-    /// <summary>The hover box on a side's charges: "Health 3/4".</summary>
-    public static string HealthTip(int hp, int max) => $"Health {hp}/{max}";
+    /// <summary>
+    /// The hover box on a side's charges: "Health 3/4", or, once its wire is cut, that it is on its
+    /// last life (the game counts 2 or less as 1 then, and nothing heals it).
+    /// </summary>
+    public static string HealthTip(int hp, int max, bool wireCut = false) =>
+        wireCut ? "Last life, can't heal" : $"Health {hp}/{max}";
 
     /// <summary>The hover box on the win meter: the chance to two decimals, "90.07% win chance".</summary>
     public static string ExactChanceTip(double chance) =>

@@ -34,6 +34,9 @@ public sealed record AdviceCard
     public int PlayerHp { get; init; }
     public int DealerHp { get; init; }
     public int MaxHp { get; init; }
+    /// <summary>The side's wire is cut: its health box says it's on its last life instead of a count.</summary>
+    public bool PlayerWireCut { get; init; }
+    public bool DealerWireCut { get; init; }
 
     /// <summary>Small label over the headline: "Best move" or "Dealer's turn". Empty while the dealer is playing.</summary>
     public string HeadlineLabel { get; init; } = "";
@@ -64,6 +67,8 @@ public sealed record AdviceCard
             PlayerHp = a.PlayerHp,
             DealerHp = a.DealerHp,
             MaxHp = a.MaxHp,
+            PlayerWireCut = a.PlayerWireCut,
+            DealerWireCut = a.DealerWireCut,
             HeadlineLabel = a.DealerPlaying ? "" : a.Turn == Side.Dealer ? "Dealer's turn" : "Best move",
             Alternatives = a.Options.Skip(1).Take(2)
                 .Select(o => new AdviceAlternative(o.Move, AdviceText.Percent(o.WinChance))).ToArray(),

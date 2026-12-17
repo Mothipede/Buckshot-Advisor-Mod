@@ -39,6 +39,7 @@ public class OverlayTests
     public void HealthAndWinMeterHoverBoxesGiveTheExactValues()
     {
         Assert.Equal("Health 3/4", AdviceText.HealthTip(3, 4));
+        Assert.Equal("Last life, can't heal", AdviceText.HealthTip(1, 4, wireCut: true));
         Assert.Equal("Mod is up to date", AdviceText.UpdateTip(ModUpdateState.UpToDate));
         Assert.Equal("Update available", AdviceText.UpdateTip(ModUpdateState.Outdated));
         Assert.Null(AdviceText.UpdateTip(ModUpdateState.Unknown));
