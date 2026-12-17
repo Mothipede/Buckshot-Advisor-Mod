@@ -24,9 +24,16 @@ public sealed class MatchRecap
     private sealed class Row(string advice, bool followed, double before)
     {
         public double? After;
-        public string? Luck;
-        public MoveStat ToStat() => new(advice, followed, before, After ?? before, Luck);
+        public readonly List<string> Luck = []; // in the order it came
+        public MoveStat ToStat() => new(advice, followed, before, After ?? before, LuckText(Luck));
     }
+
+    /// <summary>
+    /// The luck after a move, each kind once in the order it first came, with a count when it came
+    /// more than once: "Unlucky, Dealer lucky x3". Null for none.
+    /// </summary>
+    public static string? LuckText(IReadOnlyList<string> luck) => luck.Count == 0 ? null
+        : string.Join(", ", luck.GroupBy(l => l).Select(g => g.Count() > 1 ? $"{g.Key} x{g.Count()}" : g.Key));
 
     /// <summary>
     /// The advice now on screen. With <paramref name="eitherShot"/> ("Shoot yourself / the dealer")
@@ -92,8 +99,7 @@ public sealed class MatchRecap
     public void OnLuck(string word)
     {
         // The luck belongs to the move it came after (the player's shot, or the dealer's turn after it).
-        if (_moves.Count > 0 && _moves[^1].After == null)
-            _moves[^1].Luck = _moves[^1].Luck == null ? LuckLabel(word) : _moves[^1].Luck + ", " + LuckLabel(word);
+        if (_moves.Count > 0 && _moves[^1].After == null) _moves[^1].Luck.Add(LuckLabel(word));
         switch (word)
         {
             case LiveMode.LuckyStatus: _lucky++; break;

@@ -22,12 +22,15 @@ internal readonly record struct StatsButtons(bool Offered = false, bool Open = f
 internal sealed class StatsView
 {
     public bool Tall { get; set; }
+    /// <summary>Tucked into a small tab by its [_] button, like the panel; a click on the tab opens it again.</summary>
+    public bool Minimized { get; set; }
     public int FirstRow { get; set; }
 }
 
 /// <summary>
 /// Where things are on a painted stats window: <see cref="Zones"/> to hover (the trace's slices, the
-/// table's lines, the Taller/Shorter button, then the minimize button), and which of them are those buttons.
+/// Taller/Shorter button, then the minimize button, which on the tab is the whole tab), and which of
+/// them are those buttons.
 /// </summary>
 internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int Minimize);
 
@@ -398,12 +401,15 @@ internal static class OverlayPainter
         return Compose(rows, view, InfoWidth, t, scale);
     }
 
-    /// <summary>The minimized panel: a small tab that opens it again when clicked (all of it is the button).</summary>
-    public static PanelImage PaintTab(OverlayTheme t, float scale)
+    /// <summary>
+    /// The minimized panel: a small tab that opens it again when clicked (all of it is the button).
+    /// <paramref name="name"/> names what it opens: the advisor, or the stats window.
+    /// </summary>
+    public static PanelImage PaintTab(OverlayTheme t, float scale, string name = "Advisor")
     {
         float inset = t.HasFrame ? TabInset * scale : 0, pad = 6 * scale;
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-        string text = Caps(t, t.IsRigged ? "Advisor (rigged): click to open" : "Advisor: click to open");
+        string text = Caps(t, t.IsRigged ? $"{name} (rigged): click to open" : $"{name}: click to open");
         using var measure = Measurer();
         var size = measure.MeasureString(text, font);
         int width = (int)Math.Ceiling(size.Width + 2 * (inset + pad));
@@ -746,7 +752,7 @@ internal static class OverlayPainter
 
     // ---- the detailed stats window (see OverlayForm.ShowStatsWindow) ----
 
-    private const float StatsWidth = 800, TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10;
+    private const float StatsWidth = 820, TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10;
 
     /// <summary>
     /// The match's moves, for the window the recap's button opens: on top, an ECG-style trace of the
@@ -768,28 +774,49 @@ internal static class OverlayPainter
     /// move, its table line is lit, and a box beside it gives the whole advice (the table cuts long
     /// ones), the win chance at that move and the next, followed or not, and any luck.
     /// </summary>
-    public static PanelImage PaintMatchStats(MatchStats stats, StatsView view, float scale, int room, int hover, out StatsLayout layout)
+    public static PanelImage PaintMatchStats(MatchStats stats, StatsView view, float scale, Size room, int hover, out StatsLayout layout)
     {
         var t = Theme;
+        var moves = stats.Moves;
+        int n = moves.Count;
+        var hits = new RectangleF[n + 2];
+        int button = n, minimize = n + 1;
+        if (view.Minimized)
+        {
+            var tab = PaintTab(t, scale, AdviceText.StatsTitle);
+            hits[minimize] = new RectangleF(PointF.Empty, tab.Size); // all of it opens the window again
+            layout = new StatsLayout(hits, button, minimize);
+            return tab;
+        }
+
         using var fonts = new Fonts(t, scale);
         float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale;
         float rowH = StatsRowHeight * scale;
-        var moves = stats.Moves;
-        int n = moves.Count;
-        var hits = new RectangleF[2 * n + 2];
-        int button = 2 * n, minimize = 2 * n + 1;
-        int hovered = hover >= 0 && hover < button ? hover % n : -1;
-        RectangleF? tipNear = null; // the hovered move's point on the trace (a dot) or its table line
-        bool tipFromTrace = hover >= 0 && hover < n;
+        int hovered = hover >= 0 && hover < n ? hover : -1;
+        RectangleF? tipNear = null; // the hovered move's point on the trace
+
+        // The columns: the luck as wide as this match's longest, the advice gets the rest, at least
+        // its longest. The window widens past StatsWidth for them, up to the screen's width.
+        string adviceHead = Caps(t, "Advice"), luckHead = Caps(t, "Luck");
+        float adviceW, luckW;
+        using (var measure = Measurer())
+        {
+            adviceW = moves.Select(m => m.Advice).Append(adviceHead).Max(a => measure.MeasureString(a, fonts.Small).Width);
+            luckW = moves.Select(m => m.Luck ?? "").Append(luckHead).Max(l => measure.MeasureString(l, fonts.Small).Width);
+        }
+        var columns = new StatsColumns(Number: 30 * scale, You: 70 * scale, Luck: luckW + 14 * scale, Change: 50 * scale);
+        float frame = 2 * (inset + pad);
+        float needed = columns.Fixed + adviceW + 10 * scale + StatsScrollRoom * scale;
+        float innerW = Math.Clamp(needed, StatsWidth * scale, Math.Max(StatsWidth * scale, room.Width - frame));
 
         // Everything but the table's lines, then as many lines as the window has room for.
-        float above = 2 * (inset + pad) + TitleHeight * scale + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
+        float above = frame + TitleHeight * scale + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
             + 6 * scale + TraceHeight * scale + 14 * scale + rowH + 4 * scale;
         float footer = 10 * scale + PopupButtonHeight * scale;
         int Fit(float height) => Math.Max(3, (int)((height - above - footer) / rowH));
-        int shortFit = Fit(room * 2f / 3);
+        int shortFit = Fit(room.Height * 2f / 3);
         bool offerTall = n > shortFit;
-        int fit = offerTall && view.Tall ? Fit(room) : shortFit;
+        int fit = offerTall && view.Tall ? Fit(room.Height) : shortFit;
         int shown = Math.Min(n, fit);
         int maxFirst = n - shown;
         int first = Math.Clamp(view.FirstRow, 0, maxFirst);
@@ -803,13 +830,13 @@ internal static class OverlayPainter
             new(TraceHeight * scale, (g, r) =>
             {
                 var point = DrawTrace(g, r, stats, t, fonts, scale, hovered, hits);
-                if (tipFromTrace) tipNear = point;
+                if (hovered >= 0) tipNear = point;
             }),
             Spacer(14 * scale),
             new(rowH + 4 * scale, (g, r) =>
             {
-                DrawStatsLine(g, new RectangleF(r.X, r.Y, r.Width - StatsScrollRoom * scale, rowH), "#", Caps(t, "Advice"), Caps(t, "You"), Caps(t, "Luck"), "+/-",
-                    fonts.Small, t.Dim, t.Dim, t.Dim, t.Dim, scale);
+                DrawStatsLine(g, new RectangleF(r.X, r.Y, r.Width - StatsScrollRoom * scale, rowH), columns, "#", adviceHead, Caps(t, "You"), luckHead, "+/-",
+                    fonts.Small, t.Dim, t.Dim, t.Dim, t.Dim);
                 using var line = new Pen(t.ChargeOff, 1 * scale);
                 g.DrawLine(line, r.X, r.Bottom - 2 * scale, r.Right, r.Bottom - 2 * scale);
             }),
@@ -819,17 +846,15 @@ internal static class OverlayPainter
                 {
                     var m = moves[i];
                     var at = new RectangleF(r.X, r.Y + (i - first) * rowH, r.Width - StatsScrollRoom * scale, rowH);
-                    hits[n + i] = at;
-                    if (i == hovered)
+                    if (i == hovered) // the move under the mouse on the trace
                     {
                         using var lit = new SolidBrush(Color.FromArgb(40, t.Text));
                         g.FillRectangle(lit, at);
-                        if (!tipFromTrace) tipNear = at;
                     }
                     double change = m.Change;
                     var changeColor = change > 0.005 ? t.Good : change < -0.005 ? t.Bad : t.Dim;
-                    DrawStatsLine(g, at, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Luck ?? "", AdviceText.Change(change),
-                        fonts.Small, t.Text, m.Followed ? t.Text : t.Even, t.Even, changeColor, scale);
+                    DrawStatsLine(g, at, columns, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Luck ?? "", AdviceText.Change(change),
+                        fonts.Small, t.Text, m.Followed ? t.Text : t.Even, t.Even, changeColor);
                 }
                 if (maxFirst > 0) // the thumb: which part of the table is in sight
                 {
@@ -843,26 +868,30 @@ internal static class OverlayPainter
             rows.Add(Spacer(10 * scale));
             rows.Add(PanelButtonRow(view.Tall ? AdviceText.StatsShorterLabel : AdviceText.StatsTallerLabel, hover == button, hits, button, t, scale));
         }
-        float width = StatsWidth + 2 * ((t.HasFrame ? FrameInset : 0) + Padding); // see InnerWidth
+        float width = (innerW + frame) / scale;
         var image = Compose(rows, new PanelView(Locked: true), width, t, scale); // draws the rows, so hits are set
-        // The title bar's minimize button, like the panel's: tucks the window away until the panel's show button.
+
         using (var g = Graphics.FromImage(image.Content))
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            // The title bar's minimize button, like the panel's: down to a tab, which opens it again.
             hits[minimize] = ButtonRect(PanelButton.Minimize, image.Size.Width, t, scale);
             DrawTitleButton(g, hits[minimize], "_", hover == minimize, t, scale);
+            if (hovered >= 0 && tipNear is { } near)
+            {
+                var bounds = RectangleF.Inflate(new RectangleF(PointF.Empty, image.Size), -(inset + pad), -(inset + pad));
+                DrawMoveTip(g, hovered, moves[hovered], near, besideLine: true, bounds, t, fonts, scale);
+            }
         }
         layout = new StatsLayout(hits, button, minimize);
-        if (hovered >= 0 && tipNear is { } near)
-        {
-            using var g = Graphics.FromImage(image.Content);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            var bounds = RectangleF.Inflate(new RectangleF(PointF.Empty, image.Size), -(inset + pad), -(inset + pad));
-            DrawMoveTip(g, hovered, moves[hovered], near, besideLine: tipFromTrace, bounds, t, fonts, scale);
-        }
         return image;
+    }
+
+    /// <summary>The stats table's fixed columns, in pixels; the advice takes what is left of the line.</summary>
+    private readonly record struct StatsColumns(float Number, float You, float Luck, float Change)
+    {
+        public float Fixed => Number + You + Luck + Change;
     }
 
     /// <summary>A title-bar button drawn like the panel's (see DrawTitleBar): filled with the text colour while <paramref name="lit"/>.</summary>
@@ -935,23 +964,21 @@ internal static class OverlayPainter
         g.DrawString(you, fonts.Small, youInk, new RectangleF(tx, ty + small, inner, small), OneLine);
     }
 
-    /// <summary>One line of the stats table: the move's number, advice, followed or not, luck and change, in fixed columns.</summary>
-    private static void DrawStatsLine(Graphics g, RectangleF r, string number, string advice, string you, string luck, string change,
-        Font font, Color text, Color youColor, Color luckColor, Color changeColor, float scale)
+    /// <summary>One line of the stats table: the move's number, advice, followed or not, luck and change, in <paramref name="c"/>'s columns.</summary>
+    private static void DrawStatsLine(Graphics g, RectangleF r, StatsColumns c, string number, string advice, string you, string luck, string change,
+        Font font, Color text, Color youColor, Color luckColor, Color changeColor)
     {
-        // The columns, in 96-dpi pixels from the left; the advice takes what the others leave.
-        float s = scale, changeW = 50 * s, luckW = 170 * s, youW = 70 * s, numberW = 30 * s;
-        float luckX = r.Right - changeW - luckW, youX = luckX - youW, adviceX = r.X + numberW;
+        float changeX = r.Right - c.Change, luckX = changeX - c.Luck, youX = luckX - c.You, adviceX = r.X + c.Number;
         using var dim = new SolidBrush(Theme.Dim);
         using var ink = new SolidBrush(text);
         using var youInk = new SolidBrush(youColor);
         using var luckInk = new SolidBrush(luckColor);
         using var changeInk = new SolidBrush(changeColor);
-        g.DrawString(number, font, dim, new RectangleF(r.X, r.Y, numberW - 4 * s, r.Height), OneLine);
-        g.DrawString(advice, font, ink, new RectangleF(adviceX, r.Y, youX - adviceX - 8 * s, r.Height), OneLine);
-        g.DrawString(you, font, youInk, new RectangleF(youX, r.Y, youW - 4 * s, r.Height), OneLine);
-        g.DrawString(luck, font, luckInk, new RectangleF(luckX, r.Y, luckW - 4 * s, r.Height), OneLine);
-        g.DrawString(change, font, changeInk, new RectangleF(r.Right - changeW, r.Y, changeW, r.Height), RightLine);
+        g.DrawString(number, font, dim, new RectangleF(r.X, r.Y, adviceX - r.X - 2, r.Height), OneLine);
+        g.DrawString(advice, font, ink, new RectangleF(adviceX, r.Y, youX - adviceX, r.Height), OneLine);
+        g.DrawString(you, font, youInk, new RectangleF(youX, r.Y, c.You, r.Height), OneLine);
+        g.DrawString(luck, font, luckInk, new RectangleF(luckX, r.Y, c.Luck, r.Height), OneLine);
+        g.DrawString(change, font, changeInk, new RectangleF(changeX, r.Y, c.Change, r.Height), RightLine);
     }
 
     /// <summary>

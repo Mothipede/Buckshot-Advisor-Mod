@@ -33,12 +33,18 @@ internal sealed class NoticeWindow : Form
 
     private readonly Func<int, bool> _isButton; // with zones: which of them are buttons to click
     private readonly Func<int, bool>? _wheel;   // with zones: scroll by a wheel turn; true when that changed anything
+    private readonly bool _movable;              // can be dragged anywhere
+    private Point? _at;                           // its top left once dragged; till then, the middle of the screen
+    private Point _dragMouse, _dragFrom;         // where the mouse went down, and where the window was
+    private bool _pressed, _dragging;
 
     /// <param name="zones">True when what the painter gives are places to hover, not buttons to click.</param>
     /// <param name="isButton">With zones: which of them are buttons after all (the rest are only hovered).</param>
     /// <param name="wheel">With zones: the wheel turned by this much over the window; true when that changed what it shows.</param>
-    public NoticeWindow(string title, Painter paint, bool zones = false, Func<int, bool>? isButton = null, Func<int, bool>? wheel = null)
+    /// <param name="movable">It can be dragged anywhere by any part that isn't a button; it opens in the middle of the screen.</param>
+    public NoticeWindow(string title, Painter paint, bool zones = false, Func<int, bool>? isButton = null, Func<int, bool>? wheel = null, bool movable = false)
     {
+        _movable = movable;
         _paint = paint;
         _zones = zones;
         _timer.Tick += (_, _) => Present();
@@ -78,7 +84,7 @@ internal sealed class NoticeWindow : Form
     private long _fadeInStart = -1_000_000;
 
     /// <summary>Paints the content again (hover, scroll, size or theme changed) and shows it.</summary>
-    private void Repaint()
+    public void Repaint()
     {
         if (!IsHandleCreated || !Visible) return; // drawn when shown
         _content?.Dispose();
@@ -105,7 +111,11 @@ internal sealed class NoticeWindow : Form
         _chrome = _frame = null;
     }
 
-    /// <summary>One frame: the frame and screen, the content at this tick's flicker, the scan bar; in the middle of the screen's working area.</summary>
+    /// <summary>
+    /// One frame: the frame and screen, the content at this tick's flicker, the scan bar; in the
+    /// middle of the screen's working area, or where it was dragged to. A tab (the minimized stats
+    /// window) is drawn like the panel's tab: slim frame, steady, no scan bar.
+    /// </summary>
     private void Present()
     {
         if (_content == null || !IsHandleCreated || !Visible) return;
@@ -116,7 +126,7 @@ internal sealed class NoticeWindow : Form
             using var cg = Graphics.FromImage(_chrome);
             cg.Clear(Color.Transparent);
             cg.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            OverlayPainter.DrawChrome(cg, size, tab: false, DpiScale, screwAngles: ScrewAngles);
+            OverlayPainter.DrawChrome(cg, size, _content.Tab, DpiScale, screwAngles: ScrewAngles);
         }
         _frame ??= new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(_frame))
@@ -124,13 +134,16 @@ internal sealed class NoticeWindow : Form
             g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
             g.DrawImageUnscaled(_chrome, 0, 0);
             g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
-            using var fade = new ImageAttributes();
-            fade.SetColorMatrix(new ColorMatrix { Matrix33 = OverlayForm.NextFlicker() });
-            g.DrawImage(_content.Content, new Rectangle(Point.Empty, size), 0, 0, size.Width, size.Height, GraphicsUnit.Pixel, fade);
-            OverlayPainter.DrawScanBar(g, OverlayPainter.ScreenRect(size, false, DpiScale), (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);
+            if (_content.Tab) g.DrawImageUnscaled(_content.Content, 0, 0);
+            else
+            {
+                using var fade = new ImageAttributes();
+                fade.SetColorMatrix(new ColorMatrix { Matrix33 = OverlayForm.NextFlicker() });
+                g.DrawImage(_content.Content, new Rectangle(Point.Empty, size), 0, 0, size.Width, size.Height, GraphicsUnit.Pixel, fade);
+                OverlayPainter.DrawScanBar(g, OverlayPainter.ScreenRect(size, false, DpiScale), (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);
+            }
         }
-        var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
-        var at = new Point(area.Left + (area.Width - size.Width) / 2, area.Top + (area.Height - size.Height) / 2);
+        var at = Place(size);
         float light = Math.Clamp((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs, 0, 1);
         if (light < 1)
         {
@@ -139,6 +152,28 @@ internal sealed class NoticeWindow : Form
             LayeredWindow.Present(Handle, dark, at);
         }
         else LayeredWindow.Present(Handle, _frame, at);
+    }
+
+    /// <summary>Where the window goes: the middle of the screen, or where it was dragged, kept on the screens.</summary>
+    private Point Place(Size size)
+    {
+        if (_at is not { } at)
+        {
+            var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
+            return new Point(area.Left + (area.Width - size.Width) / 2, area.Top + (area.Height - size.Height) / 2);
+        }
+        var all = SystemInformation.VirtualScreen;
+        return new Point(Math.Clamp(at.X, all.Left, Math.Max(all.Left, all.Right - size.Width)), Math.Clamp(at.Y, all.Top, Math.Max(all.Top, all.Bottom - size.Height)));
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (!_movable || e.Button != MouseButtons.Left || _content == null) return;
+        _pressed = true;
+        _dragging = false;
+        _dragMouse = MousePosition;
+        _dragFrom = Place(_content.Size);
     }
 
     protected override void Dispose(bool disposing)
@@ -189,6 +224,20 @@ internal sealed class NoticeWindow : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (_pressed && _content != null)
+        {
+            // A drag starts once the mouse has moved a few pixels, so a click on a button stays a click.
+            var mouse = MousePosition;
+            int dx = mouse.X - _dragMouse.X, dy = mouse.Y - _dragMouse.Y;
+            if (!_dragging && Math.Abs(dx) + Math.Abs(dy) >= 4 * DpiScale) _dragging = true;
+            if (_dragging)
+            {
+                _at = new Point(_dragFrom.X + dx, _dragFrom.Y + dy);
+                _at = Place(_content.Size); // kept on the screens
+                Present();
+                return;
+            }
+        }
         int hover = ButtonAt(e.Location);
         Cursor = hover >= 0 && (!_zones || _isButton(hover)) ? Cursors.Hand : Cursors.Default;
         if (hover == _hover) return;
@@ -228,6 +277,9 @@ internal sealed class NoticeWindow : Form
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        bool dragged = _dragging;
+        _pressed = _dragging = false;
+        if (dragged) { Rehover(); return; } // a drag isn't a click
         int at = e.Button == MouseButtons.Left ? ButtonAt(e.Location) : -1;
         if (at < 0 || (_zones && !_isButton(at))) return;
         Clicked?.Invoke(at);

@@ -102,7 +102,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     // ---- the detailed stats window, offered with the end-of-match recap ----
     private MatchStats? _stats;         // the match just ended, while its recap is on the panel
     private NoticeWindow? _statsWindow; // open until the hide button, or the recap goes
-    private bool _statsMinimized;       // its own minimize button tucked it away; the show button brings it back as it was
+    private StatsView? _statsView;      // how it is set (taller, scrolled, minimized), while open
     private const int StatsWheelRows = 3; // table lines the stats window scrolls per notch of the wheel
 
     public OverlayForm()
@@ -215,18 +215,20 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_stats is not { } stats) return;
         if (_statsWindow is { IsDisposed: false } open)
         {
-            _statsMinimized = false;
-            FollowWithPopup();
+            if (_statsView is { Minimized: true } tucked) { tucked.Minimized = false; open.Repaint(); } // out of its tab
             open.KeepOnTop();
             return;
         }
-        // Its zones are the moves to hover, and the Taller/Shorter button; the panel's hide button closes it.
-        var view = new StatsView();
+        // Its zones are the moves to hover on the trace, the Taller/Shorter button and the minimize
+        // button (on the tab, the whole tab); the panel's hide button closes it. It can be dragged
+        // anywhere, and opens in the middle of the screen.
+        var view = _statsView = new StatsView();
         int button = -1, minimize = -1;
         var window = new NoticeWindow(AdviceText.StatsTitle, (int hover, float scale, out RectangleF[] zones) =>
         {
             var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
-            var image = OverlayPainter.PaintMatchStats(stats, view, scale, area.Height - 2 * (int)(Margin96 * scale), hover, out var layout);
+            int margin = 2 * (int)(Margin96 * scale);
+            var image = OverlayPainter.PaintMatchStats(stats, view, scale, new Size(area.Width - margin, area.Height - margin), hover, out var layout);
             zones = layout.Zones;
             button = layout.Button;
             minimize = layout.Minimize;
@@ -236,23 +238,19 @@ internal sealed class OverlayForm : Form, IAdviceSink
             int was = view.FirstRow;
             view.FirstRow = Math.Max(0, was - Math.Sign(delta) * StatsWheelRows); // the painter keeps it within the table
             return view.FirstRow != was;
-        });
+        }, movable: true);
         window.Clicked += i =>
         {
             if (i != button && i != minimize) return;
             _sound.Play(SoundCue.Button);
-            if (i == button) { view.Tall = !view.Tall; return; }
-            _statsMinimized = true;
-            BeginInvoke(() => // after the click is done with the window
-            {
-                FollowWithPopup();
-                if (!IsDisposed && _panel != null) Render(Animate.Change); // the show button goes back to unlit
-            });
+            if (i == button) view.Tall = !view.Tall;
+            else view.Minimized = !view.Minimized;
         };
         window.FormClosed += (_, _) =>
         {
             if (_statsWindow != window) return;
             _statsWindow = null;
+            _statsView = null;
             if (!IsDisposed && _panel != null) BeginInvoke(() => Render(Animate.Change)); // the hide button goes
         };
         _statsWindow = window;
@@ -264,7 +262,6 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         var window = _statsWindow;
         _statsWindow = null; // before Close: its FormClosed sees it is already let go
-        _statsMinimized = false;
         window?.Close();
     }
 
@@ -409,7 +406,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _panel?.Dispose();
         if (!_view.Info) _scroll = 0; // only the info view keeps its place while it updates
         _panel = OverlayPainter.Paint(_advice, _status, _explanations, _view, DpiScale, new Effects(_clock.Elapsed.TotalSeconds), _waiverName,
-            new StatsButtons(_stats != null, _statsWindow is { IsDisposed: false } && !_statsMinimized));
+            new StatsButtons(_stats != null, _statsWindow is { IsDisposed: false }));
     }
 
     /// <summary>
@@ -627,20 +624,19 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     /// <summary>
     /// The pop-up on screen copies the panel: on screen exactly when the panel is, until
-    /// acknowledged. The stats window too, but not while it is minimized. It follows the panel's actual state on every call, not the wanted one: setting
+    /// acknowledged. The stats window too. It follows the panel's actual state on every call, not the wanted one: setting
     /// Visible lets Windows run other messages, so a quick minimize and restore can call
     /// <see cref="ApplyVisibility"/> again from inside it, and an outer call's wish is stale by the
     /// time it finishes.
     /// </summary>
     private void FollowWithPopup()
     {
-        // The stats window first, so a pop-up comes out on top of it. Minimized, it stays away.
+        // The stats window first, so a pop-up comes out on top of it.
         foreach (var window in new[] { _statsWindow, _notice })
         {
-            bool shown = Visible && (window != _statsWindow || !_statsMinimized);
-            if (window is not { IsDisposed: false } || window.Visible == shown) continue;
-            window.Visible = shown;
-            if (shown) window.KeepOnTop(); // above the panel too
+            if (window is not { IsDisposed: false } || window.Visible == Visible) continue;
+            window.Visible = Visible;
+            if (Visible) window.KeepOnTop(); // above the panel too
         }
     }
 

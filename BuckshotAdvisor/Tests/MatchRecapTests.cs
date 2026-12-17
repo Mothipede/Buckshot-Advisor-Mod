@@ -84,6 +84,23 @@ public class MatchRecapTests
     }
 
     [Fact]
+    public void CountsRepeatedLuckOnAMoveInsteadOfRepeatingIt()
+    {
+        var recap = new MatchRecap();
+        recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: "Shoot the dealer", winChance: 0.6);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0));
+        recap.OnLuck(LiveMode.UnluckyStatus);
+        recap.OnLuck(LiveMode.DealerLuckyStatus);
+        recap.OnLuck(LiveMode.DealerUnluckyStatus);
+        recap.OnLuck(LiveMode.DealerLuckyStatus);
+        recap.OnLuck(LiveMode.DealerLuckyStatus);
+        recap.OnRoundEnd(won: false);
+
+        recap.Take(out var stats);
+        Assert.Equal("Unlucky, Dealer lucky x3, Dealer unlucky", stats!.Moves[0].Luck);
+    }
+
+    [Fact]
     public void TheTraceJoinsMovesAndDropsWhereARoundEnds()
     {
         var stats = new MatchStats([
