@@ -83,10 +83,10 @@ public static class AdviceText
     /// </summary>
     public static IReadOnlyList<string> BlindMode(bool on) =>
     [
-        "The eye button turns blind mode on: the advisor stops telling you what to do, so you make the calls yourself. A stripe goes through the eye while it's on. "
+        "The eye hides the advice so you play on your own read. A stripe through the eye means blind mode is on. "
             + (on ? "Press it again to turn it off." : "Press it to turn it on."),
-        "Hidden while blind: the best move, the dealer's likely move, the \"If you do this instead\" lines and the reasons on this screen. The expand button folds the panel back and stays off until blind mode ends.",
-        "Still shown: your chance to win (if you play well from here), the shells left (how many live and blank, and any you know) and the next-shell %.",
+        "Hidden: the best move, the dealer's likely move, the other moves and the reasons on this screen. The panel stays compact while it's on.",
+        "Still shown: your chance to win, the shells left (live, blank and any you know) and the next-shell %.",
     ];
 
     /// <summary>The info view's hotkey list: the keys, then what they do.</summary>
