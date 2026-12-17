@@ -40,7 +40,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private const int HotkeyToggle = 1, HotkeyCorner = 2, HotkeyQuit = 3;
     private const float Margin96 = 16;
     /// <summary>The panel's gap to the screen's corner, every corner alike: tucked in close, as the panel has grown wider.</summary>
-    private const float CornerMargin96 = -1; // a hair past the screen's edge: the frame's outer pixel
+    private const float CornerMargin96 = 1;
 
     private Advice? _advice;
     private string? _shownKey; // the advice on screen, as sent: the same again isn't replayed
