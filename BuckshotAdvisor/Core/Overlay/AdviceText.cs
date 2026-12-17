@@ -166,6 +166,9 @@ public static class AdviceText
     /// <summary>The stats window's title, and what its trace shows.</summary>
     public const string StatsTitle = "Match stats", StatsTraceLabel = "Your win chance, move by move";
 
+    /// <summary>The button at the bottom of the stats window when its table doesn't fit: make it taller, or back to shorter.</summary>
+    public const string StatsTallerLabel = "Taller", StatsShorterLabel = "Shorter";
+
     /// <summary>The heading of the box that comes up over the stats window's trace or table for the move under the mouse.</summary>
     public static string MoveLabel(int number) => $"Move {number}";
 

@@ -15,6 +15,22 @@ internal enum PanelButton { Info, Blind, Expand, Minimize }
 /// </summary>
 internal readonly record struct StatsButtons(bool Offered = false, bool Open = false);
 
+/// <summary>
+/// How the detailed stats window is set: shorter or taller (the button at its bottom), and the first
+/// table line in sight (the wheel). <see cref="OverlayPainter.PaintMatchStats"/> keeps the line within range.
+/// </summary>
+internal sealed class StatsView
+{
+    public bool Tall { get; set; }
+    public int FirstRow { get; set; }
+}
+
+/// <summary>
+/// Where things are on a painted stats window: <see cref="Zones"/> to hover (the trace's slices, the
+/// table's lines, then the Taller/Shorter button), and which of them is that button.
+/// </summary>
+internal readonly record struct StatsLayout(RectangleF[] Zones, int Button);
+
 /// <summary>Moving bits baked into the content: <see cref="Time"/> (seconds) drives the hopping dots of a "Waiting..." message.</summary>
 internal readonly record struct Effects(double Time = 0);
 
@@ -730,42 +746,54 @@ internal static class OverlayPainter
 
     // ---- the detailed stats window (see OverlayForm.ShowStatsWindow) ----
 
-    private const float StatsBlockWidth = 400, StatsBlockGap = 24, TraceHeight = 120, StatsRowHeight = 17;
+    private const float StatsWidth = 800, TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10;
 
     /// <summary>
     /// The match's moves, for the window the recap's button opens: on top, an ECG-style trace of the
     /// win chance at each move, the highest and lowest points marked with their percentage; under it,
     /// a table with a line per move (the advice, followed or ignored, any luck, and how far the chance
-    /// moved by the next move). A long match's table runs on in side-by-side columns so the window
-    /// stays within <paramref name="maxHeight"/> pixels. Nothing in it moves: it is painted again only
-    /// when the mouse goes onto another move.
+    /// moved by the next move). Nothing in it moves: it is painted again only when the mouse goes onto
+    /// another move, the table scrolls, or the window changes height.
     ///
-    /// <paramref name="zones"/> is where each move can be hovered: first a slice of the trace per move
-    /// (the move's point and halfway to its neighbours, top to bottom), then each move's table line.
-    /// With one of them hovered (<paramref name="hover"/>, -1 for none) the trace gets a cursor on that
+    /// The window is as tall as its table needs, up to two thirds of <paramref name="room"/> (the
+    /// screen's height less margins), or all of it once the player clicks Taller (<see cref="StatsView.Tall"/>).
+    /// That button, at the bottom, shows only when the table doesn't fit in the shorter window; it then
+    /// reads Shorter. Whatever still doesn't fit scrolls with the wheel from
+    /// <see cref="StatsView.FirstRow"/>, with a thumb beside the table.
+    ///
+    /// <see cref="StatsLayout.Zones"/> is where each move can be hovered: first a slice of the trace per
+    /// move (the move's point and halfway to its neighbours, top to bottom), then each move's table
+    /// line (empty while scrolled out of sight), then the Taller/Shorter button (empty when not shown).
+    /// With a move hovered (<paramref name="hover"/>, -1 for none) the trace gets a cursor on that
     /// move, its table line is lit, and a box beside it gives the whole advice (the table cuts long
     /// ones), the win chance at that move and the next, followed or not, and any luck.
     /// </summary>
-    public static PanelImage PaintMatchStats(MatchStats stats, float scale, int maxHeight, int hover, out RectangleF[] zones)
+    public static PanelImage PaintMatchStats(MatchStats stats, StatsView view, float scale, int room, int hover, out StatsLayout layout)
     {
         var t = Theme;
         using var fonts = new Fonts(t, scale);
         float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale;
-        float rowH = StatsRowHeight * scale, block = StatsBlockWidth * scale, gap = StatsBlockGap * scale;
+        float rowH = StatsRowHeight * scale;
         var moves = stats.Moves;
-        var hits = new RectangleF[2 * moves.Count];
-        int hovered = hover >= 0 && moves.Count > 0 ? hover % moves.Count : -1;
+        int n = moves.Count;
+        var hits = new RectangleF[2 * n + 1];
+        int button = 2 * n;
+        int hovered = hover >= 0 && hover < button ? hover % n : -1;
         RectangleF? tipNear = null; // the hovered move's point on the trace (a dot) or its table line
-        bool tipFromTrace = hover >= 0 && hover < moves.Count;
+        bool tipFromTrace = hover >= 0 && hover < n;
 
-        // Everything above the table, then as many table lines per column as the screen has room for.
+        // Everything but the table's lines, then as many lines as the window has room for.
         float above = 2 * (inset + pad) + TitleHeight * scale + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
             + 6 * scale + TraceHeight * scale + 14 * scale + rowH + 4 * scale;
-        int perColumn = Math.Max(4, (int)((maxHeight - above) / rowH));
-        int columns = Math.Max(1, (moves.Count + perColumn - 1) / perColumn);
-        perColumn = (moves.Count + columns - 1) / columns; // even columns
-        float inner = columns * block + (columns - 1) * gap;
-        float width = inner / scale + 2 * ((t.HasFrame ? FrameInset : 0) + Padding); // see InnerWidth
+        float footer = 10 * scale + PopupButtonHeight * scale;
+        int Fit(float height) => Math.Max(3, (int)((height - above - footer) / rowH));
+        int shortFit = Fit(room * 2f / 3);
+        bool offerTall = n > shortFit;
+        int fit = offerTall && view.Tall ? Fit(room) : shortFit;
+        int shown = Math.Min(n, fit);
+        int maxFirst = n - shown;
+        int first = Math.Clamp(view.FirstRow, 0, maxFirst);
+        view.FirstRow = first;
 
         var rows = new List<Row>
         {
@@ -780,20 +808,18 @@ internal static class OverlayPainter
             Spacer(14 * scale),
             new(rowH + 4 * scale, (g, r) =>
             {
-                for (int c = 0; c < columns; c++)
-                    DrawStatsLine(g, new RectangleF(r.X + c * (block + gap), r.Y, block, rowH), "#", Caps(t, "Advice"), Caps(t, "You"), Caps(t, "Luck"), "+/-",
-                        fonts.Small, t.Dim, t.Dim, t.Dim, t.Dim);
+                DrawStatsLine(g, new RectangleF(r.X, r.Y, r.Width - StatsScrollRoom * scale, rowH), "#", Caps(t, "Advice"), Caps(t, "You"), Caps(t, "Luck"), "+/-",
+                    fonts.Small, t.Dim, t.Dim, t.Dim, t.Dim, scale);
                 using var line = new Pen(t.ChargeOff, 1 * scale);
                 g.DrawLine(line, r.X, r.Bottom - 2 * scale, r.Right, r.Bottom - 2 * scale);
             }),
-            new(perColumn * rowH, (g, r) =>
+            new(shown * rowH, (g, r) =>
             {
-                for (int i = 0; i < moves.Count; i++)
+                for (int i = first; i < first + shown; i++)
                 {
                     var m = moves[i];
-                    int c = i / perColumn, line = i % perColumn;
-                    var at = new RectangleF(r.X + c * (block + gap), r.Y + line * rowH, block, rowH);
-                    hits[moves.Count + i] = at;
+                    var at = new RectangleF(r.X, r.Y + (i - first) * rowH, r.Width - StatsScrollRoom * scale, rowH);
+                    hits[n + i] = at;
                     if (i == hovered)
                     {
                         using var lit = new SolidBrush(Color.FromArgb(40, t.Text));
@@ -803,12 +829,23 @@ internal static class OverlayPainter
                     double change = m.Change;
                     var changeColor = change > 0.005 ? t.Good : change < -0.005 ? t.Bad : t.Dim;
                     DrawStatsLine(g, at, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Luck ?? "", AdviceText.Change(change),
-                        fonts.Small, t.Text, m.Followed ? t.Text : t.Even, t.Even, changeColor);
+                        fonts.Small, t.Text, m.Followed ? t.Text : t.Even, t.Even, changeColor, scale);
+                }
+                if (maxFirst > 0) // the thumb: which part of the table is in sight
+                {
+                    var track = new RectangleF(r.X, r.Y - 2 * scale, r.Width, r.Height + 4 * scale);
+                    DrawScrollThumb(g, track, track.Y, (float)first / n, (float)(first + shown) / n, scale);
                 }
             }),
         };
+        if (offerTall)
+        {
+            rows.Add(Spacer(10 * scale));
+            rows.Add(PanelButtonRow(view.Tall ? AdviceText.StatsShorterLabel : AdviceText.StatsTallerLabel, hover == button, hits, button, t, scale));
+        }
+        float width = StatsWidth + 2 * ((t.HasFrame ? FrameInset : 0) + Padding); // see InnerWidth
         var image = Compose(rows, new PanelView(Locked: true), width, t, scale); // draws the rows, so hits are set
-        zones = hits;
+        layout = new StatsLayout(hits, button);
         if (hovered >= 0 && tipNear is { } near)
         {
             using var g = Graphics.FromImage(image.Content);
@@ -878,19 +915,21 @@ internal static class OverlayPainter
 
     /// <summary>One line of the stats table: the move's number, advice, followed or not, luck and change, in fixed columns.</summary>
     private static void DrawStatsLine(Graphics g, RectangleF r, string number, string advice, string you, string luck, string change,
-        Font font, Color text, Color youColor, Color luckColor, Color changeColor)
+        Font font, Color text, Color youColor, Color luckColor, Color changeColor, float scale)
     {
-        float s = r.Width / StatsBlockWidth; // the columns, in 96-dpi pixels of a 400-wide block
+        // The columns, in 96-dpi pixels from the left; the advice takes what the others leave.
+        float s = scale, changeW = 50 * s, luckW = 170 * s, youW = 70 * s, numberW = 30 * s;
+        float luckX = r.Right - changeW - luckW, youX = luckX - youW, adviceX = r.X + numberW;
         using var dim = new SolidBrush(Theme.Dim);
         using var ink = new SolidBrush(text);
         using var youInk = new SolidBrush(youColor);
         using var luckInk = new SolidBrush(luckColor);
         using var changeInk = new SolidBrush(changeColor);
-        g.DrawString(number, font, dim, new RectangleF(r.X, r.Y, 22 * s, r.Height), OneLine);
-        g.DrawString(advice, font, ink, new RectangleF(r.X + 24 * s, r.Y, 178 * s, r.Height), OneLine);
-        g.DrawString(you, font, youInk, new RectangleF(r.X + 206 * s, r.Y, 62 * s, r.Height), OneLine);
-        g.DrawString(luck, font, luckInk, new RectangleF(r.X + 270 * s, r.Y, 84 * s, r.Height), OneLine);
-        g.DrawString(change, font, changeInk, new RectangleF(r.X + 354 * s, r.Y, 46 * s, r.Height), RightLine);
+        g.DrawString(number, font, dim, new RectangleF(r.X, r.Y, numberW - 4 * s, r.Height), OneLine);
+        g.DrawString(advice, font, ink, new RectangleF(adviceX, r.Y, youX - adviceX - 8 * s, r.Height), OneLine);
+        g.DrawString(you, font, youInk, new RectangleF(youX, r.Y, youW - 4 * s, r.Height), OneLine);
+        g.DrawString(luck, font, luckInk, new RectangleF(luckX, r.Y, luckW - 4 * s, r.Height), OneLine);
+        g.DrawString(change, font, changeInk, new RectangleF(r.Right - changeW, r.Y, changeW, r.Height), RightLine);
     }
 
     /// <summary>
@@ -913,7 +952,8 @@ internal static class OverlayPainter
         using var strong = new Pen(Color.FromArgb(80, t.Dim), 1);
         using var dim = new SolidBrush(t.Dim);
         using var rightish = new StringFormat(RightLine) { LineAlignment = StringAlignment.Center };
-        for (int i = 0; i <= steps; i++)
+        int every = steps > 40 ? 5 : 1; // a line per move, or per five on a long match
+        for (int i = 0; i <= steps; i += every)
         {
             float x = plot.X + plot.Width * i / steps;
             g.DrawLine(fine, x, plot.Top, x, plot.Bottom);
@@ -1037,10 +1077,11 @@ internal static class OverlayPainter
     /// The box behind the content: frame (if the theme has one) and screen, at any size. Without
     /// <paramref name="screws"/> the frame has none: the game-updated pop-up, whose corners hide nothing.
     /// </summary>
-    public static void DrawChrome(Graphics g, Size size, bool tab, float scale, bool screws = true)
+    /// <param name="screwAngles">For a pop-up: its screws at these angles, for show (the panel's turn and come out).</param>
+    public static void DrawChrome(Graphics g, Size size, bool tab, float scale, bool screws = true, float[]? screwAngles = null)
     {
         var t = Theme;
-        if (t.HasFrame) DrawFrame(g, new RectangleF(0, 0, size.Width, size.Height), t, scale, screws: screws && !tab);
+        if (t.HasFrame) DrawFrame(g, new RectangleF(0, 0, size.Width, size.Height), t, scale, screws: screws && !tab, screwAngles);
         DrawScreen(g, ScreenRect(size, tab, scale), t, scale);
     }
 
@@ -1199,7 +1240,17 @@ internal static class OverlayPainter
             StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round,
         };
         if (state == ModUpdateState.UpToDate)
-            g.DrawLines(pen, [new PointF(x, bottom - s * 0.45f), new PointF(x + s * 0.35f, bottom), new PointF(x + s, bottom - s)]);
+        {
+            // A steady soft bloom under the check, so "up to date" stands out (on the red of cheat mode too).
+            PointF[] check = [new PointF(x, bottom - s * 0.45f), new PointF(x + s * 0.35f, bottom), new PointF(x + s, bottom - s)];
+            foreach (var (width, alpha) in new[] { (6.5f, 28), (4.2f, 55), (2.6f, 90) })
+            {
+                using var halo = new Pen(Color.FromArgb(alpha, t.Good), width * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+                g.DrawLines(halo, check);
+            }
+            pen.Color = t.Good;
+            g.DrawLines(pen, check);
+        }
         else
         {
             float mid = x + s * 0.5f;
@@ -1213,7 +1264,7 @@ internal static class OverlayPainter
         font.Size * font.FontFamily.GetCellAscent(font.Style) / font.FontFamily.GetEmHeight(font.Style);
 
     /// <summary>A scuffed gun-metal box with a flathead screw in each corner, slots turned every which way.</summary>
-    private static void DrawFrame(Graphics g, RectangleF r, OverlayTheme t, float scale, bool screws = true)
+    private static void DrawFrame(Graphics g, RectangleF r, OverlayTheme t, float scale, bool screws = true, float[]? screwAngles = null)
     {
         using var path = Rounded(r, 9 * scale);
         using var fill = new LinearGradientBrush(r, Lighter(t.Frame, 0.25f), t.Frame, LinearGradientMode.Vertical);
@@ -1227,7 +1278,8 @@ internal static class OverlayPainter
         for (int i = 0; i < centres.Length; i++)
         {
             var c = new PointF(r.X + centres[i].X, r.Y + centres[i].Y);
-            if (Screws.IsOut(i)) DrawScrewHole(g, c, t, scale);
+            if (screwAngles != null) DrawScrew(g, c, screwAngles[i % screwAngles.Length], t, scale);
+            else if (Screws.IsOut(i)) DrawScrewHole(g, c, t, scale);
             else DrawScrew(g, c, Screws.Angle(i), t, scale);
         }
     }

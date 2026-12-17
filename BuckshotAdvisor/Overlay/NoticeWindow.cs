@@ -11,7 +11,8 @@ namespace BuckshotAdvisor.Overlay;
 /// The detailed stats window at the end of a match is one too, apart from the queue, with no buttons:
 /// the panel's hide button closes it (<see cref="OverlayPainter.PaintMatchStats"/>). Its painter gives
 /// hover zones instead (one per move on the trace and in the table): pointing at one repaints it with
-/// that move's box, and clicking does nothing.
+/// that move's box. Only the zones it says are buttons (Taller/Shorter) take a click, and the window
+/// stays open; the wheel scrolls its table.
 /// It sits in the middle of the screen, over the game and the overlay, in the overlay's look, and
 /// stays until the player clicks one of its buttons. Like the overlay it is a layered, topmost window
 /// that never takes the focus from the game, and it hides and shows with the overlay
@@ -27,14 +28,22 @@ internal sealed class NoticeWindow : Form
     private RectangleF[] _buttons = []; // the buttons on the window, from the last paint
     private int _hover = -1;
 
-    /// <summary>The player clicked the button at this index; the window closes right after.</summary>
+    /// <summary>The player clicked the button at this index; the window closes right after, unless it has zones.</summary>
     public event Action<int>? Clicked;
 
+    private readonly Func<int, bool> _isButton; // with zones: which of them are buttons to click
+    private readonly Func<int, bool>? _wheel;   // with zones: scroll by a wheel turn; true when that changed anything
+
     /// <param name="zones">True when what the painter gives are places to hover, not buttons to click.</param>
-    public NoticeWindow(string title, Painter paint, bool zones = false)
+    /// <param name="isButton">With zones: which of them are buttons after all (the rest are only hovered).</param>
+    /// <param name="wheel">With zones: the wheel turned by this much over the window; true when that changed what it shows.</param>
+    public NoticeWindow(string title, Painter paint, bool zones = false, Func<int, bool>? isButton = null, Func<int, bool>? wheel = null)
     {
         _paint = paint;
         _zones = zones;
+        _timer.Tick += (_, _) => Present();
+        _isButton = isButton ?? (_ => false);
+        _wheel = wheel;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
@@ -56,29 +65,106 @@ internal sealed class NoticeWindow : Form
 
     private float DpiScale => Math.Max(1f, DeviceDpi / 96f);
 
-    /// <summary>Draws the pop-up (frame, screen, content) and puts it in the middle of the screen's working area.</summary>
+    // The panel's old-screen look, on the pop-up too: the text flickers a little and the scan bar
+    // runs down the screen, at the panel's idle frame rate. Only the frame is put together each tick:
+    // the content is painted again on a change, and the frame and screen once per size and theme.
+    private const int FrameMs = 70, FadeInMs = 700;
+    private const double ScanBarSeconds = 7;
+    private static readonly float[] ScrewAngles = [35, 110, 160, 70]; // for show: these screws don't turn
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = FrameMs };
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    private PanelImage? _content;  // from the last paint
+    private Bitmap? _chrome, _frame; // frame and screen; the frame put together each tick, reused
+    private long _fadeInStart = -1_000_000;
+
+    /// <summary>Paints the content again (hover, scroll, size or theme changed) and shows it.</summary>
     private void Repaint()
     {
         if (!IsHandleCreated || !Visible) return; // drawn when shown
-        using var content = _paint(_hover, DpiScale, out _buttons);
-        using var frame = new Bitmap(content.Size.Width, content.Size.Height, PixelFormat.Format32bppPArgb);
-        using (var g = Graphics.FromImage(frame))
+        _content?.Dispose();
+        _content = _paint(_hover, DpiScale, out _buttons);
+        if (_chrome?.Size != _content.Size) DropFrames();
+        Present();
+    }
+
+    /// <summary>
+    /// The theme changed (cheat mode on or off): the pop-up is painted in its new colours and fades
+    /// in out of the dark, like the panel after the switch.
+    /// </summary>
+    public void Retheme()
+    {
+        DropFrames();
+        _fadeInStart = _clock.ElapsedMilliseconds;
+        Repaint();
+    }
+
+    private void DropFrames()
+    {
+        _chrome?.Dispose();
+        _frame?.Dispose();
+        _chrome = _frame = null;
+    }
+
+    /// <summary>One frame: the frame and screen, the content at this tick's flicker, the scan bar; in the middle of the screen's working area.</summary>
+    private void Present()
+    {
+        if (_content == null || !IsHandleCreated || !Visible) return;
+        var size = _content.Size;
+        if (_chrome == null)
         {
-            g.Clear(Color.Transparent);
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            OverlayPainter.DrawChrome(g, frame.Size, tab: false, DpiScale, screws: false);
-            g.DrawImageUnscaled(content.Content, 0, 0);
+            _chrome = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+            using var cg = Graphics.FromImage(_chrome);
+            cg.Clear(Color.Transparent);
+            cg.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            OverlayPainter.DrawChrome(cg, size, tab: false, DpiScale, screwAngles: ScrewAngles);
+        }
+        _frame ??= new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(_frame))
+        {
+            g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+            g.DrawImageUnscaled(_chrome, 0, 0);
+            g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
+            using var fade = new ImageAttributes();
+            fade.SetColorMatrix(new ColorMatrix { Matrix33 = OverlayForm.NextFlicker() });
+            g.DrawImage(_content.Content, new Rectangle(Point.Empty, size), 0, 0, size.Width, size.Height, GraphicsUnit.Pixel, fade);
+            OverlayPainter.DrawScanBar(g, OverlayPainter.ScreenRect(size, false, DpiScale), (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);
         }
         var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
-        var at = new Point(area.Left + (area.Width - frame.Width) / 2, area.Top + (area.Height - frame.Height) / 2);
-        LayeredWindow.Present(Handle, frame, at);
+        var at = new Point(area.Left + (area.Width - size.Width) / 2, area.Top + (area.Height - size.Height) / 2);
+        float light = Math.Clamp((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs, 0, 1);
+        if (light < 1)
+        {
+            light = 1 - (1 - light) * (1 - light) * (1 - light); // eases out, like the panel's
+            using var dark = OverlayForm.Darken(_frame, light);
+            LayeredWindow.Present(Handle, dark, at);
+        }
+        else LayeredWindow.Present(Handle, _frame, at);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _timer.Dispose();
+            _content?.Dispose();
+            DropFrames();
+        }
+        base.Dispose(disposing);
     }
 
     /// <summary>Puts it back on top of everything, the overlay included (after the game was in front again).</summary>
     public void KeepOnTop() => SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
-    // Covers the first show too.
-    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Repaint(); }
+    // Covers the first show too. Hidden, the frames stop and the content and frames are let go.
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (Visible) { Repaint(); _timer.Start(); return; }
+        _timer.Stop();
+        _content?.Dispose();
+        _content = null;
+        DropFrames();
+    }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
@@ -103,7 +189,28 @@ internal sealed class NoticeWindow : Form
     {
         base.OnMouseMove(e);
         int hover = ButtonAt(e.Location);
-        Cursor = hover >= 0 && !_zones ? Cursors.Hand : Cursors.Default;
+        Cursor = hover >= 0 && (!_zones || _isButton(hover)) ? Cursors.Hand : Cursors.Default;
+        if (hover == _hover) return;
+        _hover = hover;
+        Repaint();
+    }
+
+    /// <summary>
+    /// The wheel, for a window with zones: scrolls what it shows, then finds what is under the mouse
+    /// now that the zones moved. Windows sends it to the window under the mouse, so it never needs the focus.
+    /// </summary>
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if (_wheel == null || !_wheel(e.Delta)) return;
+        Repaint();
+        Rehover();
+    }
+
+    /// <summary>After the zones moved under a still mouse: hover what is under it now.</summary>
+    private void Rehover()
+    {
+        int hover = ButtonAt(PointToClient(MousePosition));
         if (hover == _hover) return;
         _hover = hover;
         Repaint();
@@ -120,9 +227,11 @@ internal sealed class NoticeWindow : Form
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        int at = e.Button == MouseButtons.Left && !_zones ? ButtonAt(e.Location) : -1;
-        if (at < 0) return;
+        int at = e.Button == MouseButtons.Left ? ButtonAt(e.Location) : -1;
+        if (at < 0 || (_zones && !_isButton(at))) return;
         Clicked?.Invoke(at);
-        Close();
+        if (!_zones) { Close(); return; }
+        Repaint(); // a button on a window with zones changes it, and it stays
+        Rehover();
     }
 }

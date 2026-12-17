@@ -102,6 +102,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     // ---- the detailed stats window, offered with the end-of-match recap ----
     private MatchStats? _stats;         // the match just ended, while its recap is on the panel
     private NoticeWindow? _statsWindow; // open until the hide button, or the recap goes
+    private const int StatsWheelRows = 3; // table lines the stats window scrolls per notch of the wheel
 
     public OverlayForm()
     {
@@ -212,12 +213,28 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         if (_stats is not { } stats) return;
         if (_statsWindow is { IsDisposed: false } open) { open.KeepOnTop(); return; }
-        // Nothing to click on it (the panel's hide button closes it): its zones are the moves to hover.
+        // Its zones are the moves to hover, and the Taller/Shorter button; the panel's hide button closes it.
+        var view = new StatsView();
+        int button = -1;
         var window = new NoticeWindow(AdviceText.StatsTitle, (int hover, float scale, out RectangleF[] zones) =>
         {
             var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
-            return OverlayPainter.PaintMatchStats(stats, scale, area.Height - 2 * (int)(Margin96 * scale), hover, out zones);
-        }, zones: true);
+            var image = OverlayPainter.PaintMatchStats(stats, view, scale, area.Height - 2 * (int)(Margin96 * scale), hover, out var layout);
+            zones = layout.Zones;
+            button = layout.Button;
+            return image;
+        }, zones: true, isButton: i => i == button, wheel: delta =>
+        {
+            int was = view.FirstRow;
+            view.FirstRow = Math.Max(0, was - Math.Sign(delta) * StatsWheelRows); // the painter keeps it within the table
+            return view.FirstRow != was;
+        });
+        window.Clicked += i =>
+        {
+            if (i != button) return;
+            _sound.Play(SoundCue.Button);
+            view.Tall = !view.Tall;
+        };
         window.FormClosed += (_, _) =>
         {
             if (_statsWindow != window) return;
@@ -404,8 +421,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         // A last charge stutters like a failing bulb: mostly on, dropping out now and then.
         _lastChargeOn = Random.Shared.NextDouble() > (_lastChargeOn ? 0.18 : 0.55);
         // Old-screen flicker: the text brightness wavers a little, with the odd dip.
-        _flicker = OverlayPainter.Theme.ScanlineAlpha <= 0 ? 1f // the plain theme stays steady
-            : Random.Shared.NextDouble() < 0.03 ? 0.78f : 0.94f + 0.06f * Random.Shared.NextSingle();
+        _flicker = NextFlicker();
 
         float glide = EaseOut(t / (float)GlideMs);
         var target = WindowSize();
@@ -596,19 +612,21 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     /// <summary>
     /// The pop-up on screen copies the panel: on screen exactly when the panel is, until
-    /// acknowledged. It follows the panel's actual state on every call, not the wanted one: setting
+    /// acknowledged. The stats window too, but not while the panel is minimized to its tab. It follows the panel's actual state on every call, not the wanted one: setting
     /// Visible lets Windows run other messages, so a quick minimize and restore can call
     /// <see cref="ApplyVisibility"/> again from inside it, and an outer call's wish is stale by the
     /// time it finishes.
     /// </summary>
     private void FollowWithPopup()
     {
-        // The stats window first, so a pop-up comes out on top of it.
+        // The stats window first, so a pop-up comes out on top of it. The stats window also goes
+        // with the panel to its tab, and comes back as it was when the panel opens again.
         foreach (var window in new[] { _statsWindow, _notice })
         {
-            if (window is not { IsDisposed: false } || window.Visible == Visible) continue;
-            window.Visible = Visible;
-            if (Visible) window.KeepOnTop(); // above the panel too
+            bool shown = Visible && (window != _statsWindow || !_view.Minimized);
+            if (window is not { IsDisposed: false } || window.Visible == shown) continue;
+            window.Visible = shown;
+            if (shown) window.KeepOnTop(); // above the panel too
         }
     }
 
@@ -678,7 +696,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
                 _view = new PanelView(Expanded: !_view.Expanded);
                 Render(_view.Expanded ? Animate.Expand : Animate.Change);
                 break;
-            case PanelButton.Minimize: _view = _view with { Minimized = !_view.Minimized }; Render(Animate.Change); break;
+            case PanelButton.Minimize: _view = _view with { Minimized = !_view.Minimized }; Render(Animate.Change); FollowWithPopup(); break;
         }
     }
 
@@ -869,12 +887,26 @@ internal sealed class OverlayForm : Form, IAdviceSink
         Render();
     }
 
-    /// <summary>Red while cheat mode is on, the chosen theme otherwise.</summary>
+    /// <summary>
+    /// Old-screen flicker for one frame, as a brightness: it wavers a little, with the odd dip. The
+    /// plain theme stays steady. The pop-ups flicker the same way.
+    /// </summary>
+    internal static float NextFlicker() => OverlayPainter.Theme.ScanlineAlpha <= 0 ? 1f
+        : Random.Shared.NextDouble() < 0.03 ? 0.78f : 0.94f + 0.06f * Random.Shared.NextSingle();
+
+    /// <summary>
+    /// Red while cheat mode is on, the chosen theme otherwise. When that changes the colours, the
+    /// stats window and a pop-up on screen fade in again in the new ones, with the panel.
+    /// </summary>
     private void ApplyTheme()
     {
+        bool wasRigged = OverlayPainter.Theme.IsRigged;
         OverlayPainter.Theme = _cheat ? _baseTheme.Rigged() : _baseTheme;
         _chrome?.Dispose();
         _chrome = null;
+        if (OverlayPainter.Theme.IsRigged == wasRigged) return;
+        foreach (var window in new[] { _statsWindow, _notice })
+            if (window is { IsDisposed: false }) window.Retheme();
     }
 
     /// <summary>
@@ -915,7 +947,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// The picture with its colours scaled towards black by <paramref name="light"/> (1: unchanged,
     /// 0: black), its shape (alpha) kept: the fade through the dark after the switch.
     /// </summary>
-    private static Bitmap Darken(Bitmap source, float light)
+    internal static Bitmap Darken(Bitmap source, float light)
     {
         var dark = new Bitmap(source.Width, source.Height, PixelFormat.Format32bppPArgb);
         using var g = Graphics.FromImage(dark);
