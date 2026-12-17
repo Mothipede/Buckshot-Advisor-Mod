@@ -778,7 +778,7 @@ internal static class OverlayPainter
         float below = shell.Bottom + 4 * scale;
         float y = below + h <= bounds.Bottom ? below : shell.Top - 4 * scale - h;
         var box = new RectangleF(x, y, w, h);
-        using (var path = Rounded(box, 4 * scale))
+        using (var path = Rounded(box with { Height = h - 1 * scale }, 4 * scale)) // 1px off the bottom, to match the gap above the text
         {
             using var fill = new SolidBrush(Color.FromArgb(240, t.Screen));
             using var edge = new Pen(t.Dim, 1 * scale);
