@@ -55,7 +55,7 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
 /// </summary>
 internal static class OverlayPainter
 {
-    private const float PanelWidth = 320, InfoWidth = 400, FrameInset = 10, TabInset = 5, Padding = 12, TitleHeight = 20, ButtonSize = 16;
+    private const float PanelWidth = 330, InfoWidth = 400, FrameInset = 10, TabInset = 5, Padding = 12, TitleHeight = 20, ButtonSize = 16;
 
     /// <summary>The theme used when none is passed. Set once at start-up.</summary>
     public static OverlayTheme Theme { get; set; } = OverlayTheme.Roulette;
@@ -116,7 +116,8 @@ internal static class OverlayPainter
             rows.Add(TextRow(Caps(t, (c.DealersTurn ? "Dealer's turn" : "Your turn") + " · blind mode"), fonts.Small, c.DealersTurn ? t.DealerAccent : t.Dim));
         else
         {
-            rows.Add(TextRow(Caps(t, c.HeadlineLabel), fonts.Small, c.DealersTurn ? t.DealerAccent : t.Dim));
+            // The dealer playing has no label: "Dealer's turn..." says it, and the win row under it is yours.
+            if (c.HeadlineLabel.Length > 0) rows.Add(TextRow(Caps(t, c.HeadlineLabel), fonts.Small, c.DealersTurn ? t.DealerAccent : t.Dim));
             rows.Add(c.DealerPlaying
                 // "Dealer's turn..." with the hopping dots, as on the other waiting lines.
                 ? HoppingDotsRow(Caps(t, c.Headline[..^3]), fonts.Head, t.DealerAccent, scale, fx, glow: t)
@@ -359,7 +360,7 @@ internal static class OverlayPainter
         rows.Add(Divider(t, scale));
         rows.Add(TextRow(Caps(t, view.Blind ? "Blind mode (on)" : "Blind mode (the eye)"), fonts.Body, t.Text));
         rows.Add(Spacer(2 * scale));
-        foreach (var paragraph in AdviceText.BlindMode)
+        foreach (var paragraph in AdviceText.BlindMode(view.Blind))
         {
             rows.Add(Paragraph(paragraph, fonts.Small, t.Dim, inner));
             rows.Add(Spacer(5 * scale));

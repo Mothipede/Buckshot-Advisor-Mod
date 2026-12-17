@@ -1,3 +1,4 @@
+using BuckshotAdvisor.Core.Overlay;
 using BuckshotAdvisor.Overlay;
 
 namespace BuckshotAdvisor.Tests;
@@ -29,5 +30,13 @@ public class BlindModeTests
         var god = viewLock.OnMessage(chosen, PanelViewLock.GodStatus);
         Assert.Equal(new PanelView(Locked: true, Blind: true), god);
         Assert.Equal(chosen, viewLock.OnMessage(god, null));
+    }
+
+    [Fact]
+    public void TheInfoNoteSaysWhatPressingTheEyeDoesNow()
+    {
+        Assert.EndsWith("Press it to turn it on.", AdviceText.BlindMode(on: false)[0]);
+        Assert.EndsWith("Press it again to turn it off.", AdviceText.BlindMode(on: true)[0]);
+        Assert.Equal(AdviceText.BlindMode(false).Skip(1), AdviceText.BlindMode(true).Skip(1));
     }
 }

@@ -77,10 +77,14 @@ public static class AdviceText
         "Lucky / Unlucky: a shot that went a way it had a 30% chance or less of going (from the next-shell % before it). \"Lucky.\" or \"Unlucky.\" for yours, \"Dealer got lucky.\" or \"Dealer got unlucky.\" for his. Above 30%, nothing shows. Nor when the dealer knew the shell: he looked at it with his magnifier or turned it with his inverter (or, in double or nothing, used a phone earlier in the load).",
     ];
 
-    /// <summary>The info view's note on the eye button next to [i], one paragraph per entry.</summary>
-    public static IReadOnlyList<string> BlindMode { get; } =
+    /// <summary>
+    /// The info view's note on the eye button next to [i], one paragraph per entry. The first one ends
+    /// by saying what pressing the eye does now: turn blind mode on, or (while it's on) off again.
+    /// </summary>
+    public static IReadOnlyList<string> BlindMode(bool on) =>
     [
-        "The eye button turns blind mode on: the advisor stops telling you what to do, so you make the calls yourself. A stripe goes through the eye while it's on. Press it again to turn it off.",
+        "The eye button turns blind mode on: the advisor stops telling you what to do, so you make the calls yourself. A stripe goes through the eye while it's on. "
+            + (on ? "Press it again to turn it off." : "Press it to turn it on."),
         "Hidden while blind: the best move, the dealer's likely move, the \"If you do this instead\" lines and the reasons on this screen. The expand button folds the panel back and stays off until blind mode ends.",
         "Still shown: your chance to win (if you play well from here), the shells left (how many live and blank, and any you know) and the next-shell %.",
     ];

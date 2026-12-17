@@ -151,6 +151,19 @@ public class OverlayTests
     }
 
     [Fact]
+    public void DealerPlayingCardHasNoLabelOverItsHeadline()
+    {
+        var c = AdviceCard.From(new Advice
+        {
+            Turn = Side.Dealer, DealerPlaying = true,
+            Options = [new(Advice.DealerPlayingHeadline, 0.62)],
+        });
+        Assert.Equal("", c.HeadlineLabel);
+        Assert.Equal(Advice.DealerPlayingHeadline, c.Headline);
+        Assert.Equal("62%", c.WinPercent);
+    }
+
+    [Fact]
     public void CardForNoMoveHasNoWinChance()
     {
         var c = AdviceCard.From(new Advice());
