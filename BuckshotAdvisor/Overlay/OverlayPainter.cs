@@ -1350,7 +1350,8 @@ internal static class OverlayPainter
         {
             float vx = x + after - 3 * scale;
             vx += DrawVersion(g, VersionLabel, font, dim, vx, y, t, scale);
-            DrawUpdateMark(g, UpdateState, vx + 1 * scale, y + Ascent(font), t, scale);
+            // The check's bloom makes it look closer to the version than it is: a little more room for it.
+            DrawUpdateMark(g, UpdateState, vx + (UpdateState == ModUpdateState.UpToDate ? 3.5f : 1) * scale, y + Ascent(font), t, scale);
         }
         if (view.Locked) return;
 
