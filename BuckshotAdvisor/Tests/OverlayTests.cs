@@ -1,11 +1,53 @@
 using BuckshotAdvisor.Core;
 using BuckshotAdvisor.Core.Overlay;
+using BuckshotAdvisor.Cli;
 
 namespace BuckshotAdvisor.Tests;
 
 /// <summary>The overlay's data and texts: advice cards, info view, statuses (<see cref="Core.Overlay.AdviceText"/>).</summary>
 public class OverlayTests
 {
+    [Fact]
+    public void LuckFlashesTakeTheStatsLuckColoursWithOnlyYourLuckyGlowing()
+    {
+        Assert.Equal((true, true), AdviceText.LuckFlash(LiveMode.LuckyStatus));
+        Assert.Equal((true, false), AdviceText.LuckFlash(LiveMode.DealerUnluckyStatus));
+        Assert.Equal((false, false), AdviceText.LuckFlash(LiveMode.UnluckyStatus));
+        Assert.Equal((false, false), AdviceText.LuckFlash(LiveMode.DealerLuckyStatus));
+        Assert.Null(AdviceText.LuckFlash("Recap: you followed the advice on 3 of 4 moves."));
+        // As the panel paints them: ForDisplay drops the full stop first.
+        Assert.Equal((true, true), AdviceText.LuckFlash(AdviceText.ForDisplay(LiveMode.LuckyStatus)));
+        Assert.Equal((false, false), AdviceText.LuckFlash(AdviceText.ForDisplay(LiveMode.DealerLuckyStatus)));
+    }
+
+    [Theory]
+    [InlineData(ShellKnowledge.Live, "Round is live")]
+    [InlineData(ShellKnowledge.Blank, "Round is blank")]
+    [InlineData(ShellKnowledge.Unknown, "Round unknown")]
+    public void EachShellOnThePanelIsNamedInItsHoverBox(ShellKnowledge kind, string tip) =>
+        Assert.Equal(tip, AdviceText.ShellTip(kind));
+
+    [Fact]
+    public void TheShellInTheChamberIsCalledTheCurrentRound()
+    {
+        Assert.Equal("Current round is live", AdviceText.ShellTip(ShellKnowledge.Live, current: true));
+        Assert.Equal("Current round is blank", AdviceText.ShellTip(ShellKnowledge.Blank, current: true));
+        Assert.Equal("Current round unknown", AdviceText.ShellTip(ShellKnowledge.Unknown, current: true));
+    }
+
+    [Fact]
+    public void HealthAndWinMeterHoverBoxesGiveTheExactValues()
+    {
+        Assert.Equal("Health 3/4", AdviceText.HealthTip(3, 4));
+        Assert.Equal("Last life, can't heal", AdviceText.HealthTip(1, 4, wireCut: true));
+        Assert.Equal("Mod is up to date", AdviceText.UpdateTip(ModUpdateState.UpToDate));
+        Assert.Equal("Update available", AdviceText.UpdateTip(ModUpdateState.Outdated));
+        Assert.Null(AdviceText.UpdateTip(ModUpdateState.Unknown));
+        Assert.Equal("90.07% win chance", AdviceText.ExactChanceTip(0.90071));
+        Assert.Equal("100.00% win chance", AdviceText.ExactChanceTip(1));
+        Assert.Equal("0.50% win chance", AdviceText.ExactChanceTip(0.005));
+    }
+
     private const string Example = """
         { "live": 2, "blank": 2, "known": ["Unknown", "Unknown", "Blank", "Unknown"],
           "playerHp": 2, "dealerHp": 3, "maxHp": 4,

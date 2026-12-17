@@ -94,7 +94,7 @@ internal static class Program
             new MoveStat("Shoot the dealer", true, 0.64, 0.81, "Lucky"),
             new MoveStat("Shoot the dealer", true, 0.81, 1),
             new MoveStat("Shoot yourself", true, 0.52, 0.31, "Unlucky"),
-            new MoveStat("Use the handsaw", false, 0.31, 0.22),
+            new MoveStat("Use the handsaw, then the magnifying glass, then shoot the dealer", false, 0.31, 0.22),
             new MoveStat("Shoot the dealer", true, 0.22, 0.47, "Dealer unlucky"),
             new MoveStat("Use the beer", false, 0.47, 0.18, "Dealer lucky"),
             new MoveStat("Shoot yourself", true, 0.18, 0, "Unlucky"),

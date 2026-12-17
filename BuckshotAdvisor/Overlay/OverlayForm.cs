@@ -32,15 +32,15 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// launch. The pop-ups take turns: never two on screen at once.
 /// At the end of a match the recap gets a button that opens the detailed stats window (a
 /// <see cref="NoticeWindow"/> with the match's moves, see <see cref="OverlayPainter.PaintMatchStats"/>) in
-/// the middle of the screen, and a second one under it that closes it. Both go with the recap. <see cref="ShowAdvice"/>,
+/// the middle of the screen; while it is open the same button hides it. It goes with the recap. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus(string)"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
 internal sealed class OverlayForm : Form, IAdviceSink
 {
     private const int HotkeyToggle = 1, HotkeyCorner = 2, HotkeyQuit = 3;
     private const float Margin96 = 16;
-    /// <summary>The panel's gap to the screen's corner: 10 less than <see cref="Margin96"/>, as the panel is 10 wider.</summary>
-    private const float CornerMargin96 = 6;
+    /// <summary>The panel's gap to the screen's corner, every corner alike: tucked in close, as the panel has grown wider.</summary>
+    private const float CornerMargin96 = 4;
 
     private Advice? _advice;
     private string? _shownKey; // the advice on screen, as sent: the same again isn't replayed
@@ -60,6 +60,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private Bitmap? _chrome; // frame and screen for the current size, drawn once per size
     private (Size Size, bool Tab, int Screws) _chromeKey;
     private bool _lastChargeOn = true;
+    private bool _statsHover;         // the mouse is on the show/hide stats button: it is lit
+    private int _hoverShell = -1;     // the hover spot under the mouse (shell, health, meter), its box shown, -1 for none
+    private object? _hoverTarget;     // what the mouse is over that ticks: a button or a shell
+    private long _lastHoverTick = -HoverTickMs;
     private float _flicker = 1f;
     private readonly System.Windows.Forms.Timer _timer = new();
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
@@ -71,6 +75,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     // ---- scrolling a panel taller than the screen (the info view) ----
     private const float WheelStep96 = 48;
     private int _scroll; // pixels of content scrolled up under the title bar
+    private float? _thumbGrab; // while the scroll thumb is dragged: where the mouse holds it, from its top
 
     // ---- following the game window ----
     private GameWindowTracker? _tracker;
@@ -91,7 +96,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private long _flipStart, _fadeInStart;
 
     // ---- sounds, at the game's volume (see SoundOut) ----
-    private readonly SoundOut _sound = new();
+    private readonly SoundOut _sound = new() { Muted = MuteMemory.Load() }; // the mute button, as it was left
 
     // ---- the pop-ups (see NoticeWindow): game updated, mod update available ----
     private NoticeWindow? _notice;                            // on screen (or waiting for the panel) until a button is clicked
@@ -101,7 +106,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     // ---- the detailed stats window, offered with the end-of-match recap ----
     private MatchStats? _stats;         // the match just ended, while its recap is on the panel
-    private NoticeWindow? _statsWindow; // open until the hide button, or the recap goes
+    private NoticeWindow? _statsWindow; // open until the button hides it, or the recap goes
+    private StatsView? _statsView;      // how it is set (taller, scrolled, minimized), while open
+    private const int StatsWheelRows = 3, HoverTickMs = 35; // table lines the stats window scrolls per notch of the wheel
 
     public OverlayForm()
     {
@@ -204,6 +211,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private void DropStats()
     {
         _stats = null;
+        _statsHover = false;
         CloseStatsWindow();
     }
 
@@ -211,18 +219,69 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private void OpenStatsWindow()
     {
         if (_stats is not { } stats) return;
-        if (_statsWindow is { IsDisposed: false } open) { open.KeepOnTop(); return; }
-        var window = new NoticeWindow(AdviceText.StatsTitle, (int hover, float scale, out RectangleF[] buttons) =>
+        if (_statsWindow is { IsDisposed: false } open)
         {
-            buttons = []; // nothing to click on it: the panel's hide button closes it
+            if (_statsView is { Minimized: true } tucked) { tucked.Minimized = false; open.Repaint(); } // out of its tab
+            open.KeepOnTop();
+            return;
+        }
+        // Its zones are the moves to hover on the trace, the Taller/Shorter button and the minimize
+        // button (on the tab, the whole tab); the panel's button (Hide detailed stats by then) closes it. It can be dragged
+        // anywhere, and opens in the middle of the screen.
+        var view = _statsView = new StatsView();
+        int button = -1, minimize = -1, scroll = -1;
+        StatsLayout place = default;
+        float grab = 0;
+        var window = new NoticeWindow(AdviceText.StatsTitle, (int hover, float scale, out RectangleF[] zones) =>
+        {
             var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
-            return OverlayPainter.PaintMatchStats(stats, scale, area.Height - 2 * (int)(Margin96 * scale));
+            int margin = 2 * (int)(Margin96 * scale);
+            var image = OverlayPainter.PaintMatchStats(stats, view, scale, new Size(area.Width - margin, area.Height - margin), hover, out var layout);
+            zones = layout.Zones;
+            button = layout.Button;
+            minimize = layout.Minimize;
+            scroll = layout.Scroll;
+            place = layout;
+            return image;
+        }, zones: true, isButton: i => i == button || i == minimize, wheel: delta =>
+        {
+            int was = view.FirstRow;
+            view.FirstRow = Math.Max(0, was - Math.Sign(delta) * StatsWheelRows); // the painter keeps it within the table
+            return view.FirstRow != was;
+        }, movable: true, isDragZone: i => i == scroll, dragZone: (_, p, pressed) =>
+        {
+            // The table's thumb, dragged: the line at its top follows the mouse.
+            if (place.ScrollArea.IsEmpty) return;
+            if (pressed) grab = ScrollThumb.Grab(p.Y, ScrollThumb.Rect(place.ScrollArea, place.ScrollTop, place.From, place.To, DpiScale));
+            float from = ScrollThumb.FromAt(p.Y, grab, place.ScrollArea, place.ScrollTop, DpiScale);
+            view.FirstRow = Math.Max(0, (int)Math.Round(from * stats.Moves.Count)); // the painter keeps it within the table
         });
+        // A tiny tap each time the hover lands on another move, on the trace or in the table. Only on
+        // a change of move, and never closer together than HoverTickMs, so a quick sweep stays a patter.
+        // Its Taller/Shorter and minimize buttons tap the same way, like every button.
+        int ticked = -1;
+        window.Hovered += zone =>
+        {
+            int move = place.Move(zone);
+            int target = move >= 0 ? move : zone == button || zone == minimize ? stats.Moves.Count + zone : -1;
+            if (target == ticked) return;
+            ticked = target;
+            if (target >= 0) HoverTick();
+        };
+        window.TipEntered += HoverTick;
+        window.Clicked += i =>
+        {
+            if (i != button && i != minimize) return;
+            _sound.Play(SoundCue.Button);
+            if (i == button) view.Tall = !view.Tall;
+            else view.Minimized = !view.Minimized;
+        };
         window.FormClosed += (_, _) =>
         {
             if (_statsWindow != window) return;
             _statsWindow = null;
-            if (!IsDisposed && _panel != null) BeginInvoke(() => Render(Animate.Change)); // the hide button goes
+            _statsView = null;
+            if (!IsDisposed && _panel != null) BeginInvoke(() => Render(Animate.Change)); // the button reads Show again
         };
         _statsWindow = window;
         window.Show();
@@ -251,6 +310,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
         {
             var popup = new NoticeWindow(AdviceText.GameUpdatedTitle, OverlayPainter.PaintGameUpdated);
             popup.Clicked += _ => _sound.Play(SoundCue.Button);
+            popup.Hovered += button => { if (button >= 0) HoverTick(); };
+            popup.TipEntered += HoverTick;
             return popup;
         });
     }
@@ -294,6 +355,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
                 _sound.Play(SoundCue.Button);
                 if (button == 0) OpenReleasesPage();
             };
+            popup.Hovered += button => { if (button >= 0) HoverTick(); };
+            popup.TipEntered += HoverTick;
             return popup;
         });
     }
@@ -376,14 +439,14 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         _panel?.Dispose();
         if (!_view.Info) _scroll = 0; // only the info view keeps its place while it updates
-        _panel = OverlayPainter.Paint(_advice, _status, _explanations, _view, DpiScale, new Effects(_clock.Elapsed.TotalSeconds), _waiverName,
-            new StatsButtons(_stats != null, _statsWindow is { IsDisposed: false }));
+        _panel = OverlayPainter.Paint(_advice, _status, _explanations, ShownView, DpiScale, new Effects(_clock.Elapsed.TotalSeconds), _waiverName,
+            new StatsButtons(_stats != null, _statsWindow is { IsDisposed: false }, _statsHover));
     }
 
     /// <summary>
-    /// One animation frame; also schedules the next one. While the panel is shown (not minimized
-    /// or hidden) it keeps running at a low frame rate for the glow and flicker; only the frame is
-    /// recomposed then, the text is not repainted. Minimized or hidden, the timer stops.
+    /// One animation frame; also schedules the next one. While the panel is shown (its tab
+    /// too) it keeps running at a low frame rate for the glow and flicker; only the frame is
+    /// recomposed then, the text is not repainted. Hidden, the timer stops; minimized, it keeps the tab's "click to open" pulsing.
     /// </summary>
     private void Tick()
     {
@@ -404,8 +467,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         // A last charge stutters like a failing bulb: mostly on, dropping out now and then.
         _lastChargeOn = Random.Shared.NextDouble() > (_lastChargeOn ? 0.18 : 0.55);
         // Old-screen flicker: the text brightness wavers a little, with the odd dip.
-        _flicker = OverlayPainter.Theme.ScanlineAlpha <= 0 ? 1f // the plain theme stays steady
-            : Random.Shared.NextDouble() < 0.03 ? 0.78f : 0.94f + 0.06f * Random.Shared.NextSingle();
+        _flicker = NextFlicker();
 
         float glide = EaseOut(t / (float)GlideMs);
         var target = WindowSize();
@@ -429,13 +491,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
 
         bool moving = t < Math.Max(GlideMs, RevealMs) || _bloom || infoBloom || _hatch.Phase == HatchPhase.FadingIn;
-        bool alive = !_panel.Tab;
-        if (moving || alive || dots)
-        {
-            _timer.Interval = moving ? FastFrameMs : IdleFrameMs;
-            _timer.Start();
-        }
-        else _timer.Stop();
+        // Always on while shown: the panel flickers, and the tab's "click to open" pulses.
+        _timer.Interval = moving ? FastFrameMs : IdleFrameMs;
+        _timer.Start();
     }
 
     /// <summary>
@@ -450,7 +508,12 @@ internal sealed class OverlayForm : Form, IAdviceSink
         g.Clear(Color.Transparent);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.DrawImageUnscaled(Chrome(size, _panel!.Tab), 0, 0);
-        if (_panel.Tab) { g.DrawImageUnscaled(_panel.Content, 0, 0); return frame; }
+        if (_panel.Tab)
+        {
+            g.DrawImageUnscaled(_panel.Content, 0, 0);
+            if (_panel.Hint is { } hint) OverlayPainter.DrawTabHint(g, hint, TabPulse(), DpiScale);
+            return frame;
+        }
 
         var screen = OverlayPainter.ScreenRect(size, false, DpiScale);
         if (reveal < 1) screen.Height = Math.Clamp(WindowSize().Height * reveal - screen.Y, 0, screen.Height); // prints in, top to bottom
@@ -476,6 +539,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
         OverlayPainter.DrawButtonBloom(g, PanelButton.Info, _panel.Size.Width, infoBloom * Math.Clamp(reveal * 1.5f, 0, 1), DpiScale);
         OverlayPainter.DrawBolts(g, _panel.Bolts, bloom, _lastChargeOn, DpiScale);
+        if (_hoverShell >= 0 && _hoverShell < _panel.Tips.Count && reveal >= 1)
+        {
+            var spot = _panel.Tips[_hoverShell];
+            var box = spot.Box;
+            if (!spot.Header) box.Offset(0, -Math.Clamp(_scroll, 0, MaxScroll())); // the rows scroll under the title bar
+            OverlayPainter.DrawHoverTip(g, box, spot, screen, DpiScale);
+        }
         OverlayPainter.DrawScanBar(g, screen, scanBar, DpiScale);
         return frame;
     }
@@ -505,7 +575,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_panel == null) return Size.Empty;
         if (_panel.Tab) return _panel.Size;
         var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
-        int room = area.Height - 2 * (int)(CornerMargin96 * DpiScale);
+        int room = area.Height - 2 * Math.Max(0, (int)(CornerMargin96 * DpiScale)); // a scrolled panel stays whole on screen
         int minimum = (int)(OverlayPainter.HeaderHeight(DpiScale) * 3);
         var size = new Size(_panel.Size.Width, PanelScroll.VisibleHeight(_panel.Size.Height, room, minimum));
         if (!_hatch.BoardShown) return size; // screws in, or put back: its own size
@@ -553,6 +623,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     private void Present(Bitmap bmp, Point position) => LayeredWindow.Present(Handle, bmp, position);
 
+    /// <summary>A tab's "click to open": 0..1, swelling and fading at the charges' pace.</summary>
+    internal static float TabPulse()
+    {
+        double s = Environment.TickCount64 / 1000.0;
+        return (float)(0.5 + 0.5 * Math.Sin(2 * Math.PI * s / PulseSeconds));
+    }
+
     // Covers the first show too.
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Render(); }
 
@@ -596,7 +673,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     /// <summary>
     /// The pop-up on screen copies the panel: on screen exactly when the panel is, until
-    /// acknowledged. It follows the panel's actual state on every call, not the wanted one: setting
+    /// acknowledged. The stats window too. It follows the panel's actual state on every call, not the wanted one: setting
     /// Visible lets Windows run other messages, so a quick minimize and restore can call
     /// <see cref="ApplyVisibility"/> again from inside it, and an outer call's wish is stale by the
     /// time it finishes.
@@ -624,6 +701,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     // ---- buttons ----
 
+    /// <summary>The view as drawn: which buttons are off depends on what is up (advice, the recap).</summary>
+    private PanelView ShownView => _view with { NoMoves = _advice == null, AtRecap = _stats != null, Muted = _sound.Muted };
+
     private PanelButton? ButtonAt(Point p)
     {
         if (_view.Locked) return null;
@@ -632,12 +712,12 @@ internal sealed class OverlayForm : Form, IAdviceSink
         {
             var r = OverlayPainter.ButtonRect(b, _panel?.Size.Width ?? 0, OverlayPainter.Theme, DpiScale);
             r.Inflate(3 * DpiScale, 3 * DpiScale); // a little slack around small targets
-            if (r.Contains(p)) return b == PanelButton.Expand && _view.Blind ? null : b; // blind mode turns expand off
+            if (r.Contains(p)) return ShownView.IsOff(b) ? null : b;
         }
         return null;
     }
 
-    /// <summary>The stats button under <paramref name="p"/> (0: show, 1: hide), or -1 for none.</summary>
+    /// <summary>The stats button under <paramref name="p"/> (0: show or hide), or -1 for none.</summary>
     private int StatsButtonAt(Point p)
     {
         if (_panel == null || _view.Minimized || _view.Info || _view.Locked) return -1;
@@ -651,10 +731,40 @@ internal sealed class OverlayForm : Form, IAdviceSink
         return -1;
     }
 
+    /// <summary>The scrolled panel's thumb as drawn now: the screen it runs in, where it starts, and the part in view.</summary>
+    private (RectangleF Screen, float Top, float From, float To) ThumbPlace()
+    {
+        var size = WindowSize();
+        float height = Math.Max(1, _panel?.Size.Height ?? 1), scroll = Math.Clamp(_scroll, 0, MaxScroll());
+        return (OverlayPainter.ScreenRect(size, false, DpiScale), OverlayPainter.HeaderHeight(DpiScale), scroll / height, (scroll + size.Height) / height);
+    }
+
+    /// <summary>A press on the scroll thumb's strip catches the thumb (or makes it jump there) to drag the panel up and down.</summary>
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left || _panel == null || _hatch.BoardShown || _view.Minimized || MaxScroll() <= 0) return;
+        var (screen, top, from, to) = ThumbPlace();
+        if (!ScrollThumb.InStrip(e.Location, screen, top, DpiScale)) return;
+        _thumbGrab = ScrollThumb.Grab(e.Y, ScrollThumb.Rect(screen, top, from, to, DpiScale));
+        DragThumb(e.Y);
+    }
+
+    private void DragThumb(int y)
+    {
+        if (_thumbGrab is not { } grab || _panel == null) return;
+        var (screen, top, _, _) = ThumbPlace();
+        int scroll = Math.Clamp((int)Math.Round(ScrollThumb.FromAt(y, grab, screen, top, DpiScale) * _panel.Size.Height), 0, MaxScroll());
+        if (scroll == _scroll) return;
+        _scroll = scroll;
+        Tick();
+    }
+
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
         if (e.Button != MouseButtons.Left) return;
+        if (_thumbGrab != null) { _thumbGrab = null; return; } // the end of a drag, not a click
         if (_hatch.BoardShown)
         {
             if (OverSwitch(e.Location)) FlipSwitch();
@@ -665,28 +775,95 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (ScrewAt(e.Location) is { } screw) { TurnScrew(screw); return; }
         switch (StatsButtonAt(e.Location))
         {
-            case 0: _sound.Play(SoundCue.Button); OpenStatsWindow(); Render(Animate.Change); return; // the hide button appears under it
-            case 1: _sound.Play(SoundCue.Button); CloseStatsWindow(); Render(Animate.Change); return;
+            case 0: // show, or hide while open: the button's label turns over
+                _sound.Play(SoundCue.Button);
+                if (_statsWindow is { IsDisposed: false }) CloseStatsWindow(); else OpenStatsWindow();
+                Render(Animate.Change);
+                return;
         }
         var button = ButtonAt(e.Location);
         if (button != null) { _scroll = 0; _sound.Play(SoundCue.Button); } // a new view starts at its top
         switch (button)
         {
             case PanelButton.Info: _infoBloom.Stop(); _view = _view with { Info = !_view.Info }; Render(Animate.Change); break;
-            case PanelButton.Blind: _view = _view.ToggleBlind(); Render(Animate.Change); break;
+            case PanelButton.Blind: _view = _view.ToggleBlind(); Render(Animate.Change); TellAdvisor(OverlayMessage.ForBlind(_view.Blind)); break;
             case PanelButton.Expand:
                 _view = new PanelView(Expanded: !_view.Expanded);
                 Render(_view.Expanded ? Animate.Expand : Animate.Change);
                 break;
             case PanelButton.Minimize: _view = _view with { Minimized = !_view.Minimized }; Render(Animate.Change); break;
+            case PanelButton.Mute:
+                _sound.Muted = !_sound.Muted;
+                MuteMemory.Save(_sound.Muted);
+                _sound.Play(SoundCue.Button); // with the click above, exactly one plays: before muting, or after unmuting
+                Render(Animate.None);
+                break;
         }
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (_thumbGrab != null) { DragThumb(e.Y); return; }
         bool clickable = _hatch.BoardShown ? OverSwitch(e.Location) || OverPutBack(e.Location) : ButtonAt(e.Location) != null || ScrewAt(e.Location) != null || StatsButtonAt(e.Location) >= 0;
         Cursor = clickable ? Cursors.Hand : Cursors.Default;
+        bool onStats = !_hatch.BoardShown && StatsButtonAt(e.Location) >= 0;
+        if (onStats != _statsHover) LightStatsButton(onStats);
+        int shell = _hatch.BoardShown ? -1 : ShellAt(e.Location);
+        if (shell != _hoverShell) { _hoverShell = shell; Tick(); } // the box is drawn over the frame: no repaint
+        object? target = _hatch.BoardShown ? null
+            : ButtonAt(e.Location) is { } b ? b
+            : StatsButtonAt(e.Location) is var s and >= 0 ? (object)("stats", s)
+            : shell >= 0 ? (object)("tip", shell) : null;
+        if (Equals(target, _hoverTarget)) return;
+        _hoverTarget = target;
+        if (target != null) HoverTick();
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        _hoverTarget = null;
+        if (_statsHover) LightStatsButton(false);
+        if (_hoverShell < 0) return;
+        _hoverShell = -1;
+        Tick();
+    }
+
+    /// <summary>Lights the show/hide stats button under the mouse, or puts it out: the panel is repainted where it is scrolled to.</summary>
+    private void LightStatsButton(bool on)
+    {
+        _statsHover = on;
+        int scroll = _scroll;
+        Repaint();
+        _scroll = scroll;
+        Tick();
+    }
+
+    /// <summary>
+    /// The quiet tap of the stats window's hover, for a button or a hover spot coming under the mouse.
+    /// Never closer together than HoverTickMs, so a quick sweep stays a patter.
+    /// </summary>
+    private void HoverTick()
+    {
+        long now = _clock.ElapsedMilliseconds;
+        if (now - _lastHoverTick < HoverTickMs) return;
+        _lastHoverTick = now;
+        _sound.Play(SoundCue.HoverTick);
+    }
+
+    /// <summary>The hover spot (shell, health, win meter) under <paramref name="p"/> (window pixels), or -1.</summary>
+    private int ShellAt(Point p)
+    {
+        if (_panel == null || _view.Minimized || _panel.Tab || _panel.Tips.Count == 0) return -1;
+        bool header = p.Y < OverlayPainter.HeaderHeight(DpiScale);
+        var onPanel = new PointF(p.X, p.Y + Math.Clamp(_scroll, 0, MaxScroll())); // the rows under the title bar scroll
+        for (int i = 0; i < _panel.Tips.Count; i++)
+        {
+            var spot = _panel.Tips[i];
+            if (spot.Header ? spot.Box.Contains(p) : !header && !_view.Info && !_view.Locked && spot.Box.Contains(onPanel)) return i;
+        }
+        return -1;
     }
 
     // ---- the cheat hatch ----
@@ -772,6 +949,17 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
     }
 
+    /// <summary>A line to the advisor on standard output: the cheat switch, blind mode. Nobody may be listening (demo mode).</summary>
+    private static void TellAdvisor(OverlayMessage m)
+    {
+        try
+        {
+            Console.Out.WriteLine(m.ToLine());
+            Console.Out.Flush();
+        }
+        catch (IOException) { /* no advisor listening (demo mode): the look still changes */ }
+    }
+
     private bool OverSwitch(Point p) =>
         _hatch.Phase is HatchPhase.Hanging or HatchPhase.Open
         && RectangleF.Inflate(HatchPainter.SwitchRect(_boardSize, _hatch.SwitchOnRight, DpiScale), 4 * DpiScale, 4 * DpiScale).Contains(p);
@@ -788,12 +976,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _puttingBack = false;
         _leverFrom = _cheat ? 1 : 0;
         _cheat = !_cheat;
-        try
-        {
-            Console.Out.WriteLine(OverlayMessage.ForCheat(_cheat).ToLine());
-            Console.Out.Flush();
-        }
-        catch (IOException) { /* no advisor listening (demo mode): the look still changes */ }
+        TellAdvisor(OverlayMessage.ForCheat(_cheat));
         _flipStart = _clock.ElapsedMilliseconds;
         Tick();
     }
@@ -869,12 +1052,26 @@ internal sealed class OverlayForm : Form, IAdviceSink
         Render();
     }
 
-    /// <summary>Red while cheat mode is on, the chosen theme otherwise.</summary>
+    /// <summary>
+    /// Old-screen flicker for one frame, as a brightness: it wavers a little, with the odd dip. The
+    /// plain theme stays steady. The pop-ups flicker the same way.
+    /// </summary>
+    internal static float NextFlicker() => OverlayPainter.Theme.ScanlineAlpha <= 0 ? 1f
+        : Random.Shared.NextDouble() < 0.03 ? 0.78f : 0.94f + 0.06f * Random.Shared.NextSingle();
+
+    /// <summary>
+    /// Red while cheat mode is on, the chosen theme otherwise. When that changes the colours, the
+    /// stats window and a pop-up on screen fade in again in the new ones, with the panel.
+    /// </summary>
     private void ApplyTheme()
     {
+        bool wasRigged = OverlayPainter.Theme.IsRigged;
         OverlayPainter.Theme = _cheat ? _baseTheme.Rigged() : _baseTheme;
         _chrome?.Dispose();
         _chrome = null;
+        if (OverlayPainter.Theme.IsRigged == wasRigged) return;
+        foreach (var window in new[] { _statsWindow, _notice })
+            if (window is { IsDisposed: false }) window.Retheme();
     }
 
     /// <summary>
@@ -915,7 +1112,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// The picture with its colours scaled towards black by <paramref name="light"/> (1: unchanged,
     /// 0: black), its shape (alpha) kept: the fade through the dark after the switch.
     /// </summary>
-    private static Bitmap Darken(Bitmap source, float light)
+    internal static Bitmap Darken(Bitmap source, float light)
     {
         var dark = new Bitmap(source.Width, source.Height, PixelFormat.Format32bppPArgb);
         using var g = Graphics.FromImage(dark);

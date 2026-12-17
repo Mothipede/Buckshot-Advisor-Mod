@@ -84,6 +84,61 @@ public class MatchRecapTests
     }
 
     [Fact]
+    public void NotesBlindModeOnEachMovePlayedWithIt()
+    {
+        var recap = new MatchRecap();
+        recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: "Shoot the dealer", winChance: 0.6);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));
+        recap.OnBlind(true);
+        recap.OnAdvice(new Move(MoveKind.ShootSelf), label: "Shoot yourself", winChance: 0.7);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0));
+        recap.OnBlind(false);
+        recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: "Shoot the dealer", winChance: 0.8);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));
+        recap.OnRoundEnd(won: true);
+
+        recap.Take(out var stats);
+        Assert.Equal([false, true, false], stats!.Moves.Select(m => m.Blind));
+    }
+
+    [Fact]
+    public void BlindModeLeftOnCarriesIntoTheNextMatchFromItsFirstMove()
+    {
+        var recap = new MatchRecap();
+        recap.OnBlind(true);
+        recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: "Shoot the dealer", winChance: 0.6);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));
+        recap.OnRoundEnd(won: false);
+        recap.Take(out _); // the match ends; blind mode stays on
+
+        recap.OnAdvice(new Move(MoveKind.ShootSelf), label: "Shoot yourself", winChance: 0.5);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0));
+        recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: "Shoot the dealer", winChance: 0.7);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));
+        recap.OnRoundEnd(won: true);
+
+        recap.Take(out var stats);
+        Assert.Equal([true, true], stats!.Moves.Select(m => m.Blind));
+    }
+
+    [Fact]
+    public void CountsRepeatedLuckOnAMoveInsteadOfRepeatingIt()
+    {
+        var recap = new MatchRecap();
+        recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: "Shoot the dealer", winChance: 0.6);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0));
+        recap.OnLuck(LiveMode.UnluckyStatus);
+        recap.OnLuck(LiveMode.DealerLuckyStatus);
+        recap.OnLuck(LiveMode.DealerUnluckyStatus);
+        recap.OnLuck(LiveMode.DealerLuckyStatus);
+        recap.OnLuck(LiveMode.DealerLuckyStatus);
+        recap.OnRoundEnd(won: false);
+
+        recap.Take(out var stats);
+        Assert.Equal("Unlucky, Dealer lucky x3, Dealer unlucky", stats!.Moves[0].Luck);
+    }
+
+    [Fact]
     public void TheTraceJoinsMovesAndDropsWhereARoundEnds()
     {
         var stats = new MatchStats([

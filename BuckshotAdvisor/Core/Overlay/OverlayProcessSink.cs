@@ -59,6 +59,9 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
     /// </summary>
     public event Action<bool>? CheatSwitched;
 
+    /// <summary>Raised from a background thread when the player turns blind mode on or off in the overlay; false when a new overlay starts.</summary>
+    public event Action<bool>? BlindSwitched;
+
     /// <summary>True once the player quit the window with Ctrl+Alt+Q.</summary>
     public bool WasQuitByUser { get { lock (_gate) { IsRunning(); return _quitByUser; } } }
 
@@ -127,14 +130,21 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
         }
     }
 
-    /// <summary>Reads the overlay's output until it closes: cheat lines raise <see cref="CheatSwitched"/>.</summary>
+    /// <summary>
+    /// Reads the overlay's output until it closes: cheat lines raise <see cref="CheatSwitched"/>,
+    /// blind lines <see cref="BlindSwitched"/>. A new overlay starts with blind mode off.
+    /// </summary>
     private void ReadSwitches(StreamReader stdout)
     {
+        BlindSwitched?.Invoke(false);
         try
         {
             while (stdout.ReadLine() is { } line)
-                if (OverlayMessage.TryParse(line) is { Type: OverlayMessage.CheatType, On: { } on })
-                    CheatSwitched?.Invoke(on);
+                switch (OverlayMessage.TryParse(line))
+                {
+                    case { Type: OverlayMessage.CheatType, On: { } on }: CheatSwitched?.Invoke(on); break;
+                    case { Type: OverlayMessage.BlindType, On: { } on }: BlindSwitched?.Invoke(on); break;
+                }
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
         {

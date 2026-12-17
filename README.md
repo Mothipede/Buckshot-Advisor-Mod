@@ -34,12 +34,12 @@ with the reasons.
 | | |
 |---|---|
 | **Advice** | On each of your turns: your best move (shoot, item, adrenaline steal, saw or cuffs with a shot) and your chance of winning with it. Where it doesn't matter who you shoot, it says "Shoot yourself / the dealer". |
-| **Odds** | The chance the next shell is live, and what is known about each shell (red live, blue blank, `?` unknown). |
+| **Odds** | The chance the next shell is live, and what is known about each shell (red live, blue blank, `?` unknown). Point at a shell, either side's charges or the win meter for a small box with the exact value ("Current round is live", "Health 3/4", "90.07% win chance"). |
 | **Why** | The **i** button explains each move: what can happen, how likely it is, and your chance after each outcome. **v** shows the other moves ("If you do this instead"). |
 | **Companion** | Between turns it walks you through the match: the intro, the waiver, the item box (with a "2 of 4 picked" counter), the dealer's turn (shells left and the live chance), the final round's cut wire, revives, double or nothing (over 1,000,000 it notes that cashing out unlocks the 1000K achievement, unless Steam says you have it). |
 | **Luck** | A shot that goes the unlikely way (3 in 10 or less) flashes "Lucky." or "Unlucky.", for you and for the dealer. Not for a dealer that knew the shell (he looked with his magnifier, or inverted it). |
 | **Recap** | At the end of a match: how often you followed the advice, and the lucky and unlucky shots for you and the dealer. |
-| **Detailed stats** | A button under the recap opens a window in the middle of the screen: your win chance through the match as a heart-monitor trace (its highest and lowest points marked), and a line per move saying whether you followed the advice, any luck, and how far your chance moved. Another button under it closes it. Only the match just played: nothing is saved. |
+| **Detailed stats** | A button under the recap opens a window in the middle of the screen: your win chance through the match as a heart-monitor trace (its highest and lowest points marked), and a line per move saying whether you followed the advice, any luck, and how far your chance moved. Point at a spot on the trace for that move's whole advice and win chance. The table is wide enough for the longest advice, and repeated luck reads "Dealer lucky x3". Moves played with blind mode on are ticked in the table and shaded on the trace. A long match's table scrolls with the wheel, and a Taller button at the bottom gives it more room. Drag the window anywhere; its own [_] button shrinks it to a small tab like the panel's. The same button, now reading Hide detailed stats, closes it. Only the match just played: nothing is saved. |
 | **Game updates** | If a game update changes what the mod reads, a pop-up over the game says the advice may be off or blank until the mod is updated. **Acknowledge** closes it. |
 | **Mod updates** | At start-up the overlay asks GitHub once for the newest release. A small check after the version means you're up to date; an amber arrow means a newer version is out, and a pop-up says so once per launch (**Get it** opens the releases page, **Later** closes it). It never shows at the same time as the game-update pop-up: if both are due, this one comes first and the game warning follows once it's closed, and says nothing if you're offline. |
 | **Results** | In simulated matches, following the advice wins 96.7 % of normal matches and 80 % of double or nothing runs. See [How well it plays](#how-well-it-plays). |
@@ -102,6 +102,7 @@ with, the community mod loaders that patch the game's exe.
 | `Ctrl+Alt+O` | Hide or show the overlay |
 | `Ctrl+Alt+P` | Move it to the next corner (it stays there next time) |
 | `Ctrl+Alt+Q` | Close the advisor until the game's next start |
+| **Speaker** | Mute every sound of the mod but the GOD hum; press again to bring them back (it stays as you left it next time) |
 | **i** | How the numbers work, and why each move scores what it does (press again to close) |
 | **Eye** | Blind mode: hides the moves (best move, the dealer's likely move, the other moves and their reasons) and keeps your chance to win, the shell counts and the next-shell %. The eye gets a stripe through it and **v** is dulled and can't be clicked until you press the eye again |
 | **v** / **^** | Expand: charges, shell counts and the other moves; collapse again |

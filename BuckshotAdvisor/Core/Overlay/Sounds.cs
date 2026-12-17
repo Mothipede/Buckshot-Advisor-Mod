@@ -32,6 +32,8 @@ public enum SoundCue
     God,
     /// <summary>A pop-up comes up (mod update, game updated): a deep, growling "dun, din" like an old computer's, the second note a fourth up.</summary>
     Popup,
+    /// <summary>The stats window's hover moved onto another move (trace or table): a tiny, quiet tap.</summary>
+    HoverTick,
 }
 
 /// <summary>
@@ -64,6 +66,7 @@ public static class Sounds
         [SoundCue.Unlucky] = ["unlucky"],
         [SoundCue.God] = ["god"],
         [SoundCue.Popup] = ["popup"],
+        [SoundCue.HoverTick] = ["hover-tick"],
     };
 
     private static readonly Dictionary<string, byte[]> Loaded = [];

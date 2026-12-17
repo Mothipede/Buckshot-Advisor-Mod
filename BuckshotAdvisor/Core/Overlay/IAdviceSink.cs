@@ -75,4 +75,7 @@ public sealed class MultiAdviceSink(params IAdviceSink[] sinks) : IAdviceSink
 public interface ICheatSwitch
 {
     event Action<bool>? CheatSwitched;
+
+    /// <summary>The player turned blind mode (the overlay's eye button) on or off; false again when the overlay restarts.</summary>
+    event Action<bool>? BlindSwitched;
 }

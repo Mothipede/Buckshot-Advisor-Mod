@@ -166,6 +166,18 @@ public static class AdviceText
     /// <summary>The stats window's title, and what its trace shows.</summary>
     public const string StatsTitle = "Match stats", StatsTraceLabel = "Your win chance, move by move";
 
+    /// <summary>The button at the bottom of the stats window when its table doesn't fit: make it taller, or back to shorter.</summary>
+    public const string StatsTallerLabel = "Taller", StatsShorterLabel = "Shorter";
+
+    /// <summary>The heading of the box that comes up over the stats window's trace or table for the move under the mouse.</summary>
+    public static string MoveLabel(int number) => $"Move {number}";
+
+    /// <summary>The win chance at a move and at the next one, in that box: "Win chance 58% -> 64%".</summary>
+    public static string ChanceStep(double before, double after) => $"Win chance {Percent(before)} -> {Percent(after)}";
+
+    /// <summary>In the stats: the move was played with blind mode on (the trace's key, the move's box).</summary>
+    public const string BlindLabel = "Blind mode";
+
     /// <summary>Whether a move in the stats table followed the advice.</summary>
     public static string FollowedLabel(bool followed) => followed ? "Followed" : "Ignored";
 
@@ -177,4 +189,47 @@ public static class AdviceText
     }
 
     private static string Lower(string s) => s.Length == 0 ? s : char.ToLower(s[0]) + s[1..];
+
+    /// <summary>The hover box on the version's update mark, or null when no mark is shown.</summary>
+    public static string? UpdateTip(ModUpdateState state) => state switch
+    {
+        ModUpdateState.UpToDate => "Mod is up to date",
+        ModUpdateState.Outdated => "Update available",
+        _ => null,
+    };
+
+    /// <summary>
+    /// The hover box on a side's charges: "Health 3/4", or, once its wire is cut, that it is on its
+    /// last life (the game counts 2 or less as 1 then, and nothing heals it).
+    /// </summary>
+    public static string HealthTip(int hp, int max, bool wireCut = false) =>
+        wireCut ? "Last life, can't heal" : $"Health {hp}/{max}";
+
+    /// <summary>The hover box on the win meter: the chance to two decimals, "90.07% win chance".</summary>
+    public static string ExactChanceTip(double chance) =>
+        (chance * 100).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "% win chance";
+
+    /// <summary>The hover box on a shell of the panel's row; the first, the one in the chamber, is the current round.</summary>
+    public static string ShellTip(ShellKnowledge kind, bool current = false) => (current ? "Current round" : "Round") + kind switch
+    {
+        ShellKnowledge.Live => " is live",
+        ShellKnowledge.Blank => " is blank",
+        _ => " unknown",
+    };
+
+    /// <summary>The flashes on the panel when a shot goes the unlikely way (see LiveMode).</summary>
+    public const string LuckyFlash = "Lucky.", UnluckyFlash = "Unlucky.", DealerLuckyFlash = "Dealer got lucky.", DealerUnluckyFlash = "Dealer got unlucky.";
+
+    /// <summary>
+    /// How a luck flash is coloured, like the stats table's luck: your way (your Lucky, which also
+    /// glows, and the dealer's Unlucky) or against you (your Unlucky, the dealer's Lucky). Null for any other status.
+    /// </summary>
+    /// Matches the status as sent or as shown (<see cref="ForDisplay"/> drops the full stop).
+    public static (bool YourWay, bool Glow)? LuckFlash(string status) => (status.EndsWith('.') ? status : status + ".") switch
+    {
+        LuckyFlash => (true, true),
+        DealerUnluckyFlash => (true, false),
+        UnluckyFlash or DealerLuckyFlash => (false, false),
+        _ => null,
+    };
 }

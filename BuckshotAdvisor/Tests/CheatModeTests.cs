@@ -246,7 +246,9 @@ public class CheatModeTests
     private sealed class FakeSwitch : ICheatSwitch
     {
         public event Action<bool>? CheatSwitched;
+        public event Action<bool>? BlindSwitched;
         public void Flip(bool on) => CheatSwitched?.Invoke(on);
+        public void Blind(bool on) => BlindSwitched?.Invoke(on);
     }
 
     // `live` and the session the game starts are both set up through LiveMode.Connect: the switch

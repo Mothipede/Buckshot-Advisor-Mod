@@ -1,4 +1,8 @@
+using System.Drawing;
 namespace BuckshotAdvisor.Overlay;
+
+/// <summary>The panel's title-bar buttons.</summary>
+internal enum PanelButton { Info, Blind, Expand, Minimize, Mute }
 
 /// <summary>
 /// What the panel is showing: compact or expanded advice, the info text, or the minimized tab.
@@ -7,6 +11,29 @@ namespace BuckshotAdvisor.Overlay;
 /// </summary>
 internal readonly record struct PanelView(bool Expanded = false, bool Info = false, bool Minimized = false, bool Locked = false, bool Blind = false)
 {
+    /// <summary>
+    /// Set by the painter when no advice is up (a status line, the recap): the expand button is
+    /// dulled like in blind mode, since there are no other moves to show.
+    /// </summary>
+    public bool NoMoves { get; init; }
+
+    /// <summary>
+    /// Set by the form while the end-of-match recap is up: blind mode and expand are frozen as they
+    /// were, dulled and unclickable, until the next game, the menu or a Double or Nothing run.
+    /// </summary>
+    public bool AtRecap { get; init; }
+
+    /// <summary>Set by the form: every sound of the mod is off (the speaker button), drawn with a cross.</summary>
+    public bool Muted { get; init; }
+
+    /// <summary>Whether <paramref name="button"/> is dulled and can't be clicked in this view.</summary>
+    public bool IsOff(PanelButton button) => button switch
+    {
+        PanelButton.Expand => Blind || NoMoves || AtRecap, // blind hides the moves; with none up there are none to add
+        PanelButton.Blind => AtRecap,                     // the match is over: keep whatever it was played with
+        _ => false,
+    };
+
     /// <summary>
     /// The eye button: blind mode on or off. Either way the panel ends up compact, since the
     /// expanded view only adds moves and the expand button is off while blind.
@@ -36,6 +63,45 @@ internal static class PanelScroll
     /// </summary>
     public static int Wheel(int scroll, int wheelDelta, float step, int max) =>
         Math.Clamp(scroll - (int)Math.Round(step * wheelDelta / WheelNotch), 0, Math.Max(0, max));
+}
+
+/// <summary>
+/// The slim scroll thumb at the right of a scrolled area, and dragging it with the mouse (for anyone
+/// without a working wheel). <c>from</c> and <c>to</c> run 0 to 1 over the whole content; the thumb
+/// runs from <c>top</c> to the area's bottom. All in pixels, times <c>scale</c> for the 96-dpi sizes.
+/// No WinForms here, so the tests can use it.
+/// </summary>
+internal static class ScrollThumb
+{
+    public const float Width96 = 3, Inset96 = 2, MinLength96 = 8, Grab96 = 14;
+
+    private static float Track(RectangleF area, float top, float scale) => area.Bottom - top - 2 * Inset96 * scale;
+
+    /// <summary>Where the thumb is drawn; empty when there is no room for it.</summary>
+    public static RectangleF Rect(RectangleF area, float top, float from, float to, float scale)
+    {
+        float track = Track(area, top, scale);
+        if (track <= 0) return RectangleF.Empty;
+        float w = Width96 * scale;
+        return new RectangleF(area.Right - w - Inset96 * scale, top + Inset96 * scale + from * track, w, Math.Max(MinLength96 * scale, (to - from) * track));
+    }
+
+    /// <summary>True when <paramref name="p"/> is on the strip the thumb runs in: wider than the thumb, so it is easy to catch.</summary>
+    public static bool InStrip(PointF p, RectangleF area, float top, float scale) =>
+        p.X >= area.Right - Grab96 * scale && p.X <= area.Right && p.Y >= top && p.Y <= area.Bottom;
+
+    /// <summary>
+    /// Where the mouse holds the thumb, from its top, when pressed at <paramref name="y"/>: where it
+    /// was caught, or its middle when the press was beside it (the thumb jumps there).
+    /// </summary>
+    public static float Grab(float y, RectangleF thumb) => y >= thumb.Top && y <= thumb.Bottom ? y - thumb.Top : thumb.Height / 2;
+
+    /// <summary>The <c>from</c> (0 to 1, not clamped) with the thumb held <paramref name="grab"/> below its top at <paramref name="y"/>.</summary>
+    public static float FromAt(float y, float grab, RectangleF area, float top, float scale)
+    {
+        float track = Track(area, top, scale);
+        return track <= 0 ? 0 : (y - grab - top - Inset96 * scale) / track;
+    }
 }
 
 /// <summary>

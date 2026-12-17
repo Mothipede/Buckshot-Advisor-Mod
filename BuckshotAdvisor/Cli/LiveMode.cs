@@ -76,6 +76,12 @@ public sealed class LiveMode(IAdviceSink sink)
     /// <summary>True while cheat mode is on.</summary>
     public bool Cheat { get { lock (_gate) return _cheat; } }
 
+    /// <summary>Blind mode (the overlay's eye) went on or off: the recap notes it on each move after. Safe from any thread.</summary>
+    public void SetBlind(bool on)
+    {
+        lock (_gate) _recap.OnBlind(on);
+    }
+
     /// <summary>
     /// Switches cheat mode on or off: tells the game's bridge (which only sends the real shell order
     /// while it is on), the sinks, and the recap. If the panel shows a position (the player's advice
@@ -195,10 +201,10 @@ public sealed class LiveMode(IAdviceSink sink)
     private static bool KeepsTheLoad(string phase) => phase is "Loading" or "Table";
 
     /// <summary>Flashed for <see cref="FlashTime"/> after a shot went the unlikely way.</summary>
-    public const string LuckyStatus = "Lucky.";
-    public const string UnluckyStatus = "Unlucky.";
-    public const string DealerLuckyStatus = "Dealer got lucky.";
-    public const string DealerUnluckyStatus = "Dealer got unlucky.";
+    public const string LuckyStatus = AdviceText.LuckyFlash;
+    public const string UnluckyStatus = AdviceText.UnluckyFlash;
+    public const string DealerLuckyStatus = AdviceText.DealerLuckyFlash;
+    public const string DealerUnluckyStatus = AdviceText.DealerUnluckyFlash;
 
     /// <summary>How unlikely the result of a shot must have been to earn a flash (3 in 10 or less).</summary>
     public const double FlashAtMost = 0.3;
@@ -327,7 +333,11 @@ public sealed class LiveMode(IAdviceSink sink)
     {
         var live = new LiveMode(sink) { SendToGame = listener.Send };
         live.Attach(listener, console);
-        if (cheatSwitch != null) cheatSwitch.CheatSwitched += live.SetCheat;
+        if (cheatSwitch != null)
+        {
+            cheatSwitch.CheatSwitched += live.SetCheat;
+            cheatSwitch.BlindSwitched += live.SetBlind;
+        }
         return live;
     }
 

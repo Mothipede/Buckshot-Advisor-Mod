@@ -21,9 +21,12 @@ internal sealed class SoundOut : IDisposable
     /// <summary>The game's volume, 0 to 1.</summary>
     public double Volume { get; set; }
 
+    /// <summary>The panel's mute button: nothing plays while set, whatever the volume, but the GOD hum.</summary>
+    public bool Muted { get; set; }
+
     public void Play(SoundCue cue)
     {
-        if (Volume < 0.01) return;
+        if ((Muted && cue != SoundCue.God) || Volume < 0.01) return;
         int take = Random.Shared.Next(Sounds.Variants(cue)); // a few cues have two takes, for variety
         var next = Sounds.Samples(cue, take, Volume);
         int played = (int)((_clock.ElapsedMilliseconds - _startedMs) * Sounds.SampleRate / 1000);

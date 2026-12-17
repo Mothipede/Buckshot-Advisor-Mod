@@ -33,6 +33,9 @@ public sealed record Advice
     public int PlayerHp { get; init; }
     public int DealerHp { get; init; }
     public int MaxHp { get; init; }
+    /// <summary>The side's defibrillator wire is cut (final round, 2 HP or less): one life left, nothing heals it.</summary>
+    public bool PlayerWireCut { get; init; }
+    public bool DealerWireCut { get; init; }
 
     /// <summary>How many shots ahead the solver looked, and whether that covered the whole load.</summary>
     public int Depth { get; init; }
@@ -97,6 +100,8 @@ public sealed record Advice
             PlayerHp = state.PlayerHp,
             DealerHp = state.DealerHp,
             MaxHp = state.MaxHp,
+            PlayerWireCut = state.CannotHeal(Side.Player),
+            DealerWireCut = state.CannotHeal(Side.Dealer),
             Depth = depth,
             Exact = exact,
         };
@@ -145,6 +150,8 @@ public sealed record Advice
             PlayerHp = state.PlayerHp,
             DealerHp = state.DealerHp,
             MaxHp = state.MaxHp,
+            PlayerWireCut = state.CannotHeal(Side.Player),
+            DealerWireCut = state.CannotHeal(Side.Dealer),
             Depth = depth,
             Exact = exact,
         };

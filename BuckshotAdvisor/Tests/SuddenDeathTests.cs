@@ -1,4 +1,5 @@
 using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Core.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
@@ -48,5 +49,14 @@ public class SuddenDeathTests
 
         var ranked = Recommender.Rank(s, new Solver().Analyze(s, 4000));
         Assert.True(ranked[0].Move.WithCuffs || ranked[0].Move.Item == Item.Handcuffs, ranked[0].Move.ToString());
+    }
+
+    [Fact]
+    public void TheAdviceTellsThePanelWhoseWireIsCut()
+    {
+        var s = new GameState { Live = 2, Blank = 1, PlayerHp = 2, DealerHp = 3, MaxHp = 4, SuddenDeath = true };
+        var card = AdviceCard.From(Advice.ForDealerTurn(s, 0.5, 1, true));
+        Assert.True(card.PlayerWireCut);
+        Assert.False(card.DealerWireCut);
     }
 }
