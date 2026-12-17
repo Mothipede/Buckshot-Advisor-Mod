@@ -45,13 +45,18 @@ public static class GameSession
             return 1;
         }
 
-        using var window = OverlayProcessSink.Start();
+        // Started by the game, it is on its opening logo: the panel opens on the splash line straight
+        // away, before the game's bridge has even connected (it then says where the game really is).
+        string firstStatus = game != null ? LiveMode.PhaseStatus("Splash")! : LiveMode.WaitingForGame;
+        using var window = OverlayProcessSink.Start(splash: game != null);
         if (window.Problem is { } problem)
             console.ShowStatus($"No overlay: {problem}");
         IAdviceSink sink = new MultiAdviceSink(console, window);
 
         new LiveMode(sink).Attach(listener, console);
-        sink.ShowStatus(LiveMode.WaitingForGame);
+        sink.ShowStatus(firstStatus);
+        // The panel is up; the brain isn't needed until the first load, so it warms up meanwhile.
+        BrainWarmUp.Start();
         // An overlay that crashed comes back within a couple of seconds, showing what it showed.
         using var keepAlive = new Timer(_ => window.KeepRunning(), null, 2000, 2000);
 

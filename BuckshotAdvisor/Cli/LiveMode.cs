@@ -268,6 +268,7 @@ public sealed class LiveMode(IAdviceSink sink)
             ? "Buckshot Advisor is running. Ctrl+Alt+Q (or Ctrl+C here) to quit."
             : "Buckshot Advisor is running. Ctrl+C to quit.");
         sink.ShowStatus(WaitingForGame);
+        BrainWarmUp.Start(); // the panel is up; the brain gets ready while the game starts
 
         var quit = new TaskCompletionSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.TrySetResult(); };

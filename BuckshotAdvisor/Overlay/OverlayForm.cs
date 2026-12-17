@@ -261,7 +261,11 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// </summary>
     private async void CheckForModUpdate()
     {
-        var result = await ModUpdate.CheckAsync(typeof(OverlayForm).Assembly.GetName().Version, _closing.Token);
+        // All of it on a pool thread, setting up the web request included, so the panel's first
+        // messages aren't kept waiting behind it; the rest comes back here, on the UI thread.
+        var version = typeof(OverlayForm).Assembly.GetName().Version;
+        var cancel = _closing.Token;
+        var result = await Task.Run(() => ModUpdate.CheckAsync(version, cancel));
         if (IsDisposed || _closing.IsCancellationRequested) return;
         if (result.State != ModUpdateState.Unknown)
         {
