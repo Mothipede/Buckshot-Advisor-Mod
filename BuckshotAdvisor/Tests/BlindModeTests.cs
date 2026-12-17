@@ -6,6 +6,28 @@ namespace BuckshotAdvisor.Tests;
 /// <summary>The eye button: blind mode folds the panel back to compact and survives the GOD lock.</summary>
 public class BlindModeTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheRecapFreezesTheEyeAndExpandInTheStateTheyWereLeftIn(bool blind)
+    {
+        var chosen = new PanelView(Blind: blind);
+        var atRecap = chosen with { NoMoves = true, AtRecap = true };
+        Assert.True(atRecap.IsOff(PanelButton.Blind));
+        Assert.True(atRecap.IsOff(PanelButton.Expand));
+        Assert.Equal(blind, atRecap.Blind);
+        Assert.False(atRecap.IsOff(PanelButton.Info));
+        Assert.False(atRecap.IsOff(PanelButton.Minimize));
+
+        // The recap goes (menu, a new game, Double or Nothing): both work again, as they were.
+        var menu = chosen with { NoMoves = true };
+        Assert.False(menu.IsOff(PanelButton.Blind));
+        var firstMove = chosen with { NoMoves = false };
+        Assert.False(firstMove.IsOff(PanelButton.Blind));
+        Assert.Equal(blind, firstMove.IsOff(PanelButton.Expand)); // blind still keeps expand off
+        Assert.Equal(blind, firstMove.Blind);
+    }
+
     [Fact]
     public void TurningBlindOnFoldsAnExpandedPanel()
     {

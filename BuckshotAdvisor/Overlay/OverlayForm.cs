@@ -430,7 +430,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         _panel?.Dispose();
         if (!_view.Info) _scroll = 0; // only the info view keeps its place while it updates
-        _panel = OverlayPainter.Paint(_advice, _status, _explanations, _view, DpiScale, new Effects(_clock.Elapsed.TotalSeconds), _waiverName,
+        _panel = OverlayPainter.Paint(_advice, _status, _explanations, ShownView, DpiScale, new Effects(_clock.Elapsed.TotalSeconds), _waiverName,
             new StatsButtons(_stats != null, _statsWindow is { IsDisposed: false }));
     }
 
@@ -677,6 +677,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     // ---- buttons ----
 
+    /// <summary>The view as drawn: which buttons are off depends on what is up (advice, the recap).</summary>
+    private PanelView ShownView => _view with { NoMoves = _advice == null, AtRecap = _stats != null };
+
     private PanelButton? ButtonAt(Point p)
     {
         if (_view.Locked) return null;
@@ -685,7 +688,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         {
             var r = OverlayPainter.ButtonRect(b, _panel?.Size.Width ?? 0, OverlayPainter.Theme, DpiScale);
             r.Inflate(3 * DpiScale, 3 * DpiScale); // a little slack around small targets
-            if (r.Contains(p)) return b == PanelButton.Expand && (_view.Blind || _advice == null) ? null : b; // off while blind, and with no moves to add
+            if (r.Contains(p)) return ShownView.IsOff(b) ? null : b;
         }
         return null;
     }

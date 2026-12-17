@@ -7,7 +7,6 @@ using BuckshotAdvisor.Core.Overlay;
 namespace BuckshotAdvisor.Overlay;
 
 /// <summary>The panel's clickable buttons.</summary>
-internal enum PanelButton { Info, Blind, Expand, Minimize }
 
 /// <summary>
 /// The detailed stats buttons under the end-of-match recap: shown when the match's moves came
@@ -1032,7 +1031,7 @@ internal static class OverlayPainter
 
     /// <summary>
     /// A move's luck, each part in its colour: what went against you (Unlucky, Dealer lucky) in red,
-    /// what went your way (Lucky, Dealer unlucky) in yellow. Left to right from <paramref name="x"/>,
+    /// what went your way (Lucky, Dealer unlucky) in the green of Followed, with a soft bloom. Left to right from <paramref name="x"/>,
     /// cut off at <paramref name="right"/>.
     /// </summary>
     private static void DrawLuck(Graphics g, string luck, Font font, float x, float y, float right, float height)
@@ -1040,14 +1039,15 @@ internal static class OverlayPainter
         var t = Theme;
         var parts = luck.Split(", ");
         using var bad = new SolidBrush(t.Bad);
-        using var good = new SolidBrush(t.Even);
         using var dim = new SolidBrush(t.Dim);
         using var tight = new StringFormat(OneLine) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
         for (int i = 0; i < parts.Length && x < right; i++)
         {
             string part = parts[i];
             bool against = part.StartsWith("Unlucky", StringComparison.OrdinalIgnoreCase) || part.StartsWith("Dealer lucky", StringComparison.OrdinalIgnoreCase);
-            g.DrawString(part, font, against ? bad : good, new RectangleF(x, y, right - x, height), tight);
+            var at = new RectangleF(x, y, right - x, height);
+            if (against) g.DrawString(part, font, bad, at, tight);
+            else DrawBloomed(g, part, font, t.Text, at, tight, font.Size / (12 * t.FontScale)); // the Followed green, glowing like the version's check
             x += g.MeasureString(part, font, PointF.Empty, tight).Width - 3;
             if (i == parts.Length - 1 || x >= right) break;
             g.DrawString(",", font, dim, new RectangleF(x, y, right - x, height), tight);
@@ -1174,12 +1174,12 @@ internal static class OverlayPainter
             if (above)
             {
                 g.FillPolygon(ink, [new PointF(p.X, p.Y - 2 * scale), new PointF(p.X - m, p.Y - 2 * scale - m), new PointF(p.X + m, p.Y - 2 * scale - m)]);
-                g.DrawString(label, fonts.Small, ink, x, p.Y - 3 * scale - m - size.Height);
+                DrawBloomed(g, label, fonts.Small, t.Text, new RectangleF(x, p.Y - 3 * scale - m - size.Height, size.Width, size.Height), null, scale);
             }
             else
             {
                 g.FillPolygon(ink, [new PointF(p.X, p.Y + 2 * scale), new PointF(p.X - m, p.Y + 2 * scale + m), new PointF(p.X + m, p.Y + 2 * scale + m)]);
-                g.DrawString(label, fonts.Small, ink, x, p.Y + 3 * scale + m);
+                DrawBloomed(g, label, fonts.Small, t.Text, new RectangleF(x, p.Y + 3 * scale + m, size.Width, size.Height), null, scale);
             }
         }
     }
@@ -1279,7 +1279,7 @@ internal static class OverlayPainter
     /// "BUCKSHOT ADVISOR v1.3.1" on the left ("BUCKSHOT ADVISOR [RIGGED] v1.3.1" in cheat mode), the
     /// [i], eye (blind mode), [v]/[^] (expand) and [_] (minimize) buttons on the right. Blind, the eye
     /// has a stripe through it and the expand button is dulled: outline and arrow faint, no fill, so it
-    /// reads as one that can't be clicked. The version is small, slanted and in lower case, whatever the theme.
+    /// reads as one that can't be clicked. At the recap the eye is dulled the same way, in the state it was left in. The version is small, slanted and in lower case, whatever the theme.
     /// </summary>
     private static void DrawTitleBar(Graphics g, PanelView view, int width, float x, float y, OverlayTheme t, float scale)
     {
@@ -1311,7 +1311,7 @@ internal static class OverlayPainter
         foreach (var (button, label, on) in new[] { (PanelButton.Info, "i", view.Info), (PanelButton.Blind, "", false), (PanelButton.Expand, view.Expanded ? "^" : "v", view.Expanded), (PanelButton.Minimize, "_", false) })
         {
             var r = ButtonRect(button, width, t, scale);
-            bool off = button == PanelButton.Expand && (view.Blind || view.NoMoves);
+            bool off = view.IsOff(button);
             using var path = Rounded(r, 3 * scale);
             using var fill = new SolidBrush(on ? t.Text : t.ChargeOff);
             using var edge = new Pen(off ? Color.FromArgb(70, t.Dim) : t.Dim, 1 * scale);
@@ -1319,7 +1319,7 @@ internal static class OverlayPainter
             using var text = new SolidBrush(ink);
             if (!off) g.FillPath(fill, path);
             g.DrawPath(edge, path);
-            if (button == PanelButton.Blind) DrawEye(g, r, ink, on ? t.Text : t.ChargeOff, shut: view.Blind, scale);
+            if (button == PanelButton.Blind) DrawEye(g, r, ink, on ? t.Text : off ? t.Screen : t.ChargeOff, shut: view.Blind, scale);
             else g.DrawString(label, font, text, r, center);
         }
     }
@@ -1401,6 +1401,31 @@ internal static class OverlayPainter
             g.DrawLines(pen, [new PointF(x + s * 0.1f, bottom - s * 0.55f), new PointF(mid, bottom - s), new PointF(x + s * 0.9f, bottom - s * 0.55f)]);
         }
     }
+
+    /// <summary>
+    /// Text with a steady soft bloom around it, like the version's check mark: faint copies of it
+    /// in a ring under the text, wider and fainter outside, then the text itself on top.
+    /// </summary>
+    private static void DrawBloomed(Graphics g, string text, Font font, Color color, RectangleF r, StringFormat? format, float scale)
+    {
+        foreach (var (radius, alpha) in BloomRings)
+        {
+            using var halo = new SolidBrush(Color.FromArgb(alpha, color));
+            for (int k = 0; k < 8; k++)
+            {
+                double a = k * Math.PI / 4;
+                float dx = (float)(Math.Cos(a) * radius * scale), dy = (float)(Math.Sin(a) * radius * scale);
+                var at = new RectangleF(r.X + dx, r.Y + dy, r.Width, r.Height);
+                if (format != null) g.DrawString(text, font, halo, at, format);
+                else g.DrawString(text, font, halo, at);
+            }
+        }
+        using var ink = new SolidBrush(color);
+        if (format != null) g.DrawString(text, font, ink, r, format);
+        else g.DrawString(text, font, ink, r);
+    }
+
+    private static readonly (float Radius, int Alpha)[] BloomRings = [(2f, 14), (1.2f, 26)];
 
     /// <summary>How far below the top of a line of <paramref name="font"/> its baseline is, in pixels.</summary>
     private static float Ascent(Font font) =>

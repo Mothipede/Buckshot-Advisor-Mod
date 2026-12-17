@@ -1,6 +1,9 @@
 using System.Drawing;
 namespace BuckshotAdvisor.Overlay;
 
+/// <summary>The panel's title-bar buttons.</summary>
+internal enum PanelButton { Info, Blind, Expand, Minimize }
+
 /// <summary>
 /// What the panel is showing: compact or expanded advice, the info text, or the minimized tab.
 /// <see cref="Locked"/>: the plain compact panel with no buttons, which can't be clicked.
@@ -13,6 +16,20 @@ internal readonly record struct PanelView(bool Expanded = false, bool Info = fal
     /// dulled like in blind mode, since there are no other moves to show.
     /// </summary>
     public bool NoMoves { get; init; }
+
+    /// <summary>
+    /// Set by the form while the end-of-match recap is up: blind mode and expand are frozen as they
+    /// were, dulled and unclickable, until the next game, the menu or a Double or Nothing run.
+    /// </summary>
+    public bool AtRecap { get; init; }
+
+    /// <summary>Whether <paramref name="button"/> is dulled and can't be clicked in this view.</summary>
+    public bool IsOff(PanelButton button) => button switch
+    {
+        PanelButton.Expand => Blind || NoMoves || AtRecap, // blind hides the moves; with none up there are none to add
+        PanelButton.Blind => AtRecap,                     // the match is over: keep whatever it was played with
+        _ => false,
+    };
 
     /// <summary>
     /// The eye button: blind mode on or off. Either way the panel ends up compact, since the
