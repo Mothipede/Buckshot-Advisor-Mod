@@ -6,8 +6,6 @@ using BuckshotAdvisor.Core.Overlay;
 
 namespace BuckshotAdvisor.Overlay;
 
-/// <summary>The panel's clickable buttons.</summary>
-
 /// <summary>
 /// The detailed stats buttons under the end-of-match recap: shown when the match's moves came
 /// (<see cref="Offered"/>), the hide button under the show button while the window is <see cref="Open"/>.
