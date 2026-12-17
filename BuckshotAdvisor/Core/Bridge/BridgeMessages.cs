@@ -41,7 +41,8 @@ public abstract record BridgeMessage;
 /// <summary>
 /// Sent once per connection. Mode is "singleplayer", or "unsupported" (menus, multiplayer).
 /// Version is the bridge's protocol version (3: phases carry the round; 4: the cheat switch;
-/// 5: "volume"; 6: "compat" and loads that replace the shells left; 7: "replay"), PROTOCOL_VERSION in
+/// 5: "volume"; 6: "compat" and loads that replace the shells left; 7: "replay"; 8: the cash on
+/// "DoubleOrNothing"), PROTOCOL_VERSION in
 /// advisor_bridge.gd.
 /// </summary>
 public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
@@ -60,8 +61,11 @@ public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 /// Round is the round on the game's indicator (1-3), only for phases that name one
 /// ("RoundWon", "Died", "Revived"). Not part of the load replay, and it also comes after an
 /// "unsupported" hello (the main menu). Names this version doesn't know are ignored.
+/// "DoubleOrNothing" also carries Cash, what cashing out now would pay (protocol 8), and Has1000K,
+/// whether the player already has the Steam achievement for cashing out over 1,000,000: only
+/// when Steam answered.
 /// </summary>
-public sealed record PhaseMessage(string Phase, int? Round = null) : BridgeMessage;
+public sealed record PhaseMessage(string Phase, int? Round = null, long? Cash = null, bool? Has1000K = null) : BridgeMessage;
 
 /// <summary>
 /// The name on the waiver machine so far, as the player types it (up to

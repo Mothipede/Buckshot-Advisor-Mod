@@ -625,6 +625,24 @@ public class LiveModeTests
         Assert.Single(sink.Advice);
     }
 
+    [Theory]
+    [InlineData(560_000L, null, null)]
+    [InlineData(1_000_000L, null, null)] // the game wants more than 1,000,000
+    [InlineData(1_120_000L, true, null)] // Steam says they have it
+    [InlineData(1_120_000L, false, "Note: cash out now for the 1000K achievement.")]
+    [InlineData(1_120_000L, null, "Note: cash out now for the 1000K achievement, if you don't have it yet.")]
+    public void PointsOutTheMillionCashOutAchievement(long cash, bool? has, string? note)
+    {
+        var (sink, _) = Play(
+            new HelloMessage(8, "singleplayer"),
+            new PhaseMessage("DoubleOrNothing", Cash: cash, Has1000K: has),
+            new PhaseMessage("CashOut"));
+
+        string ask = LiveMode.PhaseStatus("DoubleOrNothing")!;
+        Assert.Equal(note == null ? ask : ask + "\n" + note, sink.Status[^2]);
+        Assert.Equal(LiveMode.PhaseStatus("CashOut"), sink.Status[^1]); // gone with the next step
+    }
+
     [Fact]
     public void ReasonsForAdviceThatAPhaseReplacedAreDropped()
     {
