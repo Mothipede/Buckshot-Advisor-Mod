@@ -225,7 +225,7 @@ internal static class OverlayPainter
             // dealer's Unlucky green, your Unlucky and the dealer's Lucky red.
             var first = AdviceText.LuckFlash(status) is { } luck
                 ? LuckFlashRow(Shout(t, status), fonts.Body, luck.YourWay ? t.Good : t.Bad, luck.Glow, scale)
-                : Paragraph(Shout(t, blocks[0]), fonts.Body, t.Text, inner);
+                : PromptParagraph(Shout(t, blocks[0]), fonts.Body, t.Text, inner);
             var plain = new List<Row> { first };
             foreach (var block in blocks.Skip(1))
             {
@@ -352,17 +352,22 @@ internal static class OverlayPainter
         return measure.MeasureString(text, font).Width;
     }
 
-    /// <summary>Greedy word wrap: as many words per line as fit in <paramref name="width"/>.</summary>
+    /// <summary>
+    /// Greedy word wrap: as many words per line as fit in <paramref name="width"/>. A line that
+    /// starts with the "> " prompt hangs: what wraps from it starts under its first letter, not the
+    /// prompt (VT323 is monospaced, so two spaces stand in for it).
+    /// </summary>
     private static List<string> WrapLines(string text, Font font, float width)
     {
         var lines = new List<string>();
         foreach (string paragraph in text.Split('\n')) // a status may set its own line breaks
         {
+            string hang = paragraph.StartsWith("> ", StringComparison.Ordinal) ? "  " : "";
             string line = "";
             foreach (string word in paragraph.Split(' '))
             {
                 string tryLine = line.Length == 0 ? word : line + " " + word;
-                if (line.Length > 0 && MeasureWidth(tryLine, font) > width) { lines.Add(line); line = word; }
+                if (line.Length > 0 && line != ">" && MeasureWidth(tryLine, font) > width) { lines.Add(line); line = hang + word; }
                 else line = tryLine;
             }
             lines.Add(line);
@@ -550,6 +555,22 @@ internal static class OverlayPainter
         {
             using var brush = new SolidBrush(color);
             g.DrawString(text, font, brush, r, Wrapped);
+        });
+    }
+
+    /// <summary>
+    /// A wrapped paragraph of status lines, wrapped by <see cref="WrapLines"/> so a line after the
+    /// "> " prompt hangs under the text, not the prompt.
+    /// </summary>
+    private static Row PromptParagraph(string text, Font font, Color color, float width)
+    {
+        var lines = WrapLines(text, font, width);
+        float line = font.GetHeight(96f);
+        return new(line * lines.Count, (g, r) =>
+        {
+            using var brush = new SolidBrush(color);
+            for (int i = 0; i < lines.Count; i++)
+                g.DrawString(lines[i], font, brush, new RectangleF(r.X, r.Y + i * line, r.Width, line), OneLine);
         });
     }
 
@@ -835,7 +856,7 @@ internal static class OverlayPainter
         {
             TextRow(Caps(t, title), fonts.Head, titleColor),
             Spacer(4 * scale),
-            Paragraph(Shout(t, text), fonts.Body, t.Text, inner),
+            PromptParagraph(Shout(t, text), fonts.Body, t.Text, inner),
             Spacer(12 * scale),
             // The buttons, drawn like the title bar's buttons: lit (filled) under the mouse.
             new(PopupButtonHeight * scale, (g, r) =>
