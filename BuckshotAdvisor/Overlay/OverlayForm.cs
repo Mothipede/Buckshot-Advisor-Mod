@@ -93,7 +93,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     // ---- the pop-ups (see NoticeWindow): game updated, mod update available ----
     private NoticeWindow? _notice;                            // on screen (or waiting for the panel) until a button is clicked
-    private readonly Queue<Func<NoticeWindow>> _notices = new(); // the next ones, put up one at a time
+    private readonly NoticeOrder<Func<NoticeWindow>> _notices = new(); // the next ones, one at a time: the mod update first
     private bool _gameUpdatedPutUp, _modOutdatedPutUp;        // each once per overlay: dismissed stays dismissed
     private readonly CancellationTokenSource _closing = new(); // stops the update check if we close first
 
@@ -237,14 +237,15 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// <summary>
     /// Puts up the game-updated pop-up in the middle of the screen, over the game and the panel (which
     /// carries on as usual).
-    /// Once: after Acknowledge it doesn't come back for this overlay. If another pop-up is up, it waits
-    /// its turn (see <see cref="ShowNextNotice"/>).
+    /// Once: after Acknowledge it doesn't come back for this overlay. It waits for the start-up release
+    /// check, and if that finds a newer mod it goes up after the mod-update pop-up is closed (see
+    /// <see cref="ShowNextNotice"/>).
     /// </summary>
     private void ShowGameUpdated()
     {
         if (_gameUpdatedPutUp || IsDisposed) return;
         _gameUpdatedPutUp = true;
-        QueueNotice(() =>
+        QueueNotice(NoticeKind.GameUpdated, () =>
         {
             var popup = new NoticeWindow(AdviceText.GameUpdatedTitle, OverlayPainter.PaintGameUpdated);
             popup.Clicked += _ => _sound.Play(SoundCue.Button);
@@ -259,10 +260,15 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private async void CheckForModUpdate()
     {
         var result = await ModUpdate.CheckAsync(typeof(OverlayForm).Assembly.GetName().Version, _closing.Token);
-        if (IsDisposed || _closing.IsCancellationRequested || result.State == ModUpdateState.Unknown) return;
-        OverlayPainter.UpdateState = result.State;
-        if (IsHandleCreated && Visible) { Repaint(); Tick(); } // the mark appears in place: a running print-in carries on
-        if (ModUpdate.ShouldNotify(result)) ShowModOutdated(result.Latest!);
+        if (IsDisposed || _closing.IsCancellationRequested) return;
+        if (result.State != ModUpdateState.Unknown)
+        {
+            OverlayPainter.UpdateState = result.State;
+            if (IsHandleCreated && Visible) { Repaint(); Tick(); } // the mark appears in place: a running print-in carries on
+            if (ModUpdate.ShouldNotify(result)) ShowModOutdated(result.Latest!);
+        }
+        _notices.CheckDone = true; // a game warning that came first may go up now, after the mod update
+        ShowNextNotice();
     }
 
     /// <summary>
@@ -273,7 +279,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         if (_modOutdatedPutUp || IsDisposed) return;
         _modOutdatedPutUp = true;
-        QueueNotice(() =>
+        QueueNotice(NoticeKind.ModUpdate, () =>
         {
             var popup = new NoticeWindow(AdviceText.ModOutdatedTitle,
                 (int hover, float scale, out RectangleF[] buttons) => OverlayPainter.PaintModOutdated(latest, hover, scale, out buttons));
@@ -292,19 +298,20 @@ internal sealed class OverlayForm : Form, IAdviceSink
         catch (Exception) { /* no browser to open it with: nothing more to do */ }
     }
 
-    private void QueueNotice(Func<NoticeWindow> make)
+    private void QueueNotice(NoticeKind kind, Func<NoticeWindow> make)
     {
-        _notices.Enqueue(make);
+        _notices.Add(kind, make);
         ShowNextNotice();
     }
 
     /// <summary>
-    /// Shows the next waiting pop-up once none is up, so two never overlap. If the overlay is hidden
+    /// Shows the next waiting pop-up once none is up, so two never overlap: nothing before the release
+    /// check is done, then the mod update before the game warning (<see cref="NoticeOrder{T}"/>). If the overlay is hidden
     /// right now (game not in front, Ctrl+Alt+O), it shows when the overlay does (see <see cref="ApplyVisibility"/>).
     /// </summary>
     private void ShowNextNotice()
     {
-        if (_notice is { IsDisposed: false } || IsDisposed || !_notices.TryDequeue(out var make)) return;
+        if (_notice is { IsDisposed: false } || IsDisposed || !_notices.TryNext(out var make)) return;
         var popup = make();
         popup.FormClosed += (_, _) =>
         {
