@@ -871,7 +871,7 @@ internal static class OverlayPainter
             adviceW = moves.Select(m => m.Advice).Append(adviceHead).Max(a => measure.MeasureString(a, fonts.Small).Width);
             luckW = moves.Select(m => m.Luck ?? "").Append(luckHead).Max(l => measure.MeasureString(l, fonts.Small).Width);
         }
-        var columns = new StatsColumns(Number: 25 * scale, You: youW + 2 * scale, Blind: blindW + 6 * scale, Luck: luckW + 14 * scale, Change: 50 * scale);
+        var columns = new StatsColumns(Number: 23 * scale, You: youW + 2 * scale, Blind: blindW + 6 * scale, Luck: luckW + 14 * scale, Change: 50 * scale);
         float frame = 2 * (inset + pad);
         float needed = columns.Fixed + adviceW + 10 * scale + StatsScrollRoom * scale;
         float innerW = Math.Clamp(needed, StatsWidth * scale, Math.Max(StatsWidth * scale, room.Width - frame));
