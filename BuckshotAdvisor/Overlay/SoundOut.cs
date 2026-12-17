@@ -9,7 +9,8 @@ namespace BuckshotAdvisor.Overlay;
 /// Plays the overlay's sounds (built in, see <see cref="Sounds"/>) through Windows' own PlaySound.
 /// That plays one sound at a time, so a new sound is mixed over what's left of the one still
 /// playing: a click doesn't cut off the clink before it. Silent until the advisor says how loud the
-/// game is, and silent again when the game goes away.
+/// game is, and silent again when the game goes away; a pop-up's blip that comes before the game's
+/// volume waits for it (see <see cref="EarlyCue"/>).
 /// </summary>
 internal sealed class SoundOut : IDisposable
 {
@@ -17,15 +18,29 @@ internal sealed class SoundOut : IDisposable
     private GCHandle _playing;     // the WAV being played: PlaySound reads it from memory
     private short[] _samples = []; // its samples, for mixing the next sound over what's left
     private long _startedMs;       // when it started, on _clock
+    private double _volume;
+    private bool _volumeHeard;     // the advisor has said how loud the game is, at least once
+    private readonly EarlyCue _earlyPopup = new();
 
-    /// <summary>The game's volume, 0 to 1.</summary>
-    public double Volume { get; set; }
+    /// <summary>The game's volume, 0 to 1. The first one plays a pop-up's blip that was waiting for it.</summary>
+    public double Volume
+    {
+        get => _volume;
+        set
+        {
+            _volume = value;
+            if (_volumeHeard) return;
+            _volumeHeard = true;
+            if (_earlyPopup.Release(_clock.ElapsedMilliseconds)) Play(SoundCue.Popup);
+        }
+    }
 
     /// <summary>The panel's mute button: nothing plays while set, whatever the volume, but the GOD hum.</summary>
     public bool Muted { get; set; }
 
     public void Play(SoundCue cue)
     {
+        if (cue == SoundCue.Popup && !_volumeHeard) { _earlyPopup.Hold(_clock.ElapsedMilliseconds); return; } // the mod-update pop-up can beat the volume
         if ((Muted && cue != SoundCue.God) || Volume < 0.01) return;
         int take = Random.Shared.Next(Sounds.Variants(cue)); // a few cues have two takes, for variety
         var next = Sounds.Samples(cue, take, Volume);
@@ -46,7 +61,7 @@ internal sealed class SoundOut : IDisposable
                 if (!PlaySound(_playing.AddrOfPinnedObject(), IntPtr.Zero, flags)) _samples = [];
             }
         }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { Volume = 0; } // no sound on this PC
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { _volume = 0; } // no sound on this PC
     }
 
     private void Stop()

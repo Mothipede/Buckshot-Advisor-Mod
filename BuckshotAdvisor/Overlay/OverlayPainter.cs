@@ -29,9 +29,11 @@ internal sealed class StatsView
 /// table's lines, empty while scrolled out of sight, the Taller/Shorter button, the minimize button,
 /// which on the tab is the whole tab, then the table's scroll strip, empty when it all fits), and
 /// which of them are those. <see cref="Move"/> says which move a zone stands for, -1 for none. <see cref="ScrollArea"/>, from
-/// <see cref="ScrollTop"/>, is where the table's thumb runs (see <see cref="ScrollThumb"/>).
+/// <see cref="ScrollTop"/>, is where the table's thumb runs (see <see cref="ScrollThumb"/>). <see cref="MaxFirst"/>
+/// is the furthest first line the table scrolls to: 0 when it all fits, or on the tab.
 /// </summary>
-internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int Minimize, int Scroll, RectangleF ScrollArea = default, float ScrollTop = 0, float From = 0, float To = 1)
+internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int Minimize, int Scroll, RectangleF ScrollArea = default, float ScrollTop = 0, float From = 0, float To = 1,
+    int MaxFirst = 0)
 {
     /// <summary>The move a zone stands for (a slice of the trace or a table line), -1 for the rest.</summary>
     public int Move(int zone) => zone >= 0 && zone < Button ? zone % Math.Max(1, Button / 2) : -1;
@@ -169,11 +171,12 @@ internal static class OverlayPainter
         }
 
         if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, t, fonts, scale, tips));
-        if (c.DealerPlaying || view.Blind) rows.Add(TextRow(c.CountLine, fonts.Body, t.Text));
+        bool countShown = c.DealerPlaying || view.Blind;
+        if (countShown) rows.Add(TextRow(c.CountLine, fonts.Body, t.Text));
         rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
         if (!view.Expanded) return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
 
-        rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim));
+        if (!countShown) rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim)); // once is enough: the dealer's turn has it above
         if (c.Alternatives.Count > 0)
         {
             rows.Add(Divider(t, scale));
@@ -805,9 +808,8 @@ internal static class OverlayPainter
         // The frame it is drawn on has no text hint of its own: the panel's, so VT323 looks the same as the rows.
         var hint = g.TextRenderingHint;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        using var fonts = new Fonts(t, scale);
-        using var compact = new Font(t.Font, 10 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel); // the title bar's: a size smaller
-        var font = spot.Header ? compact : fonts.Small;
+        // Only the one font it needs (drawn every frame while the box shows): the title bar's a size smaller, else the small rows'.
+        using var font = new Font(t.Font, (spot.Header ? 10 : 12) * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         string text = Caps(t, spot.Text);
         var size = g.MeasureString(text, font);
         float dot = spot.Dot == null ? 0 : 5 * scale;
@@ -1039,7 +1041,7 @@ internal static class OverlayPainter
                 DrawMoveTip(g, hovered, moves[hovered], near, besideLine: true, bounds, t, fonts, scale);
             }
         }
-        layout = new StatsLayout(hits, button, minimize, scroll, scrollArea, scrollArea.Y, n == 0 ? 0 : (float)first / n, n == 0 ? 1 : (float)(first + shown) / n);
+        layout = new StatsLayout(hits, button, minimize, scroll, scrollArea, scrollArea.Y, n == 0 ? 0 : (float)first / n, n == 0 ? 1 : (float)(first + shown) / n, maxFirst);
         return image;
     }
 
@@ -1079,10 +1081,10 @@ internal static class OverlayPainter
         string head = Caps(t, AdviceText.MoveLabel(index + 1)), change = AdviceText.Change(m.Change);
         string advice = Caps(t, m.Advice);
         string chance = Caps(t, AdviceText.ChanceStep(m.Before, m.After));
-        string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Blind ? " · " + Caps(t, AdviceText.BlindLabel) : "")
-            + (m.Luck is { Length: > 0 } ? " · " : "");
+        string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Blind ? " · " + Caps(t, AdviceText.BlindLabel) : "");
+        bool lucky = m.Luck is { Length: > 0 }; // on a line of its own: beside the rest it ran out of room
         float adviceH = (float)Math.Ceiling(g.MeasureString(advice, fonts.Body, (int)inner).Height);
-        float h = 2 * pad + small + 2 * scale + adviceH + 4 * scale + 2 * small;
+        float h = 2 * pad + small + 2 * scale + adviceH + 4 * scale + (lucky ? 3 : 2) * small;
 
         float x, y;
         if (besideLine)
@@ -1118,12 +1120,7 @@ internal static class OverlayPainter
         ty += adviceH + 4 * scale;
         g.DrawString(chance, fonts.Small, ink, new RectangleF(tx, ty, inner, small), OneLine);
         g.DrawString(you, fonts.Small, youInk, new RectangleF(tx, ty + small, inner, small), OneLine);
-        if (m.Luck is { Length: > 0 } luck) // after it, in its colours
-        {
-            using var trailing = new StringFormat(OneLine) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
-            float lx = tx + g.MeasureString(you, fonts.Small, PointF.Empty, trailing).Width - 3;
-            DrawLuck(g, Caps(t, luck), fonts.Small, lx, ty + small, tx + inner, small);
-        }
+        if (lucky) DrawLuck(g, Caps(t, m.Luck!), fonts.Small, tx, ty + 2 * small, tx + inner, small); // under it, in its colours
     }
 
     /// <summary>
@@ -1415,7 +1412,7 @@ internal static class OverlayPainter
     public static ModUpdateState UpdateState { get; set; }
 
     /// <summary>
-    /// "BUCKSHOT ADVISOR v1.3.1" on the left ("BUCKSHOT ADVISOR [RIGGED] v1.3.1" in cheat mode), the
+    /// "BUCKSHOT ADVISOR v1.4.0" on the left ("BUCKSHOT ADVISOR [RIGGED] v1.4.0" in cheat mode), the
     /// [i], eye (blind mode), [v]/[^] (expand) and [_] (minimize) buttons on the right. Blind, the eye
     /// has a stripe through it and the expand button is dulled: outline and arrow faint, no fill, so it
     /// reads as one that can't be clicked. At the recap the eye is dulled the same way, in the state it was left in. The version is small, slanted and in lower case, whatever the theme.

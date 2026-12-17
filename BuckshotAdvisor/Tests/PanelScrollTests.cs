@@ -54,14 +54,36 @@ public class PanelScrollTests
 
         float grab = ScrollThumb.Grab(60, thumb); // caught 8 px below its top
         Assert.Equal(8, grab, 3);
-        Assert.Equal(0.25f, ScrollThumb.FromAt(60, grab, area, 0, 1), 3); // not moved yet
-        Assert.Equal(0.5f, ScrollThumb.FromAt(110, grab, area, 0, 1), 3); // 50 px down: a quarter of the track
+        Assert.Equal(0.25f, ScrollThumb.FromAt(60, grab, area, 0, 0.25f, 1), 3); // not moved yet
+        Assert.Equal(0.5f, ScrollThumb.FromAt(110, grab, area, 0, 0.25f, 1), 3); // 50 px down: a quarter of the track
 
         float beside = ScrollThumb.Grab(180, thumb); // below the thumb: it jumps, held by its middle
         Assert.Equal(25, beside, 3);
-        Assert.Equal((180 - 25 - 2) / 200f, ScrollThumb.FromAt(180, beside, area, 0, 1), 3);
+        Assert.Equal((180 - 25 - 2) / 200f, ScrollThumb.FromAt(180, beside, area, 0, 0.25f, 1), 3);
 
         Assert.True(ScrollThumb.InStrip(new System.Drawing.PointF(90, 100), area, 0, 1));
         Assert.False(ScrollThumb.InStrip(new System.Drawing.PointF(50, 100), area, 0, 1));
+    }
+
+    // A long table (300+ moves) has a thumb held at its minimum length, longer than its share: it
+    // still ends at the bottom of its track, and dragging it maps back to the same place.
+    [Fact]
+    public void AMinimumLengthThumbStaysOnItsTrack()
+    {
+        var area = new System.Drawing.RectangleF(0, 0, 100, 204); // track 200 from y 2 at scale 1
+        const float span = 2f / 400; // 2 lines of 400 in view: a 1 px share, drawn 8 px long
+
+        var atBottom = ScrollThumb.Rect(area, 0, 1 - span, 1, 1);
+        Assert.Equal(ScrollThumb.MinLength96, atBottom.Height, 3);
+        Assert.Equal(202, atBottom.Bottom, 3); // the track's end, not past it
+
+        var atTop = ScrollThumb.Rect(area, 0, 0, span, 1);
+        Assert.Equal(2, atTop.Top, 3);
+
+        float from = 0.4f;
+        var thumb = ScrollThumb.Rect(area, 0, from, from + span, 1);
+        float grab = ScrollThumb.Grab(thumb.Top + 3, thumb);
+        Assert.Equal(from, ScrollThumb.FromAt(thumb.Top + 3, grab, area, 0, span, 1), 3); // held still: the same place
+        Assert.Equal(1 - span, ScrollThumb.FromAt(atBottom.Top + grab, grab, area, 0, span, 1), 3); // dragged to the end: the last lines
     }
 }

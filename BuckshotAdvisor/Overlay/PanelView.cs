@@ -78,13 +78,23 @@ internal static class ScrollThumb
 
     private static float Track(RectangleF area, float top, float scale) => area.Bottom - top - 2 * Inset96 * scale;
 
+    /// <summary>The thumb's length: its share of the track, but never under the minimum (a long table or panel).</summary>
+    private static float Length(float track, float span, float scale) => Math.Max(MinLength96 * scale, span * track);
+
+    /// <summary>
+    /// How far the thumb's top moves from one end to the other: the track less the thumb. When the
+    /// minimum length makes the thumb longer than its share, that much less, so it never runs past the bottom.
+    /// </summary>
+    private static float Travel(float track, float span, float scale) => Math.Max(0, track - Length(track, span, scale));
+
     /// <summary>Where the thumb is drawn; empty when there is no room for it.</summary>
     public static RectangleF Rect(RectangleF area, float top, float from, float to, float scale)
     {
         float track = Track(area, top, scale);
         if (track <= 0) return RectangleF.Empty;
-        float w = Width96 * scale;
-        return new RectangleF(area.Right - w - Inset96 * scale, top + Inset96 * scale + from * track, w, Math.Max(MinLength96 * scale, (to - from) * track));
+        float w = Width96 * scale, span = to - from, rest = 1 - span; // rest: how far the content scrolls, 0 to 1
+        float at = rest > 0 ? from / rest * Travel(track, span, scale) : 0;
+        return new RectangleF(area.Right - w - Inset96 * scale, top + Inset96 * scale + at, w, Length(track, span, scale));
     }
 
     /// <summary>True when <paramref name="p"/> is on the strip the thumb runs in: wider than the thumb, so it is easy to catch.</summary>
@@ -97,11 +107,15 @@ internal static class ScrollThumb
     /// </summary>
     public static float Grab(float y, RectangleF thumb) => y >= thumb.Top && y <= thumb.Bottom ? y - thumb.Top : thumb.Height / 2;
 
-    /// <summary>The <c>from</c> (0 to 1, not clamped) with the thumb held <paramref name="grab"/> below its top at <paramref name="y"/>.</summary>
-    public static float FromAt(float y, float grab, RectangleF area, float top, float scale)
+    /// <summary>
+    /// The <c>from</c> (0 to 1, not clamped) with the thumb held <paramref name="grab"/> below its top
+    /// at <paramref name="y"/>; <paramref name="span"/> is the part in view (<c>to - from</c>), which sets the thumb's length. The reverse of <see cref="Rect"/>.
+    /// </summary>
+    public static float FromAt(float y, float grab, RectangleF area, float top, float span, float scale)
     {
         float track = Track(area, top, scale);
-        return track <= 0 ? 0 : (y - grab - top - Inset96 * scale) / track;
+        float travel = track <= 0 ? 0 : Travel(track, span, scale);
+        return travel <= 0 ? 0 : (y - grab - top - Inset96 * scale) / travel * (1 - span);
     }
 }
 
@@ -182,5 +196,27 @@ internal sealed class PanelViewLock
         if (_saved is not { } saved) return current;
         _saved = null;
         return saved;
+    }
+}
+
+/// <summary>
+/// A cue asked for before the game's volume is known, so it would play silent: held, and played when
+/// the volume comes, unless that is more than <see cref="KeepMs"/> later and the moment has passed.
+/// Times are in milliseconds on any steady clock. No WinForms here, so the tests can use it.
+/// </summary>
+internal sealed class EarlyCue
+{
+    public const int KeepMs = 10_000;
+
+    private long _at = -1; // when it was asked for, -1 for none held
+
+    public void Hold(long now) => _at = now;
+
+    /// <summary>The volume came: true when the held cue should play now. Either way it is no longer held.</summary>
+    public bool Release(long now)
+    {
+        bool play = _at >= 0 && now - _at <= KeepMs;
+        _at = -1;
+        return play;
     }
 }

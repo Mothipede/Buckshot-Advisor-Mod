@@ -1,5 +1,6 @@
 using BuckshotAdvisor.Core.Bridge;
 using BuckshotAdvisor.Core.Overlay;
+using BuckshotAdvisor.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
@@ -53,5 +54,21 @@ public class SoundTests
         var line = OverlayMessage.ForVolume(0.42).ToLine();
         Assert.Equal(0.42, OverlayMessage.TryParse(line)!.Volume);
         Assert.Equal(SoundCue.Lucky, OverlayMessage.TryParse(OverlayMessage.ForCue(SoundCue.Lucky).ToLine())!.Cue);
+    }
+
+    // The mod-update pop-up can come up before the game's volume arrives: its blip waits for it, but
+    // not for ever.
+    [Fact]
+    public void APopupBlipBeforeTheVolumeWaitsForIt()
+    {
+        var held = new EarlyCue();
+        Assert.False(held.Release(100)); // nothing held: nothing to play
+
+        held.Hold(1_000);
+        Assert.True(held.Release(1_000 + EarlyCue.KeepMs)); // still in time
+        Assert.False(held.Release(1_000 + EarlyCue.KeepMs)); // once only
+
+        held.Hold(1_000);
+        Assert.False(held.Release(1_001 + EarlyCue.KeepMs)); // too late: the pop-up has been up a while
     }
 }
