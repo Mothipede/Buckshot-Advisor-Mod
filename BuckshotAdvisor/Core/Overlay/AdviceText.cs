@@ -189,4 +189,12 @@ public static class AdviceText
     }
 
     private static string Lower(string s) => s.Length == 0 ? s : char.ToLower(s[0]) + s[1..];
+
+    /// <summary>The hover box on a shell of the panel's row.</summary>
+    public static string ShellTip(ShellKnowledge kind) => kind switch
+    {
+        ShellKnowledge.Live => "Round is live",
+        ShellKnowledge.Blank => "Round is blank",
+        _ => "Round unknown",
+    };
 }

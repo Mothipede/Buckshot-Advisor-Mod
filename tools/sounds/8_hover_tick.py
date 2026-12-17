@@ -1,5 +1,6 @@
 # The stats window's hover tick: a tiny, quiet tap each time the mouse moves onto another move
-# (on the trace or in the table). A short burst of band-passed noise with a whisper of low body,
+# (on the trace or in the table), or onto any button or shell of the panel.
+# A short burst of band-passed noise with a whisper of low body,
 # levelled well under the button ticks, since a sweep across the trace plays a run of them.
 #   python3 8_hover_tick.py out/      -> out/hover-tick.wav (copied to BuckshotAdvisor/Sounds/)
 import numpy as np, wave, os, sys
@@ -24,7 +25,7 @@ attack = np.minimum(1, tt/0.0003)
 tap = bp(rng.uniform(-1, 1, len(tt)), 2300, 2.2) * attack * np.exp(-tt/0.0016)
 body = np.sin(2*np.pi*420*tt) * attack * np.exp(-tt/0.0025) * 0.35
 x = tap/np.max(np.abs(tap)) + body
-x = x/np.max(np.abs(x)) * 0.0765         # about 30% of the button ticks' peak
+x = x/np.max(np.abs(x)) * 0.0650         # about a quarter of the button ticks' peak
 f = int(0.003*SR); x[-f:] *= np.linspace(1, 0, f)
 with wave.open(os.path.join(OUT, 'hover-tick.wav'), 'wb') as w:
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((x*32767).astype('<i2').tobytes())

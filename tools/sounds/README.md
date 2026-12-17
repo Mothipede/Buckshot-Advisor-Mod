@@ -23,5 +23,5 @@ A second round in `round-2/` takes the low pager (D) much deeper, and a third in
 ("duh, din"). Round 6 (`round-6/`) gives that one a rolling-R growl, and round 7 (`round-7/`) is a deeper,
 rounder "dun, din" with a low growl; its second take (147 Hz, growl) is `popup.wav`.
 
-`8_hover_tick.py` writes `hover-tick.wav`, already levelled at about 30% of the button ticks' peak: the tiny tap the
-stats window plays as the hover moves from move to move (`python3 8_hover_tick.py out/`).
+`8_hover_tick.py` writes `hover-tick.wav`, already levelled at about a quarter of the button ticks' peak: the tiny tap the
+stats window plays as the hover moves from move to move, and every button and shell plays as the mouse comes onto it (`python3 8_hover_tick.py out/`).

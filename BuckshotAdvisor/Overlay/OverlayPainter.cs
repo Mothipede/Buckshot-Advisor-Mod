@@ -46,6 +46,9 @@ internal readonly record struct Effects(double Time = 0);
 /// </summary>
 internal readonly record struct BoltSpot(RectangleF Box, bool LastCharge);
 
+/// <summary>One shell on the panel, where it is on the content bitmap, for the hover box that names it.</summary>
+internal readonly record struct ShellSpot(RectangleF Box, ShellKnowledge Kind);
+
 /// <summary>
 /// One painted panel: the size it wants and its content (title bar and rows) on a transparent
 /// bitmap of that size. The frame and screen behind it are drawn separately by
@@ -62,6 +65,8 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     public bool Tab { get; } = tab;
     /// <summary>The detailed stats buttons under the recap, where they are on <see cref="Content"/>: show, then hide (only while open).</summary>
     public RectangleF[] StatsButtons { get; init; } = [];
+    /// <summary>The shells in the advice, where they are on <see cref="Content"/>.</summary>
+    public IReadOnlyList<ShellSpot> Shells { get; init; } = [];
     public void Dispose() => Content.Dispose();
 }
 
@@ -129,6 +134,7 @@ internal static class OverlayPainter
         float inner = InnerWidth(PanelWidth, t, scale);
         var rows = new List<Row>();
         var bolts = new List<BoltSpot>();
+        var shells = new List<ShellSpot>();
 
         if (c.MaxHp > 0) { rows.Add(ChargeRow(c, t, fonts, scale, bolts)); rows.Add(Divider(t, scale)); }
 
@@ -152,10 +158,10 @@ internal static class OverlayPainter
             rows.Add(MeterRow(win, ColorOf(c.Outlook, t), t, scale));
         }
 
-        if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, t, fonts, scale));
+        if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, t, fonts, scale, shells));
         if (c.DealerPlaying || view.Blind) rows.Add(TextRow(c.CountLine, fonts.Body, t.Text));
         rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
-        if (!view.Expanded) return Compose(rows, view, PanelWidth, t, scale, bolts);
+        if (!view.Expanded) return WithShells(Compose(rows, view, PanelWidth, t, scale, bolts), shells);
 
         rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim));
         if (c.Alternatives.Count > 0)
@@ -164,8 +170,11 @@ internal static class OverlayPainter
             rows.Add(TextRow(Caps(t, c.AlternativesHeading) + ":", fonts.Small, t.Dim));
             rows.AddRange(c.Alternatives.Select(alt => WrappedSplitRow(alt.Move, alt.WinPercent + " win", fonts.Body, t.Dim, t.Text, inner)));
         }
-        return Compose(rows, view, PanelWidth, t, scale, bolts);
+        return WithShells(Compose(rows, view, PanelWidth, t, scale, bolts), shells);
     }
+
+    private static PanelImage WithShells(PanelImage image, List<ShellSpot> shells) =>
+        shells.Count == 0 ? image : new PanelImage(image.Content, image.Tab, image.Bolts) { Shells = shells };
 
     /// <summary>
     /// A message, wrapped onto as many lines as it needs. A line ending in "..." (a status of its
@@ -664,7 +673,7 @@ internal static class OverlayPainter
     /// One shotgun shell per round left, chambered first: red = live, blue = blank, dark with "?" =
     /// unknown. The chambered shell has a marker under it.
     /// </summary>
-    private static Row ShellRow(IReadOnlyList<ShellKnowledge> shells, OverlayTheme t, Fonts f, float scale)
+    private static Row ShellRow(IReadOnlyList<ShellKnowledge> shells, OverlayTheme t, Fonts f, float scale, List<ShellSpot> spots)
     {
         float w = 13 * scale, h = 30 * scale, gap = 7 * scale, marker = 7 * scale;
         return new(h + marker + 6 * scale, (g, r) =>
@@ -683,6 +692,7 @@ internal static class OverlayPainter
                 var hull = new RectangleF(x, y, w, h - baseH);
                 var head = new RectangleF(x - 1 * scale, y + h - baseH, w + 2 * scale, baseH);
                 var kind = shells[i];
+                spots.Add(new ShellSpot(RectangleF.FromLTRB(head.Left, hull.Top, head.Right, head.Bottom), kind));
 
                 using (var hullPath = Rounded(hull, 3 * scale, topOnly: true))
                 {
@@ -704,6 +714,36 @@ internal static class OverlayPainter
                 }
             }
         });
+    }
+
+    /// <summary>
+    /// The small box naming the shell under the mouse ("Round is live"), just under it, kept inside
+    /// <paramref name="bounds"/> (the screen). <paramref name="shell"/> is where the shell is now, in window pixels.
+    /// </summary>
+    public static void DrawShellTip(Graphics g, RectangleF shell, ShellKnowledge kind, RectangleF bounds, float scale)
+    {
+        var t = Theme;
+        using var fonts = new Fonts(t, scale);
+        string text = Caps(t, AdviceText.ShellTip(kind));
+        var size = g.MeasureString(text, fonts.Small);
+        float pad = 6 * scale, w = size.Width + 2 * pad, h = size.Height + pad;
+        float x = Math.Clamp(shell.X + shell.Width / 2 - w / 2, bounds.Left, Math.Max(bounds.Left, bounds.Right - w));
+        float below = shell.Bottom + 4 * scale;
+        float y = below + h <= bounds.Bottom ? below : shell.Top - 4 * scale - h;
+        var box = new RectangleF(x, y, w, h);
+        using (var path = Rounded(box, 4 * scale))
+        {
+            using var fill = new SolidBrush(Color.FromArgb(240, t.Screen));
+            using var edge = new Pen(t.Dim, 1 * scale);
+            g.FillPath(fill, path);
+            g.DrawPath(edge, path);
+        }
+        var color = kind switch { ShellKnowledge.Live => t.LiveShell, ShellKnowledge.Blank => t.BlankShell, _ => t.Dim };
+        using var mark = new SolidBrush(color);
+        using var ink = new SolidBrush(t.Text);
+        float dot = 5 * scale;
+        g.FillEllipse(mark, box.X + pad - 1 * scale, box.Y + h / 2 - dot / 2, dot, dot);
+        g.DrawString(text, fonts.Small, ink, box.X + pad + dot, box.Y + pad / 2);
     }
 
     // ---- the pop-ups (see NoticeWindow): game updated, mod update available ----
@@ -880,6 +920,12 @@ internal static class OverlayPainter
                     hits[scroll] = RectangleF.FromLTRB(scrollArea.Right - ScrollThumb.Grab96 * scale, scrollArea.Top, scrollArea.Right, scrollArea.Bottom);
                 }
             }),
+            new(4 * scale, (g, r) =>
+            {
+                // The bottom of the table in sight, as the line under its headings marks the top.
+                using var line = new Pen(t.ChargeOff, 1 * scale);
+                g.DrawLine(line, r.X, r.Y + 2 * scale, r.Right, r.Y + 2 * scale);
+            }),
         };
         if (offerTall)
         {
@@ -1029,7 +1075,7 @@ internal static class OverlayPainter
 
     /// <summary>
     /// A move's luck, each part in its colour: what went against you (Unlucky, Dealer lucky) in red,
-    /// what went your way (Lucky, Dealer unlucky) in the green of Followed, with a soft bloom. Left to right from <paramref name="x"/>,
+    /// what went your way (Lucky, Dealer unlucky) in the green of Followed, Lucky with a soft bloom. Left to right from <paramref name="x"/>,
     /// cut off at <paramref name="right"/>.
     /// </summary>
     private static void DrawLuck(Graphics g, string luck, Font font, float x, float y, float right, float height)
@@ -1037,6 +1083,7 @@ internal static class OverlayPainter
         var t = Theme;
         var parts = luck.Split(", ");
         using var bad = new SolidBrush(t.Bad);
+        using var good = new SolidBrush(t.Text);
         using var dim = new SolidBrush(t.Dim);
         using var tight = new StringFormat(OneLine) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
         for (int i = 0; i < parts.Length && x < right; i++)
@@ -1045,7 +1092,9 @@ internal static class OverlayPainter
             bool against = part.StartsWith("Unlucky", StringComparison.OrdinalIgnoreCase) || part.StartsWith("Dealer lucky", StringComparison.OrdinalIgnoreCase);
             var at = new RectangleF(x, y, right - x, height);
             if (against) g.DrawString(part, font, bad, at, tight);
-            else DrawBloomed(g, part, font, t.Text, at, tight, font.Size / (12 * t.FontScale)); // the Followed green, glowing like the version's check
+            else if (part.StartsWith("Lucky", StringComparison.OrdinalIgnoreCase)) // yours: the Followed green, glowing like the version's check
+                DrawBloomed(g, part, font, t.Text, at, tight, font.Size / (12 * t.FontScale));
+            else g.DrawString(part, font, good, at, tight);
             x += g.MeasureString(part, font, PointF.Empty, tight).Width - 3;
             if (i == parts.Length - 1 || x >= right) break;
             g.DrawString(",", font, dim, new RectangleF(x, y, right - x, height), tight);

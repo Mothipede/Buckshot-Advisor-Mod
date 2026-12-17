@@ -6,6 +6,13 @@ namespace BuckshotAdvisor.Tests;
 /// <summary>The overlay's data and texts: advice cards, info view, statuses (<see cref="Core.Overlay.AdviceText"/>).</summary>
 public class OverlayTests
 {
+    [Theory]
+    [InlineData(ShellKnowledge.Live, "Round is live")]
+    [InlineData(ShellKnowledge.Blank, "Round is blank")]
+    [InlineData(ShellKnowledge.Unknown, "Round unknown")]
+    public void EachShellOnThePanelIsNamedInItsHoverBox(ShellKnowledge kind, string tip) =>
+        Assert.Equal(tip, AdviceText.ShellTip(kind));
+
     private const string Example = """
         { "live": 2, "blank": 2, "known": ["Unknown", "Unknown", "Blank", "Unknown"],
           "playerHp": 2, "dealerHp": 3, "maxHp": 4,
