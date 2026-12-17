@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using BuckshotAdvisor.Bench;
 using BuckshotAdvisor.Core;
+using BuckshotAdvisor.Cli;
 
 // Usage (from the repository root, Release build recommended):
 //   dotnet run -c Release --project BuckshotAdvisor/Bench -- success [--mode normal|don] [--matches N]
@@ -10,9 +11,11 @@ using BuckshotAdvisor.Core;
 //     least as likely as a blank, else yourself. "--cheat yes" plays with cheat mode on: the advisor
 //     sees every shell and what the dealer has looked at.
 //   dotnet run -c Release --project BuckshotAdvisor/Bench -- accuracy [--positions N] [--budget ms]
-//        [--reference ms] [--mode normal|don] [--threads N] [--seed N] [--hard yes]
+//        [--reference ms] [--mode normal|don] [--threads N] [--seed N] [--hard yes] [--compare ms]
 //     Samples positions from simulated matches and compares the live pick (budget) with a deeper search.
 //     "--hard yes" keeps only positions the live search can't solve to the end of the load in time.
+//     "--compare ms" also rates a second live budget on the very same positions and reference; with
+//     --hard, a position is hard when the smaller of the two budgets can't solve it.
 
 var opts = new Dictionary<string, string>();
 for (int i = 1; i + 1 < args.Length; i += 2) opts[args[i].TrimStart('-')] = args[i + 1];
@@ -25,8 +28,8 @@ int seed = Int("seed", 1);
 
 switch (args.FirstOrDefault())
 {
-    case "success": return Success(Int("matches", 2000), Int("budget", 1000));
-    case "accuracy": return Accuracy(Int("positions", 1000), Int("budget", 1000), Int("reference", 20000), opts.GetValueOrDefault("hard") == "yes");
+    case "success": return Success(Int("matches", 2000), Int("budget", LiveMode.SolveBudgetMs));
+    case "accuracy": return Accuracy(Int("positions", 1000), Int("budget", LiveMode.SolveBudgetMs), Int("reference", 20000), opts.GetValueOrDefault("hard") == "yes", Int("compare", 0));
     default:
         Console.Error.WriteLine("Usage: Bench success|accuracy [options]  (see Bench/Program.cs)");
         return 1;
@@ -63,8 +66,10 @@ int Success(int matches, int budgetMs)
 
 // Rates the live pick on positions from simulated matches against a deeper search, and prints how
 // often it is the best move and what it costs when it isn't.
-int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly)
+int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly, int compareMs)
 {
+    int[] budgets = compareMs > 0 ? [budgetMs, compareMs] : [budgetMs];
+    int probeMs = budgets.Min();
     // 1. Real-looking positions: those the player meets in simulated matches (a quick advisor plays them,
     //    which reaches the same kind of positions), one in every few taken so matches aren't over-represented.
     //    With --hard, only positions the live search can't solve to the end of the load in its budget.
@@ -94,7 +99,7 @@ int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly)
             Parallel.For(0, ordered.Count, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
             {
                 var probe = new Solver();
-                probe.Analyze(ordered[i].Clone(), budgetMs);
+                probe.Analyze(ordered[i].Clone(), probeMs);
                 hard[i] = !probe.Exact;
             });
             ordered = ordered.Where((_, i) => hard[i]).ToList();
@@ -107,41 +112,53 @@ int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly)
     //    exact (a deeper search stops at the same, exact answer). The reference's best move is the one with
     //    the highest win chance; the live pick counts as right when its reference win chance is within
     //    Solver.TieMargin of that (closer than the search can tell apart).
-    var rows = new ConcurrentBag<(double Lost, bool LiveExact, bool RefExact)>();
+    var rows = new ConcurrentBag<(int Budget, double Lost, bool LiveExact, bool RefExact)>();
     int done = 0;
     var clock = System.Diagnostics.Stopwatch.StartNew();
     Parallel.For(0, sample.Count, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
     {
         var s = sample[i];
-        var live = new Solver();
-        var liveMoves = live.Analyze(s.Clone(), budgetMs);
-        var pick = Recommender.Rank(s, liveMoves)[0].Move;
-        var reference = live;
-        var refMoves = liveMoves;
-        if (!live.Exact)
+        var lives = budgets.Select(b =>
+        {
+            var live = new Solver();
+            var moves = live.Analyze(s.Clone(), b);
+            return (Budget: b, Solver: live, Moves: moves, Pick: Recommender.Rank(s, moves)[0].Move);
+        }).ToList();
+        // An exact live search is its own reference; otherwise one deeper search serves every budget.
+        var exact = lives.FirstOrDefault(l => l.Solver.Exact);
+        var reference = exact.Solver;
+        var refMoves = exact.Moves;
+        if (reference == null)
         {
             reference = new Solver();
             refMoves = reference.Analyze(s.Clone(), referenceMs);
         }
         double top = refMoves.Max(m => m.WinChance);
-        int at = refMoves.FindIndex(m => m.Move == pick);
-        double mine = at >= 0 ? refMoves[at].WinChance : Stats.ValueAfter(reference, s, pick);
-        rows.Add((Math.Max(0, top - mine), live.Exact, reference.Exact));
+        foreach (var l in lives)
+        {
+            int at = refMoves.FindIndex(m => m.Move == l.Pick);
+            double mine = at >= 0 ? refMoves[at].WinChance : Stats.ValueAfter(reference, s, l.Pick);
+            rows.Add((l.Budget, Math.Max(0, top - mine), l.Solver.Exact, reference.Exact));
+        }
         int d = Interlocked.Increment(ref done);
         if (d % 50 == 0) Console.Error.WriteLine($"{d}/{sample.Count} positions, {clock.Elapsed:hh\\:mm\\:ss}");
     });
 
-    var all = rows.ToList();
-    int n = all.Count;
-    bool Right((double Lost, bool, bool) r) => r.Lost <= Solver.TieMargin;
-    Console.WriteLine($"Mode: {mode}, {n} {(hardOnly ? "hard " : "")}positions, live budget {budgetMs} ms, reference {referenceMs} ms, seed {seed}");
-    Console.WriteLine($"Live search solved to the end of the load: {all.Count(r => r.LiveExact)} of {n}; reference exact: {all.Count(r => r.RefExact)} of {n}");
-    Console.WriteLine($"Picks the reference's best move (within {Solver.TieMargin * 100:0.0} points): {Stats.Format(all.Count(Right), n)}");
-    Console.WriteLine($"Picks exactly the top-scoring move: {Stats.Format(all.Count(r => r.Lost <= 1e-9), n)}");
-    Console.WriteLine($"Average win chance lost, all positions: {all.Average(r => r.Lost) * 100:0.000} points");
-    var misses = all.Where(r => !Right(r)).ToList();
-    if (misses.Count > 0)
-        Console.WriteLine($"Average win chance lost when it differs: {misses.Average(r => r.Lost) * 100:0.00} points (max {misses.Max(r => r.Lost) * 100:0.00})");
+    foreach (int budget in budgets)
+    {
+        var all = rows.Where(r => r.Budget == budget).Select(r => (r.Lost, r.LiveExact, r.RefExact)).ToList();
+        int n = all.Count;
+        bool Right((double Lost, bool, bool) r) => r.Lost <= Solver.TieMargin;
+        Console.WriteLine($"Mode: {mode}, {n} {(hardOnly ? "hard " : "")}positions, live budget {budget} ms, reference {referenceMs} ms, seed {seed}");
+        Console.WriteLine($"Live search solved to the end of the load: {all.Count(r => r.LiveExact)} of {n}; reference exact: {all.Count(r => r.RefExact)} of {n}");
+        Console.WriteLine($"Picks the reference's best move (within {Solver.TieMargin * 100:0.0} points): {Stats.Format(all.Count(Right), n)}");
+        Console.WriteLine($"Picks exactly the top-scoring move: {Stats.Format(all.Count(r => r.Lost <= 1e-9), n)}");
+        Console.WriteLine($"Average win chance lost, all positions: {all.Average(r => r.Lost) * 100:0.000} points");
+        var misses = all.Where(r => !Right(r)).ToList();
+        if (misses.Count > 0)
+            Console.WriteLine($"Average win chance lost when it differs: {misses.Average(r => r.Lost) * 100:0.00} points (max {misses.Max(r => r.Lost) * 100:0.00})");
+        Console.WriteLine();
+    }
     Console.WriteLine($"Time {clock.Elapsed:hh\\:mm\\:ss}");
     return 0;
 }

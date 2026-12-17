@@ -16,7 +16,12 @@ namespace BuckshotAdvisor.Cli;
 /// </summary>
 public sealed class LiveMode(IAdviceSink sink)
 {
-    private const int SolveBudgetMs = 1000;
+    /// <summary>
+    /// The search for the player's move. It starts as soon as the position is known (see
+    /// <see cref="StartEarlySolve"/>), while the game is still putting the gun down, racking or
+    /// finishing an item, so by the time the player can act it is usually done already.
+    /// </summary>
+    public const int SolveBudgetMs = 1500;
     private const int ExplainBudgetMs = 150;    // per outcome; small loads are exact well within it
     private const int DealerTurnBudgetMs = 300; // the dealer's turn card: he acts again within a second or two
 
@@ -33,6 +38,7 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _oldBridge;        // the game's bridge is older than cheat mode (protocol < 4)
     private string? _lastProblem;
     private UInt128? _lastAdvised;
+    private EarlySolve? _early;     // the player's next position, searched ahead of their turn
     private bool _atTable = true; // until the bridge says otherwise
     private bool _waitForLoad;     // a phase is on screen: whatever advice was current is stale
     private bool _matchEnded;      // its status stays up while the game changes scenes
@@ -432,6 +438,46 @@ public sealed class LiveMode(IAdviceSink sink)
             if (_lastProblem != null)
                 ShowStatus($"Shells don't add up ({_lastProblem}). Advice is back at the next load.");
         }
+
+        StartEarlySolve();
+    }
+
+    /// <summary>A search started before the player's turn, for the position it was started on.</summary>
+    private sealed record EarlySolve(UInt128 Key, Solver Solver, Task<List<MoveValue>> Moves);
+
+    /// <summary>
+    /// When the game has handed the turn to the player but isn't ready for them yet (the bridge's
+    /// turn message comes once the shotgun can be picked up), starts their search in the background,
+    /// so <see cref="ShowAdvice"/> only has to wait for what's left of it. A newer position stops
+    /// the older search.
+    /// </summary>
+    private void StartEarlySolve()
+    {
+        if (!InPlay() || Active.State.Remaining == 0 || Active.State.Turn != Side.Player) return;
+        var state = Active.State.Clone();
+        state.Normalize();
+        var key = state.Key();
+        if (key == _lastAdvised || _early?.Key == key) return;
+
+        _early?.Solver.Stop();
+        // Task.Run, not RunInBackground: the advice waits for this one, so it must always run.
+        var solver = new Solver();
+        _early = new EarlySolve(key, solver, Task.Run(() => solver.Analyze(state, SolveBudgetMs)));
+    }
+
+    /// <summary>The search for <paramref name="state"/>: the early one when it was for this position, else a new one.</summary>
+    private (List<MoveValue> Moves, Solver Solver) SolvePlayerTurn(GameState state, UInt128 key)
+    {
+        var early = _early;
+        _early = null;
+        if (early?.Key == key)
+        {
+            try { return (early.Moves.GetAwaiter().GetResult(), early.Solver); }
+            catch (Exception) { /* solve it again below */ }
+        }
+        else early?.Solver.Stop();
+        var solver = new Solver();
+        return (solver.Analyze(state, SolveBudgetMs), solver);
     }
 
     /// <summary>
@@ -546,8 +592,7 @@ public sealed class LiveMode(IAdviceSink sink)
         var key = state.Key();
         if (key == _lastAdvised) return; // same position as the advice already on screen
 
-        var solver = new Solver();
-        var moves = solver.Analyze(state, SolveBudgetMs);
+        var (moves, solver) = SolvePlayerTurn(state, key);
         var advice = Advice.From(state, moves, solver);
         Show(() => sink.ShowAdvice(advice));
         _lastAdvised = key; // only once it's really on screen, so a failure is retried

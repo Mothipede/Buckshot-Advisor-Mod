@@ -182,6 +182,43 @@ public class LiveModeTests
         Assert.Equal(2, sink.Advice.Count);
     }
 
+    /// <summary>A load the search can't finish in its time: 8 shells, full trays on both sides.</summary>
+    private static LoadMessage HardLoad() => new(4, 4, 4, 4, 4,
+        new() { [Item.MagnifyingGlass] = 2, [Item.Handsaw] = 2, [Item.Beer] = 2, [Item.Handcuffs] = 1, [Item.Cigarettes] = 1 },
+        new() { [Item.MagnifyingGlass] = 2, [Item.Handsaw] = 2, [Item.Beer] = 2, [Item.Handcuffs] = 1, [Item.Cigarettes] = 1 });
+
+    [Fact]
+    public void TheSearchStartsBeforeTheShotgunIsBackSoTheAdviceIsNotLate()
+    {
+        var sink = new RecordingSink();
+        var live = NewLive(sink);
+        live.OnMessage(HardLoad());
+        // The dealer loads, the camera moves: the game takes longer than the search over this.
+        Thread.Sleep(LiveMode.SolveBudgetMs + 300);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        live.OnMessage(PlayerTurn);
+        clock.Stop();
+
+        var advice = Assert.Single(sink.Advice);
+        Assert.NotNull(advice.Best);
+        Assert.True(clock.ElapsedMilliseconds < LiveMode.SolveBudgetMs / 2,
+            $"the advice took {clock.ElapsedMilliseconds} ms after the turn began");
+    }
+
+    [Fact]
+    public void AnEarlySearchForAnOlderPositionIsNotUsed()
+    {
+        var sink = new RecordingSink();
+        var live = NewLive(sink);
+        live.OnMessage(Load(1, 2));
+        // The position changes before the turn comes (a shell racked out): the advice is for the new one.
+        live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0));
+        live.OnMessage(PlayerTurn);
+
+        Assert.Equal((1, 1), (Assert.Single(sink.Advice).Live, sink.Advice[0].Blank));
+    }
+
     [Fact]
     public void AdvisesAgainAfterYouActAndKeepTheTurn()
     {

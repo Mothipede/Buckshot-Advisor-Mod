@@ -68,6 +68,7 @@ public sealed class Solver
     private long _budgetMs;
     private bool _hitHorizon;
     private bool _mustFinish;
+    private volatile bool _stopped;
 
     /// <summary>Defaults to the game's own dealer AI; <see cref="DealerModel.Perfect"/> is the worst case.</summary>
     public DealerModel Dealer { get; init; } = DealerModel.Realistic;
@@ -77,6 +78,12 @@ public sealed class Solver
     public int DepthReached { get; private set; }
     /// <summary>True when the search covered every remaining shell, so the numbers are exact for this load.</summary>
     public bool Exact { get; private set; }
+
+    /// <summary>
+    /// Ends a search running on another thread as soon as it next checks the clock. Its answer is
+    /// then unfinished (possibly empty), so a stopped search is only for throwing away.
+    /// </summary>
+    public void Stop() => _stopped = true;
 
     /// <summary>Rates every legal move for the side whose turn it is, best first for that side.</summary>
     public List<MoveValue> Analyze(GameState state, int timeBudgetMs = 1500)
@@ -120,9 +127,9 @@ public sealed class Solver
             {
                 break;
             }
-            if (Exact || _clock.ElapsedMilliseconds > _budgetMs) break;
+            if (Exact || _stopped || _clock.ElapsedMilliseconds > _budgetMs) break;
         }
-        return best!;
+        return best ?? [];
     }
 
     private double Value(GameState s, int shotsLeft)
@@ -138,7 +145,7 @@ public sealed class Solver
             if (!e.Exact) _hitHorizon = true;
             return e.Value;
         }
-        if ((++NodesEvaluated & 1023) == 0 && !_mustFinish && _clock.ElapsedMilliseconds > _budgetMs)
+        if ((++NodesEvaluated & 1023) == 0 && (_stopped || (!_mustFinish && _clock.ElapsedMilliseconds > _budgetMs)))
             throw new OperationCanceledException();
 
         bool outerHit = _hitHorizon;
