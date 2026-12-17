@@ -12,7 +12,7 @@ picks=[ # slot, source, level
  ('06a_plate-gone-option-A','round-3/plate-gone_A_distant-steel-landing',0.30),
  ('06b_plate-gone-option-B','round-3/plate-gone_B_heavy-thud-rattle',0.30),
  ('07_switch','switch_B_arc-crackle',0.672),
- ('08_put-back','round-2/put-back_D_reverse-clang',0.187),
+ ('08_put-back','round-2/put-back_D_reverse-clang',0.159),
  ('09_button-1','button_A_dry-tick',0.35),
  ('10_button-2','round-2/button_F_single-tick-tight',0.35),
  ('11_lucky','round-3/lucky_G_higher-buzzer',0.18),
