@@ -37,6 +37,7 @@ public sealed class MatchSimulator
     private readonly bool _cheat;
     private int _playerMoves;
 
+    /// <param name="rng">Draws the health, the shells, the items and the dealer's random choices.</param>
     /// <param name="advisor">Picks the player's move from the player's view.</param>
     /// <param name="onPlayerPosition">Sees every position where the player is to move (for sampling).</param>
     /// <param name="cheat">The player plays with cheat mode on: it sees every shell (see <see cref="Table.CheatView"/>).</param>

@@ -64,10 +64,13 @@ internal static class HatchPainter
         return new RectangleF(x, sw.Bottom + 22 * scale, s, s);
     }
 
-    /// <summary>
-    /// The board. <paramref name="on"/> is cheat mode as it is now (the title offers the other way);
-    /// <paramref name="lever"/> runs 0 (off) to 1 (on) and moves the switch's knob.
-    /// </summary>
+    /// <summary>The board behind the panel: the switch, its label and the put-back button.</summary>
+    /// <param name="size">The board's size in pixels, the panel's own.</param>
+    /// <param name="right">The switch sits on the right, away from the screw the panel hangs from.</param>
+    /// <param name="on">Cheat mode as it is now; the title offers the other way.</param>
+    /// <param name="lever">Runs 0 (off) to 1 (on) and moves the switch's knob.</param>
+    /// <param name="scale">The display's scale (1 at 96 dpi).</param>
+    /// <param name="t">The theme to paint in.</param>
     /// <param name="pressed">The put-back button is held down (its cap drawn sunk in).</param>
     /// <param name="pulse">How bright the words on the parts you can click glow now, 0 to 1: they
     /// breathe like the charges, so they stand out from the rest of the board.</param>

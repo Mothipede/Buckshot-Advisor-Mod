@@ -73,8 +73,9 @@ it works whether or not your PC already has .NET.
 **Update:** run the newer setup with the game closed. It brings everything up to that version and
 says what changed. If the game is open, it changes nothing and asks you to close it.
 
-**Uninstall:** Windows Settings > Apps > Installed apps > *Buckshot Advisor* > Uninstall. The game
-folder goes back exactly as it was, and the app and its data (`%LocalAppData%\BuckshotAdvisor`,
+**Uninstall:** Windows Settings > Apps > Installed apps > *Buckshot Advisor* > Uninstall. The mod's
+files and its lines in `override.cfg` are taken out of the game folder (anything else added to that
+file since, such as another mod's lines, stays), and the app and its data (`%LocalAppData%\BuckshotAdvisor`,
 with the session log and the overlay's corner) are deleted, so nothing is left behind. (Verifying the game files in Steam does **not** remove the mod.)
 
 **No installer?** Download `BuckshotAdvisor-portable.zip`, unzip it and double-click
@@ -87,7 +88,7 @@ None of the game's own files. It adds three files next to `Buckshot Roulette.exe
 
 | File | Purpose |
 |---|---|
-| `override.cfg` | A settings file Godot reads at start-up. It loads the two scripts below. An existing one is backed up and merged. |
+| `override.cfg` | A settings file Godot reads at start-up. It loads the two scripts below. An existing one is backed up and merged; uninstalling takes out only the advisor's lines. |
 | `advisor_bridge.gd` | Reads what's on the table and sends it to the advisor. |
 | `advisor_launcher.gd` | Starts the advisor with the game. |
 
@@ -262,7 +263,7 @@ Run `install` again after each build to try it in the game. Close the game first
 | `dotnet run -- live` | Live mode in the console, with the overlay (`--no-overlay` without it) |
 | `dotnet run -- install --no-autostart` | Installs only the bridge, so you can start `live` by hand |
 | `dotnet run -- simulate Samples/demo-game.jsonl` | Plays a recorded game into a running `live` |
-| `dotnet run -- uninstall` | Puts the game folder back exactly as it was and deletes the advisor's data |
+| `dotnet run -- uninstall` | Takes the mod back out of the game folder (only its own lines in `override.cfg`) and deletes the advisor's data |
 
 The in-game bridge script (`bridge/advisor_bridge.gd`) has its own check, in a headless Godot
 against a fake table: see `tools/bridge-harness`.
