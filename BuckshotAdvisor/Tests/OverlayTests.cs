@@ -31,9 +31,9 @@ public class OverlayTests
     public void HealthAndWinMeterHoverBoxesGiveTheExactValues()
     {
         Assert.Equal("Health 3/4", AdviceText.HealthTip(3, 4));
-        Assert.Equal("Win chance 90.07%", AdviceText.ExactChanceTip(0.90071));
-        Assert.Equal("Win chance 100.00%", AdviceText.ExactChanceTip(1));
-        Assert.Equal("Win chance 0.50%", AdviceText.ExactChanceTip(0.005));
+        Assert.Equal("90.07% win chance", AdviceText.ExactChanceTip(0.90071));
+        Assert.Equal("100.00% win chance", AdviceText.ExactChanceTip(1));
+        Assert.Equal("0.50% win chance", AdviceText.ExactChanceTip(0.005));
     }
 
     private const string Example = """

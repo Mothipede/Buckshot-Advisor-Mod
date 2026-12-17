@@ -193,9 +193,9 @@ public static class AdviceText
     /// <summary>The hover box on a side's charges: "Health 3/4".</summary>
     public static string HealthTip(int hp, int max) => $"Health {hp}/{max}";
 
-    /// <summary>The hover box on the win meter: the chance to two decimals, "Win chance 90.07%".</summary>
+    /// <summary>The hover box on the win meter: the chance to two decimals, "90.07% win chance".</summary>
     public static string ExactChanceTip(double chance) =>
-        "Win chance " + (chance * 100).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "%";
+        (chance * 100).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "% win chance";
 
     /// <summary>The hover box on a shell of the panel's row.</summary>
     public static string ShellTip(ShellKnowledge kind) => kind switch

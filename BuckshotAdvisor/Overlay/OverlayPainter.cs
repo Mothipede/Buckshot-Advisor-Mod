@@ -607,13 +607,13 @@ internal static class OverlayPainter
             float youW = g.MeasureString(you, f.Small).Width;
             g.DrawString(you, f.Small, label, r.X, r.Y + 2 * scale);
             Bolts(g, r.X + youW + 5 * scale, y, c.PlayerHp, c.MaxHp, boltW, boltH, gap, t, lit);
-            tips.Add(new HoverSpot(new RectangleF(r.X, r.Y, youW + 5 * scale + boltsW, h), AdviceText.HealthTip(c.PlayerHp, c.MaxHp), t.Charge));
+            tips.Add(new HoverSpot(new RectangleF(r.X, r.Y, youW + 5 * scale + boltsW, h), AdviceText.HealthTip(c.PlayerHp, c.MaxHp)));
 
             float right = r.Right - boltsW;
             Bolts(g, right, y, c.DealerHp, c.MaxHp, boltW, boltH, gap, t, lit);
             float dealerW = g.MeasureString(dealer, f.Small).Width;
             g.DrawString(dealer, f.Small, label, new RectangleF(r.X, r.Y + 2 * scale, right - r.X - 5 * scale, h), RightLine);
-            tips.Add(new HoverSpot(RectangleF.FromLTRB(right - 5 * scale - dealerW, r.Y, r.Right, r.Y + h), AdviceText.HealthTip(c.DealerHp, c.MaxHp), t.Charge));
+            tips.Add(new HoverSpot(RectangleF.FromLTRB(right - 5 * scale - dealerW, r.Y, r.Right, r.Y + h), AdviceText.HealthTip(c.DealerHp, c.MaxHp)));
         });
     }
 
@@ -713,7 +713,7 @@ internal static class OverlayPainter
         const int segments = 20;
         return new(12 * scale, (g, r) =>
         {
-            tips.Add(new HoverSpot(r, AdviceText.ExactChanceTip(chance), color));
+            tips.Add(new HoverSpot(r, AdviceText.ExactChanceTip(chance)));
             float gap = 2 * scale, segW = (r.Width - (segments - 1) * gap) / segments, segH = 6 * scale;
             int lit = (int)Math.Round(chance * segments);
             using var on = new SolidBrush(color);
@@ -779,6 +779,9 @@ internal static class OverlayPainter
     public static void DrawHoverTip(Graphics g, RectangleF at, HoverSpot spot, RectangleF bounds, float scale)
     {
         var t = Theme;
+        // The frame it is drawn on has no text hint of its own: the panel's, so VT323 looks the same as the rows.
+        var hint = g.TextRenderingHint;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         using var fonts = new Fonts(t, scale);
         string text = Caps(t, spot.Text);
         var size = g.MeasureString(text, fonts.Small);
@@ -804,6 +807,7 @@ internal static class OverlayPainter
         }
         float tx = box.X + pad + (dot > 0 ? dot - 1 * scale : -1 * scale);
         g.DrawString(text, fonts.Small, ink, tx, box.Y + pad / 2 + 2 * scale); // VT323 sits high in its line: down to the box's middle
+        g.TextRenderingHint = hint;
     }
 
     // ---- the pop-ups (see NoticeWindow): game updated, mod update available ----
@@ -1584,7 +1588,10 @@ internal static class OverlayPainter
         using var typographic = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap };
         var color = Color.FromArgb((int)(190 + 65 * pulse), t.Text);
         var r = new RectangleF(hint.At.X, hint.At.Y, 1000 * scale, font.GetHeight(96f) + 4 * scale);
+        var was = g.TextRenderingHint;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit; // as on the panel, so VT323 looks the same
         DrawBloomed(g, hint.Text, font, color, r, typographic, scale, 0.6f + 1.4f * pulse);
+        g.TextRenderingHint = was;
     }
 
     /// <summary>How far below the top of a line of <paramref name="font"/> its baseline is, in pixels.</summary>
