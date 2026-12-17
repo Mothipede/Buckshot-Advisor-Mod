@@ -209,6 +209,8 @@ internal static class OverlayPainter
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
         status = AdviceText.ForDisplay(NormalizeEllipsis(status));
+        if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, PanelWidth, t, scale);
+
         if (!HasWaitingDots(status))
         {
             // Blocks after a blank line are small tables: a heading with a rule under it, then
@@ -1641,6 +1643,32 @@ internal static class OverlayPainter
             using var thick = new Pen(color, 1.2f * scale) { LineJoin = LineJoin.Round };
             g.DrawPath(thick, path);
         }
+    }
+
+    /// <summary>
+    /// GOD: huge, centred, red, in full bloom: wide soft halos stacked under heavy letters, far
+    /// past the headline's glow. Whatever the theme.
+    /// </summary>
+    private static Row GodRow(OverlayTheme t, float scale)
+    {
+        float size = 64 * t.FontScale * scale, h;
+        using (var font = new Font(t.Font, size, FontStyle.Regular, GraphicsUnit.Pixel)) h = font.GetHeight(96f) + 16 * scale;
+        var family = t.Font;
+        return new(h, (g, r) =>
+        {
+            using var centred = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            using var path = new GraphicsPath();
+            path.AddString(Caps(t, PanelViewLock.GodStatus), family, (int)FontStyle.Regular, size, r, centred);
+            foreach (var (width, alpha) in new[] { (26f, 18), (18f, 30), (12f, 48), (7f, 80), (4f, 120) })
+            {
+                using var halo = new Pen(Color.FromArgb(alpha, t.Bad), width * scale) { LineJoin = LineJoin.Round };
+                g.DrawPath(halo, path);
+            }
+            using var fill = new SolidBrush(t.Bad);
+            g.FillPath(fill, path);
+            using var thick = new Pen(t.Bad, 1.6f * scale) { LineJoin = LineJoin.Round };
+            g.DrawPath(thick, path);
+        });
     }
 
     private static Color ColorOf(Outlook o, OverlayTheme t) => o switch { Outlook.Good => t.Good, Outlook.Bad => t.Bad, _ => t.Even };
