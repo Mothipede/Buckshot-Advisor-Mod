@@ -10,7 +10,7 @@ namespace BuckshotAdvisor.Overlay;
 /// The detailed stats buttons under the end-of-match recap: shown when the match's moves came
 /// (<see cref="Offered"/>), the hide button under the show button while the window is <see cref="Open"/>.
 /// </summary>
-internal readonly record struct StatsButtons(bool Offered = false, bool Open = false);
+internal readonly record struct StatsButtons(bool Offered = false, bool Open = false, bool Hovered = false);
 
 /// <summary>
 /// How the detailed stats window is set: shorter or taller (the button at its bottom), and the first
@@ -66,7 +66,7 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     public Size Size => Content.Size;
     /// <summary>The minimized tab, which has a slimmer frame and no screws.</summary>
     public bool Tab { get; } = tab;
-    /// <summary>The detailed stats buttons under the recap, where they are on <see cref="Content"/>: show, then hide (only while open).</summary>
+    /// <summary>The detailed stats button under the recap (show, or hide while open), where it is on <see cref="Content"/>.</summary>
     public RectangleF[] StatsButtons { get; init; } = [];
     /// <summary>A tab's "click to open", left off <see cref="Content"/>: drawn each frame by <see cref="OverlayPainter.DrawTabHint"/>, pulsing.</summary>
     public TabHint? Hint { get; init; }
@@ -194,18 +194,16 @@ internal static class OverlayPainter
 
     private static PanelImage PaintStatusRows(string status, PanelView view, OverlayTheme t, float scale, Effects fx, string? waiverName, StatsButtons stats, out RectangleF[] statsHits)
     {
-        // Under the recap: show the stats window (lit while it is open), and under that, hide it.
+        // Under the recap: one button that shows the stats window, or hides it while it is open;
+        // lit under the mouse, like the window's Taller/Shorter.
         bool offer = stats.Offered && !view.Locked;
-        var hits = new RectangleF[offer ? stats.Open ? 2 : 1 : 0];
+        var hits = new RectangleF[offer ? 1 : 0];
         statsHits = hits;
         void AddStatsButtons(List<Row> rows)
         {
             if (!offer) return;
             rows.Add(Spacer(12 * scale));
-            rows.Add(PanelButtonRow(AdviceText.ShowStatsLabel, stats.Open, hits, 0, t, scale));
-            if (!stats.Open) return;
-            rows.Add(Spacer(6 * scale));
-            rows.Add(PanelButtonRow(AdviceText.HideStatsLabel, false, hits, 1, t, scale));
+            rows.Add(PanelButtonRow(stats.Open ? AdviceText.HideStatsLabel : AdviceText.ShowStatsLabel, stats.Hovered, hits, 0, t, scale));
         }
 
         using var fonts = new Fonts(t, scale);
@@ -864,13 +862,16 @@ internal static class OverlayPainter
         // The columns: the luck as wide as this match's longest, the advice gets the rest, at least
         // its longest. The window widens past StatsWidth for them, up to the screen's width.
         string adviceHead = Caps(t, "Advice"), luckHead = Caps(t, "Luck");
-        float adviceW, luckW;
+        float adviceW, luckW, youW, blindW;
         using (var measure = Measurer())
         {
+            // You: just its longest word (Followed, Ignored); Blind: just its heading, the box centred under it.
+            youW = new[] { Caps(t, "You"), Caps(t, AdviceText.FollowedLabel(true)), Caps(t, AdviceText.FollowedLabel(false)) }.Max(w => measure.MeasureString(w, fonts.Small).Width);
+            blindW = measure.MeasureString(Caps(t, "Blind"), fonts.Small).Width;
             adviceW = moves.Select(m => m.Advice).Append(adviceHead).Max(a => measure.MeasureString(a, fonts.Small).Width);
             luckW = moves.Select(m => m.Luck ?? "").Append(luckHead).Max(l => measure.MeasureString(l, fonts.Small).Width);
         }
-        var columns = new StatsColumns(Number: 30 * scale, You: 70 * scale, Blind: 50 * scale, Luck: luckW + 14 * scale, Change: 50 * scale);
+        var columns = new StatsColumns(Number: 30 * scale, You: youW + 8 * scale, Blind: blindW + 10 * scale, Luck: luckW + 14 * scale, Change: 50 * scale);
         float frame = 2 * (inset + pad);
         float needed = columns.Fixed + adviceW + 10 * scale + StatsScrollRoom * scale;
         float innerW = Math.Clamp(needed, StatsWidth * scale, Math.Max(StatsWidth * scale, room.Width - frame));
@@ -1069,7 +1070,7 @@ internal static class OverlayPainter
         }
         else
         {
-            float box = Math.Min(r.Height - 6, c.Blind * 0.25f), bx = blindX + (c.Blind - box) / 2, by = r.Y + (r.Height - box) / 2;
+            float box = Math.Min(r.Height - 6, c.Blind * 0.3f), bx = blindX + (c.Blind - box) / 2, by = r.Y + (r.Height - box) / 2;
             using var edge = new Pen(on ? text : Color.FromArgb(110, Theme.Dim), Math.Max(1, box / 9));
             g.DrawRectangle(edge, bx, by, box, box);
             if (on)
@@ -1378,6 +1379,7 @@ internal static class OverlayPainter
             if (!off) g.FillPath(fill, path);
             g.DrawPath(edge, path);
             if (button == PanelButton.Blind) DrawEye(g, r, ink, on ? t.Text : off ? t.Screen : t.ChargeOff, shut: view.Blind, scale);
+            else if (button == PanelButton.Info) g.DrawString(label, font, text, r with { Y = r.Y + 2 * scale }, center); // the i's dot sits high in VT323: down a touch, clear of the top edge
             else g.DrawString(label, font, text, r, center);
         }
     }

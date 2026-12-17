@@ -32,7 +32,7 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// launch. The pop-ups take turns: never two on screen at once.
 /// At the end of a match the recap gets a button that opens the detailed stats window (a
 /// <see cref="NoticeWindow"/> with the match's moves, see <see cref="OverlayPainter.PaintMatchStats"/>) in
-/// the middle of the screen, and a second one under it that closes it. Both go with the recap. <see cref="ShowAdvice"/>,
+/// the middle of the screen; while it is open the same button hides it. It goes with the recap. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus(string)"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
 internal sealed class OverlayForm : Form, IAdviceSink
@@ -60,6 +60,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private Bitmap? _chrome; // frame and screen for the current size, drawn once per size
     private (Size Size, bool Tab, int Screws) _chromeKey;
     private bool _lastChargeOn = true;
+    private bool _statsHover;         // the mouse is on the show/hide stats button: it is lit
     private int _hoverShell = -1;     // the shell under the mouse, named in a small box, -1 for none
     private object? _hoverTarget;     // what the mouse is over that ticks: a button or a shell
     private long _lastHoverTick = -HoverTickMs;
@@ -105,7 +106,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     // ---- the detailed stats window, offered with the end-of-match recap ----
     private MatchStats? _stats;         // the match just ended, while its recap is on the panel
-    private NoticeWindow? _statsWindow; // open until the hide button, or the recap goes
+    private NoticeWindow? _statsWindow; // open until the button hides it, or the recap goes
     private StatsView? _statsView;      // how it is set (taller, scrolled, minimized), while open
     private const int StatsWheelRows = 3, HoverTickMs = 35; // table lines the stats window scrolls per notch of the wheel
 
@@ -210,6 +211,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private void DropStats()
     {
         _stats = null;
+        _statsHover = false;
         CloseStatsWindow();
     }
 
@@ -224,7 +226,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             return;
         }
         // Its zones are the moves to hover on the trace, the Taller/Shorter button and the minimize
-        // button (on the tab, the whole tab); the panel's hide button closes it. It can be dragged
+        // button (on the tab, the whole tab); the panel's button (Hide detailed stats by then) closes it. It can be dragged
         // anywhere, and opens in the middle of the screen.
         var view = _statsView = new StatsView();
         int button = -1, minimize = -1, scroll = -1;
@@ -278,7 +280,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (_statsWindow != window) return;
             _statsWindow = null;
             _statsView = null;
-            if (!IsDisposed && _panel != null) BeginInvoke(() => Render(Animate.Change)); // the hide button goes
+            if (!IsDisposed && _panel != null) BeginInvoke(() => Render(Animate.Change)); // the button reads Show again
         };
         _statsWindow = window;
         window.Show();
@@ -435,7 +437,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _panel?.Dispose();
         if (!_view.Info) _scroll = 0; // only the info view keeps its place while it updates
         _panel = OverlayPainter.Paint(_advice, _status, _explanations, ShownView, DpiScale, new Effects(_clock.Elapsed.TotalSeconds), _waiverName,
-            new StatsButtons(_stats != null, _statsWindow is { IsDisposed: false }));
+            new StatsButtons(_stats != null, _statsWindow is { IsDisposed: false }, _statsHover));
     }
 
     /// <summary>
@@ -712,7 +714,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         return null;
     }
 
-    /// <summary>The stats button under <paramref name="p"/> (0: show, 1: hide), or -1 for none.</summary>
+    /// <summary>The stats button under <paramref name="p"/> (0: show or hide), or -1 for none.</summary>
     private int StatsButtonAt(Point p)
     {
         if (_panel == null || _view.Minimized || _view.Info || _view.Locked) return -1;
@@ -770,8 +772,11 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (ScrewAt(e.Location) is { } screw) { TurnScrew(screw); return; }
         switch (StatsButtonAt(e.Location))
         {
-            case 0: _sound.Play(SoundCue.Button); OpenStatsWindow(); Render(Animate.Change); return; // the hide button appears under it
-            case 1: _sound.Play(SoundCue.Button); CloseStatsWindow(); Render(Animate.Change); return;
+            case 0: // show, or hide while open: the button's label turns over
+                _sound.Play(SoundCue.Button);
+                if (_statsWindow is { IsDisposed: false }) CloseStatsWindow(); else OpenStatsWindow();
+                Render(Animate.Change);
+                return;
         }
         var button = ButtonAt(e.Location);
         if (button != null) { _scroll = 0; _sound.Play(SoundCue.Button); } // a new view starts at its top
@@ -793,6 +798,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_thumbGrab != null) { DragThumb(e.Y); return; }
         bool clickable = _hatch.BoardShown ? OverSwitch(e.Location) || OverPutBack(e.Location) : ButtonAt(e.Location) != null || ScrewAt(e.Location) != null || StatsButtonAt(e.Location) >= 0;
         Cursor = clickable ? Cursors.Hand : Cursors.Default;
+        bool onStats = !_hatch.BoardShown && StatsButtonAt(e.Location) >= 0;
+        if (onStats != _statsHover) LightStatsButton(onStats);
         int shell = _hatch.BoardShown ? -1 : ShellAt(e.Location);
         if (shell != _hoverShell) { _hoverShell = shell; Tick(); } // the box is drawn over the frame: no repaint
         object? target = _hatch.BoardShown ? null
@@ -808,8 +815,19 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         base.OnMouseLeave(e);
         _hoverTarget = null;
+        if (_statsHover) LightStatsButton(false);
         if (_hoverShell < 0) return;
         _hoverShell = -1;
+        Tick();
+    }
+
+    /// <summary>Lights the show/hide stats button under the mouse, or puts it out: the panel is repainted where it is scrolled to.</summary>
+    private void LightStatsButton(bool on)
+    {
+        _statsHover = on;
+        int scroll = _scroll;
+        Repaint();
+        _scroll = scroll;
         Tick();
     }
 
