@@ -86,6 +86,27 @@ rolled = {
     'D2up_A_roll4_faster-38hz': growl(38, 0.95),
 }
 
+# Round 7: a deep "dun, din": low, round notes with a longer body (a "dun", not a "bim"), the
+# second a fourth up and gliding into it, and a growl from a rough, buzzing undertone an octave
+# down, shaken a little in pitch, all kept under a low cutoff so nothing is bright or chopped.
+def dun(f0, f1, dur, decay, growl, rise=0.05):
+    tt = t(dur); f = f0 + (f1-f0)*np.minimum(1, tt/rise)
+    wob = 1 + 0.012*lp(rng.uniform(-1, 1, len(tt)), 60)*8  # rough, slow pitch shake
+    body = np.sin(2*np.pi*np.cumsum(f)/SR) + 0.25*np.sin(2*np.pi*np.cumsum(2*f)/SR)
+    ph = 2*np.pi*np.cumsum(0.5*f*wob)/SR
+    rasp = drive(np.sin(ph) + 0.6*np.sin(2*ph+1) + 0.4*np.sin(3*ph+2), 3)  # a soft-buzzing undertone
+    x = drive(body + growl*rasp, 1.6)
+    x = lp(lp(x, 900), 900)
+    return x*np.exp(-tt/decay)*shape(tt, dur, 0.008, 0.05)
+def dundin(f, growl):
+    return seq((0, 0.85*dun(f, f, 0.15, 0.10, growl)), (0.12, dun(f*1.12, f*4/3, 0.26, 0.17, growl)))
+deep = {
+    'dun-din_1_147hz_light-growl': dundin(147, 0.5),
+    'dun-din_2_147hz_growl': dundin(147, 1.0),
+    'dun-din_3_110hz_light-growl': dundin(110, 0.5),
+    'dun-din_4_110hz_growl': dundin(110, 1.0),
+}
+
 tick = None
 if len(sys.argv) > 2:
     with wave.open(sys.argv[2]) as w: tick = np.frombuffer(w.readframes(w.getnframes()), '<i2')/32767
@@ -123,3 +144,10 @@ for name, x in rolled.items():
     track += [x, np.zeros(int(0.9*SR))]
     if tick is not None: track += [tick, np.zeros(int(0.9*SR))]
 save('preview_rolling-r-then-close-click', np.concatenate(track))
+OUT = os.path.join(os.path.dirname(OUT), 'round-7'); os.makedirs(OUT, exist_ok=True)
+track = [np.zeros(int(0.4*SR))]
+for name, x in deep.items():
+    x = finish(x); save('popup-blip_'+name, x)
+    track += [x, np.zeros(int(0.9*SR))]
+    if tick is not None: track += [tick, np.zeros(int(0.9*SR))]
+save('preview_deep-dun-din-then-close-click', np.concatenate(track))
