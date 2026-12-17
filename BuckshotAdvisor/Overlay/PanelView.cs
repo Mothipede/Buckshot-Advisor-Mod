@@ -3,8 +3,16 @@ namespace BuckshotAdvisor.Overlay;
 /// <summary>
 /// What the panel is showing: compact or expanded advice, the info text, or the minimized tab.
 /// <see cref="Locked"/>: the plain compact panel with no buttons, which can't be clicked.
+/// <see cref="Blind"/>: blind mode (the eye button), which hides the moves and keeps the odds.
 /// </summary>
-internal readonly record struct PanelView(bool Expanded = false, bool Info = false, bool Minimized = false, bool Locked = false);
+internal readonly record struct PanelView(bool Expanded = false, bool Info = false, bool Minimized = false, bool Locked = false, bool Blind = false)
+{
+    /// <summary>
+    /// The eye button: blind mode on or off. Either way the panel ends up compact, since the
+    /// expanded view only adds moves and the expand button is off while blind.
+    /// </summary>
+    public PanelView ToggleBlind() => this with { Blind = !Blind, Expanded = false };
+}
 
 /// <summary>
 /// A panel taller than the room on screen: the window is cut to fit and the rest scrolls with the
@@ -102,7 +110,7 @@ internal sealed class PanelViewLock
         if (status != null && FlashStatuses.Contains(status))
         {
             _saved ??= current;
-            return new PanelView(Locked: true);
+            return new PanelView(Locked: true, Blind: current.Blind);
         }
         if (_saved is not { } saved) return current;
         _saved = null;
