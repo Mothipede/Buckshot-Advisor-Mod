@@ -11,4 +11,7 @@ few rounds of prototypes:
    (`python3 5_pick_and_level.py out/ final/`). They were then renamed to the names in
    `BuckshotAdvisor/Core/Overlay/Sounds.cs`.
 
+`6_metal_screw_turn.py` writes a fourth round of screw-turn prototypes (two takes each), metal
+scrapes and bites to replace the first ratchet (`python3 6_metal_screw_turn.py out/round-4/`).
+
 The levels are baked into the files. In the game they also play at the game's own volume.
