@@ -414,6 +414,7 @@ func _update_game_nodes(delta: float) -> void:
 	_desk_since_load = false
 	_past_intro = false
 	_spent_shells = null
+	_since_load.clear()  # the last table's load is not this table's: don't replay it on a reconnect
 	_phase = ""          # a new table: the walkthrough starts again (sent by _watch_phase)
 	_phase_round = 0
 	_phase_in = 0.0

@@ -242,23 +242,28 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
             if (_disposed) return;
             // The line to send (null when only checking the window is up).
             string? line = m?.ToLine();
+            // Remember the newest advice/status and its explanation first, so a window started later
+            // (even one that is down right now and not yet due a restart) catches up on this one.
+            bool caughtUp = false;
+            if (m != null && line != null)
+            {
+                if (m.Type is OverlayMessage.ExplainType or OverlayMessage.StatsType) { _lastExplain = line; caughtUp = true; } // each comes after its main one
+                else if (m.Type is OverlayMessage.AdviceType or OverlayMessage.StatusType) { _lastMain = line; _lastExplain = null; caughtUp = true; }
+            }
             // The overlay isn't running: start it again (not if the player quit, or it just started).
             if (!IsRunning())
             {
                 if (_quitByUser || DateTime.UtcNow - _startedAt < RestartAfter) return;
                 Launch();
                 if (_stdin == null) return;
-                // Catch the new window up on what it showed before.
+                // Catch the new window up on what it showed before, this line included.
                 if (_cheat) Write(OverlayMessage.ForCheat(true).ToLine());
                 if (_volume > 0) Write(OverlayMessage.ForVolume(_volume).ToLine());
                 if (_lastMain != null) Write(_lastMain);
                 if (_lastExplain != null) Write(_lastExplain);
+                if (caughtUp) return; // already sent just now
             }
-            // Remember the newest advice/status and its explanation, then send it.
-            if (m == null || line == null) return;
-            if (m.Type is OverlayMessage.ExplainType or OverlayMessage.StatsType) _lastExplain = line; // each comes after its main one
-            else if (m.Type is OverlayMessage.AdviceType or OverlayMessage.StatusType) { _lastMain = line; _lastExplain = null; }
-            Write(line);
+            if (line != null) Write(line);
         }
     }
 

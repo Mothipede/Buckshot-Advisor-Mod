@@ -50,7 +50,7 @@ int Success(int matches, int budgetMs)
     {
         // Each match gets its own seeded random numbers, so a run can be repeated.
         Func<GameState, Move> player = naive ? MatchSimulator.NaivePick : v => MatchSimulator.AdvisorPick(v, budgetMs);
-        var sim = new MatchSimulator(new Random(HashCode.Combine(seed, i)), player, cheat: cheat);
+        var sim = new MatchSimulator(new Random(Seeds.Match(seed, i)), player, cheat: cheat);
         results[i] = sim.Play(mode);
         int d = Interlocked.Increment(ref done);
         if (d % 50 == 0) Console.Error.WriteLine($"{d}/{matches} matches, {clock.Elapsed:hh\\:mm\\:ss}");
@@ -88,9 +88,9 @@ int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly, int co
         var candidates = new ConcurrentBag<(int Match, int Index, GameState View)>();
         Parallel.For(first, first + batch, new ParallelOptions { MaxDegreeOfParallelism = threads }, match =>
         {
-            var pick = new Random(HashCode.Combine(seed, match, 7));
+            var pick = new Random(Seeds.Match(seed, match, salt: 7));
             int index = 0;
-            var sim = new MatchSimulator(new Random(HashCode.Combine(seed, match)), v => MatchSimulator.AdvisorPick(v, 30),
+            var sim = new MatchSimulator(new Random(Seeds.Match(seed, match)), v => MatchSimulator.AdvisorPick(v, 30),
                 view =>
                 {
                     index++;
@@ -189,4 +189,14 @@ static class Stats
     /// <summary>The value of a move under a finished search, when it wasn't one of the root moves listed.</summary>
     public static double ValueAfter(Solver solver, GameState s, Move m) =>
         Rules.Apply(s, m).Sum(o => o.P * solver.ValueOf(o.S.Clone()));
+}
+
+static class Seeds
+{
+    /// <summary>
+    /// The dice seed for one match of a run. Plain arithmetic, not HashCode.Combine: that one is salted
+    /// afresh in every process, so the same --seed would deal different matches on each run.
+    /// A non-zero <paramref name="salt"/> gives the same match a second, separate stream of dice.
+    /// </summary>
+    public static int Match(int seed, int match, int salt = 0) => unchecked((seed * 1_000_003 + match) * 31 + salt);
 }

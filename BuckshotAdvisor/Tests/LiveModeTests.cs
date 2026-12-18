@@ -464,6 +464,48 @@ public class LiveModeTests
         Assert.Equal((1, 2), (sink.Advice[^1].Live, sink.Advice[^1].Blank));
     }
 
+    // After the dealer uses an item, his card is worked out again once his new tray and health come in.
+    [Fact]
+    public void TheDealersCardCatchesUpWithHisTrayAfterAnItem()
+    {
+        var cigarettes = new Dictionary<Item, int> { [Item.Cigarettes] = 1 };
+        var (sink, _) = Play(
+            new HelloMessage(2, "singleplayer"),
+            new LoadMessage(2, 2, 3, 2, 4, new(), cigarettes),
+            new PhaseMessage("Loading"),
+            new PhaseMessage("Table"),
+            PlayerTurn,
+            Health(3, 2) with { DealerItems = cigarettes },
+            new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 1),   // his turn: his card
+            new ItemMessage(Side.Dealer, Item.Cigarettes),               // sent before his tray changes
+            Health(3, 2),                                                // the cigarettes are gone
+            Health(3, 3));                                               // and he healed
+
+        var cards = sink.Advice.Where(a => a.DealerPlaying).ToList();
+        // His shot's card (the item line changes nothing yet), then the tray without cigarettes, then healed.
+        Assert.Equal(3, cards.Count);
+        Assert.Equal([2, 2, 3], cards.Select(c => c.DealerHp));
+        Assert.True(cards[1].Options[0].WinChance > cards[0].Options[0].WinChance); // he spent a cigarette
+        Assert.True(cards[2].Options[0].WinChance < cards[1].Options[0].WinChance); // and healed with it
+    }
+
+    // A health drop before a dealer's shot doesn't redraw his card for a half-told shot. (The shot that
+    // follows hands the turn back, so his first card is the only one.)
+    [Fact]
+    public void ADealersShotRedrawsHisCardOnceNotOnItsHealthLine()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(2, "singleplayer"),
+            Load(3, 2, 3, 3),
+            new PhaseMessage("Loading"),
+            new PhaseMessage("Table"),
+            PlayerTurn,
+            new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 1),
+            Health(2, 3), new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1));
+
+        Assert.Equal(1, sink.Advice.Count(a => a.DealerPlaying));
+    }
+
     // With a side at 0 HP, no advice or "dealer's turn" shows, even from a bridge without phases.
     [Fact]
     public void NoAdviceOrDealersTurnOnceSomeoneIsAtZeroEvenWithoutAPhase()
