@@ -582,8 +582,8 @@ internal static class OverlayPainter
     private static Row TaggedRow(string text, Font font, Color color, float scale)
     {
         float h = font.GetHeight(96f);
-        // Two spaces in from the edge: the width of "x  x" beyond "xx".
-        float indent = MeasureWidth("x  x", font) - MeasureWidth("xx", font);
+        // One space in from the edge: the width of "x x" beyond "xx".
+        float indent = MeasureWidth("x x", font) - MeasureWidth("xx", font);
         return new(h, (g, r) =>
         {
             float x = r.X + indent, mid = r.Y + h / 2, tip = x + 8 * scale, head = 2 * scale;
