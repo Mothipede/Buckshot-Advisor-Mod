@@ -65,6 +65,8 @@ FinishedLabel=Buckshot Advisor is installed. Start Buckshot Roulette from Steam 
 [Code]
 const
   GameExe = 'Buckshot Roulette.exe';
+  // BuckshotAdvisor install's exit code when the game isn't where it looked (InstallCommands.GameNotFound).
+  GameNotFound = 2;
 
 // Runs BuckshotAdvisor.exe with Params, hidden, and returns its exit code (-1 if it wouldn't start).
 function RunAdvisor(const Params: String): Integer;
@@ -97,10 +99,19 @@ end;
 procedure InstallBridge();
 var
   Folder: String;
+  Code: Integer;
 begin
-  if RunAdvisor('install') = 0 then Exit;
+  Code := RunAdvisor('install');
+  if Code = 0 then Exit;
   // A silent install can't ask.
   if WizardSilent() then Exit;
+  // Found the game but couldn't write to it (a file in use or read-only): picking a folder won't help.
+  if Code <> GameNotFound then
+  begin
+    MsgBox('Setup found Buckshot Roulette but couldn''t link the advisor to it (a game file may be in use or read-only).' + #13#10#13#10 +
+           'Close the game, then run "Buckshot Advisor setup" from the Start menu.', mbError, MB_OK);
+    Exit;
+  end;
 
   MsgBox('Setup couldn''t find Buckshot Roulette in your Steam libraries.' + #13#10#13#10 +
          'Pick the game''s folder next. (In Steam: right-click the game > Manage > Browse local files.)',
@@ -109,8 +120,15 @@ begin
   Folder := '';
   while BrowseForFolder('Select the Buckshot Roulette folder (the one with "' + GameExe + '")', Folder, False) do
   begin
-    if RunAdvisor('install ' + AddQuotes(Folder)) = 0 then Exit;
-    MsgBox('"' + GameExe + '" isn''t in that folder (or it couldn''t be written to). Try again.', mbError, MB_OK);
+    Code := RunAdvisor('install ' + AddQuotes(Folder));
+    if Code = 0 then Exit;
+    if Code <> GameNotFound then
+    begin
+      MsgBox('Setup found the game there but couldn''t link the advisor to it (a game file may be in use or read-only).' + #13#10#13#10 +
+             'Close the game, then run "Buckshot Advisor setup" from the Start menu.', mbError, MB_OK);
+      Exit;
+    end;
+    MsgBox('"' + GameExe + '" isn''t in that folder. Try again.', mbError, MB_OK);
   end;
   MsgBox('The advisor is installed but not linked to the game yet.' + #13#10 +
          'Run "Buckshot Advisor setup" from the Start menu when you''re ready.', mbInformation, MB_OK);

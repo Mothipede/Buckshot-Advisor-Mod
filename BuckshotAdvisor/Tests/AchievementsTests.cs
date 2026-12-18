@@ -243,4 +243,28 @@ public class AchievementsTests
         Assert.Equal(["One.", "Two."], notes);
         Assert.Equal("Sign the waiver.", AdviceText.WithNote("Sign the waiver.", null));
     }
+
+    // After an inverter on an unknown shell the counts still count it as it was, but the game counts
+    // the shells as they are: at 2 live and 2 blank the real counts are 3/1 or 1/3, so no Coin Flip.
+    // At 3 live and 1 blank they are even when the flipped shell was live, and then it's the blank.
+    [Fact]
+    public void CoinFlipGoesByTheRealCountsAfterAnInverter()
+    {
+        var even = Turn(2, 2);
+        even.CurrentInverted = true;
+        Assert.Null(TurnNote(even, Item.Inverter));
+
+        var oneMoreLive = Turn(3, 1);
+        oneMoreLive.CurrentInverted = true;
+        Assert.Equal("Shoot yourself and get a blank for \"Coin Flip\".\n(Steam achievement)", TurnNote(oneMoreLive, Item.Inverter));
+
+        var allLive = Turn(2, 0); // inverted, the chambered one is surely the blank of a real 1 and 1
+        allLive.CurrentInverted = true;
+        Assert.Equal("Shoot yourself now for \"Coin Flip\".\n(Steam achievement)", TurnNote(allLive, Item.Inverter));
+
+        var known = Turn(2, 2); // flipped once seen: the counts are already the real ones
+        known.Known[0] = ShellKnowledge.Blank;
+        known.CurrentInverted = true;
+        Assert.Equal("Shoot yourself now for \"Coin Flip\".\n(Steam achievement)", TurnNote(known, Item.Inverter));
+    }
 }

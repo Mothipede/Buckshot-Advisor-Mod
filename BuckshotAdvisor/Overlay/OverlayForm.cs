@@ -260,7 +260,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         float grab = 0;
         var window = new NoticeWindow(AdviceText.StatsTitle, (int hover, float scale, out RectangleF[] zones) =>
         {
-            var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
+            var area = GameWorkArea();
             int margin = 2 * (int)(Margin96 * scale);
             var image = OverlayPainter.PaintMatchStats(stats, view, scale, new Size(area.Width - margin, area.Height - margin), hover, out var layout);
             zones = layout.Zones;
@@ -274,14 +274,15 @@ internal sealed class OverlayForm : Form, IAdviceSink
             int was = view.FirstRow;
             view.FirstRow = Math.Clamp(was - Math.Sign(delta) * StatsWheelRows, 0, place.MaxFirst); // a table that fits doesn't scroll
             return view.FirstRow != was; // nothing to paint again at either end
-        }, movable: true, isDragZone: i => i == scroll, dragZone: (_, p, pressed) =>
+        }, movable: true, isDragZone: i => i == scroll, dragZone: (_, p, pressed, scale) =>
         {
-            // The table's thumb, dragged: the line at its top follows the mouse.
+            // The table's thumb, dragged: the line at its top follows the mouse. At the stats
+            // window's own scale, which differs from the panel's on a screen with other scaling.
             if (place.ScrollArea.IsEmpty) return;
-            if (pressed) grab = ScrollThumb.Grab(p.Y, ScrollThumb.Rect(place.ScrollArea, place.ScrollTop, place.From, place.To, DpiScale));
-            float from = ScrollThumb.FromAt(p.Y, grab, place.ScrollArea, place.ScrollTop, place.To - place.From, DpiScale);
+            if (pressed) grab = ScrollThumb.Grab(p.Y, ScrollThumb.Rect(place.ScrollArea, place.ScrollTop, place.From, place.To, scale));
+            float from = ScrollThumb.FromAt(p.Y, grab, place.ScrollArea, place.ScrollTop, place.To - place.From, scale);
             view.FirstRow = Math.Max(0, (int)Math.Round(from * stats.Moves.Count)); // the painter keeps it within the table
-        });
+        }) { HomeArea = GameWorkArea };
         // A tiny tap each time the hover lands on another move, on the trace or in the table. Only on
         // a change of move, and never closer together than HoverTickMs, so a quick sweep stays a patter.
         // Its Taller/Shorter and minimize buttons tap the same way, like every button.
@@ -346,7 +347,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         QueueNotice(NoticeKind.GameUpdated, () =>
         {
             // Build the pop-up when its turn comes.
-            var popup = new NoticeWindow(AdviceText.GameUpdatedTitle, OverlayPainter.PaintGameUpdated);
+            var popup = new NoticeWindow(AdviceText.GameUpdatedTitle, OverlayPainter.PaintGameUpdated) { HomeArea = GameWorkArea };
             popup.Clicked += _ => _sound.Play(SoundCue.Button);
             popup.Hovered += button => { if (button >= 0) HoverTick(); };
             popup.TipEntered += HoverTick;
@@ -389,7 +390,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         QueueNotice(NoticeKind.ModUpdate, () =>
         {
             var popup = new NoticeWindow(AdviceText.ModOutdatedTitle,
-                (int hover, float scale, out RectangleF[] buttons) => OverlayPainter.PaintModOutdated(latest, hover, scale, out buttons));
+                (int hover, float scale, out RectangleF[] buttons) => OverlayPainter.PaintModOutdated(latest, hover, scale, out buttons)) { HomeArea = GameWorkArea };
             popup.Clicked += button =>
             {
                 _sound.Play(SoundCue.Button);
@@ -442,6 +443,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     private void OnUi(Action action)
     {
+        // Closed or closing: its handle is gone, so InvokeRequired would say false on any thread.
+        if (_closing.IsCancellationRequested || IsDisposed || Disposing) return;
         // Already on the UI thread: run it now; otherwise queue it there.
         if (!InvokeRequired) { action(); return; }
         try { BeginInvoke(action); }
@@ -637,7 +640,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         // A minimized tab is always its own size.
         if (_panel == null) return Size.Empty;
         if (_panel.Tab) return _panel.Size;
-        var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
+        var area = GameWorkArea();
         int room = area.Height - 2 * (int)(CornerMargin96 * DpiScale); // a scrolled panel stays whole on screen
         int minimum = (int)(OverlayPainter.HeaderHeight(DpiScale) * 3);
         var size = new Size(_panel.Size.Width, PanelScroll.VisibleHeight(_panel.Size.Height, room, minimum));
@@ -680,10 +683,24 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     internal void PlaceInGrid(int slot, int count) => _grid = (slot, count);
 
+    private Rectangle _gameArea; // the game's screen when last seen (it can't be read while minimized)
+
+    /// <summary>
+    /// The working area of the screen the game is on, so the panel and pop-ups are where the player
+    /// is looking. The main screen until the game is found. Sizes stay as the DPI scaling of that
+    /// screen makes them (see <see cref="OnDpiChanged"/>), exactly as on a main screen with it.
+    /// </summary>
+    internal Rectangle GameWorkArea()
+    {
+        IntPtr game = _tracker?.GameWindow ?? IntPtr.Zero;
+        if (game != IntPtr.Zero && !NativeMethods.IsIconic(game)) _gameArea = Screen.FromHandle(game).WorkingArea;
+        return _gameArea.IsEmpty ? (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea : _gameArea;
+    }
+
     private Point CornerPosition(Size size)
     {
         // The screen area the panel sits in, and its margin from the edges.
-        var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
+        var area = GameWorkArea();
         int m = (int)(CornerMargin96 * DpiScale);
         // Preview grid: place it in its cell.
         if (_grid is var (slot, count))
@@ -805,6 +822,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         e.Cancel = true; // don't let WinForms resize us; we repaint at the new scale instead
         base.OnDpiChanged(e);
         PutPanelBack();
+        // The stage draws falling screws and the hanging panel at the scale it was made with.
+        _stage?.Dispose();
+        _stage = null;
         _chrome?.Dispose();
         _chrome = null;
         Render();

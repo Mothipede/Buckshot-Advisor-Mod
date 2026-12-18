@@ -33,6 +33,9 @@ internal sealed class GameWindowTracker : IDisposable
     private IntPtr _lastCheckedForeground;
 
     /// <param name="apply">Called with true to show the overlay, false to hide it.</param>
+    /// <summary>The game's main window once found (zero until then, or after it closed).</summary>
+    public IntPtr GameWindow => _game != IntPtr.Zero && IsWindow(_game) ? _game : IntPtr.Zero;
+
     public GameWindowTracker(Action<bool> apply)
     {
         _apply = apply;

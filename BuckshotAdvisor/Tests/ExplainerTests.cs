@@ -142,4 +142,26 @@ public class ExplainerTests
             Assert.Equal(1, why[i].Branches.Sum(b => b.Probability), 9);
         }
     }
+
+    // A heal that can't heal says so: medicine stolen at full HP (to keep it from the dealer) is a
+    // 50% chance of nothing and a 50% chance of losing 1, not a sure loss.
+    [Fact]
+    public void MedicineThatCantHealSaysSo()
+    {
+        var full = StateDto.Parse("""{ "live": 1, "blank": 1, "playerHp": 3, "dealerHp": 3, "maxHp": 3, "playerItems": { "Adrenaline": 1 }, "dealerItems": { "ExpiredMedicine": 1 } }""");
+        var e = Explainer.Explain(full, new Solver(), new Move(MoveKind.UseItem, Item.Adrenaline, Item.ExpiredMedicine));
+        Assert.Equal(2, e.Branches.Count);
+        Assert.Equal("Healed (50%): steal Expired Medicine: you gain nothing (already at full HP)", e.Branches[0].Description);
+        Assert.Equal("Hurt (50%): steal Expired Medicine: you lose 1 HP", e.Branches[1].Description);
+
+        // One short of full: the heal is only 1.
+        var nearlyFull = StateDto.Parse("""{ "live": 1, "blank": 1, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "ExpiredMedicine": 1 } }""");
+        var heal = Explainer.Explain(nearlyFull, new Solver(), new Move(MoveKind.UseItem, Item.ExpiredMedicine));
+        Assert.Equal("Healed (50%): you heal 1 HP", heal.Branches[0].Description);
+
+        // Cigarettes at full HP (used so the dealer can't steal them) gain nothing either.
+        var cigs = StateDto.Parse("""{ "live": 1, "blank": 1, "playerHp": 4, "dealerHp": 3, "maxHp": 4, "playerItems": { "Cigarettes": 1 } }""");
+        var smoke = Explainer.Explain(cigs, new Solver(), new Move(MoveKind.UseItem, Item.Cigarettes));
+        Assert.Equal("You gain nothing (already at full HP)", smoke.Branches[0].Description);
+    }
 }

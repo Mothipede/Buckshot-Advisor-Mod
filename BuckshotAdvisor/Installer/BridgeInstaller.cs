@@ -145,8 +145,9 @@ public sealed class BridgeInstaller
     public void Uninstall()
     {
         // What install found before it changed anything.
-        InstallRecord? record = IsInstalled ? JsonSerializer.Deserialize<InstallRecord>(File.ReadAllText(RecordPath)) : null;
-        string? original = record is { OverrideExisted: true } && File.Exists(BackupPath) ? File.ReadAllText(BackupPath) : null;
+        InstallRecord? record = ReadRecord();
+        // Install only backs up an override.cfg that was there, so a backup without a readable record is one too.
+        string? original = record is not { OverrideExisted: false } && File.Exists(BackupPath) ? File.ReadAllText(BackupPath) : null;
 
         // Take our lines out of override.cfg.
         if (File.Exists(OverridePath))
@@ -164,11 +165,23 @@ public sealed class BridgeInstaller
             else if (cleaned != cfg)
                 File.WriteAllText(OverridePath, cleaned);
         }
+        // override.cfg was there before install and is gone now (deleted by hand or by another tool):
+        // the backup is the only copy of the player's file, so it goes back rather than away.
+        else if (original != null)
+            File.Copy(BackupPath, OverridePath);
         // Remove every file install added.
         File.Delete(BackupPath);
         File.Delete(RecordPath);
         File.Delete(ScriptPath); // no error if it's already gone
         File.Delete(LauncherPath);
+    }
+
+    /// <summary>What install recorded, or null when there's no record or it can't be read (cut short or edited).</summary>
+    private InstallRecord? ReadRecord()
+    {
+        if (!IsInstalled) return null;
+        try { return JsonSerializer.Deserialize<InstallRecord>(File.ReadAllText(RecordPath)); }
+        catch (JsonException) { return null; }
     }
 
     // ---- finding the game ----

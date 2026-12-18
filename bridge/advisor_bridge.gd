@@ -229,6 +229,14 @@ func _update_connection(delta: float) -> void:
 			_ever_connected = true
 			# Anything half-sent belonged to the old connection.
 			_outbox.clear()
+			# Reset first, so the new connection starts clean even if a line below fails.
+			_last_state = ""        # resend the current table and turn too
+			_picks = ""
+			_waiver_name = ""       # and the name on the waiver, if one is being typed
+			_desk_visible = false
+			_cheat = false          # a new connection starts fair; the advisor asks again
+			_volume_sent = -1.0     # and is told the game's volume again
+			_inbox = ""
 			_queue(_hello())
 			# Says how many lines are the load so far, re-sent: the advisor takes them in without
 			# flashing or counting them again (it may have seen them before the connection dropped).
@@ -242,13 +250,6 @@ func _update_connection(delta: float) -> void:
 				_queue(_phase_sent)  # after the replay, so the walkthrough has the last word
 			if not _missing.is_empty():
 				_queue(_compat_line())  # every connection: the advisor may have started after the game
-			_last_state = ""        # resend the current table and turn too
-			_picks = ""
-			_waiver_name = ""       # and the name on the waiver, if one is being typed
-			_desk_visible = false
-			_cheat = false          # a new connection starts fair; the advisor asks again
-			_volume_sent = -1.0     # and is told the game's volume again
-			_inbox = ""
 		_read_inbox()
 		return
 	# Still trying to connect.
@@ -1150,9 +1151,15 @@ func _phase_line(ask_again := false) -> String:
 	var message := {"type": "phase", "phase": _phase}
 	if _phase_round > 0:
 		message["round"] = _phase_round
-	if _phase == "DoubleOrNothing":
+	# The round manager is freed when the player leaves for the menu, a moment before _phase catches up.
+	var at_table := is_instance_valid(_rm)
+	if _phase == "DoubleOrNothing" and at_table:
 		message.merge(_cash_out_fields())
-	var ids: Array = _turn_achievements() if _phase == "Table" else ACHIEVEMENTS.get(_phase, [])
+	var ids: Array
+	if _phase == "Table":
+		ids = _turn_achievements() if at_table else []
+	else:
+		ids = ACHIEVEMENTS.get(_phase, [])
 	var achieved := _achieved(ids, ask_again)
 	if not achieved.is_empty():
 		message["achieved"] = achieved
@@ -1185,8 +1192,9 @@ const ACHIEVEMENTS := {
 	"DoubleOrNothing": ["ach1", "ach5", "ach6", "ach7", "ach10"],
 	"Table": ["ach2", "ach8", "ach12", "ach13", "ach15"],
 }
-# The phases whose achievement can unlock while the phase stays on screen (see _watch_phase_line).
-const ASK_AGAIN_ON := ["Hallway", "Waiver"]
+# The phases whose achievement can unlock while the phase stays on screen (see _watch_phase_line):
+# High Rollers by looking at the leaderboard (Door, Pills), the club minute, GOD on the waiver.
+const ASK_AGAIN_ON := ["Door", "Pills", "Hallway", "Waiver"]
 
 # The table's achievements the advisor could hint at on this turn, by what is on the table (a superset
 # of Achievements.TurnNote's conditions): Steam isn't asked about the rest.
@@ -1196,15 +1204,9 @@ func _turn_achievements() -> Array:
 	# Bronze Gates: the last round of a normal match.
 	if _batch_index() == LAST_ROUND and not endless:
 		ids.append("ach2")
-	# Coin Flip: as many live shells left as blank.
-	var sequence = _sequence()
-	if sequence is Array and not sequence.is_empty():
-		var live := 0
-		for shell in sequence:
-			if str(shell).to_lower() == "live":
-				live += 1
-		if live * 2 == sequence.size():
-			ids.append("ach8")
+	# Coin Flip: always asked. Asking only when the shells left are half live would tell the advisor
+	# something about the hidden order (after an inverter the real counts aren't the public ones).
+	ids.append("ach8")
 	# The kinds of item the player holds or has used this turn. A used item the bridge can't name
 	# could be any of them: then ask about all of them.
 	var kinds := {}

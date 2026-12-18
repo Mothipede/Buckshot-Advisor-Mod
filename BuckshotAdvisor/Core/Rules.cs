@@ -300,7 +300,9 @@ public static class Rules
             {
                 // Lets the dealer policy know it just gambled on medicine.
                 if (n.Turn == Side.Dealer) n.DealerTookMedicine = true;
-                // Two equally likely outcomes: +2 HP, or -1 HP.
+                // Two equally likely outcomes: +2 HP, or -1 HP (the game's MedicineManager and
+                // DealerIntelligence both flip randf < 0.5, whatever its item text says). Heal first:
+                // the Explainer reads them in this order.
                 var heal = n.ShallowClone();
                 heal.AddHp(heal.Turn, 2);
                 n.AddHp(n.Turn, -1);

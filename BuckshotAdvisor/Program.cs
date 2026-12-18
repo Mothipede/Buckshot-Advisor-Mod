@@ -55,23 +55,34 @@ switch (args.FirstOrDefault())
         }
         int delay = int.TryParse(Option("--delay"), out int d) ? d : 400;
         return await SimulateCommand.RunAsync(script, port, delay);
+    case "help" or "--help" or "-h" or "/?":
+        Console.WriteLine(Usage);
+        return 0;
 }
 
 // No command: rate the moves of a state file (or the example).
 bool worstCaseDealer = args.Contains("--worst-case-dealer");
 args = args.Where(a => a != "--worst-case-dealer").ToArray();
 
-// Where the state JSON comes from.
-string json = args.Length switch
+// Where the state JSON comes from. Anything else that isn't a file is a mistyped command.
+if (args.Length > 0 && args[0] != "-" && !File.Exists(args[0]))
 {
-    0 => Example,
-    _ when args[0] == "-" => Console.In.ReadToEnd(),
-    _ => File.ReadAllText(args[0]),
-};
-
-// Turn the JSON into a game state.
+    Console.Error.WriteLine($"\"{args[0]}\" isn't a command or a state file.\n");
+    Console.Error.WriteLine(Usage);
+    return 1;
+}
 GameState state;
-try { state = StateDto.Parse(json); }
+try
+{
+    string json = args.Length switch
+    {
+        0 => Example,
+        _ when args[0] == "-" => Console.In.ReadToEnd(),
+        _ => File.ReadAllText(args[0]),
+    };
+    // Turn the JSON into a game state.
+    state = StateDto.Parse(json);
+}
 catch (Exception e)
 {
     Console.Error.WriteLine($"Couldn't read the game state: {e.Message}");
@@ -110,6 +121,20 @@ public partial class Program
     /// <summary>One decimal, but never rounds up to 100% (or down to 0%) unless it really is certain.</summary>
     static string Percent(double p) =>
         p >= 1 ? "100 %" : p <= 0 ? "0 %" : $"{Math.Clamp(Math.Round(p * 100, 1), 0.1, 99.9):0.0} %";
+
+    const string Usage = """
+    Usage:
+      BuckshotAdvisor                          rates the moves of a built-in example
+      BuckshotAdvisor state.json               rates the moves for that state (- reads standard input)
+      BuckshotAdvisor install [gameFolder] [--no-autostart]
+                                               puts the bridge into the game
+      BuckshotAdvisor uninstall [gameFolder]   takes it out again
+      BuckshotAdvisor live [--port N] [--no-overlay]
+                                               advice while you play
+      BuckshotAdvisor simulate script.jsonl [--port N] [--delay ms]
+                                               plays a recorded game into `live`
+      Add --worst-case-dealer to rate moves against a perfect dealer.
+    """;
 
     const string Example = """
     {

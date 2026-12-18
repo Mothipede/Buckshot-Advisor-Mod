@@ -1306,4 +1306,28 @@ public class LiveModeTests
         foreach (var p in new[] { "Rounds", "Items", "God", "Items" }) live.OnMessage(new PhaseMessage(p));
         Assert.Equal([SoundCue.God, SoundCue.God], sink.Cues); // pulled from the box: hums anyway
     }
+
+    // A bridge that can send the game's count but whose turn came without it (the game's field is
+    // missing) goes back to guessing from the shot, so the items don't stay "used" for good.
+    [Fact]
+    public void WithoutTheGamesCountTheShotStartsTheTurnOver()
+    {
+        var answers = new Dictionary<string, bool> { [Achievements.GoingOutWithStyle] = false };
+        var (sink, live) = Play(
+            new HelloMessage(LiveMode.UsedCountBridgeVersion, "singleplayer"),
+            new PhaseMessage("Table", Achieved: answers),
+            new LoadMessage(3, 3, 3, 3, 4, new() { [Item.Handsaw] = 1 }, new()),
+            new TurnMessage(Side.Player),
+            new ItemMessage(Side.Player, Item.Handsaw),
+            new StateMessage(3, 3, 4, new(), new(), false, true, false),
+            new TurnMessage(Side.Player));
+        var mine = sink.Advice.Where(a => a.Turn == Side.Player && !a.DealerPlaying).ToList();
+        Assert.Contains("Going Out With Style!", mine[^1].Note ?? "");
+
+        live.OnMessage(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0));
+        live.OnMessage(new ShotMessage(Side.Dealer, Side.Player, Shell.Blank, 0));
+        live.OnMessage(new ShotMessage(Side.Dealer, Side.Dealer, Shell.Blank, 0));
+        live.OnMessage(new TurnMessage(Side.Player));
+        Assert.DoesNotContain("Going Out With Style!", sink.Advice[^1].Note ?? "");
+    }
 }

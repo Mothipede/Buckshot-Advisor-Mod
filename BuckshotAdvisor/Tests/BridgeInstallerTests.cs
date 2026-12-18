@@ -179,6 +179,38 @@ public sealed class BridgeInstallerTests : IDisposable
         Assert.Equal(_game, BridgeInstaller.FindGameFolder(_game));
         Assert.Null(BridgeInstaller.FindGameFolder(_root));
     }
+
+    // An override.cfg that was there before install and has since been deleted comes back from the
+    // backup on uninstall: the backup is the only copy left.
+    [Fact]
+    public void UninstallBringsBackADeletedOriginal()
+    {
+        const string original = "[display]\nwindow/size/mode=3\n";
+        File.WriteAllText(Override, original);
+        var installer = new BridgeInstaller(_game);
+        installer.Install("extends Node");
+        File.Delete(Override);
+
+        installer.Uninstall();
+        Assert.Equal(original, File.ReadAllText(Override));
+        Assert.DoesNotContain("override.cfg.advisor-backup", GameFiles());
+    }
+
+    // A cut-short install record doesn't stop the uninstall, and the original still comes back.
+    [Fact]
+    public void UninstallWithAnUnreadableRecord()
+    {
+        const string original = "[display]\nwindow/size/mode=3\n";
+        File.WriteAllText(Override, original);
+        var installer = new BridgeInstaller(_game);
+        installer.Install("extends Node");
+        File.WriteAllText(Path.Combine(_game, "advisor_bridge_install.json"), "{\"Overri");
+
+        installer.Uninstall();
+        Assert.Equal(original, File.ReadAllText(Override));
+        Assert.False(installer.IsInstalled);
+        Assert.DoesNotContain("advisor_bridge.gd", GameFiles());
+    }
 }
 
 /// <summary>Installing the bridge: the override.cfg autoload lines are added once and removed exactly (see <see cref="Installer.BridgeInstaller"/>).</summary>
@@ -205,4 +237,5 @@ public class OverrideCfgTests
         string cfg = "[autoload]\nB=\"*b\"\n\n[later]\nC=2\n";
         Assert.Equal("[autoload]\nB=\"*b\"\nA=\"*a\"\n\n[later]\nC=2\n", OverrideCfg.SetAutoload(cfg, "A", "A=\"*a\""));
     }
+
 }
