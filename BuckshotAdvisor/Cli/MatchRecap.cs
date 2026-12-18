@@ -59,8 +59,8 @@ public sealed class MatchRecap
 
     // Steal moves are matched on what is stolen.
     private static string[] FirstSteps(Move move, bool eitherShot) => eitherShot ? [Shot(Side.Player), Shot(Side.Dealer)] : move switch
-    // Item moves on the item.
     {
+        // Item moves on the item.
         // Shots with riding items start with the first item used.
         { Kind: MoveKind.UseItem, Item: Item.Adrenaline } => [Steal(move.Stolen)],
         { Kind: MoveKind.UseItem } => [Step(move.Item)],

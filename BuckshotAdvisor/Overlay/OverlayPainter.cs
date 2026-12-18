@@ -1321,9 +1321,9 @@ internal static class OverlayPainter
             x = cx + gap + w <= bounds.Right ? cx + gap : cx - gap - w;
             y = near.Y + near.Height / 2 - h / 2;
         }
-        // Under the table line, or over it near the bottom.
         else
         {
+            // Under the table line, or over it near the bottom.
             x = near.X + 24 * scale; // under the advice column
             y = near.Bottom + 4 * scale + h <= bounds.Bottom ? near.Bottom + 4 * scale : near.Y - 4 * scale - h;
         }
@@ -1693,8 +1693,8 @@ internal static class OverlayPainter
             after += box.Width + 4 * scale;
         }
         if (VersionLabel != null)
-        // Then the version, with the update mark after it.
         {
+            // Then the version, with the update mark after it.
             float vx = x + after - 3 * scale;
             float vy = y - 1 * scale; // the version and its mark sit 1px above the name's line
             vx += DrawVersion(g, VersionLabel, font, dim, vx, vy, t, scale);
@@ -1835,8 +1835,8 @@ internal static class OverlayPainter
             g.DrawLines(pen, check);
         }
         else
-        // Newer release: an up arrow.
         {
+            // Newer release: an up arrow.
             float mid = x + s * 0.5f;
             g.DrawLine(pen, mid, bottom, mid, bottom - s);
             g.DrawLines(pen, [new PointF(x + s * 0.1f, bottom - s * 0.55f), new PointF(mid, bottom - s), new PointF(x + s * 0.9f, bottom - s * 0.55f)]);

@@ -189,9 +189,9 @@ public sealed class Solver
             foreach (var (p, m) in DealerPolicy.Choose(s))
                 value += p * ExpectedValue(s, m, shotsLeft);
         }
-        // Player (or perfect dealer): pick the best move for whoever is moving.
         else
         {
+            // Player (or perfect dealer): pick the best move for whoever is moving.
             bool maximise = s.Turn == Side.Player;
             value = maximise ? double.NegativeInfinity : double.PositiveInfinity;
             foreach (var m in LegalMoves(s))

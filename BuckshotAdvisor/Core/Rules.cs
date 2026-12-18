@@ -100,8 +100,8 @@ public static class Rules
     /// <paramref name="s"/> with its own Known (see <see cref="Child"/>); s is not changed.
     /// </summary>
     private static List<(double P, GameState S)> Resolve(GameState s, bool pop)
-    // Already known: there's only one outcome.
     {
+        // Already known: there's only one outcome.
         var known = s.Known[0];
         if (known != ShellKnowledge.Unknown)
             return [(1, pop ? Child(s, known == ShellKnowledge.Live, pop) : s.ShallowClone())];
@@ -139,9 +139,9 @@ public static class Rules
             // The dealer's peek was about this shell, so it no longer counts.
             n.DealerKnowsCurrent = false;
         }
-        // The shell stays in: just record what it is.
         else
         {
+            // The shell stays in: just record what it is.
             var k = (ShellKnowledge[])s.Known.Clone();
             k[0] = live ? ShellKnowledge.Live : ShellKnowledge.Blank;
             n.Known = k;
@@ -228,8 +228,8 @@ public static class Rules
     }
 
     private static List<(double P, GameState S)> UseOwnItem(GameState s, Item item)
-    // Pay for the item, then apply what it does.
     {
+        // Pay for the item, then apply what it does.
         var n = s.ShallowClone();
         OwnItems(n, n.Turn)[(int)item]--;
         return ItemEffect(n, item);

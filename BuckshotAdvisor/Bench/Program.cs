@@ -123,8 +123,8 @@ int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly, int co
     int done = 0;
     var clock = System.Diagnostics.Stopwatch.StartNew();
     Parallel.For(0, sample.Count, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
-    // Run the live search at each budget.
     {
+        // Run the live search at each budget.
         var s = sample[i];
         var lives = budgets.Select(b =>
         {

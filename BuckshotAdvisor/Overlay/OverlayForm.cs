@@ -470,9 +470,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
             _animStart = -1_000_000;
             _shownSize = WindowSize();
         }
-        // Otherwise glide from the size on screen now.
         else
         {
+            // Otherwise glide from the size on screen now.
             _fromSize = _shownSize;
             _animStart = _clock.ElapsedMilliseconds;
             _bloom = animate == Animate.Expand;

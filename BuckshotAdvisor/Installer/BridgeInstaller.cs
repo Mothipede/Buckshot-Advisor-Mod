@@ -91,9 +91,9 @@ public sealed class BridgeInstaller
             changed |= WriteIfChanged(LauncherPath, LauncherScript(advisorExe));
             cfg = OverrideCfg.SetAutoload(cfg, LauncherAutoloadName, LauncherAutoloadLine);
         }
-        // No autostart: take out any launcher an earlier install added.
         else
         {
+            // No autostart: take out any launcher an earlier install added.
             changed |= File.Exists(LauncherPath);
             File.Delete(LauncherPath);
             cfg = OverrideCfg.RemoveAutoload(cfg, LauncherAutoloadName);
