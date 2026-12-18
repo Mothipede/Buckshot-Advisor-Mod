@@ -582,14 +582,16 @@ internal static class OverlayPainter
     private static Row TaggedRow(string text, Font font, Color color, float scale)
     {
         float h = font.GetHeight(96f);
+        // Two spaces in from the edge: the width of "x  x" beyond "xx".
+        float indent = MeasureWidth("x  x", font) - MeasureWidth("xx", font);
         return new(h, (g, r) =>
         {
-            float x = r.X + 2 * scale, mid = r.Y + h / 2, tip = x + 8 * scale, head = 2 * scale;
+            float x = r.X + indent, mid = r.Y + h / 2, tip = x + 8 * scale, head = 2 * scale;
             using var pen = new Pen(color, 1 * scale);
             g.DrawLines(pen, [new PointF(x, r.Y), new PointF(x, mid), new PointF(tip, mid)]);
             g.DrawLines(pen, [new PointF(tip - head, mid - head), new PointF(tip, mid), new PointF(tip - head, mid + head)]);
             using var brush = new SolidBrush(color);
-            g.DrawString(text, font, brush, new RectangleF(tip + 3 * scale, r.Y, r.Width - (tip + 3 * scale - r.X), h), OneLine);
+            g.DrawString(text, font, brush, new RectangleF(tip + 1 * scale, r.Y, r.Width - (tip + 1 * scale - r.X), h), OneLine); // the font's own padding adds a little more
         });
     }
 
