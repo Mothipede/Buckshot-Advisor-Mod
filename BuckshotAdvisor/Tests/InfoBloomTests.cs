@@ -76,14 +76,19 @@ public class InfoBloomTests
         Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(End + Peak), 3);
     }
 
-    // The later swells take 40% of their cycle and rest for the other 60%.
+    // The later swells take half their cycle and rest for the other half, and glow visibly for most of their half.
     [Fact]
-    public void TheLaterSwellsBloomFortyPercentOfTheTime()
+    public void TheLaterSwellsBloomHalfTheTime()
     {
-        int lit = 0;
+        int lit = 0, bright = 0;
         for (int t = 0; t < BloomPulse.LaterCycleMs; t++)
-            if (BloomPulse.Amount(BloomPulse.FirstCycleMs + t) > 0) lit++;
-        Assert.InRange(lit / (double)BloomPulse.LaterCycleMs, 0.39, 0.41);
+        {
+            float a = BloomPulse.Amount(BloomPulse.FirstCycleMs + t);
+            if (a > 0) lit++;
+            if (a > BloomPulse.LaterStrength / 4) bright++;
+        }
+        Assert.InRange(lit / (double)BloomPulse.LaterCycleMs, 0.49, 0.51);
+        Assert.True(bright / (double)BloomPulse.LaterCycleMs > 0.4); // sin² would only manage about a third
     }
 
     // The info, blind and expand blooms share one rhythm: one coming into view restarts it for all, in step.

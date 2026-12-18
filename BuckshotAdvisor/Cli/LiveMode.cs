@@ -176,6 +176,14 @@ public sealed class LiveMode(IAdviceSink sink)
         return true;
     }
 
+    /// <summary>
+    /// On the way to the table: <see cref="SeatStatus"/> first, then after <see cref="SeatWalkTime"/>
+    /// just <see cref="SeatSettledStatus"/> until the waiver is offered.
+    /// </summary>
+    public const string SeatStatus = "Steady your nerves.\nWalking to the table...";
+    public const string SeatSettledStatus = "Steady your nerves.";
+    public static readonly TimeSpan SeatWalkTime = TimeSpan.FromSeconds(2);
+
     /// <summary>What to say at the first item box of a new round.</summary>
     public const string FirstBoxStatus = "Take your items from the box.";
 
@@ -194,7 +202,7 @@ public sealed class LiveMode(IAdviceSink sink)
             ? $"The defibrillator brought you back. Move through the door for another go at round {n}."
             : "The defibrillator brought you back. Go through the door.",
         "Hallway" => "Build up some courage, then go through the next door.",
-        "Seat" => "Steady your nerves.\nWalking to the table...",
+        "Seat" => SeatStatus,
         "WaiverOffered" => "Pick up the waiver.",
         "Waiver" => "Sign the waiver.",
         "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
@@ -533,6 +541,7 @@ public sealed class LiveMode(IAdviceSink sink)
                 if (phase.Phase == "Waiver") ShowWaiver(status);
                 else if (phase.Phase == "Items") ShowBox(status);
                 else ShowStatus(status);
+                if (phase.Phase == "Seat") SettleSeat(status);
                 // With the recap: the button for the detailed stats window. Gone with the next status.
                 if (stats != null) Show(() => sink.ShowMatchStats(stats), adds: true);
                 if (phase.Phase == "God" && GodHumWanted(fromBox: before is "Items" or "ItemsFull"))
@@ -729,10 +738,31 @@ public sealed class LiveMode(IAdviceSink sink)
     private void ShowStatus(string status)
     {
         // A status replaces the advice, the waiver and the box.
+        _statusCount++;
         _lastAdvised = null;
         _waiverStatus = null;
         _boxStatus = null;
         Show(() => sink.ShowStatus(status));
+    }
+
+    private int _statusCount; // statuses shown so far, so a delayed change knows nothing came since
+
+    /// <summary>
+    /// <see cref="SeatWalkTime"/> after the walk to the table starts, drops its "Walking to the
+    /// table..." line, leaving "Steady your nerves." (and any note under it). Only if nothing else
+    /// has been put on the panel since.
+    /// </summary>
+    private void SettleSeat(string status)
+    {
+        int shown = _statusCount;
+        Schedule(SeatWalkTime, () =>
+        {
+            lock (_gate)
+            {
+                if (_statusCount != shown || _lastPhase != "Seat") return;
+                ShowStatus(status.Replace(SeatStatus, SeatSettledStatus));
+            }
+        });
     }
 
     /// <summary>

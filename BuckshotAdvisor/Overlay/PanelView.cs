@@ -141,7 +141,7 @@ internal static class BloomPulse
     public const int PulseMs = 600, PauseMs = 1800;
     public const float FirstStrength = 1.1f; // the first pair blooms a little past the usual full glow
     public const float LaterStrength = 0.6f; // the later swells are faint
-    public const int LaterCycleMs = 5040, LaterPulseMs = LaterCycleMs * 2 / 5; // one slow swell for 40% of the cycle, rest for 60%
+    public const int LaterCycleMs = 5040, LaterPulseMs = LaterCycleMs / 2; // one slow swell for half the cycle, rest for the other half
 
     /// <summary>The first pair and its pause.</summary>
     public const int FirstCycleMs = 2 * PulseMs + PauseMs;
@@ -154,8 +154,11 @@ internal static class BloomPulse
         if (t < FirstCycleMs) return t < 2 * PulseMs ? FirstStrength * Swell(t % PulseMs, PulseMs) : 0;
         // Then one faint, slow swell per cycle.
         long c = (t - FirstCycleMs) % LaterCycleMs;
-        return c < LaterPulseMs ? LaterStrength * Swell(c, LaterPulseMs) : 0;
+        return c < LaterPulseMs ? LaterStrength * Arch(c, LaterPulseMs) : 0;
     }
+
+    // A plain sine arch: unlike sin² it doesn't linger near zero, so the glow really fills its half.
+    private static float Arch(long t, int length) => (float)Math.Sin(Math.PI * t / length);
 
     // sin² gives each pulse a smooth swell and fade.
     private static float Swell(long t, int length)
