@@ -61,6 +61,51 @@ public class InfoBloomTests
         Assert.True(bloom.Active);
     }
 
+    // The same move with new reasons (after a shot the numbers change) blooms again, even after a click.
+    [Fact]
+    public void NewReasonsForTheSameMoveBloomAgain()
+    {
+        var bloom = new InfoBloom();
+        bloom.OnReasons("Shoot the dealer", now: 0, reasons: "73%");
+        bloom.Stop();
+        bloom.OnReasons("Shoot the dealer", now: End, reasons: "73%"); // the same reasons: nothing new
+        Assert.False(bloom.Active);
+        bloom.OnReasons("Shoot the dealer", now: End, reasons: "81%"); // they changed
+        Assert.True(bloom.Active);
+        bloom.Amount(End);
+        Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(End + Peak), 3);
+    }
+
+    // The later swells take 40% of their cycle and rest for the other 60%.
+    [Fact]
+    public void TheLaterSwellsBloomFortyPercentOfTheTime()
+    {
+        int lit = 0;
+        for (int t = 0; t < BloomPulse.LaterCycleMs; t++)
+            if (BloomPulse.Amount(BloomPulse.FirstCycleMs + t) > 0) lit++;
+        Assert.InRange(lit / (double)BloomPulse.LaterCycleMs, 0.39, 0.41);
+    }
+
+    // The info, blind and expand blooms share one rhythm: one coming into view restarts it for all, in step.
+    [Fact]
+    public void AllTheBloomsSwellInStep()
+    {
+        var rhythm = new PulseRhythm();
+        var info = new InfoBloom(rhythm);
+        var buttons = new NewButtonsBloom(rhythm);
+        buttons.OnAdvice();
+        buttons.Amount(PanelButton.Blind, 0, off: false);
+        buttons.Amount(PanelButton.Expand, 0, off: false);
+        info.OnReasons("Shoot the dealer", now: 7_777);
+        info.Amount(7_777); // the info bloom comes into view later and restarts the rhythm
+        for (long t = 7_777; t < 7_777 + 3 * BloomPulse.FirstCycleMs; t += 37)
+        {
+            float i = info.Amount(t);
+            Assert.Equal(i, buttons.Amount(PanelButton.Blind, t, off: false), 4);
+            Assert.Equal(i, buttons.Amount(PanelButton.Expand, t, off: false), 4);
+        }
+    }
+
     // Opening the info view stops the glow.
     [Fact]
     public void ClickingTheButtonStopsIt()

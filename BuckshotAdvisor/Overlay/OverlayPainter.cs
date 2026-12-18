@@ -180,12 +180,10 @@ internal static class OverlayPainter
         }
 
         // The shells, the counts, and the live chance.
-        if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, t, fonts, scale, tips));
-        // The live chance with the count after it, a size smaller: "Next shell: 67% live (2 live, 1 blank)".
+        // The count rides right after the last shell: "- 2 live, 1 blank".
         // Blind: just the shells themselves, no count and no live chance (the win chance is enough).
-        if (!view.Blind) rows.Add(c.CountLine.Length > 0 && c.ShellLine != AdviceText.GunEmpty
-            ? TextWithAsideRow(c.ShellLine, fonts.Body, t.Text, $"({c.CountLine})", fonts.Small, t.Dim)
-            : TextRow(c.ShellLine, fonts.Body, t.Text));
+        if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, view.Blind || c.CountLine.Length == 0 ? null : $"- {c.CountLine}", t, fonts, scale, tips));
+        if (!view.Blind) rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
         // Compact view: the notes, then stop here.
         if (!view.Expanded)
         {
@@ -776,25 +774,6 @@ internal static class OverlayPainter
         });
 
     /// <summary>
-    /// A line of text with an aside right after it in a smaller font, on the same baseline. The aside
-    /// is left out when the two don't fit the width.
-    /// </summary>
-    private static Row TextWithAsideRow(string text, Font font, Color color, string aside, Font asideFont, Color asideColor) =>
-        new(font.GetHeight(96f), (g, r) =>
-        {
-            using var brush = new SolidBrush(color);
-            g.DrawString(text, font, brush, r, OneLine);
-            // Right after the text (its measured width carries GDI+'s padding, which leaves a small gap).
-            float x = r.X + g.MeasureString(text, font, PointF.Empty, OneLine).Width;
-            float asideWidth = g.MeasureString(aside, asideFont, PointF.Empty, OneLine).Width;
-            if (x + asideWidth > r.Right) return;
-            // Same baseline: drop the smaller text by the difference in ascent.
-            float drop = Ascent(font) - Ascent(asideFont);
-            using var asideBrush = new SolidBrush(asideColor);
-            g.DrawString(aside, asideFont, asideBrush, new RectangleF(x, r.Y + drop, r.Right - x, asideFont.GetHeight(96f)), OneLine);
-        });
-
-    /// <summary>
     /// The move: big, on as many lines as it takes (an adrenaline steal with its follow-up can need
     /// four or five), with a phosphor glow if the theme has one. Never cut short: its last words say
     /// who to shoot.
@@ -980,9 +959,10 @@ internal static class OverlayPainter
 
     /// <summary>
     /// One shotgun shell per round left, chambered first: red = live, blue = blank, dark with "?" =
-    /// unknown. The chambered shell has a marker under it.
+    /// unknown. The chambered shell has a marker under it. <paramref name="count"/> (null: none) sits a
+    /// fixed gap after the last shell, so it follows the row as shells are fired; left out if it won't fit.
     /// </summary>
-    private static Row ShellRow(IReadOnlyList<ShellKnowledge> shells, OverlayTheme t, Fonts f, float scale, List<HoverSpot> spots)
+    private static Row ShellRow(IReadOnlyList<ShellKnowledge> shells, string? count, OverlayTheme t, Fonts f, float scale, List<HoverSpot> spots)
     {
         // Shell size, gap between shells, and the marker under the chambered one.
         float w = 13 * scale, h = 30 * scale, gap = 7 * scale, marker = 7 * scale;
@@ -1029,6 +1009,14 @@ internal static class OverlayPainter
                     g.FillPolygon(mark, [new PointF(mx, my), new PointF(mx - 4 * scale, my + marker - 2 * scale), new PointF(mx + 4 * scale, my + marker - 2 * scale)]);
                 }
             }
+
+            // The count, level with the middle of the shells, a fixed gap after the last one's base.
+            if (count is null) return;
+            float cx = r.X + 1 * scale + shells.Count * (w + gap) - gap + 1 * scale + 6 * scale;
+            var size = g.MeasureString(count, f.Small, PointF.Empty, OneLine);
+            if (cx + size.Width > r.Right) return;
+            using var dim = new SolidBrush(t.Dim);
+            g.DrawString(count, f.Small, dim, new RectangleF(cx, r.Y + 2 * scale + (h - size.Height) / 2, size.Width, size.Height), OneLine);
         });
     }
 
