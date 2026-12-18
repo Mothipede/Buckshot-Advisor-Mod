@@ -14,12 +14,15 @@ namespace BuckshotAdvisor.Overlay;
 /// </summary>
 internal sealed class SoundOut : IDisposable
 {
+    // Clock for working out how much of the current sound has played.
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private GCHandle _playing;     // the WAV being played: PlaySound reads it from memory
     private short[] _samples = []; // its samples, for mixing the next sound over what's left
     private long _startedMs;       // when it started, on _clock
+    // The game's volume, 0 to 1.
     private double _volume;
     private bool _volumeHeard;     // the advisor has said how loud the game is, at least once
+    // Holds a pop-up blip that came before the volume was known.
     private readonly EarlyCue _earlyPopup = new();
 
     /// <summary>The game's volume, 0 to 1. The first one plays a pop-up's blip that was waiting for it.</summary>
@@ -29,6 +32,7 @@ internal sealed class SoundOut : IDisposable
         set
         {
             _volume = value;
+            // Only the first volume releases a waiting blip.
             if (_volumeHeard) return;
             _volumeHeard = true;
             if (_earlyPopup.Release(_clock.ElapsedMilliseconds)) Play(SoundCue.Popup);
@@ -43,11 +47,15 @@ internal sealed class SoundOut : IDisposable
         if (cue == SoundCue.Popup && !_volumeHeard) { _earlyPopup.Hold(_clock.ElapsedMilliseconds); return; } // the mod-update pop-up can beat the volume
         if ((Muted && cue != SoundCue.God) || Volume < 0.01) return;
         int take = Random.Shared.Next(Sounds.Variants(cue)); // a few cues have two takes, for variety
+        // How far into the current sound we are, in samples.
         var next = Sounds.Samples(cue, take, Volume);
+        // Mix the new sound over the rest of the old one if it's still going.
         int played = (int)((_clock.ElapsedMilliseconds - _startedMs) * Sounds.SampleRate / 1000);
+        // Stop the old one and start the mix.
         var samples = played < _samples.Length ? Sounds.Mix(_samples, played, next) : next;
         Stop();
         _samples = samples;
+        // Pin the WAV so PlaySound can read it from memory.
         _startedMs = _clock.ElapsedMilliseconds;
         _playing = GCHandle.Alloc(Sounds.ToWav(samples), GCHandleType.Pinned);
         try
@@ -66,6 +74,7 @@ internal sealed class SoundOut : IDisposable
 
     private void Stop()
     {
+        // Silence whatever is playing and unpin its WAV.
         if (!_playing.IsAllocated) return;
         try { PlaySound(IntPtr.Zero, IntPtr.Zero, 0); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
         _playing.Free();

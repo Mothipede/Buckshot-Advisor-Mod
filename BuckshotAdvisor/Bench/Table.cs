@@ -13,6 +13,7 @@ namespace BuckshotAdvisor.Bench;
 /// </summary>
 public sealed class Table
 {
+    // The real state, with every shell known.
     public GameState Truth { get; private set; }
 
     // Per shell still in the gun (index 0 is chambered): has this side seen it?
@@ -21,16 +22,19 @@ public sealed class Table
     // An inverter was used on the chambered shell while this side didn't know what it was.
     private bool _playerInverted, _dealerInverted;
 
+    // Randomness for the shell order, medicine and phone.
     private readonly Random _rng;
 
     /// <summary>Starts a load. <paramref name="carry"/> holds the HP, items and match flags; its shells are replaced.</summary>
     public Table(GameState carry, int live, int blank, Random rng)
     {
         _rng = rng;
+        // Lay out the lives then the blanks, and shuffle them.
         var shells = new ShellKnowledge[live + blank];
         for (int i = 0; i < shells.Length; i++) shells[i] = i < live ? ShellKnowledge.Live : ShellKnowledge.Blank;
         rng.Shuffle(shells);
 
+        // Start from the carried-over state with the new shells.
         var t = carry.Clone();
         t.Live = live;
         t.Blank = blank;
@@ -43,10 +47,12 @@ public sealed class Table
         t.DealerTookMedicine = false;
         t.Turn = Side.Player;
         Truth = t;
+        // Nobody has seen any shell yet.
         _playerKnows = new bool[shells.Length];
         _dealerKnows = new bool[shells.Length];
     }
 
+    // The load ends when the gun is empty or someone is dead.
     public bool LoadOver => Truth.Remaining == 0 || Truth.PlayerHp <= 0 || Truth.DealerHp <= 0;
 
     /// <summary>What the player can see: the state the advisor gets from the game.</summary>
@@ -58,6 +64,7 @@ public sealed class Table
     /// </summary>
     public GameState CheatView()
     {
+        // Every shell as it really is.
         var v = Truth.Clone();
         v.CurrentInverted = false;
         v.DealerKnowsCurrent = _dealerKnows.Length > 0 && _dealerKnows[0];
@@ -69,6 +76,7 @@ public sealed class Table
 
     private GameState View(bool[] knows, bool inverted)
     {
+        // Start from the truth and hide the shells this side hasn't seen.
         var v = Truth.Clone();
         for (int i = 0; i < v.Known.Length; i++)
             if (!knows[i]) v.Known[i] = ShellKnowledge.Unknown;
@@ -88,10 +96,12 @@ public sealed class Table
     public void Play(Move m)
     {
         var actor = Truth.Turn;
+        // The item actually used (the stolen one for adrenaline).
         Item? item = m.Kind == MoveKind.UseItem ? (m.Item == Item.Adrenaline ? m.Stolen : m.Item) : null;
         // The dealer's view before the move, for an inverter on a shell it was sure of.
         bool dealerWasSure = actor == Side.Dealer && item == Item.Inverter && DealerPolicy.KnowsShell(DealerView());
 
+        // Pick one outcome at random, weighted by its chance.
         var outcomes = Rules.Apply(Truth, m);
         double r = _rng.NextDouble(), acc = 0;
         var next = outcomes[^1].S;
@@ -113,6 +123,7 @@ public sealed class Table
             return;
         }
 
+        // An item that didn't remove the shell: update who knows what.
         switch (item)
         {
             case Item.MagnifyingGlass:

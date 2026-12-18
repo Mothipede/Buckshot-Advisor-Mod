@@ -22,6 +22,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Sharp text on high-DPI screens, and the usual WinForms set-up.
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -39,9 +40,11 @@ internal static class Program
         bool splash = args.Contains(OverlayProcessSink.SplashArgument);
         args = args.Where(a => a != OverlayProcessSink.SplashArgument).ToArray();
 
+        // The panel window itself.
         using var form = new OverlayForm();
         if (splash && LiveMode.PhaseStatus("Splash") is { } splashLine) form.ShowStatus(splashLine); // before the window exists: just sets it
         IDisposable? source = null;
+        // Pick the mode from the first argument (default: the demo).
         string mode = args.Length > 0 ? args[0] : "--demo";
         switch (mode)
         {
@@ -58,6 +61,7 @@ internal static class Program
                 MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo | --notes-demo 1-18 | --waiver-demo | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
                 return 1;
         }
+        // Run the window until it closes.
         using (source) Application.Run(form);
         // Tells the advisor the player asked to quit, so it stops too instead of reopening the window.
         return form.QuitByUser ? OverlayProcessSink.QuitByUserExitCode : 0;
@@ -70,20 +74,25 @@ internal static class Program
         using var input = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8);
         try
         {
+            // One message per line until the pipe closes.
             while (input.ReadLine() is { } line)
             {
+                // Skip anything that isn't a valid message.
                 if (OverlayMessage.TryParse(line) is not { } m) continue;
                 if (m.Type == OverlayMessage.QuitType) break;
+                // Hand it to the window's UI thread.
                 form.Post(m);
             }
         }
         catch (IOException) { /* pipe broken: the advisor died */ }
+        // The advisor is gone: close the window.
         form.CloseSoon();
     });
 
     /// <summary>Shows each example for 3 s, round and round. Each is solved once and then reused.</summary>
     private static void StartDemo(OverlayForm form) => StartBackground("overlay demo", () =>
     {
+        // Solved advice for each example, filled in the first time round.
         var solved = new Advice?[DemoStates.Length];
         for (int i = 0; ; i = (i + 1) % DemoStates.Length)
         {
@@ -122,14 +131,17 @@ internal static class Program
         (LiveMode.PhaseStatus("RoundWon", 2)!, Achievements.KnowWhenToQuitNote(null, 2), null),
     ];
 
+    // Builds the "has it / doesn't" answers Steam would give.
     private static Dictionary<string, bool> Answers(params (string Id, bool Has)[] answers) =>
         answers.ToDictionary(a => a.Id, a => a.Has);
 
+    // The status and note the advisor would show for this phase.
     private static (string, string?, string?) Note(PhaseMessage phase, string? name = null) =>
         (LiveMode.PhaseStatus(phase.Phase)!, Achievements.Note(phase), name);
 
     private static void ShowNotesDemo(OverlayForm form, (string Status, string? Note, string? Name) demo)
     {
+        // Put the note under the status; the waiver also gets its name slots.
         string status = AdviceText.WithNote(demo.Status, demo.Note);
         if (demo.Name != null) form.ShowWaiver(status, demo.Name);
         else form.ShowStatus(status);
@@ -176,6 +188,7 @@ internal static class Program
             }
         }
 
+        // Re-solve 150 ms after the last change.
         var debounce = new System.Threading.Timer(_ => Solve());
         var watcher = new FileSystemWatcher(Path.GetDirectoryName(path)!, Path.GetFileName(path))
         {
@@ -184,12 +197,14 @@ internal static class Program
         void Changed(object? _, FileSystemEventArgs __) => debounce.Change(150, Timeout.Infinite);
         watcher.Changed += Changed;
         watcher.Created += Changed;
+        // Solve once as soon as the window is up.
         watcher.Renamed += (s, e) => Changed(s, e); // editors that save by renaming a temp file
         watcher.EnableRaisingEvents = true;
         form.Shown += (_, _) => debounce.Change(0, Timeout.Infinite);
         return new Disposables(watcher, debounce);
     }
 
+    // Runs work on a background thread that won't keep the app open.
     private static void StartBackground(string name, Action work) =>
         new Thread(() => work()) { IsBackground = true, Name = name }.Start();
 

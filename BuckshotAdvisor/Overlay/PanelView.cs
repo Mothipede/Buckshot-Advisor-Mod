@@ -74,8 +74,10 @@ internal static class PanelScroll
 /// </summary>
 internal static class ScrollThumb
 {
+    // Thumb width, inset from the edge, shortest length, and how wide a strip catches the mouse (96-dpi pixels).
     public const float Width96 = 3, Inset96 = 2, MinLength96 = 8, Grab96 = 14;
 
+    // Height the thumb can run in.
     private static float Track(RectangleF area, float top, float scale) => area.Bottom - top - 2 * Inset96 * scale;
 
     /// <summary>The thumb's length: its share of the track, but never under the minimum (a long table or panel).</summary>
@@ -90,6 +92,7 @@ internal static class ScrollThumb
     /// <summary>Where the thumb is drawn; empty when there is no room for it.</summary>
     public static RectangleF Rect(RectangleF area, float top, float from, float to, float scale)
     {
+        // No room for a thumb.
         float track = Track(area, top, scale);
         if (track <= 0) return RectangleF.Empty;
         float w = Width96 * scale, span = to - from, rest = 1 - span; // rest: how far the content scrolls, 0 to 1
@@ -113,6 +116,7 @@ internal static class ScrollThumb
     /// </summary>
     public static float FromAt(float y, float grab, RectangleF area, float top, float span, float scale)
     {
+        // Same maths as Rect, run backwards.
         float track = Track(area, top, scale);
         float travel = track <= 0 ? 0 : Travel(track, span, scale);
         return travel <= 0 ? 0 : (y - grab - top - Inset96 * scale) / travel * (1 - span);
@@ -128,6 +132,7 @@ internal sealed class InfoBloom
 {
     public const int PulseMs = 1100, PauseMs = 2000, DelayMs = 300; // the delay lets the new advice print in first
 
+    // The move whose reasons last arrived, and when its bloom started (-1: not blooming).
     private string? _headline;
     private long _start = -1;
 
@@ -137,6 +142,7 @@ internal sealed class InfoBloom
     /// </summary>
     public void OnNewAdvice(string headline)
     {
+        // A different move: the old bloom no longer applies.
         if (headline != _headline) _start = -1;
     }
 
@@ -147,6 +153,7 @@ internal sealed class InfoBloom
     /// </summary>
     public void OnReasons(string headline, long now, bool quiet = false)
     {
+        // Same move as before: nothing new to point at.
         if (headline == _headline) return;
         _headline = headline;
         _start = quiet ? -1 : now;
@@ -161,10 +168,13 @@ internal sealed class InfoBloom
     public float Amount(long now)
     {
         if (!Active) return 0;
+        // Time since the bloom started, after the short delay.
         long t = now - _start - DelayMs;
         if (t < 0) return 0;
+        // Where we are in the pulse + pause cycle.
         long c = t % (PulseMs + PauseMs);
         if (c >= PulseMs) return 0; // resting between blooms
+        // sin² gives a smooth swell and fade.
         double s = Math.Sin(Math.PI * c / PulseMs);
         return (float)(s * s);
     }
@@ -188,12 +198,15 @@ internal sealed class PanelViewLock
     /// <summary>The view to use for a new message, given the one on screen now.</summary>
     public PanelView OnMessage(PanelView current, string? status)
     {
+        // A locking status: remember the player's view and lock the panel.
         if (status != null && FlashStatuses.Contains(status))
         {
             _saved ??= current;
             return new PanelView(Locked: true, Blind: current.Blind);
         }
+        // Nothing saved: keep the view as it is.
         if (_saved is not { } saved) return current;
+        // Back to the view the player had.
         _saved = null;
         return saved;
     }
@@ -210,11 +223,13 @@ internal sealed class EarlyCue
 
     private long _at = -1; // when it was asked for, -1 for none held
 
+    // Holds a cue asked for at this time.
     public void Hold(long now) => _at = now;
 
     /// <summary>The volume came: true when the held cue should play now. Either way it is no longer held.</summary>
     public bool Release(long now)
     {
+        // Play it only if it hasn't waited too long.
         bool play = _at >= 0 && now - _at <= KeepMs;
         _at = -1;
         return play;
