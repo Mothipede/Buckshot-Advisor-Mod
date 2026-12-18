@@ -600,11 +600,11 @@ internal static class OverlayPainter
         yield return Spacer(6 * scale);
         for (int i = 0; i < notes.Count; i++)
         {
-            // The last sentence before the tag carries the arrow's line down from its dash.
-            bool last = i + 1 < notes.Count && AdviceText.IsSteamTag(notes[i + 1]);
+            // The arrow's line starts at the first sentence's dash and runs through the others' to the tag.
+            bool first = i == 0 || AdviceText.IsSteamTag(notes[i - 1]);
             yield return AdviceText.IsSteamTag(notes[i])
                 ? TaggedRow(notes[i], fonts.Tiny, t.Dim, scale)
-                : HintRow(AdviceText.ForDisplay(notes[i]), fonts.Tiny, t.Dim, scale, inner, last);
+                : HintRow(AdviceText.ForDisplay(notes[i]), fonts.Tiny, t.Dim, scale, inner, first);
         }
     }
 
@@ -619,11 +619,23 @@ internal static class OverlayPainter
     }
 
     /// <summary>
-    /// One achievement sentence: a dash, then the text, wrapped in its own column so the dash stands
-    /// alone at the left. On the last one, the arrow's line comes down from the dash past its
-    /// wrapped lines to the tag under it.
+    /// The marks of a note, on whole pixels (a line between two pixels smears over both and looks a
+    /// pixel wider): the line width, the dash's left end and length, and the arrow's line, down
+    /// the middle of the dashes.
     /// </summary>
-    private static Row HintRow(string text, Font font, Color color, float scale, float inner, bool last)
+    private static (int W, int Dash, int DashLength, int Line) NoteMarks(RectangleF r, float indent, float scale)
+    {
+        int w = Math.Max(1, (int)MathF.Round(scale));
+        int dash = (int)MathF.Round(r.X + indent), length = (int)MathF.Round(5 * scale);
+        return (w, dash, length, dash + (length - w) / 2);
+    }
+
+    /// <summary>
+    /// One achievement sentence: a dash, then the text, wrapped in its own column so the dash stands
+    /// alone at the left. The arrow's line runs down the middle of the dash, from the first
+    /// sentence's on, past every wrapped line to the tag.
+    /// </summary>
+    private static Row HintRow(string text, Font font, Color color, float scale, float inner, bool first)
     {
         var (indent, left) = NoteColumns(font, scale);
         var lines = WrapLines(text, font, inner - left - 12 * scale); // room to spare: small text can draw wider than it measures
@@ -631,10 +643,10 @@ internal static class OverlayPainter
         return new(line * lines.Count, (g, r) =>
         {
             using var brush = new SolidBrush(color);
-            int w = Math.Max(1, (int)MathF.Round(scale)); // the arrow's line width (see TaggedRow)
-            int x = (int)MathF.Round(r.X + indent), mid = (int)MathF.Round(r.Y + (line - w) / 2);
-            g.FillRectangle(brush, x, mid, (int)MathF.Round(5 * scale), w); // the dash
-            if (last) g.FillRectangle(brush, x, mid, w, (int)MathF.Round(r.Y + r.Height) - mid); // down to the arrow
+            var (w, dash, length, down) = NoteMarks(r, indent, scale);
+            int mid = (int)MathF.Round(r.Y + (line - w) / 2), top = first ? mid : (int)MathF.Round(r.Y);
+            g.FillRectangle(brush, dash, mid, length, w);
+            g.FillRectangle(brush, down, top, w, (int)MathF.Round(r.Y + r.Height) - top); // on down to the arrow
             for (int i = 0; i < lines.Count; i++)
                 g.DrawString(lines[i], font, brush, new RectangleF(r.X + left, r.Y + i * line, r.Width - left, line), OneLine);
         });
@@ -647,11 +659,10 @@ internal static class OverlayPainter
         return new(h, (g, r) =>
         {
             using var brush = new SolidBrush(color);
-            // Laid on whole pixels: a line between two pixels smears over both and looks a pixel wider.
-            int w = Math.Max(1, (int)MathF.Round(scale)); // line width
+            var (w, dash, _, x) = NoteMarks(r, indent, scale); // down the middle of the dashes above
             int head = Math.Max(1, (int)MathF.Round(2 * scale) - 1); // how far each side of the head reaches back
-            int x = (int)MathF.Round(r.X + indent), top = (int)MathF.Round(r.Y);
-            int mid = (int)MathF.Round(r.Y + (h - w) / 2), tip = x + (int)MathF.Round(8 * scale);
+            int top = (int)MathF.Round(r.Y);
+            int mid = (int)MathF.Round(r.Y + (h - w) / 2), tip = dash + (int)MathF.Round(8 * scale);
             g.FillRectangle(brush, x, top, w, mid - top); // down
             g.FillRectangle(brush, x, mid, tip - x + w, w); // then right
             for (int i = 1; i <= head; i++) // the head, step by step from the tip, even above and below the line
