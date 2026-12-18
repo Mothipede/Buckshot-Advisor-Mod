@@ -42,7 +42,7 @@ public abstract record BridgeMessage;
 /// Sent once per connection. Mode is "singleplayer", or "unsupported" (menus, multiplayer).
 /// Version is the bridge's protocol version (3: phases carry the round; 4: the cheat switch;
 /// 5: "volume"; 6: "compat" and loads that replace the shells left; 7: "replay"; 8: the cash on
-/// "DoubleOrNothing"), PROTOCOL_VERSION in
+/// "DoubleOrNothing"; 9: the achievements a phase can earn), PROTOCOL_VERSION in
 /// advisor_bridge.gd.
 /// </summary>
 public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
@@ -61,11 +61,21 @@ public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 /// Round is the round on the game's indicator (1-3), only for phases that name one
 /// ("RoundWon", "Died", "Revived"). Not part of the load replay, and it also comes after an
 /// "unsupported" hello (the main menu). Names this version doesn't know are ignored.
-/// "DoubleOrNothing" also carries Cash, what cashing out now would pay (protocol 8), and Has1000K,
-/// whether the player already has the Steam achievement for cashing out over 1,000,000: only
-/// when Steam answered.
+/// "DoubleOrNothing" also carries Cash, what cashing out now would pay (protocol 8), and Doubled,
+/// whether the player went again and won at least once (protocol 9). "Pills" carries Pills, how
+/// many times the double or nothing pills have been taken over all runs (protocol 9).
+/// "Pills", "Hallway", "Waiver" and "DoubleOrNothing" carry Achieved (protocol 9): for the game's
+/// Steam achievement ids that can be earned there ("ach3", see <see cref="Achievements"/>), whether
+/// the player has it, only for those Steam answered. The bridge sends the phase again when one of
+/// them unlocks while the player is still there.
 /// </summary>
-public sealed record PhaseMessage(string Phase, int? Round = null, long? Cash = null, bool? Has1000K = null) : BridgeMessage;
+public sealed record PhaseMessage(
+    string Phase, int? Round = null, long? Cash = null, bool? Doubled = null, int? Pills = null,
+    IReadOnlyDictionary<string, bool>? Achieved = null) : BridgeMessage
+{
+    /// <summary>Whether Steam says the player has this achievement; null when it didn't answer.</summary>
+    public bool? Has(string id) => Achieved != null && Achieved.TryGetValue(id, out bool has) ? has : null;
+}
 
 /// <summary>
 /// The name on the waiver machine so far, as the player types it (up to

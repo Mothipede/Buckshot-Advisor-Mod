@@ -1412,7 +1412,7 @@ internal static class OverlayPainter
     public static ModUpdateState UpdateState { get; set; }
 
     /// <summary>
-    /// "BUCKSHOT ADVISOR v1.4.0" on the left ("BUCKSHOT ADVISOR [RIGGED] v1.4.0" in cheat mode), the
+    /// "BUCKSHOT ADVISOR v1.4.1" on the left ("BUCKSHOT ADVISOR [RIGGED] v1.4.1" in cheat mode), the
     /// [i], eye (blind mode), [v]/[^] (expand) and [_] (minimize) buttons on the right. Blind, the eye
     /// has a stripe through it and the expand button is dulled: outline and arrow faint, no fill, so it
     /// reads as one that can't be clicked. At the recap the eye is dulled the same way, in the state it was left in. The version is small, slanted and in lower case, whatever the theme.
