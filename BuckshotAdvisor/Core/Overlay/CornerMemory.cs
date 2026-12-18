@@ -10,11 +10,13 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// </summary>
 public static class CornerMemory
 {
+    // Number of screen corners the overlay can sit in.
     public const int Corners = 4;
 
     /// <summary>Where it's kept; tests point this somewhere else.</summary>
     public static string FilePath { get; set; } = Path.Combine(AdvisorData.Folder, "overlay-corner.txt");
 
+    // Saves the corner number (0 to 3); anything else is ignored.
     public static void Save(int corner)
     {
         if (corner is < 0 or >= Corners) return;
@@ -31,7 +33,9 @@ public static class CornerMemory
     {
         try
         {
+            // No file yet: first corner.
             if (!File.Exists(FilePath)) return 0;
+            // Read the number; anything odd falls back to 0.
             return int.TryParse(File.ReadAllText(FilePath).Trim(), System.Globalization.NumberStyles.None,
                 System.Globalization.CultureInfo.InvariantCulture, out int corner) && corner < Corners ? corner : 0;
         }

@@ -32,6 +32,7 @@ public static class AdviceText
     /// <summary>A status split into its own lines and its note lines (without their mark).</summary>
     public static (string Status, List<string> Notes) SplitNotes(string status)
     {
+        // Note lines start with NoteMark; everything else is the status itself.
         var lines = status.Split('\n');
         var notes = lines.Where(l => l.StartsWith(NoteMark)).Select(l => l[1..]).ToList();
         return notes.Count == 0 ? (status, notes) : (string.Join("\n", lines.Where(l => !l.StartsWith(NoteMark))), notes);
@@ -57,17 +58,23 @@ public static class AdviceText
     public static string OneSentencePerLine(string status) =>
         System.Text.RegularExpressions.Regex.Replace(status, @"(?<=[.!?]) +(?=[A-Z])", "\n");
 
+    // Chances as the panel writes them, e.g. "74%".
     public static string Percent(double p) => Odds.Percent(p);
 
+    // 60% or more is good, 40% or less is bad, in between is even.
     public static Outlook OutlookOf(double winChance) =>
         winChance >= 0.6 ? Outlook.Good : winChance <= 0.4 ? Outlook.Bad : Outlook.Even;
 
     /// <summary>Top line: the move to make, or what the dealer is likely to do.</summary>
     public static string Headline(Advice a) => a.Best switch
     {
+        // No move at all.
         null => "Nothing to do",
+        // The dealer is playing: "Dealer's turn...".
         _ when a.DealerPlaying => Advice.DealerPlayingHeadline,
+        // Player's turn: the move itself.
         var b when a.Turn == Side.Player => b.Move,
+        // Dealer's turn: what it will probably do.
         var b => "Dealer's best: " + Lower(b.Move),
     };
 
@@ -78,6 +85,7 @@ public static class AdviceText
     /// <summary>"Next shell: 67% live" with notes for inverter / handsaw.</summary>
     public static string ShellLine(Advice a)
     {
+        // No shells left.
         if (a.Live + a.Blank == 0) return "Gun empty";
         string line = $"Next shell: {Percent(a.ChanceLive)} live";
         if (a.CurrentInverted) line += " (inverted)";
@@ -149,6 +157,7 @@ public static class AdviceText
     /// </summary>
     public static string WaiverSlots(string? name)
     {
+        // Upper case, at most six letters, padded with spaces.
         string letters = (name ?? "").Trim().ToUpperInvariant();
         if (letters.Length > WaiverNameSlots) letters = letters[..WaiverNameSlots];
         return letters.PadRight(WaiverNameSlots);
@@ -212,10 +221,12 @@ public static class AdviceText
     /// <summary>How far the win chance moved, with its sign: "+8%", "-12%", "0%".</summary>
     public static string Change(double change)
     {
+        // The change in whole percentage points.
         int points = (int)Math.Round(change * 100, MidpointRounding.AwayFromZero);
         return points > 0 ? $"+{points}%" : $"{points}%";
     }
 
+    // Lowercases the first letter.
     private static string Lower(string s) => s.Length == 0 ? s : char.ToLower(s[0]) + s[1..];
 
     /// <summary>The hover box on the version's update mark, or null when no mark is shown.</summary>
@@ -240,6 +251,7 @@ public static class AdviceText
     /// </summary>
     public static string ExactChanceTip(double chance)
     {
+        // Only true certainties read 100.00% or 0.00%.
         double shown = chance >= 1 - Odds.Sure ? 100
             : chance <= Odds.Sure ? 0
             : Math.Clamp(Math.Round(chance * 100, 2, MidpointRounding.AwayFromZero), 0.01, 99.99);

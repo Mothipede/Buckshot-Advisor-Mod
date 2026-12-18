@@ -30,6 +30,7 @@ public static class ModUpdate
     /// <summary>The page the pop-up's button opens.</summary>
     public const string ReleasesPage = "https://github.com/alexmartheze/Buckshot-Advisor-Mod/releases/latest";
 
+    // Give up on GitHub after this long.
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(6);
 
     /// <summary>
@@ -39,7 +40,9 @@ public static class ModUpdate
     public static Version? ParseTag(string? tag)
     {
         if (string.IsNullOrWhiteSpace(tag)) return null;
+        // Drop spaces and a leading "v".
         string s = tag.Trim().TrimStart('v', 'V');
+        // Cut off "-beta" or "+build" parts.
         int cut = s.IndexOfAny(['-', '+']);
         if (cut >= 0) s = s[..cut];
         if (!Version.TryParse(s, out var v)) return null;
@@ -56,8 +59,10 @@ public static class ModUpdate
     /// </summary>
     public static ModUpdateState Compare(Version? current, Version? latest)
     {
+        // Can't compare without both versions.
         if (current == null || latest == null) return ModUpdateState.Unknown;
         var now = Normalize(current);
+        // A development build never says it's out of date.
         if (now == new Version(0, 0, 0)) return ModUpdateState.Unknown;
         return Normalize(latest) > now ? ModUpdateState.Outdated : ModUpdateState.UpToDate;
     }
@@ -90,6 +95,7 @@ public static class ModUpdate
     /// </summary>
     public static async Task<ModUpdateResult> CheckAsync(Version? current, CancellationToken cancel = default)
     {
+        // Development builds don't ask.
         if (current == null || Normalize(current) == new Version(0, 0, 0)) return new(ModUpdateState.Unknown, null);
         try
         {
@@ -98,8 +104,10 @@ public static class ModUpdate
             // GitHub refuses requests without a User-Agent.
             request.Headers.UserAgent.Add(new ProductInfoHeaderValue("BuckshotAdvisor", Normalize(current!).ToString()));
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+            // Ask GitHub; anything but a success answer means "unknown".
             using var response = await http.SendAsync(request, cancel).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) return new(ModUpdateState.Unknown, null);
+            // Read the tag out of the JSON and turn it into a version.
             var latest = ParseTag(TagFromJson(await response.Content.ReadAsStringAsync(cancel).ConfigureAwait(false)));
             return new(Compare(current, latest), latest);
         }

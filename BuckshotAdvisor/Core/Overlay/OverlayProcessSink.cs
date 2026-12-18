@@ -25,14 +25,19 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
     /// <summary>The overlay's exit code when the player pressed Ctrl+Alt+Q.</summary>
     public const int QuitByUserExitCode = 3;
 
+    // Guards everything below: updates come from several threads.
     private readonly object _gate = new();
+    // The overlay exe and the arguments it is started with.
     private readonly string _exePath;
     private readonly string _arguments;
     private readonly string? _firstArguments; // added to the very first start only (see Start)
+    // The running overlay and the pipe to its standard input.
     private Process? _process;
     private StreamWriter? _stdin;
+    // When it was last started, and how many times.
     private DateTime _startedAt;
     private int _starts;
+    // Shutting down / quit with Ctrl+Alt+Q / QuitByUser already raised.
     private bool _disposed, _quitByUser, _quitReported;
     // What a reopened overlay needs to show the same as before: the advice or status, then the
     // explanations or match stats that go with it.
@@ -92,12 +97,15 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
     // Caller holds _gate.
     private void Launch()
     {
+        // Forget the old process before starting a new one.
         _stdin = null;
         _process?.Dispose();
         _process = null;
         _startedAt = DateTime.UtcNow;
+        // The overlay is a Windows Forms app.
         if (!OperatingSystem.IsWindows()) { Problem = "the overlay only runs on Windows"; return; }
         if (!File.Exists(_exePath)) { Problem = $"overlay not found at {_exePath}"; return; }
+        // Start it with its input and output redirected to us.
         var process = new Process
         {
             StartInfo = new ProcessStartInfo(_exePath, _starts == 0 && _firstArguments != null ? $"{_arguments} {_firstArguments}" : _arguments)
@@ -110,15 +118,18 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
             },
             EnableRaisingEvents = true,
         };
+        // Notice when it exits (crash, kill or Ctrl+Alt+Q).
         process.Exited += (_, _) => OnExited(process);
         _process = process; // before Start, so even a very quick exit is recognised as ours
         try
         {
             process.Start();
             _starts++;
+            // Lines we write go straight through.
             _stdin = process.StandardInput;
             _stdin.AutoFlush = true;
             Problem = null;
+            // Listen for the cheat and blind switches in the background.
             var stdout = process.StandardOutput;
             Task.Run(() => ReadSwitches(stdout));
         }
@@ -136,9 +147,11 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
     /// </summary>
     private void ReadSwitches(StreamReader stdout)
     {
+        // A new overlay starts with blind mode off.
         BlindSwitched?.Invoke(false);
         try
         {
+            // One message per line.
             while (stdout.ReadLine() is { } line)
                 switch (OverlayMessage.TryParse(line))
                 {
@@ -157,9 +170,12 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
         bool report;
         lock (_gate)
         {
+            // Ignore exits after Dispose and of old processes.
             if (_disposed || process != _process) return;
+            // Exit code 3 means the player pressed Ctrl+Alt+Q.
             try { if (process.ExitCode == QuitByUserExitCode) _quitByUser = true; }
             catch (InvalidOperationException) { return; }
+            // Raise QuitByUser only once.
             report = _quitByUser && !_quitReported;
             _quitReported |= report;
         }
@@ -169,6 +185,7 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
     // Caller holds _gate. Notices a Ctrl+Alt+Q exit even before the Exited event has run.
     private bool IsRunning()
     {
+        // Never started, or the pipe broke.
         if (_stdin == null || _process == null) return false;
         if (!_process.HasExited) return true;
         if (_process.ExitCode == QuitByUserExitCode) _quitByUser = true;
@@ -185,6 +202,7 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
         return Path.Combine(AppFolder.DevOverlayFolder(here) ?? here, ExeName);
     }
 
+    // Each update becomes one JSON line for the overlay.
     public void ShowAdvice(Advice advice) => Send(OverlayMessage.ForAdvice(advice));
     public void ShowStatus(string message) => Send(OverlayMessage.ForStatus(message));
     public void ShowExplanations(IReadOnlyList<MoveExplanation> explanations) => Send(OverlayMessage.ForExplanations(explanations));
@@ -192,12 +210,14 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
 
     public void ShowCheat(bool on)
     {
+        // Remember the cheat state for an overlay that restarts.
         lock (_gate) _cheat = on;
         Send(OverlayMessage.ForCheat(on));
     }
 
     public void SetVolume(double volume)
     {
+        // Remember the volume for an overlay that restarts.
         lock (_gate) _volume = volume;
         Send(OverlayMessage.ForVolume(volume));
     }
@@ -220,17 +240,21 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
         lock (_gate)
         {
             if (_disposed) return;
+            // The line to send (null when only checking the window is up).
             string? line = m?.ToLine();
+            // The overlay isn't running: start it again (not if the player quit, or it just started).
             if (!IsRunning())
             {
                 if (_quitByUser || DateTime.UtcNow - _startedAt < RestartAfter) return;
                 Launch();
                 if (_stdin == null) return;
+                // Catch the new window up on what it showed before.
                 if (_cheat) Write(OverlayMessage.ForCheat(true).ToLine());
                 if (_volume > 0) Write(OverlayMessage.ForVolume(_volume).ToLine());
                 if (_lastMain != null) Write(_lastMain);
                 if (_lastExplain != null) Write(_lastExplain);
             }
+            // Remember the newest advice/status and its explanation, then send it.
             if (m == null || line == null) return;
             if (m.Type is OverlayMessage.ExplainType or OverlayMessage.StatsType) _lastExplain = line; // each comes after its main one
             else if (m.Type is OverlayMessage.AdviceType or OverlayMessage.StatusType) { _lastMain = line; _lastExplain = null; }
@@ -254,6 +278,7 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
         Process? process;
         lock (_gate)
         {
+            // Ask the overlay to close, then drop the pipe.
             _disposed = true;
             if (_stdin != null)
             {
@@ -266,6 +291,7 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
         // Outside the lock: the Exited handler takes it too.
         if (process != null)
         {
+            // Give it a second to close on its own, then kill it.
             try { if (!process.WaitForExit(1000)) process.Kill(); } catch { /* already gone */ }
             process.Dispose();
         }

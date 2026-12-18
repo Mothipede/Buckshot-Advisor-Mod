@@ -28,8 +28,11 @@ public sealed record MatchStats(IReadOnlyList<MoveStat> Moves)
         var points = new List<(int, double)>();
         for (int i = 0; i < Moves.Count; i++)
         {
+            // Where this move started.
             points.Add((i, Moves[i].Before));
+            // Does the next move start exactly where this one ended?
             bool joins = i + 1 < Moves.Count && Math.Abs(Moves[i + 1].Before - Moves[i].After) < 1e-9;
+            // If not, add the end point too.
             if (!joins) points.Add((i + 1, Moves[i].After));
         }
         return points;

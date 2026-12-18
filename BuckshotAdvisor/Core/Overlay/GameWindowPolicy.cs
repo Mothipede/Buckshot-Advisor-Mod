@@ -35,12 +35,17 @@ public static class GameWindowPolicy
     /// <summary>True to show, false to hide, null to leave it as it is (no foreground window for a moment).</summary>
     public static bool? ShouldShow(GameWindowSnapshot s)
     {
+        // No game window yet: keep the overlay visible.
         if (!s.GamePresent) return true;
+        // Game minimized or on another desktop: hide.
         if (s.GameHidden) return false;
         return s.Foreground switch
         {
+            // Show when the game or the overlay itself is in front.
             ForegroundKind.Game or ForegroundKind.Overlay => true,
+            // Nothing in front for a moment: don't change anything.
             ForegroundKind.None => null,
+            // Another app or the desktop: hide.
             _ => false,
         };
     }

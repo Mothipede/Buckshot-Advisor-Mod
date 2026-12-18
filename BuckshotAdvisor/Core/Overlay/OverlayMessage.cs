@@ -29,11 +29,15 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// </summary>
 public sealed record OverlayMessage
 {
+    // Which kind of message this is (one of the *Type names below).
     public string Type { get; init; } = "";
+    // With an advice message: the advice to show.
     public Advice? Advice { get; init; }
+    // With a status message: the line to show.
     public string? Status { get; init; }
     /// <summary>With a status: the name typed on the waiver so far, drawn in its slots under it.</summary>
     public string? Name { get; init; }
+    // With an explain message: why each move gets its number.
     public IReadOnlyList<MoveExplanation>? Explanations { get; init; }
     /// <summary>With a cheat message: whether cheat mode is on.</summary>
     public bool? On { get; init; }
@@ -44,8 +48,10 @@ public sealed record OverlayMessage
     /// <summary>With a stats message: the moves of the match just ended.</summary>
     public MatchStats? Stats { get; init; }
 
+    // The "type" values used on the wire.
     public const string AdviceType = "advice", StatusType = "status", QuitType = "quit", ExplainType = "explain", CheatType = "cheat", VolumeType = "volume", CueType = "cue", GameUpdatedType = "gameUpdated", StatsType = "stats", BlindType = "blind";
 
+    // Shortcuts that build each kind of message.
     public static OverlayMessage ForAdvice(Advice a) => new() { Type = AdviceType, Advice = a };
     public static OverlayMessage ForStatus(string s, string? name = null) => new() { Type = StatusType, Status = s, Name = name };
     public static OverlayMessage ForExplanations(IReadOnlyList<MoveExplanation> e) => new() { Type = ExplainType, Explanations = e };
@@ -57,6 +63,7 @@ public sealed record OverlayMessage
     public static OverlayMessage GameUpdated() => new() { Type = GameUpdatedType };
     public static OverlayMessage ForStats(MatchStats stats) => new() { Type = StatsType, Stats = stats };
 
+    // JSON settings shared by both processes.
     public static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -75,6 +82,7 @@ public sealed record OverlayMessage
     /// <summary>Parses one line; returns null for blank or malformed lines instead of throwing.</summary>
     public static OverlayMessage? TryParse(string? line)
     {
+        // Blank line: nothing to read.
         if (string.IsNullOrWhiteSpace(line)) return null;
         try { return JsonSerializer.Deserialize<OverlayMessage>(line, Options); }
         catch (JsonException) { return null; }

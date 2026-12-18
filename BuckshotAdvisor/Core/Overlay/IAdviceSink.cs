@@ -8,6 +8,7 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// </summary>
 public interface IAdviceSink
 {
+    // Shows a new piece of advice (a solved position).
     void ShowAdvice(Advice advice);
 
     /// <summary>Replaces the advice with a one-line message, e.g. "Waiting for the game...".</summary>
@@ -57,6 +58,7 @@ public interface IAdviceSink
 /// <summary>Sends to several sinks at once, e.g. the console and the overlay.</summary>
 public sealed class MultiAdviceSink(params IAdviceSink[] sinks) : IAdviceSink
 {
+    // Each method just passes the call on to every sink.
     public void ShowAdvice(Advice advice) { foreach (var s in sinks) s.ShowAdvice(advice); }
     public void ShowStatus(string message) { foreach (var s in sinks) s.ShowStatus(message); }
     public void ShowExplanations(IReadOnlyList<MoveExplanation> e) { foreach (var s in sinks) s.ShowExplanations(e); }
@@ -74,6 +76,7 @@ public sealed class MultiAdviceSink(params IAdviceSink[] sinks) : IAdviceSink
 /// </summary>
 public interface ICheatSwitch
 {
+    // Raised with true when cheat mode is switched on, false when off.
     event Action<bool>? CheatSwitched;
 
     /// <summary>The player turned blind mode (the overlay's eye button) on or off; false again when the overlay restarts.</summary>

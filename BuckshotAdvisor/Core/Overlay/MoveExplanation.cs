@@ -15,7 +15,9 @@ public sealed record MoveExplanation(string Move, string WinPercent, IReadOnlyLi
     public static IReadOnlyList<MoveExplanation> From(IEnumerable<Explanation> explanations, Side turn,
         IReadOnlyDictionary<Move, string>? labels = null) =>
         explanations.Select(e => new MoveExplanation(
+                // Use the panel's own wording when there is one, else the standard description.
                 labels != null && labels.TryGetValue(e.Move, out var label) ? label : Recommender.Describe(e.Move, turn),
                 AdviceText.Percent(e.WinChance), e.Lines))
+            // Drop duplicates that read the same.
             .DistinctBy(e => e.Move).ToArray();
 }

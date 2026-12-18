@@ -52,6 +52,7 @@ public enum SoundCue
 /// </summary>
 public static class Sounds
 {
+    // Each cue and its WAV file names (built into the app); a cue with two picks one at random.
     private static readonly Dictionary<SoundCue, string[]> Files = new()
     {
         [SoundCue.ScrewTurn] = ["screw-turn-1", "screw-turn-2"],
@@ -69,6 +70,7 @@ public static class Sounds
         [SoundCue.HoverTick] = ["hover-tick"],
     };
 
+    // WAV files read so far, by name, so each is loaded once.
     private static readonly Dictionary<string, byte[]> Loaded = [];
 
     /// <summary>How many takes a cue has; one is picked at random each time it plays.</summary>
@@ -77,10 +79,13 @@ public static class Sounds
     /// <summary>A take of the cue as it is built in (its own level, full game volume).</summary>
     public static byte[] Original(SoundCue cue, int variant)
     {
+        // Name of the take we want.
         string name = Files[cue][variant];
         lock (Loaded)
         {
+            // Already loaded: reuse it.
             if (Loaded.TryGetValue(name, out var wav)) return wav;
+            // Read it out of the app's embedded resources.
             using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"sounds/{name}.wav")
                 ?? throw new InvalidOperationException($"Sound {name} is missing from the build.");
             using var ms = new MemoryStream();
@@ -96,8 +101,10 @@ public static class Sounds
     public static short[] Samples(SoundCue cue, int variant, double volume)
     {
         var wav = Original(cue, variant);
+        // Find where the samples are in the file.
         var (data, bytes) = DataChunk(wav);
         volume = Math.Clamp(volume, 0, 1);
+        // Each sample is 2 bytes (16-bit), scaled by the volume.
         var samples = new short[bytes / 2];
         for (int i = 0; i < samples.Length; i++)
             samples[i] = (short)Math.Round((short)(wav[data + 2 * i] | wav[data + 2 * i + 1] << 8) * volume);
@@ -110,10 +117,13 @@ public static class Sounds
     /// </summary>
     public static short[] Mix(short[] playing, int playedSoFar, short[] next)
     {
+        // How much of the playing sound is still to come.
         int rest = Math.Max(0, playing.Length - Math.Max(0, playedSoFar));
+        // Long enough for whichever ends last.
         var mixed = new short[Math.Max(rest, next.Length)];
         for (int i = 0; i < mixed.Length; i++)
         {
+            // Add the two together, then clip to the 16-bit range.
             int sum = (i < rest ? playing[playedSoFar + i] : 0) + (i < next.Length ? next[i] : 0);
             mixed[i] = (short)Math.Clamp(sum, short.MinValue, short.MaxValue);
         }
@@ -123,9 +133,11 @@ public static class Sounds
     /// <summary>Samples as a WAV file, for Windows' PlaySound.</summary>
     public static byte[] ToWav(short[] samples)
     {
+        // Size of the sample data in bytes.
         using var ms = new MemoryStream(44 + samples.Length * 2);
         using var w = new BinaryWriter(ms);
         int data = samples.Length * 2;
+        // Standard 44-byte WAV header: RIFF, fmt (PCM, mono, 16-bit) and data chunks.
         w.Write("RIFF"u8); w.Write(36 + data); w.Write("WAVE"u8);
         w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1);
         w.Write(SampleRate); w.Write(SampleRate * 2); w.Write((short)2); w.Write((short)16);
@@ -138,11 +150,14 @@ public static class Sounds
     /// <summary>Where the samples start (just after the "data" chunk's header), and how many bytes they take.</summary>
     private static (int Start, int Bytes) DataChunk(byte[] wav)
     {
+        // WAV chunks start after the 12-byte RIFF header.
         int at = 12;
         while (at + 8 <= wav.Length)
         {
+            // Each chunk: 4-byte name, 4-byte size, then the data.
             int size = BitConverter.ToInt32(wav, at + 4);
             if (wav[at] == 'd' && wav[at + 1] == 'a' && wav[at + 2] == 't' && wav[at + 3] == 'a') return (at + 8, Math.Min(size, wav.Length - at - 8));
+            // Skip to the next chunk (sizes are padded to an even number).
             at += 8 + size + (size & 1);
         }
         throw new InvalidDataException("No data chunk in the sound.");

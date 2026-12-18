@@ -31,6 +31,7 @@ public sealed record AdviceCard
     /// <summary>One entry per shell left, chambered first.</summary>
     public IReadOnlyList<ShellKnowledge> Shells { get; init; } = [];
 
+    // Health of each side and the round's max.
     public int PlayerHp { get; init; }
     public int DealerHp { get; init; }
     public int MaxHp { get; init; }
@@ -48,8 +49,10 @@ public sealed record AdviceCard
     public IReadOnlyList<AdviceAlternative> Alternatives { get; init; } = [];
     public string AlternativesHeading { get; init; } = "";
 
+    // Builds the card from the advice, using AdviceText for all the wording.
     public static AdviceCard From(Advice a)
     {
+        // The top-ranked move, or null when there is none.
         var best = a.Best;
         return new AdviceCard
         {
@@ -70,6 +73,7 @@ public sealed record AdviceCard
             PlayerWireCut = a.PlayerWireCut,
             DealerWireCut = a.DealerWireCut,
             HeadlineLabel = a.DealerPlaying ? "" : a.Turn == Side.Dealer ? "Dealer's turn" : "Best move",
+            // The next two moves become the "instead" rows.
             Alternatives = a.Options.Skip(1).Take(2)
                 .Select(o => new AdviceAlternative(o.Move, AdviceText.Percent(o.WinChance))).ToArray(),
             AlternativesHeading = a.Turn == Side.Dealer ? "If the dealer does this instead" : "If you do this instead",

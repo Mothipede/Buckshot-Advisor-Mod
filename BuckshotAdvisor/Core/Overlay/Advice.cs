@@ -19,6 +19,7 @@ public sealed record Advice
 
     /// <summary>Chance the chambered shell is live, from what you can see.</summary>
     public double ChanceLive { get; init; }
+    // Live and blank shells still in the gun.
     public int Live { get; init; }
     public int Blank { get; init; }
     /// <summary>
@@ -27,9 +28,11 @@ public sealed record Advice
     /// The chambered shell is shown as it will fire, after any inverter.
     /// </summary>
     public IReadOnlyList<ShellKnowledge> Shells { get; init; } = [];
+    // Whether an inverter flipped the chambered shell unseen, and whether a saw is primed.
     public bool CurrentInverted { get; init; }
     public bool SawActive { get; init; }
 
+    // Health of each side and the round's max.
     public int PlayerHp { get; init; }
     public int DealerHp { get; init; }
     public int MaxHp { get; init; }
@@ -50,11 +53,13 @@ public sealed record Advice
     /// <summary>The headline while the dealer plays; the dots hop on the overlay.</summary>
     public const string DealerPlayingHeadline = "Dealer's turn...";
 
+    // How many moves the card lists (the best one plus two alternatives).
     public const int MaxOptions = 3;
 
     /// <summary>The advice for a known blank where who you shoot makes no difference.</summary>
     public const string EitherShot = "Shoot yourself / the dealer";
 
+    // The top move, or null when there is none.
     [JsonIgnore] public AdviceOption? Best => Options.Count > 0 ? Options[0] : null;
 
     /// <summary>
@@ -69,9 +74,12 @@ public sealed record Advice
     /// </summary>
     private static bool IsEitherShot(GameState s, IReadOnlyList<MoveValue> ranked, Move m)
     {
+        // Only a plain shot by the player on a known blank counts.
         if (s.Turn != Side.Player || s.ChanceCurrentLive() != 0
             || m is not { Kind: MoveKind.ShootSelf or MoveKind.ShootOpponent, WithSaw: false, WithCuffs: false, WithSmoke: false }) return false;
+        // The last shell: nobody moves after it, so the target doesn't matter.
         if (s.Remaining == 1) return true;
+        // Win chance of a plain shot of this kind, or null if it isn't in the list.
         double? Plain(MoveKind k) => ranked.Where(v => v.Move == new Move(k)).Select(v => (double?)v.WinChance).FirstOrDefault();
         return Plain(MoveKind.ShootSelf) is double self && Plain(MoveKind.ShootOpponent) is double dealer && Math.Abs(self - dealer) < 1e-9;
     }
@@ -79,8 +87,10 @@ public sealed record Advice
     /// <summary>Builds the overlay's view of a solved position, in the order <see cref="Recommender"/> advises.</summary>
     public static Advice From(GameState state, IReadOnlyList<MoveValue> moves, int depth, bool exact)
     {
+        // Order the moves the way the player should see them.
         state.Normalize();
         var ranked = Recommender.Rank(state, moves);
+        // Word each shown move once, so the panel and its reasons match.
         var labels = new Dictionary<Move, string>();
         foreach (var m in ranked.Take(MaxOptions))
             labels[m.Move] = IsEitherShot(state, ranked, m.Move) ? EitherShot
@@ -110,17 +120,21 @@ public sealed record Advice
     /// <summary>What each shell is as far as you can tell. See <see cref="Shells"/>.</summary>
     public static ShellKnowledge[] ShellsAsShown(GameState state)
     {
+        // Start from what the player has seen.
         var shells = state.Known.ToArray();
+        // How many shells are unknown, and how many of those are live.
         int unknown = shells.Count(k => k == ShellKnowledge.Unknown);
         int unknownLive = state.Live - state.KnownLiveCount();
         // Counts are of the shells' original types, so this holds for an inverted chambered shell too;
         // that one is fixed up just below.
+        // All unknown shells are the same type: fill them in.
         if (unknown > 0 && (unknownLive == 0 || unknownLive == unknown))
         {
             var all = unknownLive == 0 ? ShellKnowledge.Blank : ShellKnowledge.Live;
             for (int i = 0; i < shells.Length; i++)
                 if (shells[i] == ShellKnowledge.Unknown) shells[i] = all;
         }
+        // The chambered shell, as it will fire (after any inverter).
         if (shells.Length > 0 && state.Known[0] == ShellKnowledge.Unknown)
         {
             double p = state.ChanceCurrentLive();
@@ -165,6 +179,7 @@ public sealed record Advice
     public static Advice Solve(GameState state, int timeBudgetMs = 1500)
     {
         var solver = new Solver();
+        // Search the position, then word the result.
         var moves = solver.Analyze(state, timeBudgetMs) ?? [];
         return From(state, moves, solver);
     }
