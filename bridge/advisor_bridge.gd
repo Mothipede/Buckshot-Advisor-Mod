@@ -45,7 +45,7 @@ const QUICK_RETRY_FOR := 30.0   # seconds after the game starts; after that (or 
 # A connect to a closed port on this PC can hang for about 2 s on Windows before it is refused. While
 # retrying quickly, an attempt still pending after this long is dropped and a fresh one made.
 const QUICK_CONNECT_WAIT := 0.5
-const PROTOCOL_VERSION := 10    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table
+const PROTOCOL_VERSION := 11    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table; 11: "usedThisTurn" and "achieved" on turn
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -175,6 +175,9 @@ var _phase_round := 0         # the round (1-3) sent with it, or 0
 # Seconds until the next phase check.
 var _phase_in := 0.0
 var _phase_sent := ""         # the last phase line queued, to re-send it when what it carries changes
+# What Steam answered for each achievement id, for as long as the game runs: one the player has is
+# never asked about again (see _achieved).
+var _steam_answers := {}
 var _intro: Node              # IntroManager: the restroom and the two doors
 # The player has seen the backroom door in the intro.
 var _saw_backroom_door := false
@@ -235,7 +238,7 @@ func _update_connection(delta: float) -> void:
 			for line in _since_load:
 				_queue(line)
 			if _phase != "":
-				_phase_sent = _phase_line()
+				_phase_sent = _phase_line(true)
 				_queue(_phase_sent)  # after the replay, so the walkthrough has the last word
 			if not _missing.is_empty():
 				_queue(_compat_line())  # every connection: the advisor may have started after the game
@@ -796,7 +799,18 @@ func _watch_turn() -> void:
 	var visible: bool = is_instance_valid(desk) and desk is CanvasItem and desk.is_visible_in_tree()
 	# A turn starts when the button appears.
 	if visible and not _desk_visible:
-		_send({"type": "turn", "side": "Player"})
+		var turn := {"type": "turn", "side": "Player"}
+		# How many items the game counts as used this turn (it starts over at 0 with a new turn),
+		# for the achievements earned with the shotgun. Left out if the game has no such list.
+		var used = _rm.get("playerCurrentTurnItemArray")
+		if used is Array:
+			turn["usedThisTurn"] = used.size()
+		# What Steam says now about the achievements earned with the shotgun, so this turn's advice
+		# has them (the phase line may come later, and a shot may have just earned one).
+		var achieved := _achieved(_turn_achievements(), true)
+		if not achieved.is_empty():
+			turn["achieved"] = achieved
+		_send(turn)
 	_desk_visible = visible
 	if visible:
 		_desk_since_load = true
@@ -1111,16 +1125,18 @@ func _set_phase(phase: String, number: int = 0) -> void:
 	_phase = phase
 	_phase_round = number
 	if phase != "" and _was_connected:
-		_phase_sent = _phase_line()
+		_phase_sent = _phase_line(true)
 		_queue(_phase_sent)  # not part of the load replay: on reconnect only the latest is sent
 
 
 # While the phase stays, what its line carries can still change: an achievement unlocks right there
-# (a minute in the club, GOD entered on the waiver). Then the line is sent again.
+# (a minute in the club, GOD entered on the waiver). Then the line is sent again. Steam is asked
+# again only about those still missing on the phases in ASK_AGAIN_ON, and about any it hasn't
+# answered for yet; everywhere else a new phase or turn is when it is asked again.
 func _watch_phase_line() -> void:
 	if _phase == "" or not _was_connected or not ACHIEVEMENTS.has(_phase):
 		return
-	var line := _phase_line()
+	var line := _phase_line(_phase in ASK_AGAIN_ON)
 	if line != _phase_sent:
 		_phase_sent = line
 		_queue(line)
@@ -1130,13 +1146,14 @@ func _watch_phase_line() -> void:
 # The phases in ACHIEVEMENTS also carry which of their achievements the player has ("achieved").
 # DoubleOrNothing also carries what cashing out now would pay and whether it has been doubled yet
 # (see _cash_out_fields).
-func _phase_line() -> String:
+func _phase_line(ask_again := false) -> String:
 	var message := {"type": "phase", "phase": _phase}
 	if _phase_round > 0:
 		message["round"] = _phase_round
 	if _phase == "DoubleOrNothing":
 		message.merge(_cash_out_fields())
-	var achieved := _achieved(ACHIEVEMENTS.get(_phase, []))
+	var ids: Array = _turn_achievements() if _phase == "Table" else ACHIEVEMENTS.get(_phase, [])
+	var achieved := _achieved(ids, ask_again)
 	if not achieved.is_empty():
 		message["achieved"] = achieved
 	return JSON.stringify(message)
@@ -1168,20 +1185,69 @@ const ACHIEVEMENTS := {
 	"DoubleOrNothing": ["ach1", "ach5", "ach6", "ach7", "ach10"],
 	"Table": ["ach2", "ach8", "ach12", "ach13", "ach15"],
 }
+# The phases whose achievement can unlock while the phase stays on screen (see _watch_phase_line).
+const ASK_AGAIN_ON := ["Hallway", "Waiver"]
+
+# The table's achievements the advisor could hint at on this turn, by what is on the table (a superset
+# of Achievements.TurnNote's conditions): Steam isn't asked about the rest.
+func _turn_achievements() -> Array:
+	var ids := []
+	var endless: bool = _rm.get("endless") == true
+	# Bronze Gates: the last round of a normal match.
+	if _batch_index() == LAST_ROUND and not endless:
+		ids.append("ach2")
+	# Coin Flip: as many live shells left as blank.
+	var sequence = _sequence()
+	if sequence is Array and not sequence.is_empty():
+		var live := 0
+		for shell in sequence:
+			if str(shell).to_lower() == "live":
+				live += 1
+		if live * 2 == sequence.size():
+			ids.append("ach8")
+	# The kinds of item the player holds or has used this turn. A used item the bridge can't name
+	# could be any of them: then ask about all of them.
+	var kinds := {}
+	for item in _inventory.get("Player", {}):
+		kinds[item] = true
+	var used = _rm.get("playerCurrentTurnItemArray")
+	var unsure := not (used is Array)
+	if used is Array:
+		for entry in used:
+			var item = ITEM_NAMES.get(str(entry).to_lower())
+			if item == null:
+				unsure = true
+			else:
+				kinds[item] = true
+	# Why? and Going Out With Style!: the magnifying glass or the handsaw. Full House: 7 kinds or more.
+	if unsure or kinds.has("MagnifyingGlass"):
+		ids.append("ach13")
+	if unsure or kinds.has("Handsaw"):
+		ids.append("ach15")
+	if unsure or kinds.size() >= 7:
+		ids.append("ach12")
+	return ids
+
 
 # {"ach3": false, ...}: only the ones Steam answered for. The game's GodotSteam singleton has
-# getAchievement, a read the game itself never makes. Without Steam (or not signed in) its "ret" is
-# false: left out.
-func _achieved(ids: Array) -> Dictionary:
+# getAchievement, a read the game itself never makes. Without Steam (or not signed in, or before it
+# has the player's stats) its "ret" is false: left out, and asked again next time.
+# An answer is remembered: one the player has is never asked again, one they lack only when
+# ask_again (they may have just earned it).
+func _achieved(ids: Array, ask_again := false) -> Dictionary:
 	var achieved := {}
-	if ids.is_empty() or not Engine.has_singleton("Steam"):
-		return achieved
-	var steam = Engine.get_singleton("Steam")
-	if not is_instance_valid(steam) or not steam.has_method("getAchievement"):
-		return achieved
+	var steam = Engine.get_singleton("Steam") if Engine.has_singleton("Steam") else null
 	for id in ids:
+		var known = _steam_answers.get(id)
+		if known == true or (known == false and not ask_again) or steam == null:
+			if known != null:
+				achieved[id] = known
+			continue
+		if not is_instance_valid(steam) or not steam.has_method("getAchievement"):
+			continue
 		var result = steam.getAchievement(id)
 		if result is Dictionary and result.get("ret") == true and result.get("achieved") is bool:
+			_steam_answers[id] = result["achieved"]
 			achieved[id] = result["achieved"]
 	return achieved
 

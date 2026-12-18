@@ -122,6 +122,7 @@ internal static class Program
     /// </summary>
     private static readonly Action<OverlayForm>[] NotesDemos =
     [
+        // The door and the pills, with and without answers.
         Note(new PhaseMessage("Door", Achieved: Answers((Achievements.HighRollers, false)))),
         Note(new PhaseMessage("Door")),
         Note(new PhaseMessage("Pills", Achieved: Answers((Achievements.ChasingLosses, false), (Achievements.HighRollers, true)))),
@@ -132,6 +133,7 @@ internal static class Program
         Note(new PhaseMessage("Waiver", Achieved: Answers((Achievements.NameTaken, false))), "MO"),
         Note(new PhaseMessage("Waiver"), "MO"),
         // Double or nothing: each on its own, then 70K with Nope! or 140K, then with 1000K too; each lacking, then unanswered.
+        // Cashing out at each amount.
         CashOut(70_000, false, Answers((Achievements.Cash70K, false), (Achievements.Nope, true))),
         CashOut(70_000, false, Answers((Achievements.Nope, true))),
         CashOut(70_000, false, Answers((Achievements.Cash70K, true), (Achievements.Nope, false))),
@@ -147,12 +149,14 @@ internal static class Program
         CashOut(1_120_000, true, Answers((Achievements.Cash70K, false), (Achievements.Doubled140K, false), (Achievements.Million1000K, false))),
         CashOut(1_120_000, true, null),
         // Know When To Quit: at the run's start, after round 1, after round 2; lacking, then unanswered.
+        // The between-round statuses.
         Status(LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(false)),
         Status(LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(null)),
         Status(LiveMode.PhaseStatus("RoundWon", 1)!, Achievements.KnowWhenToQuitNote(false, 1)),
         Status(LiveMode.PhaseStatus("RoundWon", 1)!, Achievements.KnowWhenToQuitNote(null, 1)),
         Status(LiveMode.PhaseStatus("RoundWon", 2)!, Achievements.KnowWhenToQuitNote(false, 2)),
         Status(LiveMode.PhaseStatus("RoundWon", 2)!, Achievements.KnowWhenToQuitNote(null, 2)),
+        // The player's turns: each hint, then with no answers.
         Turn(Table(3, 2, lastRound: true), [], Lacks(Achievements.BronzeGates)),
         Turn(Table(3, 2, lastRound: true), [], Unknown),
         Turn(Table(2, 2), [], Lacks(Achievements.CoinFlip)),

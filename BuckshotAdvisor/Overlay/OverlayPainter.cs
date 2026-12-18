@@ -643,7 +643,9 @@ internal static class OverlayPainter
     /// </summary>
     private static IEnumerable<Row> NoteRows(IReadOnlyList<string> notes, Fonts fonts, OverlayTheme t, float scale, float inner)
     {
+        // No notes: nothing at all, not even the gap.
         if (notes.Count == 0) yield break;
+        // A little room above them, then each sentence, the tag last.
         yield return Spacer(6 * scale);
         for (int i = 0; i < notes.Count; i++)
         {
@@ -685,6 +687,7 @@ internal static class OverlayPainter
     private static Row HintRow(string text, Font font, Color color, float scale, float inner, bool first)
     {
         var (indent, left) = NoteColumns(font, scale);
+        // Wrap the sentence in the column right of the dash.
         var lines = WrapLines(text, font, inner - left - 12 * scale); // room to spare: small text can draw wider than it measures
         float line = font.GetHeight(96f);
         return new(line * lines.Count, (g, r) =>
@@ -692,8 +695,10 @@ internal static class OverlayPainter
             using var brush = new SolidBrush(color);
             var (w, dash, length, down) = NoteMarks(r, indent, scale);
             int mid = (int)MathF.Round(r.Y + (line - w) / 2), top = first ? mid : (int)MathF.Round(r.Y);
+            // The dash, then the arrow's line past it.
             g.FillRectangle(brush, dash, mid, length, w);
             g.FillRectangle(brush, down, top, w, (int)MathF.Round(r.Y + r.Height) - top); // on down to the arrow
+            // Each wrapped line under the last.
             for (int i = 0; i < lines.Count; i++)
                 g.DrawString(lines[i], font, brush, new RectangleF(r.X + left, r.Y + i * line, r.Width - left, line), OneLine);
         });
@@ -883,6 +888,7 @@ internal static class OverlayPainter
     private static Row UnderlinedRow(string text, Font font, Color color, OverlayTheme t, float scale)
     {
         float h = font.GetHeight(96f), gap = 3 * scale;
+        // The dotted line runs as far as the text does.
         float width = MeasureWidth(text, font);
         return new(h + gap, (g, r) =>
         {

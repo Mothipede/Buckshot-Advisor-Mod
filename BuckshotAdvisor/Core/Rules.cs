@@ -83,19 +83,6 @@ public static class Rules
     // ----- shells -----
 
     /// <summary>
-    /// Splits on the chambered shell's real type. In each result Known[0] is set and
-    /// Live/Blank count real (post-inverter) types. The results are independent copies.
-    /// </summary>
-    public static List<(double P, GameState S)> RevealCurrent(GameState s)
-    {
-        // pop: false means the shell stays chambered, it's only revealed.
-        var list = Resolve(s, pop: false);
-        // Give each outcome its own copy so callers can change it freely.
-        for (int i = 0; i < list.Count; i++) list[i] = (list[i].P, list[i].S.Clone());
-        return list;
-    }
-
-    /// <summary>
     /// Splits on the chambered shell's real type, live first. Each outcome is a shallow copy of
     /// <paramref name="s"/> with its own Known (see <see cref="Child"/>); s is not changed.
     /// </summary>

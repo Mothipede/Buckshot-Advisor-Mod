@@ -74,6 +74,7 @@ public class AchievementsTests
             Achieved: Has70K((Achievements.Doubled140K, true), (Achievements.Million1000K, false)))));
     }
 
+    // Any cash-out earns "70K", listed first with whatever else it unlocks.
     [Fact]
     public void EveryCashOutIs70KAlongsideTheOthers()
     {
@@ -96,6 +97,7 @@ public class AchievementsTests
             Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true)));
     }
 
+    // Ones Steam says are missing and ones it didn't answer for share one sentence, with "if you don't have them".
     [Fact]
     public void ThoseItLacksAndThoseItCantTellShareOneSentence() =>
         Assert.Equal("Cash out now for \"70K\" and \"140K\", if you don't have them.\n(Steam achievements)",
@@ -121,6 +123,7 @@ public class AchievementsTests
     public void OtherPhasesHaveNoNote() =>
         Assert.Null(Achievements.Note(new PhaseMessage("Seat")));
 
+    // In the restroom the pills and the leaderboard each get a line, under one tag.
     [Fact]
     public void ThePillsAndTheLeaderboardShareTheRestroom()
     {
@@ -134,6 +137,7 @@ public class AchievementsTests
 
     // --- the player's turn ---
 
+    // A player's turn with these counts and items, both sides on 3 HP.
     private static GameState Turn(int live, int blank, params Item[] holding)
     {
         var state = new GameState { Live = live, Blank = blank, PlayerHp = 3, DealerHp = 3, MaxHp = 4 };
@@ -142,14 +146,18 @@ public class AchievementsTests
         return state;
     }
 
+    // Steam says the player has none of them.
     private static Achievements.Answers None => _ => false;
+    // The turn's hint, with these items used this turn.
     private static string? TurnNote(GameState state, params Item[] used) =>
         Achievements.TurnNote(state, used.ToHashSet(), None);
 
+    // An ordinary turn has no hint.
     [Fact]
     public void NothingToPointOutOnAPlainTurn() =>
         Assert.Null(TurnNote(Turn(2, 1)));
 
+    // "Bronze Gates" all through the last round of a normal match, never in double or nothing.
     [Fact]
     public void BronzeGatesForTheWholeLastRoundOfANormalMatch()
     {
@@ -160,6 +168,7 @@ public class AchievementsTests
         Assert.Null(TurnNote(last));
     }
 
+    // "Coin Flip" with as many live as blank, unless the glass or phone was used this turn.
     [Fact]
     public void CoinFlipWhenTheCountsAreEvenAndNothingWasPeekedAt()
     {
@@ -170,6 +179,7 @@ public class AchievementsTests
         Assert.Null(TurnNote(Turn(0, 0)));
     }
 
+    // "Why?" and "Going Out With Style!" while holding the glass or saw, or after using it this turn.
     [Fact]
     public void WhyAndStyleWhileHoldingTheItemOrAfterUsingIt()
     {
@@ -188,6 +198,7 @@ public class AchievementsTests
         Assert.Null(TurnNote(blank, Item.MagnifyingGlass)); // seen it's a blank: nothing to do for either now
     }
 
+    // "Full House" once the player is two kinds of item short or closer, counting used and held.
     [Fact]
     public void FullHouseTwoKindsShortOrCloser()
     {
@@ -201,6 +212,7 @@ public class AchievementsTests
         Assert.Contains("Use all 9 kinds of item this turn for \"Full House\".", TurnNote(all, Item.MagnifyingGlass, Item.Handsaw));
     }
 
+    // Several hints share one tag line, and ones the player has are left out.
     [Fact]
     public void SeveralShareOneTagAndTheOnesTheyHaveDrop()
     {
