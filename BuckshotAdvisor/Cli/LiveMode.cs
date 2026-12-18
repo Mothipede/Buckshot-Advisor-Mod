@@ -30,6 +30,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public Action<Action> RunInBackground { get; init; } = work => Task.Run(work);
 
+    // Every message and switch is handled under this lock, one at a time.
     private readonly object _gate = new();
     private KnowledgeTracker _tracker = new();                  // what the player can see
     private KnowledgeTracker _cheatTracker = new(cheat: true);  // the same, plus the real shell order
@@ -41,7 +42,9 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _sendsTurnAchievements; // and those earned with the shotgun, at the table (protocol 10)
     private readonly Dictionary<string, bool> _achieved = []; // every answer Steam gave, by id
     private readonly HashSet<Item> _usedThisTurn = []; // as the game counts them for its achievements
+    // The last "shells don't add up" reason shown, so it's shown once.
     private string? _lastProblem;
+    // Key of the position whose advice is on screen (null when a status is up).
     private UInt128? _lastAdvised;
     private EarlySolve? _early;     // the player's next position, searched ahead of their turn
     private bool _atTable = true; // until the bridge says otherwise
@@ -49,8 +52,10 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _matchEnded;      // its status stays up while the game changes scenes
     private bool _afterRoundWon;   // the next item box is the first of a new round
     private int _flash;            // the flash on screen (0: none); a later one cancels its end
+    // Counts flashes, so each one can tell whether a later one replaced it.
     private int _flashCount;
     private readonly List<Action> _held = []; // what comes during a flash, shown once it ends
+    // Counts followed moves and luck over the match, for the recap.
     private readonly MatchRecap _recap = new();
     private string? _waiverStatus;   // "Sign the waiver." while it is on screen: the name slots go under it
     private string _waiverName = ""; // the name typed on the waiver so far
@@ -108,8 +113,10 @@ public sealed class LiveMode(IAdviceSink sink)
     {
         lock (_gate)
         {
+            // Already in that mode: nothing to do.
             if (_cheat == on) return;
             _cheat = on;
+            // Tell the game's bridge first.
             bool told = SendToGame(new CheatMessage(on));
             sink.ShowCheat(on);
             _recap.OnCheat(on);
@@ -147,7 +154,9 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     private bool GodHumWanted(bool fromBox)
     {
+        // From the item box: always hum.
         if (fromBox) return true;
+        // Typed on the waiver: only the first time.
         if (_typedGodHummed) return false;
         _typedGodHummed = true;
         return true;
@@ -203,12 +212,14 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     private string? AchievementNote(PhaseMessage phase, string? before)
     {
+        // On the double or nothing screen: note whether Know When To Quit is at stake.
         if (phase.Phase == "DoubleOrNothing")
         {
             _quitAtStake = Achievements.KnowWhenToQuitAtStake(phase);
             _hasQuit = phase.Has(Achievements.KnowWhenToQuit);
             return Achievements.Note(phase);
         }
+        // Nothing at stake: just the phase's own note.
         if (!_quitAtStake) return Achievements.Note(phase);
         if (before == "DoubleOrNothing")
         {
@@ -216,6 +227,7 @@ public sealed class LiveMode(IAdviceSink sink)
             if (phase.Phase is "CashOut" or "Savor" or "Ending" or "Menu") { _quitAtStake = false; return null; }
             return Achievements.KnowWhenToQuitNote(_hasQuit);
         }
+        // The run is over: nothing at stake any more.
         if (phase.Phase is "Won" or "Lost" or "Died" or "Ending" or "Menu") _quitAtStake = false;
         return phase.Phase == "RoundWon" ? Achievements.KnowWhenToQuitNote(_hasQuit, phase.Round) : null;
     }
@@ -251,9 +263,11 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public static string? LuckFor(ShotMessage shot, double chanceLive)
     {
+        // Chance of what actually happened.
         bool live = shot.Result == Shell.Live;
         double chance = live ? chanceLive : 1 - chanceLive;
         if (chance <= 0 || chance > FlashAtMost) return null; // 0: the shells don't add up
+        // Good for the shooter: live at the other side, or blank at themselves.
         bool good = live == (shot.Target != shot.Shooter);
         return shot.Shooter == Side.Player
             ? good ? LuckyStatus : UnluckyStatus
@@ -312,16 +326,19 @@ public sealed class LiveMode(IAdviceSink sink)
     /// <param name="overlay">Show advice in the separate overlay window.</param>
     public static async Task<int> RunAsync(int port, bool overlay)
     {
+        // Status lines always go to the console; the overlay too unless --no-overlay.
         var console = new ConsoleAdviceSink();
         using var window = overlay ? OverlayProcessSink.Start() : null;
         if (window?.Problem is { } problem)
             console.ShowStatus($"No overlay window ({problem}).");
         await using var listener = new BridgeListener(port);
 
+        // Send everything to both when there's an overlay.
         IAdviceSink sink = window != null ? new MultiAdviceSink(console, window) : console;
 
         Connect(sink, listener, console, window);
 
+        // Start listening; a busy port means another advisor is already running.
         try { listener.Start(); }
         catch (SocketException e)
         {
@@ -335,6 +352,7 @@ public sealed class LiveMode(IAdviceSink sink)
         sink.ShowStatus(WaitingForGame);
         BrainWarmUp.Start(); // the panel is up; the brain gets ready while the game starts
 
+        // Wait until Ctrl+C or Ctrl+Alt+Q.
         var quit = new TaskCompletionSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.TrySetResult(); };
         // Ctrl+Alt+Q on the overlay quits everything, not just the window.
@@ -357,8 +375,10 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public static LiveMode Connect(IAdviceSink sink, BridgeListener listener, IAdviceSink console, ICheatSwitch? cheatSwitch)
     {
+        // Live mode that sends the cheat switch to the game through the listener.
         var live = new LiveMode(sink) { SendToGame = listener.Send };
         live.Attach(listener, console);
+        // The overlay's switches drive cheat mode and blind mode.
         if (cheatSwitch != null)
         {
             cheatSwitch.CheatSwitched += live.SetCheat;
@@ -373,8 +393,11 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public void Attach(BridgeListener listener, IAdviceSink console)
     {
+        // A lost game: mute and show "waiting".
         listener.Disconnected += () => { lock (_gate) { sink.SetVolume(0); ShowStatus(WaitingForGame); } };
+        // An unreadable line is only mentioned on the console.
         listener.BadLine += (_, error) => console.ShowStatus($"Skipped an unreadable game message ({error}).");
+        // Every message goes to OnMessage.
         listener.MessageReceived += OnMessage;
     }
 
@@ -405,8 +428,10 @@ public sealed class LiveMode(IAdviceSink sink)
             _replaySeenBefore = _tracker.HasLoad;
             return;
         }
+        // Count down the replayed messages.
         bool replayed = _replayLeft > 0;
         if (replayed) _replayLeft--;
+        // The game's volume: pass it to the overlay's sounds.
         if (message is VolumeMessage volume)
         {
             sink.SetVolume(volume.Level);
@@ -450,6 +475,7 @@ public sealed class LiveMode(IAdviceSink sink)
             _atTable = atTable;
             return;
         }
+        // Where the player is in the intro or the match.
         if (message is PhaseMessage phase)
         {
             string? before = _lastPhase;
@@ -475,15 +501,19 @@ public sealed class LiveMode(IAdviceSink sink)
             // Where the last move's win chance ended up, for the detailed stats.
             if (phase.Phase is "RoundWon" or "Won") _recap.OnRoundEnd(won: true);
             else if (phase.Phase is "Died" or "Lost") _recap.OnRoundEnd(won: false);
+            // Show the phase's status (the first box of a round gets its own words).
             if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
             {
+                // Add any achievement note under it.
                 if (_sendsAchievements) status = AdviceText.WithNote(status, AchievementNote(phase, before));
                 MatchStats? stats = null;
+                // The match is over: add the recap.
                 if (phase.Phase is "Lost" or "Ending")
                 {
                     if (_recap.Take(out stats) is { } recap) status += " " + recap;
                     (_endStatus, _endStats) = (status, stats);
                 }
+                // The waiver and the box get extra lines under the status.
                 if (phase.Phase == "Waiver") ShowWaiver(status);
                 else if (phase.Phase == "Items") ShowBox(status);
                 else ShowStatus(status);
@@ -515,6 +545,7 @@ public sealed class LiveMode(IAdviceSink sink)
             else if (_boxStatus is { } box) ShowBox(box);
             return;
         }
+        // Everything below is about the table: ignore it while not at one.
         if (!_atTable) return;
 
         // The odds the player shot at, before the shot is counted. Not InPlay(): the new health of
@@ -527,9 +558,11 @@ public sealed class LiveMode(IAdviceSink sink)
         WatchDealerKnowledge(message);
         TrackItemsThisTurn(message);
 
+        // Count the player's action for the recap, then update both trackers.
         if (!(replayed && _replaySeenBefore)) _recap.OnAction(message);
         _tracker.Apply(message);
         _cheatTracker.Apply(message);
+        // A lucky or unlucky shot: count it and flash it.
         if (luck != null && _tracker.IsReady)
         {
             _recap.OnLuck(luck);
@@ -539,6 +572,7 @@ public sealed class LiveMode(IAdviceSink sink)
         // A replayed load puts nothing on the panel until it is all in: the bridge follows it with
         // the turn, if it is the player's; if it is the dealer's, his card says where things stand.
         bool show = !replayed;
+        // Update the panel for what just happened.
         switch (message)
         {
             case LoadMessage load:
@@ -547,9 +581,11 @@ public sealed class LiveMode(IAdviceSink sink)
                 // The advice waits for the player's turn: the dealer loads these shells first.
                 if (show) ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
                 break;
+            // The player's turn: show the advice.
             case TurnMessage { Side: Side.Player } when show:
                 ShowAdvice();
                 break;
+            // Something happened on the dealer's turn: update his card.
             case ShotMessage or ItemMessage or EjectMessage or InvertMessage when show && DealersTurnInPlay():
                 ShowDealerTurn();
                 break;
@@ -560,6 +596,7 @@ public sealed class LiveMode(IAdviceSink sink)
         }
         if (replayed && _replayLeft == 0 && DealersTurnInPlay()) ShowDealerTurn();
 
+        // Tell the player once if the tracker lost count.
         if (Active.OutOfSyncReason != _lastProblem)
         {
             _lastProblem = Active.OutOfSyncReason;
@@ -569,6 +606,7 @@ public sealed class LiveMode(IAdviceSink sink)
                 ShowStatus($"Shells don't add up ({_lastProblem}). Advice is back at the next load.");
         }
 
+        // Start searching the player's next position early.
         if (!replayed || _replayLeft == 0) StartEarlySolve();
     }
 
@@ -605,12 +643,15 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     private void StartEarlySolve()
     {
+        // Only when it will be the player's turn with shells left.
         if (!InPlay() || Active.State.Remaining == 0 || Active.State.Turn != Side.Player) return;
         var state = Active.State.Clone();
         state.Normalize();
         var key = state.Key();
+        // Already advised, or already being searched.
         if (key == _lastAdvised || _early?.Key == key) return;
 
+        // Stop the older search; this position replaces it.
         _early?.Solver.Stop();
         // Not RunInBackground: the advice waits for this one, so it must always run. Its own thread,
         // not the thread pool, so it starts at once even while pool threads are busy or blocked.
@@ -624,12 +665,14 @@ public sealed class LiveMode(IAdviceSink sink)
     {
         var early = _early;
         _early = null;
+        // The early search was for this position: wait for it to finish.
         if (early?.Key == key)
         {
             try { return (early.Moves.GetAwaiter().GetResult(), early.Solver); }
             catch (Exception) { /* solve it again below */ }
         }
         else early?.Solver.Stop();
+        // Otherwise search now.
         var solver = new Solver();
         return (solver.Analyze(state, SolveBudgetMs), solver);
     }
@@ -647,6 +690,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// <summary>A status replaces the advice on screen, and any reasons still on their way for it.</summary>
     private void ShowStatus(string status)
     {
+        // A status replaces the advice, the waiver and the box.
         _lastAdvised = null;
         _waiverStatus = null;
         _boxStatus = null;
@@ -660,6 +704,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     private void ShowBox(string status)
     {
+        // "Items ... 1 of 4 picked." when the picks are known.
         ShowStatus(_picks.Split('/') is [var picked, var allowed] ? $"{status}\n{BoxProgress(picked, allowed)}" : status);
         _boxStatus = status;
     }
@@ -685,11 +730,13 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     private void Show(Action show, bool adds = false)
     {
+        // No flash on screen: show it straight away.
         if (_flash == 0)
         {
             show();
             return;
         }
+        // During a flash: keep it for later (replacing what was held, unless it adds).
         if (!adds) _held.Clear();
         _held.Add(show);
     }
@@ -700,6 +747,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     private void Flash(string word)
     {
+        // Give this flash a number and clear what was waiting.
         int flash = ++_flashCount;
         _flash = flash;
         _held.Clear();
@@ -707,6 +755,7 @@ public sealed class LiveMode(IAdviceSink sink)
         sink.ShowStatus(word);
         // The cue is for the player: the dealer's bad luck is good news, so it gets the lucky buzz.
         sink.PlayCue(word is LuckyStatus or DealerUnluckyStatus ? SoundCue.Lucky : SoundCue.Unlucky);
+        // End the flash after FlashTime and show what came meanwhile.
         Schedule(FlashTime, () =>
         {
             lock (_gate)
@@ -725,11 +774,14 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     private void ShowDealerTurn()
     {
+        // The dealer's position as the player sees it.
         var state = Active.State.Clone();
         state.Normalize();
         var key = state.Key();
+        // Already shown for this position.
         if (key == _lastAdvised) return;
 
+        // Quick search, then show his card with the player's win chance.
         var solver = new Solver();
         solver.Analyze(state, DealerTurnBudgetMs);
         var advice = Advice.ForDealerTurn(state, solver.ValueOf(state), solver.DepthReached, solver.Exact);
@@ -744,17 +796,20 @@ public sealed class LiveMode(IAdviceSink sink)
         // is over.
         if (!InPlay() || Active.State.Remaining == 0 || Active.State.Turn != Side.Player) return;
 
+        // The player's position, as the active tracker sees it.
         var state = Active.State.Clone();
         state.Normalize();
         var key = state.Key();
         if (key == _lastAdvised) return; // same position as the advice already on screen
 
+        // Use the early search if it was for this position.
         var (moves, solver) = SolvePlayerTurn(state, key);
         var advice = Advice.From(state, moves, solver);
         if (_sendsTurnAchievements)
             advice = advice with { Note = Achievements.TurnNote(state, _usedThisTurn, id => _achieved.TryGetValue(id, out bool has) ? has : null) };
         Show(() => sink.ShowAdvice(advice));
         _lastAdvised = key; // only once it's really on screen, so a failure is retried
+        // Note the advised move for the recap, then work out the reasons.
         var ranked = Recommender.Rank(state, moves);
         if (ranked.Count > 0 && advice.Best is { } best)
             _recap.OnAdvice(ranked[0].Move, eitherShot: best.Move == Advice.EitherShot, label: best.Move, winChance: best.WinChance);

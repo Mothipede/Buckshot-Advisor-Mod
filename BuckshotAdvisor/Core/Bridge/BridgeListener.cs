@@ -17,15 +17,19 @@ namespace BuckshotAdvisor.Core.Bridge;
 /// </summary>
 public sealed class BridgeListener : IAsyncDisposable
 {
+    // Port the bridge mod connects to.
     public const int DefaultPort = 47615;
 
+    // _listener accepts connections; _stop ends everything; _current is the live connection's token.
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
     private volatile CancellationTokenSource? _current;
+    // Guards _currentStream, which Send and the readers both touch.
     private readonly object _writeGate = new();
     private Stream? _currentStream; // the newest game's connection, for Send
     private Task? _acceptLoop;
 
+    // Raised when a game connects, disconnects, or sends a message.
     public event Action? Connected;
     public event Action? Disconnected;
     public event Action<BridgeMessage>? MessageReceived;
@@ -42,12 +46,14 @@ public sealed class BridgeListener : IAsyncDisposable
     /// <summary>Starts listening. Throws <see cref="SocketException"/> if the port is taken.</summary>
     public void Start()
     {
+        // Accept connections in the background.
         _listener.Start();
         _acceptLoop = AcceptLoopAsync(_stop.Token);
     }
 
     private async Task AcceptLoopAsync(CancellationToken stop)
     {
+        // Accept clients until stopped.
         while (!stop.IsCancellationRequested)
         {
             TcpClient client;
@@ -68,18 +74,23 @@ public sealed class BridgeListener : IAsyncDisposable
 
     private async Task ReadClientAsync(TcpClient client, CancellationTokenSource current)
     {
+        // Cancelled when a newer connection replaces this one.
         var stop = current.Token;
         using (client)
         {
             try
             {
                 var stream = client.GetStream();
+                // Remember this stream for Send, if it's still the newest connection.
                 lock (_writeGate) if (ReferenceEquals(_current, current)) _currentStream = stream;
                 Connected?.Invoke();
                 using var reader = new StreamReader(stream);
+                // Read one JSON message per line.
                 while (await reader.ReadLineAsync(stop) is { } line)
                 {
+                    // Ignore blank lines.
                     if (string.IsNullOrWhiteSpace(line)) continue;
+                    // Valid message -> MessageReceived, anything else -> BadLine.
                     if (BridgeJson.TryParse(line, out var message, out var error))
                         MessageReceived?.Invoke(message!);
                     else
@@ -103,9 +114,11 @@ public sealed class BridgeListener : IAsyncDisposable
     /// </summary>
     public bool Send(BridgeMessage message)
     {
+        // One JSON line, as the bridge expects.
         var bytes = System.Text.Encoding.UTF8.GetBytes(BridgeJson.Serialize(message) + "\n");
         lock (_writeGate)
         {
+            // No game connected right now.
             if (_currentStream == null) return false;
             try { _currentStream.Write(bytes); return true; }
             catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { return false; }
@@ -114,6 +127,7 @@ public sealed class BridgeListener : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        // Stop accepting, close the socket, and wait for the loop to end.
         _stop.Cancel();
         _listener.Stop();
         if (_acceptLoop != null) await _acceptLoop;

@@ -30,6 +30,7 @@ public static class AdvisorData
     {
         try
         {
+            // Delete the folder and everything inside it.
             if (Directory.Exists(Folder)) Directory.Delete(Folder, recursive: true);
             return true;
         }

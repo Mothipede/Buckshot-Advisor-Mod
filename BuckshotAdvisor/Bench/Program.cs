@@ -17,8 +17,10 @@ using BuckshotAdvisor.Cli;
 //     "--compare ms" also rates a second live budget on the very same positions and reference; with
 //     --hard, a position is hard when the smaller of the two budgets can't solve it.
 
+// Read "--name value" pairs after the command.
 var opts = new Dictionary<string, string>();
 for (int i = 1; i + 1 < args.Length; i += 2) opts[args[i].TrimStart('-')] = args[i + 1];
+// An integer option, or the fallback.
 int Int(string name, int fallback) => opts.TryGetValue(name, out var v) && int.TryParse(v, out int n) ? n : fallback;
 var mode = opts.GetValueOrDefault("mode", "normal") is "don" or "double" ? MatchMode.DoubleOrNothing : MatchMode.Normal;
 int threads = Int("threads", Environment.ProcessorCount);
@@ -26,6 +28,7 @@ bool naive = opts.GetValueOrDefault("player") == "naive";
 bool cheat = opts.GetValueOrDefault("cheat") == "yes";
 int seed = Int("seed", 1);
 
+// Run the chosen benchmark.
 switch (args.FirstOrDefault())
 {
     case "success": return Success(Int("matches", 2000), Int("budget", LiveMode.SolveBudgetMs));
@@ -39,11 +42,13 @@ switch (args.FirstOrDefault())
 // round's wins per attempt.
 int Success(int matches, int budgetMs)
 {
+    // One result per match, filled in by the parallel loop.
     var results = new MatchResult[matches];
     int done = 0;
     var clock = System.Diagnostics.Stopwatch.StartNew();
     Parallel.For(0, matches, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
     {
+        // Each match gets its own seeded random numbers, so a run can be repeated.
         Func<GameState, Move> player = naive ? MatchSimulator.NaivePick : v => MatchSimulator.AdvisorPick(v, budgetMs);
         var sim = new MatchSimulator(new Random(HashCode.Combine(seed, i)), player, cheat: cheat);
         results[i] = sim.Play(mode);
@@ -51,6 +56,7 @@ int Success(int matches, int budgetMs)
         if (d % 50 == 0) Console.Error.WriteLine($"{d}/{matches} matches, {clock.Elapsed:hh\\:mm\\:ss}");
     });
 
+    // Print the totals, then each round's win rate.
     int won = results.Count(r => r.Won);
     Console.WriteLine($"Mode: {mode}, {matches} matches, {(naive ? "naive player" : $"advisor budget {budgetMs} ms")}{(cheat ? ", cheat mode" : "")}, seed {seed}");
     Console.WriteLine($"Matches won: {won} = {Stats.Format(won, matches)}");
@@ -68,6 +74,7 @@ int Success(int matches, int budgetMs)
 // often it is the best move and what it costs when it isn't.
 int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly, int compareMs)
 {
+    // The live budget, plus a second one to compare when asked.
     int[] budgets = compareMs > 0 ? [budgetMs, compareMs] : [budgetMs];
     int probeMs = budgets.Min();
     // 1. Real-looking positions: those the player meets in simulated matches (a quick advisor plays them,
@@ -117,6 +124,7 @@ int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly, int co
     var clock = System.Diagnostics.Stopwatch.StartNew();
     Parallel.For(0, sample.Count, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
     {
+        // Run the live search at each budget.
         var s = sample[i];
         var lives = budgets.Select(b =>
         {
@@ -133,9 +141,11 @@ int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly, int co
             reference = new Solver();
             refMoves = reference.Analyze(s.Clone(), referenceMs);
         }
+        // Best win chance on offer, by the reference.
         double top = refMoves.Max(m => m.WinChance);
         foreach (var l in lives)
         {
+            // The live pick's win chance by the reference.
             int at = refMoves.FindIndex(m => m.Move == l.Pick);
             double mine = at >= 0 ? refMoves[at].WinChance : Stats.ValueAfter(reference, s, l.Pick);
             rows.Add((l.Budget, Math.Max(0, top - mine), l.Solver.Exact, reference.Exact));
@@ -144,6 +154,7 @@ int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly, int co
         if (d % 50 == 0) Console.Error.WriteLine($"{d}/{sample.Count} positions, {clock.Elapsed:hh\\:mm\\:ss}");
     });
 
+    // Print a summary for each budget.
     foreach (int budget in budgets)
     {
         var all = rows.Where(r => r.Budget == budget).Select(r => (r.Lost, r.LiveExact, r.RefExact)).ToList();
@@ -168,6 +179,7 @@ static class Stats
     /// <summary>"81.2 % (95 % CI 79.5-82.8 %)", Wilson score interval.</summary>
     public static string Format(int k, int n)
     {
+        // Wilson score interval at 95%.
         double p = (double)k / n, z = 1.96;
         double centre = (p + z * z / (2 * n)) / (1 + z * z / n);
         double half = z * Math.Sqrt(p * (1 - p) / n + z * z / (4.0 * n * n)) / (1 + z * z / n);

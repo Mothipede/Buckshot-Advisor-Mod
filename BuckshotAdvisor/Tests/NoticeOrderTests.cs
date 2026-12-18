@@ -5,6 +5,7 @@ namespace BuckshotAdvisor.Tests;
 /// <summary>The order of the overlay's pop-ups (<see cref="NoticeOrder{T}"/>): never two at once, the mod update first.</summary>
 public class NoticeOrderTests
 {
+    // No pop-up shows until the release check has finished.
     [Fact]
     public void NothingGoesUpBeforeTheReleaseCheckIsDone()
     {
@@ -16,6 +17,7 @@ public class NoticeOrderTests
         Assert.Equal("game", next);
     }
 
+    // The mod update pop-up shows before a game warning, even one that arrived first.
     [Fact]
     public void TheModUpdateGoesUpBeforeAGameWarningThatCameFirst()
     {
@@ -30,6 +32,7 @@ public class NoticeOrderTests
         Assert.False(order.TryNext(out _));
     }
 
+    // If the release check fails, the game warning still shows.
     [Fact]
     public void AFailedCheckStillLetsTheGameWarningGoUp()
     {

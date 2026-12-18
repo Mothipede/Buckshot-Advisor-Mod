@@ -5,6 +5,7 @@ namespace BuckshotAdvisor.Tests;
 /// <summary>The start-up check for a newer release of the mod (<see cref="ModUpdate"/>), without the network.</summary>
 public class ModUpdateTests
 {
+    // Release tags like v1.2.3 read as versions.
     [Theory]
     [InlineData("v1.2.4", "1.2.4")]
     [InlineData("1.2.4", "1.2.4")]
@@ -14,6 +15,7 @@ public class ModUpdateTests
     public void TagsReadAsThreePartVersions(string tag, string version) =>
         Assert.Equal(Version.Parse(version), ModUpdate.ParseTag(tag));
 
+    // Tags that aren't versions read as null.
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -21,6 +23,7 @@ public class ModUpdateTests
     [InlineData("vNext")]
     public void NonVersionTagsAreNull(string? tag) => Assert.Null(ModUpdate.ParseTag(tag));
 
+    // The build's version is compared with the newest release.
     [Theory]
     [InlineData("1.2.3.0", "1.2.4", ModUpdateState.Outdated)]
     [InlineData("1.2.3.0", "1.3.0", ModUpdateState.Outdated)]
@@ -30,6 +33,7 @@ public class ModUpdateTests
     public void ComparesTheBuildWithTheNewestRelease(string current, string latest, ModUpdateState expected) =>
         Assert.Equal(expected, ModUpdate.Compare(Version.Parse(current), Version.Parse(latest)));
 
+    // With either version missing, the result is unknown.
     [Fact]
     public void AnUnknownSideIsUnknown()
     {
@@ -37,6 +41,7 @@ public class ModUpdateTests
         Assert.Equal(ModUpdateState.Unknown, ModUpdate.Compare(new Version(1, 2, 3), null));
     }
 
+    // The pop-up shows only for a release newer than this build.
     [Theory]
     [InlineData("1.3.0.0", "1.3.1", true)]
     [InlineData("1.3.0.0", "1.3.0", false)]  // the same version: just the check mark
@@ -48,6 +53,7 @@ public class ModUpdateTests
         Assert.Equal(notify, ModUpdate.ShouldNotify(new ModUpdateResult(state, Version.Parse(latest))));
     }
 
+    // A check that failed or couldn't be read never shows the pop-up.
     [Fact]
     public void AFailedOrUnreadableCheckNeverPutsUpThePopUp()
     {
@@ -58,6 +64,7 @@ public class ModUpdateTests
         Assert.False(ModUpdate.ShouldNotify(new ModUpdateResult(ModUpdate.Compare(new Version(1, 3, 0), latest), latest)));
     }
 
+    // Nothing the game sends can show the update pop-up.
     [Fact]
     public void TheGameCannotSetOffTheUpdatePopUp()
     {
@@ -70,6 +77,7 @@ public class ModUpdateTests
         Assert.DoesNotContain(types, t => t.Contains("mod", StringComparison.OrdinalIgnoreCase) || t.Contains("release", StringComparison.OrdinalIgnoreCase));
     }
 
+    // The tag is read from GitHub's latest-release JSON.
     [Fact]
     public void TheTagComesFromGitHubsReleaseJson()
     {
@@ -79,10 +87,12 @@ public class ModUpdateTests
         Assert.Null(ModUpdate.TagFromJson("<html>not json</html>"));
     }
 
+    // A dev build doesn't check for updates.
     [Fact]
     public async Task ADevelopmentBuildDoesNotAsk() =>
         Assert.Equal(ModUpdateState.Unknown, (await ModUpdate.CheckAsync(new Version(0, 0, 0, 0))).State);
 
+    // The pop-up names this version and the new one.
     [Fact]
     public void ThePopUpNamesBothVersions()
     {

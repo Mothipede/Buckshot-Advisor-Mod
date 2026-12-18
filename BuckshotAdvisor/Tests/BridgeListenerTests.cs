@@ -41,6 +41,7 @@ public class BridgeListenerTests : IAsyncLifetime
     private static Task SendAsync(TcpClient client, string text) =>
         client.GetStream().WriteAsync(Encoding.UTF8.GetBytes(text)).AsTask();
 
+    // Good lines arrive as messages; lines that don't parse are skipped.
     [Fact]
     public async Task ReceivesMessagesAndSkipsBadLines()
     {
@@ -58,6 +59,7 @@ public class BridgeListenerTests : IAsyncLifetime
         Assert.Equal(BridgeJson.Serialize(new InvertMessage(Side.Dealer)), Next());
     }
 
+    // After the game disconnects, a new connection is picked up.
     [Fact]
     public async Task SurvivesDisconnectAndReconnect()
     {
@@ -75,6 +77,7 @@ public class BridgeListenerTests : IAsyncLifetime
         Assert.Contains("Dealer", Next());
     }
 
+    // A second connection takes over from the first.
     [Fact]
     public async Task NewConnectionReplacesTheOldOne()
     {
@@ -89,6 +92,7 @@ public class BridgeListenerTests : IAsyncLifetime
         Assert.False(_events.TryTake(out _, TimeSpan.FromMilliseconds(200)));
     }
 
+    // The listener can't be reached from other machines.
     [Fact]
     public void OnlyListensOnLoopback()
     {

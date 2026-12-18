@@ -5,6 +5,7 @@ namespace BuckshotAdvisor.Tests;
 /// <summary>The GOD moment forces the plain compact panel, then gives the player's view back.</summary>
 public class PanelViewLockTests
 {
+    // GOD forces the compact view; the next message gives the player's view back.
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(true, false, false)]
@@ -23,6 +24,7 @@ public class PanelViewLockTests
         Assert.Equal(chosen, viewLock.OnMessage(chosen, "Waiting...")); // and nothing to restore any more
     }
 
+    // Only the exact GOD status locks the panel.
     [Fact]
     public void OnlyTheExactStatusLocks()
     {
@@ -33,6 +35,7 @@ public class PanelViewLockTests
         Assert.Equal(view, viewLock.OnMessage(view, "Lucky"));
     }
 
+    // Luck flashes don't lock the panel.
     [Theory]
     [InlineData("Lucky.")]
     [InlineData("Unlucky.")]

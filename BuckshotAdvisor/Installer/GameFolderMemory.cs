@@ -11,6 +11,7 @@ public static class GameFolderMemory
     /// <summary>Where it's kept; tests point this somewhere else.</summary>
     public static string FilePath { get; set; } = Path.Combine(AdvisorData.Folder, "game-folder.txt");
 
+    // Writes the folder path to the file.
     public static void Save(string gameFolder)
     {
         try
@@ -26,8 +27,10 @@ public static class GameFolderMemory
     {
         try
         {
+            // Nothing saved yet.
             if (!File.Exists(FilePath)) return null;
             string folder = File.ReadAllText(FilePath).Trim();
+            // Only trust it if the game's exe is still there.
             return File.Exists(Path.Combine(folder, BridgeInstaller.ExeName)) ? folder : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }

@@ -9,6 +9,7 @@ public class InfoBloomTests
     private const long Cycle = InfoBloom.PulseMs + InfoBloom.PauseMs;
     private const long End = InfoBloom.DelayMs + 3 * Cycle;
 
+    // A new best move makes the info button glow, pause and glow again.
     [Fact]
     public void ANewMoveBloomsRestsAndBloomsAgain()
     {
@@ -22,6 +23,7 @@ public class InfoBloomTests
         Assert.True(bloom.Active);
     }
 
+    // The same advice again doesn't restart the glow.
     [Fact]
     public void TheSameMoveAgainDoesNotStartOver()
     {
@@ -34,6 +36,7 @@ public class InfoBloomTests
         Assert.True(bloom.Active);
     }
 
+    // Opening the info view stops the glow.
     [Fact]
     public void ClickingTheButtonStopsIt()
     {
@@ -44,6 +47,7 @@ public class InfoBloomTests
         Assert.Equal(0, bloom.Amount(Peak));
     }
 
+    // With the info view already open, a new move is noted without glowing.
     [Fact]
     public void WithTheInfoViewOpenItOnlyNotesTheMove()
     {
@@ -55,6 +59,7 @@ public class InfoBloomTests
         Assert.False(bloom.Active);
     }
 
+    // The glow starts when the reasons arrive, not with the advice alone.
     [Fact]
     public void ANewAdviceAloneDoesNotBloomOnlyItsReasonsDo()
     {

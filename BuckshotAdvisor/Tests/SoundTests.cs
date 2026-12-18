@@ -4,8 +4,10 @@ using BuckshotAdvisor.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
+// The overlay's built-in sounds and how the game's volume scales them.
 public class SoundTests
 {
+    // Every sound is in the app and short.
     [Fact]
     public void EveryCueIsBuiltInAndShort()
     {
@@ -23,6 +25,7 @@ public class SoundTests
             }
     }
 
+    // The game's volume scales the samples.
     [Fact]
     public void TheGamesVolumeScalesTheSamples()
     {
@@ -34,6 +37,7 @@ public class SoundTests
         Assert.All(Sounds.Samples(SoundCue.God, 0, 0), x => Assert.Equal(0, x));
     }
 
+    // A new sound plays over what's left of the last one.
     [Fact]
     public void ANewSoundIsMixedOverTheRestOfTheLast()
     {
@@ -45,6 +49,7 @@ public class SoundTests
         Assert.Equal(48, wav.Length);
     }
 
+    // The game's volume reaches the overlay.
     [Fact]
     public void TheVolumeTravelsFromTheBridgeToTheOverlay()
     {

@@ -22,6 +22,7 @@ public sealed class BridgeInstallerTests : IDisposable
     private string[] GameFiles() =>
         Directory.GetFiles(_game).Select(Path.GetFileName).Order().ToArray()!;
 
+    // Install copies the bridge script and adds its autoload line.
     [Fact]
     public void InstallWritesScriptAndAutoload()
     {
@@ -35,6 +36,7 @@ public sealed class BridgeInstallerTests : IDisposable
         Assert.True(installer.IsInstalled);
     }
 
+    // Install reports whether it changed anything, so a repeat install can say so.
     [Fact]
     public void InstallSaysWhetherAnythingChanged()
     {
@@ -50,6 +52,7 @@ public sealed class BridgeInstallerTests : IDisposable
         Assert.False(installer.Install("v2"));
     }
 
+    // With no override.cfg before, uninstalling leaves none behind.
     [Fact]
     public void UninstallWithoutAnOriginalLeavesNothingBehind()
     {
@@ -66,6 +69,7 @@ public sealed class BridgeInstallerTests : IDisposable
         Assert.False(installer.IsInstalled);
     }
 
+    // An override.cfg the player already had is merged into, then restored byte for byte.
     [Fact]
     public void ExistingOverrideIsMergedAndRestoredExactly()
     {
@@ -135,10 +139,12 @@ public sealed class BridgeInstallerTests : IDisposable
         Assert.Equal(original, File.ReadAllBytes(Override));
     }
 
+    // A folder without the game's exe is refused.
     [Fact]
     public void RefusesAFolderWithoutTheGame() =>
         Assert.Throws<DirectoryNotFoundException>(() => new BridgeInstaller(_root));
 
+    // The game is found through Steam's libraryfolders.vdf.
     [Fact]
     public void FindsTheGameThroughLibraryFolders()
     {
@@ -156,6 +162,7 @@ public sealed class BridgeInstallerTests : IDisposable
         Assert.Equal(_game, BridgeInstaller.FindGameFolder(hint: null, steamRoot: steam));
     }
 
+    // The found folder comes back with the casing it has on disk.
     [Fact]
     public void ReturnsTheFolderWithItsRealCasing()
     {
@@ -164,6 +171,7 @@ public sealed class BridgeInstallerTests : IDisposable
         Assert.Equal(_game, BridgeInstaller.FindGameFolder(shouted));
     }
 
+    // Either the Steam folder or the game's own folder works as a hint.
     [Fact]
     public void AcceptsTheSteamFolderOrTheExeFolderAsAHint()
     {
@@ -176,10 +184,12 @@ public sealed class BridgeInstallerTests : IDisposable
 /// <summary>Installing the bridge: the override.cfg autoload lines are added once and removed exactly (see <see cref="Installer.BridgeInstaller"/>).</summary>
 public class OverrideCfgTests
 {
+    // An empty override.cfg gets an [autoload] section.
     [Fact]
     public void AddsASectionToAnEmptyFile() =>
         Assert.Equal("[autoload]\n\nA=\"*x\"\n", OverrideCfg.SetAutoload("", "A", "A=\"*x\""));
 
+    // Our key is replaced inside [autoload] only, not in other sections.
     [Fact]
     public void ReplacesTheKeyOnlyInsideAutoload()
     {
@@ -188,6 +198,7 @@ public class OverrideCfgTests
         Assert.Equal("[other]\nA=1\n\n[autoload]\nA=\"*new\"\nB=\"*b\"\n\n[later]\nC=2\n", result);
     }
 
+    // A new key goes at the end of an existing [autoload] section.
     [Fact]
     public void AppendsToTheEndOfAnExistingSection()
     {

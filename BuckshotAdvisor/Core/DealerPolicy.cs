@@ -30,19 +30,24 @@ public static class DealerPolicy
         Item.Cigarettes, Item.ExpiredMedicine, Item.MagnifyingGlass, Item.Beer, Item.Inverter, Item.BurnerPhone,
     ];
 
+    // Picks the dealer's next move, with a chance for each when it's a coin flip.
     public static List<(double P, Move M)> Choose(GameState s)
     {
+        // own = the dealer's tray, yours = the player's tray.
         var own = s.DealerItems;
         var yours = s.PlayerItems;
+        // Small helpers: does it hold the item, could it steal it, and the steal move itself.
         bool Has(Item i) => own[(int)i] > 0;
         bool CanSteal(Item i) => Has(Item.Adrenaline) && yours[(int)i] > 0;
         Move Steal(Item i) => new(MoveKind.UseItem, Item.Adrenaline, i);
         bool moreThanOne = s.Remaining > 1;
 
+        // What the dealer itself knows about the chambered shell.
         bool knows = KnowsShell(s);
         double pLive = DealerChanceLive(s);
         bool knowsLive = knows && pLive == 1, knowsBlank = knows && pLive == 0;
 
+        // Whether the dealer would want to use this item right now (its own rules).
         bool Wants(Item i) => i switch
         {
             Item.Cigarettes => s.DealerHp < s.MaxHp,
@@ -56,9 +61,11 @@ public static class DealerPolicy
             _ => false,
         };
 
+        // Use the first item it wants, one per call.
         foreach (var item in UseOrder)
             if (Has(item) && Wants(item)) return [(1, new Move(MoveKind.UseItem, item))];
 
+        // Cuffs and saw are decided here but ride along with the shot.
         bool cuff = Has(Item.Handcuffs) && Wants(Item.Handcuffs);
         bool canSaw = Has(Item.Handsaw) && !s.SawActive;
 
@@ -77,6 +84,7 @@ public static class DealerPolicy
             ? Steal(Item.Handsaw) // then, with the barrel sawn off, it shoots you
             : new Move(MoveKind.ShootOpponent, WithSaw: canSaw, WithCuffs: cuff);
         var shootSelf = new Move(MoveKind.ShootSelf, WithCuffs: cuff);
+        // Unknown shell: coin flip (or the count rule in double or nothing).
         double pYou = ChanceItShootsYou(s);
         if (pYou >= 1) return [(1, shootYou)];
         if (pYou <= 0) return [(1, shootSelf)];
@@ -91,8 +99,10 @@ public static class DealerPolicy
     /// </summary>
     public static bool KnowsShell(GameState s)
     {
+        // Empty gun: nothing to know. Last shell: the counts give it away.
         if (s.Remaining == 0) return false;
         if (s.Remaining == 1) return true;
+        // It looked with its own magnifier this turn.
         if (s.DealerKnowsCurrent && s.Known[0] != ShellKnowledge.Unknown) return true;
         return s.DoubleOrNothing && (s.Live == 0 || s.Blank == 0);
     }
@@ -105,7 +115,9 @@ public static class DealerPolicy
     /// </summary>
     private static double ChanceItShootsYou(GameState s)
     {
+        // Normal mode: always a fair coin.
         if (!s.DoubleOrNothing) return 0.5;
+        // Count rule: more lives -> shoot you, more blanks -> shoot itself, tie -> coin.
         static double Rule(int live, int blank) => live > blank ? 1 : live < blank ? 0 : 0.5;
         if (!s.CurrentInverted || s.Known[0] != ShellKnowledge.Unknown) return Rule(s.Live, s.Blank);
         // Counts hold the original type; the inverter turned one live into a blank or one blank into a live.
@@ -122,7 +134,9 @@ public static class DealerPolicy
     /// </summary>
     public static double DealerChanceLive(GameState s)
     {
+        // Empty gun: no chance of live.
         if (s.Remaining == 0) return 0;
+        // It looked: certain.
         if (s.DealerKnowsCurrent && s.Known[0] != ShellKnowledge.Unknown)
             return s.Known[0] == ShellKnowledge.Live ? 1 : 0;
 

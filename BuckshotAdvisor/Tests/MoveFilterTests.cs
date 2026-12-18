@@ -7,6 +7,7 @@ public class MoveFilterTests
 {
     private static GameState Parse(string json) => StateDto.Parse(json);
 
+    // Cuffs and beer are skipped on the last shell.
     [Fact]
     public void NoCuffsOrBeerOnTheLastShell()
     {
@@ -18,6 +19,7 @@ public class MoveFilterTests
         Assert.DoesNotContain(moves, m => m.Kind == MoveKind.ShootSelf);
     }
 
+    // A last shell known to be blank is only shot at yourself.
     [Fact]
     public void LastBlankIsOnlyShotAtYourself()
     {
@@ -25,6 +27,7 @@ public class MoveFilterTests
         Assert.Equal([new Move(MoveKind.ShootSelf)], Solver.LegalMoves(s).ToList());
     }
 
+    // No cuffs before shooting yourself with a known blank, since you keep the turn anyway.
     [Fact]
     public void NoCuffsWithAKnownBlankAtYourself()
     {
@@ -34,6 +37,7 @@ public class MoveFilterTests
         Assert.Contains(moves, m => m.Kind == MoveKind.ShootOpponent && m.WithCuffs);
     }
 
+    // Before a shot that surely wins, no other item is used.
     [Fact]
     public void NothingRidesAlongASureKill()
     {
@@ -43,6 +47,7 @@ public class MoveFilterTests
         Assert.DoesNotContain(moves, m => m.Kind == MoveKind.ShootOpponent && (m.WithCuffs || m.WithSaw));
     }
 
+    // The saw stays in the options when the kill needs double damage.
     [Fact]
     public void SawKeptForAKillThatNeedsIt()
     {
@@ -54,6 +59,7 @@ public class MoveFilterTests
         Assert.DoesNotContain(new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: true), moves);
     }
 
+    // Wasting the saw on a blank is only considered when the dealer could steal it.
     [Fact]
     public void SawOnABlankOnlyWhenTheOpponentCouldStealIt()
     {
@@ -69,6 +75,7 @@ public class MoveFilterTests
 /// <summary>Positions where a filter once hid the best move; they must keep finding it.</summary>
 public class MoveFilterRegressionTests
 {
+    // Using up the saw can stop the dealer from stealing it with adrenaline.
     [Fact]
     public void SpendingTheSawCanDenyAnAdrenalineSteal()
     {

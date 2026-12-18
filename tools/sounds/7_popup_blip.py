@@ -4,10 +4,14 @@ import numpy as np, wave, os, sys
 # a trial level of 0.20 (as in 5_pick_and_level.py), plus a preview: each blip, then the button tick.
 SR = 44100
 OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
+# Fixed seed, so every run makes the same sounds.
 rng = np.random.default_rng(7)
 
+# Sample times for a clip of sec seconds.
 def t(sec): return np.arange(int(sec*SR))/SR
+# Soft clipping (tanh), louder k = dirtier.
 def drive(x, k): return np.tanh(k*x)/np.tanh(k)
+# Bitcrusher: holds samples and rounds them to fewer levels.
 def crush(x, bits=6, hold=3):
     y = np.repeat(x[::hold], hold)[:len(x)]; q = 2**bits
     return np.round(y*q)/q
@@ -15,8 +19,10 @@ def lp(x, cutoff):  # one-pole lowpass
     a = np.exp(-2*np.pi*cutoff/SR); y = np.empty_like(x); s = 0.0
     for i,v in enumerate(x): s = (1-a)*v + a*s; y[i] = s
     return y
+# A quick fade in and a short fade out at the end.
 def shape(tt, dur, attack=0.004, release=0.03):
     return np.minimum(1, tt/attack)*np.clip((dur-tt)/release, 0, 1)
+# Sines at (frequency, amount) pairs, driven and decaying; a frequency may be an array to glide.
 def tone(freqs, dur, decay, k=1.0, attack=0.004):
     tt = t(dur)
     x = sum(a*np.sin(2*np.pi*np.cumsum(np.full_like(tt, f) if np.isscalar(f) else f)/SR) for f,a in freqs)
@@ -25,11 +31,14 @@ def seq(*parts):  # (start, sound)
     n = max(int(s*SR)+len(x) for s,x in parts); y = np.zeros(n)
     for s,x in parts: i = int(s*SR); y[i:i+len(x)] += x
     return y
+# The trial volume every blip is written at.
 LEVEL = 0.20
+# Scales to the peak, fades the end, then sets it to the trial level.
 def finish(x):
     x = x/(np.max(np.abs(x)) or 1)*0.89
     f = int(0.004*SR); x[-f:] *= np.linspace(1,0,f)
     return x*LEVEL
+# Writes a 16-bit mono WAV into OUT.
 def save(name, x):
     with wave.open(os.path.join(OUT, name+'.wav'), 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((x*32767).astype('<i2').tobytes())
@@ -107,15 +116,18 @@ deep = {
     'dun-din_4_110hz_growl': dundin(110, 1.0),
 }
 
+# The button tick to play after each blip, when given.
 tick = None
 if len(sys.argv) > 2:
     with wave.open(sys.argv[2]) as w: tick = np.frombuffer(w.readframes(w.getnframes()), '<i2')/32767
+# Round 1: write each blip, and a preview with silence (and the tick) between them.
 track = [np.zeros(int(0.4*SR))]
 for name, x in opts.items():
     x = finish(x); save('popup-blip_'+name, x)
     track += [x, np.zeros(int(0.9*SR))]
     if tick is not None: track += [tick, np.zeros(int(0.9*SR))]
 save('preview_each-blip-then-close-click', np.concatenate(track))
+# Each later round goes in its own subfolder, the same way.
 OUT = os.path.join(OUT, 'round-2'); os.makedirs(OUT, exist_ok=True)
 track = [np.zeros(int(0.4*SR))]
 for name, x in deeper.items():

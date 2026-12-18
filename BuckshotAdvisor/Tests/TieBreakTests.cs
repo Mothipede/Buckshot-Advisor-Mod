@@ -14,6 +14,7 @@ public class TieBreakTests
 
     private static MoveValue Value(Move m, double chance) => new(m, chance);
 
+    // Even when shooting is a certain win, looking first is advised.
     [Fact]
     public void ACertainWinLooksFirst()
     {
@@ -28,6 +29,7 @@ public class TieBreakTests
         Assert.Equal(Item.MagnifyingGlass, ranked[0].Move.Item);
     }
 
+    // A certain win on a known blank shoots yourself.
     [Fact]
     public void ACertainWinOnAKnownBlankShootsYourself()
     {
@@ -40,6 +42,7 @@ public class TieBreakTests
         Assert.Equal(MoveKind.ShootSelf, ranked[0].Move.Kind);
     }
 
+    // "Either shot" on a known blank only when keeping the turn doesn't matter.
     [Fact]
     public void AKnownBlankSaysEitherShotOnlyWhenTheTurnDoesNotMatter()
     {
@@ -58,6 +61,7 @@ public class TieBreakTests
         Assert.Equal("Shoot yourself", keepTurn.Options[0].Move);
     }
 
+    // Adrenaline advice says what to take and what comes next.
     [Fact]
     public void AnAdrenalineStealSaysWhatComesNext()
     {
@@ -72,6 +76,7 @@ public class TieBreakTests
         Assert.Equal("", Recommender.FollowUp(s, new Move(MoveKind.ShootOpponent)));
     }
 
+    // Cigarettes go first only when it's nearly a tie.
     [Fact]
     public void CigarettesGoFirstOnANearTieOnly()
     {

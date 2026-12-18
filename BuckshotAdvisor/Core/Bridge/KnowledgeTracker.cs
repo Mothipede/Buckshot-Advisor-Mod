@@ -39,6 +39,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
     /// <summary>Why the tracker stopped trusting its state, or null when all is well.</summary>
     public string? OutOfSyncReason { get; private set; }
 
+    // Feeds one bridge message into the tracker.
     public void Apply(BridgeMessage message)
     {
         ApplyEvent(message);
@@ -47,6 +48,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
 
     private void ApplyEvent(BridgeMessage message)
     {
+        // Send each kind of message to the method that handles it.
         switch (message)
         {
             case LoadMessage m: Load(m); break;
@@ -71,9 +73,11 @@ public sealed class KnowledgeTracker(bool cheat = false)
     /// </summary>
     private void LayTruth()
     {
+        // Only lay the order when it matches the number of shells we count.
         if (_truth == null || !HasLoad || _truth.Length != State.Remaining) return;
         var known = new ShellKnowledge[_truth.Length];
         int live = 0;
+        // Copy the real order into Known and recount lives and blanks from it.
         for (int i = 0; i < _truth.Length; i++)
         {
             known[i] = ToKnowledge(_truth[i]);
@@ -85,6 +89,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
         State.CurrentInverted = false; // the order already shows the shell after the inverter
     }
 
+    // A new load: start a fresh state from the load's snapshot.
     private void Load(LoadMessage m)
     {
         State = new GameState
@@ -102,11 +107,13 @@ public sealed class KnowledgeTracker(bool cheat = false)
             SuddenDeath = State.SuddenDeath,
             ItemsPerBox = m.ItemsPerBox ?? 0, // an older bridge doesn't say: no restock counted
         };
+        // A clean slate: any earlier desync is forgotten.
         HasLoad = true;
         OutOfSyncReason = null;
         _truth = null; // the bridge sends this load's order right after the load
     }
 
+    // Copy the public table state (health, items, cuffs, saw, mode).
     private void Snapshot(StateMessage m)
     {
         State.PlayerHp = m.PlayerHp;
@@ -126,6 +133,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
     private void UseItem(ItemMessage m)
     {
         // Inventories come from the next snapshot; only effects that matter before it are applied.
+        // An adrenaline steal acts as the stolen item.
         Item used = m.Item == Item.Adrenaline && m.Stolen is { } stolen ? stolen : m.Item;
         if (used == Item.Handsaw) State.SawActive = true;
         if (used == Item.Handcuffs) State.SetCuffed(Rules.Other(m.By), true);
@@ -136,12 +144,14 @@ public sealed class KnowledgeTracker(bool cheat = false)
 
     private void Shot(ShotMessage m)
     {
+        // The fired shell leaves the gun; the saw is used up either way.
         RemoveChambered(m.Result, "shot");
         State.SawActive = false;
 
         // Same turn rule as Rules.Shoot: a blank on yourself keeps the turn.
         bool keepTurn = m.Result == Shell.Blank && m.Shooter == m.Target;
         if (keepTurn) { State.Turn = m.Shooter; return; }
+        // Otherwise the turn passes, unless the other side is cuffed.
         var next = Rules.Other(m.Shooter);
         if (State.IsCuffed(next)) { State.SetCuffed(next, false); State.CuffsOn = true; State.Turn = m.Shooter; }
         else { State.Turn = next; State.CuffsOn = false; }
@@ -149,6 +159,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
 
     private void Eject(EjectMessage m)
     {
+        // The bridge couldn't see the ejected shell: we've lost count.
         if (m.Result is not { } shell)
         {
             Desync("a shell was ejected but its colour wasn't seen");
@@ -160,8 +171,10 @@ public sealed class KnowledgeTracker(bool cheat = false)
     /// <summary>Takes the chambered shell out, given what it turned out to be when it left.</summary>
     private void RemoveChambered(Shell seen, string what)
     {
+        // Nothing should be left to remove.
         if (State.Remaining == 0) { Desync($"{what} but the gun should be empty"); return; }
 
+        // What we thought it was must match what it turned out to be.
         var known = State.Known[0];
         if (known != ShellKnowledge.Unknown && known != ToKnowledge(seen))
             Desync($"{what} was {seen} but was already known to be {known}");
@@ -171,6 +184,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
             ? seen == Shell.Blank
             : seen == Shell.Live;
 
+        // Take it off the counts and drop it from the front of Known.
         if (countedAsLive) State.Live--; else State.Blank--;
         State.Known = State.Known[1..];
         State.CurrentInverted = false;
@@ -181,6 +195,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
 
     private void Reveal(RevealMessage m)
     {
+        // The position has to be a shell that's still in the gun.
         if (m.Position < 0 || m.Position >= State.Remaining)
         {
             Desync($"reveal at position {m.Position + 1} but only {State.Remaining} shells are left");
@@ -189,6 +204,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
 
         var seen = ToKnowledge(m.Shell);
         var known = State.Known[m.Position];
+        // Already known: just check it agrees.
         if (known != ShellKnowledge.Unknown)
         {
             if (known != seen) Desync($"shell {m.Position + 1} showed {m.Shell} but was already known to be {known}");
@@ -202,14 +218,17 @@ public sealed class KnowledgeTracker(bool cheat = false)
             else { State.Live--; State.Blank++; }
             State.CurrentInverted = false;
         }
+        // Record what the player saw.
         State.Known[m.Position] = seen;
         CheckKnownFitsCounts();
     }
 
     private void Invert()
     {
+        // Nothing to flip.
         if (State.Remaining == 0) { Desync("inverter used on an empty gun"); return; }
 
+        // Known shells just swap type; an unknown one is marked as flipped.
         switch (State.Known[0])
         {
             case ShellKnowledge.Live:
@@ -223,18 +242,22 @@ public sealed class KnowledgeTracker(bool cheat = false)
 
     private void CheckKnownFitsCounts()
     {
+        // Sanity checks after a shell leaves or is revealed.
         if (State.Live < 0 || State.Blank < 0)
             Desync("more shells of one type left the gun than were loaded");
         else if (State.KnownLiveCount() > State.Live || State.KnownBlankCount() > State.Blank)
             Desync("the revealed shells don't fit the shell counts");
     }
 
+    // Keeps the first reason; later ones are usually knock-on effects.
     private void Desync(string reason) => OutOfSyncReason ??= reason;
 
+    // Bridge Shell -> solver ShellKnowledge.
     private static ShellKnowledge ToKnowledge(Shell s) => s == Shell.Live ? ShellKnowledge.Live : ShellKnowledge.Blank;
 
     private static int[] ToCounts(Dictionary<Item, int>? items)
     {
+        // One slot per item kind, 0 for anything missing from the map.
         var counts = new int[GameState.ItemKinds];
         if (items != null)
             foreach (var (item, n) in items) counts[(int)item] = n;

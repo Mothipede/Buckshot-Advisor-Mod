@@ -16,9 +16,11 @@ public class MuteMemoryTests : IDisposable
         if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
     }
 
+    // Nothing saved: the sound is on.
     [Fact]
     public void NothingSavedMeansTheSoundIsOn() => Assert.False(MuteMemory.Load());
 
+    // The mute setting reads back as it was saved.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

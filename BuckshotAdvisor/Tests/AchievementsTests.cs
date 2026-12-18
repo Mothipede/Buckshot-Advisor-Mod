@@ -5,6 +5,7 @@ using Xunit;
 
 namespace BuckshotAdvisor.Tests;
 
+// The Steam achievement notes shown at certain phases (Core.Bridge.Achievements).
 public class AchievementsTests
 {
     private static Dictionary<string, bool> Has(params (string Id, bool Has)[] answers) =>
@@ -14,6 +15,7 @@ public class AchievementsTests
     private static Dictionary<string, bool> Has70K(params (string Id, bool Has)[] answers) =>
         Has([(Achievements.Cash70K, true), .. answers]);
 
+    // The notes use each achievement's name as Steam shows it.
     [Fact]
     public void UsesTheNamesSteamShows()
     {
@@ -22,6 +24,7 @@ public class AchievementsTests
             Achievements.SteamNames.Values);
     }
 
+    // A phase notes its achievement while the player lacks it ("if you don't have it" when Steam can't say), and not once they have it.
     [Theory]
     [InlineData("Door", "Look at the leaderboard for \"High Rollers\"", Achievements.HighRollers)]
     [InlineData("Hallway", "Stay a minute for \"Soak It In\"", Achievements.SoakItIn)]
@@ -33,6 +36,7 @@ public class AchievementsTests
         Assert.Equal(note + ", if you don't have it.\n(Steam achievement)", Achievements.Note(new PhaseMessage(phase)));
     }
 
+    // Cashing out without doubling is the "Nope" achievement.
     [Fact]
     public void CashingOutAtOnceIsNope()
     {
@@ -43,6 +47,7 @@ public class AchievementsTests
         Assert.Null(Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Has70K((Achievements.Nope, true)))));
     }
 
+    // Cashing out after doubling at least once is the 140K one.
     [Fact]
     public void CashingOutAfterDoublingIs140K()
     {
@@ -52,6 +57,7 @@ public class AchievementsTests
             Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 140_000, Doubled: true, Achieved: Has70K())));
     }
 
+    // Over a million, the two cash-out achievements share one line.
     [Fact]
     public void OverAMillionBothShareALine()
     {
@@ -95,6 +101,7 @@ public class AchievementsTests
         Assert.Equal("Cash out now for \"70K\" and \"140K\", if you don't have them.\n(Steam achievements)",
             Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 140_000, Doubled: true, Achieved: Has((Achievements.Cash70K, false)))));
 
+    // Going again with over a million risks the "know when to quit" achievement.
     [Fact]
     public void KnowWhenToQuitIsOnTheLineAfterGoingAgainOverAMillion()
     {
@@ -109,6 +116,7 @@ public class AchievementsTests
         Assert.Null(Achievements.KnowWhenToQuitNote(false, 3));
     }
 
+    // Phases without an achievement get no note.
     [Fact]
     public void OtherPhasesHaveNoNote() =>
         Assert.Null(Achievements.Note(new PhaseMessage("Seat")));
@@ -213,6 +221,7 @@ public class AchievementsTests
             }));
     }
 
+    // The note survives being sent to the overlay and read back.
     [Fact]
     public void NotesTravelInTheStatusAndComeOutAgain()
     {

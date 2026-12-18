@@ -1,20 +1,28 @@
+# First round of sound prototypes: three takes (A, B, C) of each of the overlay's sounds.
 import numpy as np, wave, os, sys
+# Sample rate, and the folder the WAVs go to (the first argument).
 SR = 44100
 OUT = sys.argv[1]
 os.makedirs(OUT, exist_ok=True)
+# Fixed seed, so every run makes the same sounds.
 rng = np.random.default_rng(3)
 
+# Sample times for a clip of sec seconds.
 def t(sec): return np.arange(int(sec*SR))/SR
+# A silent clip of sec seconds.
 def buf(sec): return np.zeros(int(sec*SR))
+# Mixes x into b starting at `at` seconds (cut off at the end of b).
 def add(b, x, at):
     i = int(at*SR); n = min(len(x), len(b)-i)
     if n > 0: b[i:i+n] += x[:n]
     return b
+# White noise.
 def noise(sec): return rng.uniform(-1,1,int(sec*SR))
 def lp(x, cutoff):  # one-pole lowpass
     a = np.exp(-2*np.pi*cutoff/SR); y = np.empty_like(x); s = 0.0
     for i,v in enumerate(x): s = (1-a)*v + a*s; y[i] = s
     return y
+# Highpass: the signal minus its lowpass.
 def hp(x, cutoff): return x - lp(x, cutoff)
 def bp(x, f, q=8):  # biquad bandpass
     w = 2*np.pi*f/SR; al = np.sin(w)/(2*q)
@@ -24,35 +32,44 @@ def bp(x, f, q=8):  # biquad bandpass
         o = (b0*v + b1*x1 + b2*x2 - a1*y1 - a2*y2)/a0
         x2,x1,y2,y1 = x1,v,y1,o; y[i]=o
     return y
+# A fast attack, then an exponential decay.
 def env(sec, decay, attack=0.0005):
     tt = t(sec); return np.minimum(1, tt/attack) * np.exp(-tt/decay)
+# Ringing partials: sines at freqs, each fading at its own rate (metal, bells).
 def modes(sec, freqs, decays, amps=None):
     tt = t(sec); x = np.zeros_like(tt)
     for k,(f,d) in enumerate(zip(freqs, decays)):
         a = 1 if amps is None else amps[k]
         x += a*np.sin(2*np.pi*f*tt + rng.uniform(0,6))*np.exp(-tt/d)
     return x
+# Soft clipping (tanh), louder k = dirtier.
 def drive(x, k): return np.tanh(k*x)/np.tanh(k)
+# Bitcrusher: holds samples and rounds them to fewer levels.
 def crush(x, bits=6, hold=3):
     y = np.repeat(x[::hold], hold)[:len(x)]; q = 2**bits
     return np.round(y*q)/q
+# Scales to the peak and fades the last 4 ms to avoid a click.
 def norm(x, peak=0.89):
     m = np.max(np.abs(x)) or 1; x = x/m*peak
     f = min(len(x), int(0.004*SR)); x[-f:] *= np.linspace(1,0,f); return x
+# Writes a 16-bit mono WAV into OUT.
 def save(name, x):
     x = norm(x); d = (x*32767).astype('<i2')
     with wave.open(os.path.join(OUT, name+'.wav'), 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(d.tobytes())
 
+# Sums clips of different lengths.
 def S(*xs):
     n=max(len(x) for x in xs); y=np.zeros(n)
     for x in xs: y[:len(x)]+=x
     return y
+# A short click: band-passed noise with a fast decay.
 def tick(dur=0.03, f=2500, q=4, decay=0.004, level=1.0):
     return level*bp(noise(dur), f, q)*env(dur, decay)*6
 
 # ---------- screw turn ----------
 # A: dry steel ratchet, gritty teeth
+# Four ratchet teeth, each a little lower.
 b = buf(0.16)
 for i,at in enumerate([0,0.035,0.07,0.105]): add(b, tick(0.03, 3200-200*i, 3, 0.003), at)
 save('screw-turn_A_steel-ratchet', drive(b,3))
@@ -66,6 +83,7 @@ save('screw-turn_C_rusty-squeak', S(drive(bp(sq+0.2*noise(0.2),1500,3)*3,2), add
 # ---------- screw out ----------
 # A: screw drops on concrete: two bounces of a small steel part
 b = buf(0.5)
+# The bounces: later ones quieter.
 for at,l in [(0,1),(0.13,0.5),(0.22,0.25),(0.27,0.12)]:
     add(b, l*S(modes(0.2,[3150,5230,7810],[0.05,0.03,0.02]), 0.6*tick(0.02,6000,2,0.002)), at)
 save('screw-out_A_bounce-on-floor', b)
@@ -78,8 +96,10 @@ save('screw-out_C_tray-clink', S(modes(0.45,[1870,2730,4410,6120],[0.18,0.12,0.0
 # ---------- plate drop ----------
 # A: heavy steel plate onto concrete, rattling
 b = buf(1.4)
+# The impact: a burst of noise plus the plate's ringing partials.
 hit = S(drive(lp(noise(0.08),2500)*env(0.08,0.02)*3,2), modes(1.2,[98,231,377,612,893,1340],[0.5,0.35,0.25,0.18,0.12,0.08],[1,0.8,0.6,0.5,0.4,0.3]))
 add(b, hit, 0)
+# Then the rattle: smaller hits, fainter each time.
 for at,l in [(0.18,0.5),(0.27,0.3),(0.33,0.2),(0.37,0.12),(0.4,0.08)]: add(b, l*S(modes(0.3,[231,612,1340],[0.1,0.06,0.04]), tick(0.03,1500,2,0.006)), at)
 save('plate-drop_A_steel-on-concrete', drive(b,1.5))
 # B: hollow box thud, muffled
@@ -118,9 +138,11 @@ save('button_C_bakelite-click', S(tick(0.04,1100,2,0.006), 0.4*tick(0.04,3500,3,
 # ---------- lucky ----------
 # A: shell racked: chk-chk
 b = buf(0.45)
+# Two racks, the second higher.
 for at,f in [(0,900),(0.16,1300)]: add(b, drive(S(tick(0.06,f,1.5,0.012,1.4),0.4*modes(0.1,[2300,3700],[0.03,0.02])),2.5), at)
 save('lucky_A_shotgun-rack', b)
 # B: defib charge whine up + ready beep
+# A rising whine (pitch climbs with the square of time), then a square-wave beep.
 tt=t(0.6); whine = np.sin(2*np.pi*np.cumsum(300+2500*(tt/0.6)**2)/SR)*np.minimum(1,tt/0.05)*0.5
 b = buf(0.8); add(b, whine, 0); add(b, 0.5*np.sign(np.sin(2*np.pi*1500*t(0.12)))*env(0.12,0.2,0.002), 0.62)
 save('lucky_B_defib-charge', lp(b,6000))
@@ -142,6 +164,7 @@ tt=t(0.5); save('unlucky_C_flatline-buzz', crush(drive(np.sin(2*np.pi*110*tt)+0.
 # ---------- GOD ----------
 # A: sub drone + distorted choir-ish swell
 tt=t(2.0); sw = np.sin(np.pi*tt/2.0)**1.5
+# Five detuned drone notes, slowly wavering.
 dr = sum(np.sin(2*np.pi*f*tt*(1+0.004*np.sin(2*np.pi*0.3*tt+k))) for k,f in enumerate([36.7,55,73.4,110.1,146.8]))
 save('god_A_sub-drone', S(drive(dr*sw*0.6,2), 0.15*bp(noise(2.0),440,6)*sw))
 # B: reversed cymbal swell into a low hit
@@ -151,4 +174,5 @@ save('god_B_reverse-swell-hit', b)
 # C: detuned organ through a broken radio
 tt=t(1.8); org = sum(np.sign(np.sin(2*np.pi*f*tt))*0.3 for f in [65.4,65.9,98.0,130.8])*np.sin(np.pi*tt/1.8)
 save('god_C_broken-radio-organ', crush(lp(org,1200)*(0.7+0.3*(rng.random(len(tt))<0.97)),5,5) + 0.08*hp(noise(1.8),2500)*np.sin(np.pi*tt/1.8))
+# List what was written.
 print(sorted(os.listdir(OUT)))

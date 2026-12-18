@@ -6,20 +6,26 @@ namespace BuckshotAdvisor.Cli;
 /// <summary>Live mode's console output: the same advice the overlay shows, as text.</summary>
 public sealed class ConsoleAdviceSink : IAdviceSink
 {
+    // Lines come from several threads; the lock keeps them whole.
     private readonly object _gate = new();
+    // Last status printed, to skip repeats.
     private string? _lastStatus;
 
     public void ShowAdvice(Advice a)
     {
         lock (_gate)
         {
+            // New advice: the next status is new again.
             _lastStatus = null;
             Console.WriteLine();
+            // Whose turn, the shells, and the live chance.
             Console.WriteLine($"{(a.Turn == Side.Player ? "Your turn" : "Dealer's turn")}. " +
                               $"Shells: {a.Live} live, {a.Blank} blank [{AdviceText.ShellStrip(a)}]. {AdviceText.ShellLine(a)}");
             Console.WriteLine($"HP: you {a.PlayerHp}, dealer {a.DealerHp} (max {a.MaxHp}).");
+            // The moves, best first, with their win chances.
             for (int i = 0; i < a.Options.Count; i++)
                 Console.WriteLine($"  {i + 1}. {Odds.Percent(a.Options[i].WinChance, 1),6} win  {a.Options[i].Move}");
+            // How far ahead the search looked.
             Console.WriteLine($"  ({(a.Exact ? "exact" : $"looked {a.Depth} shot(s) ahead")})");
         }
     }

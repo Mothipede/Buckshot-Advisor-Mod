@@ -1,8 +1,11 @@
+# Copies the chosen take for each of the overlay's sounds, at its own volume, into numbered files.
 import wave, array, os, sys
 # usage: 5_pick_and_level.py <folder with the rounds' prototypes>/ <output folder>/
 P=sys.argv[1]
 OUT=sys.argv[2]; os.makedirs(OUT, exist_ok=True)
+# Start from an empty output folder.
 for f in os.listdir(OUT): os.remove(OUT+f)
+# Which prototype each sound uses, and how loud (a multiplier on the samples).
 picks=[ # slot, source, level
  ('01_screw-turn-1','round-4/screw-turn_C_metal-scrape_take1',0.124),
  ('02_screw-turn-2','round-4/screw-turn_D_thread-grind_take1',0.113),
@@ -19,15 +22,21 @@ picks=[ # slot, source, level
  ('12_unlucky','round-2/unlucky_D_wrong-buzzer',0.1615),
  ('13_god','round-2/god_A_sub-drone',0.70),
 ]
+# All the picks one after another, for a single listen.
 SR=44100; track=array.array('h')
+# A WAV's 16-bit samples.
 def read(p):
     w=wave.open(P+p+'.wav'); return array.array('h', w.readframes(w.getnframes()))
+# Writes 16-bit mono samples as a WAV.
 def write(path, a):
     w=wave.open(path,'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(a.tobytes()); w.close()
 for slot,src,lvl in picks:
+    # Scale the take to its level.
     a=array.array('h',(int(x*lvl) for x in read(src)))
     write(OUT+slot+'.wav', a)
+    # A short gap, then the sound, on the preview track.
     track.extend(array.array('h',[0])*int(0.6*SR)); track.extend(a)
 track.extend(array.array('h',[0])*int(0.4*SR))
 write(OUT+'preview-all-in-order.wav', track)
+# The preview's length in seconds.
 print(len(track)/SR)

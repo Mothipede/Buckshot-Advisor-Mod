@@ -20,10 +20,12 @@ internal static class HatchPainter
     // MinWidth is the panel's own width: the label, a gap and the chips' column (70) between the margins.
     private const float MinWidth = 320, Margin = 16, LabelWidth = 212, LabelPad = 8, SwitchWidth = 56, SwitchHeight = 22;
 
+    // Board colours: the green solder mask, a gradient from top to bottom.
     private static readonly Color BoardTop = Color.FromArgb(255, 16, 66, 38), BoardBottom = Color.FromArgb(255, 9, 44, 25);
     private static readonly Color Trace = Color.FromArgb(255, 34, 104, 56);       // copper under the green solder mask
     private static readonly Color Copper = Color.FromArgb(255, 206, 160, 78);     // bare pads, the mounting rings
     private static readonly Color Silk = Color.FromArgb(255, 232, 232, 220);      // the white silkscreen print
+    // The label's dark patch and the chips' black.
     private static readonly Color LabelFill = Color.FromArgb(255, 7, 30, 17);
     private static readonly Color Chip = Color.FromArgb(255, 22, 22, 24);
 
@@ -35,6 +37,7 @@ internal static class HatchPainter
     /// </summary>
     public static Size BoardNeeds(float scale)
     {
+        // Height: margins, the label, the switch, the put-back button and the gaps between them.
         var label = MeasureLabel(scale);
         float needed = 2 * Margin * scale + label.Height + 14 * scale + SwitchHeight * scale + 22 * scale + PutBackSize * scale + 6 * scale;
         return new Size((int)Math.Ceiling(MinWidth * scale), (int)Math.Ceiling(needed));
@@ -43,6 +46,7 @@ internal static class HatchPainter
     /// <summary>Where the switch is on a board of <paramref name="size"/>, for clicks.</summary>
     public static RectangleF SwitchRect(Size size, bool right, float scale)
     {
+        // The switch goes just under the label.
         var label = LabelRect(size, right, scale);
         // Room on its right for ON and the LED.
         return new RectangleF(label.Right - SwitchWidth * scale - 36 * scale, label.Bottom + 14 * scale, SwitchWidth * scale, SwitchHeight * scale);
@@ -57,6 +61,7 @@ internal static class HatchPainter
     /// </summary>
     public static RectangleF PutBackRect(Size size, bool right, float scale)
     {
+        // The button goes under the switch, on the far side from the pivot.
         var label = LabelRect(size, right, scale);
         var sw = SwitchRect(size, right, scale);
         float s = PutBackSize * scale;
@@ -76,6 +81,7 @@ internal static class HatchPainter
     /// breathe like the charges, so they stand out from the rest of the board.</param>
     public static Bitmap Paint(Size size, bool right, bool on, float lever, float scale, OverlayTheme t, bool pressed = false, float pulse = 0)
     {
+        // Start from the cached still part of the board.
         var bmp = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), PixelFormat.Format32bppPArgb);
         using var g = Graphics.FromImage(bmp);
         g.Clear(Color.Transparent);
@@ -88,6 +94,7 @@ internal static class HatchPainter
         return bmp;
     }
 
+    // The cached still board, and what it was drawn for.
     private static Bitmap? _still;
     private static (Size, bool, bool, float, OverlayTheme)? _stillKey;
 
@@ -98,6 +105,7 @@ internal static class HatchPainter
     /// </summary>
     private static Bitmap Still(Size size, bool right, bool on, float scale, OverlayTheme t)
     {
+        // Reuse the cached board if nothing it depends on changed.
         var key = (size, right, on, scale, t);
         if (_still != null && _stillKey == key) return _still;
         _still?.Dispose();
@@ -108,6 +116,7 @@ internal static class HatchPainter
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
+        // The board: a rounded green rectangle with traces and parts clipped inside it.
         var r = new RectangleF(0, 0, size.Width, size.Height);
         using (var path = Rounded(r, 9 * scale))
         {
@@ -125,6 +134,7 @@ internal static class HatchPainter
         // Plated mounting holes where the screws were.
         foreach (var c in OverlayPainter.ScrewCentres(size, scale)) MountingHole(g, c, scale);
 
+        // The label with the switch's words.
         DrawLabel(g, LabelRect(size, right, scale), on, t, scale);
         return _still;
     }
@@ -142,6 +152,7 @@ internal static class HatchPainter
     {
         lock (LabelSizes)
         {
+            // Measure once per scale and keep it.
             if (!LabelSizes.TryGetValue(scale, out var size)) LabelSizes[scale] = size = Measure(scale);
             return size;
         }
@@ -151,6 +162,7 @@ internal static class HatchPainter
     {
         using var fonts = new LabelFonts(scale);
         using var g = Graphics.FromHwnd(IntPtr.Zero);
+        // The label's height: title, what it does, and the note.
         float w = (LabelWidth - 2 * LabelPad) * scale;
         float h = fonts.Title.GetHeight(96f) + 4 * scale
                   + g.MeasureString(Caps(AdviceText.CheatSwitchWhat), fonts.Body, (int)w).Height + 6 * scale
@@ -161,6 +173,7 @@ internal static class HatchPainter
     private static RectangleF LabelRect(Size size, bool right, float scale)
     {
         var m = MeasureLabel(scale);
+        // On the side away from the pivot screw.
         float x = right ? size.Width - Margin * scale - m.Width : Margin * scale;
         return new RectangleF(x, Margin * scale + 4 * scale, m.Width, m.Height);
     }
@@ -168,6 +181,7 @@ internal static class HatchPainter
     /// <summary>A clean patch of solder mask framed in silkscreen, holding the switch's words.</summary>
     private static void DrawLabel(Graphics g, RectangleF r, bool on, OverlayTheme t, float scale)
     {
+        // Dark patch with a thin silkscreen border.
         using var fill = new SolidBrush(LabelFill);
         g.FillRectangle(fill, r);
         using var silk = new Pen(Silk, 1 * scale);
@@ -182,6 +196,7 @@ internal static class HatchPainter
         }
 
         using var fonts = new LabelFonts(scale);
+        // Title (red when it would turn cheat mode on), what it does, then the note.
         float pad = LabelPad * scale, w = r.Width - 2 * pad, y0 = r.Y + pad;
         using var white = new SolidBrush(Silk);
         using var red = new SolidBrush(t.Bad);
@@ -219,8 +234,10 @@ internal static class HatchPainter
             g.FillPath(black, body);
             g.DrawPath(rim, body);
         }
+        // The dark slot the knob slides in.
         var slot = RectangleF.Inflate(r, -5 * scale, -6 * scale);
         using (var slotBrush = new SolidBrush(Color.FromArgb(255, 8, 8, 9))) g.FillRectangle(slotBrush, slot);
+        // The knob slides from left (off) to right (on) with the lever.
         float knobW = slot.Width * 0.45f;
         var knob = new RectangleF(slot.X + (slot.Width - knobW) * Math.Clamp(lever, 0, 1), r.Y + 3 * scale, knobW, r.Height - 6 * scale);
         using (var knobPath = Rounded(knob, 2 * scale))
@@ -236,6 +253,7 @@ internal static class HatchPainter
         GlowingText(g, "ON", small, onAt, t, pulse, scale);
         g.DrawString("SW1", small, silk, r.X, r.Bottom + 6 * scale);
         float led = 6 * scale, lx = onAt.X + g.MeasureString("ON", small).Width + 2 * scale, ly = r.Y + (r.Height - led) / 2;
+        // The LED glows red when the switch is on.
         bool lit = lever > 0.5f;
         if (lit)
         {
@@ -252,10 +270,13 @@ internal static class HatchPainter
     /// </summary>
     private static void GlowingText(Graphics g, string text, Font font, PointF at, OverlayTheme t, float pulse, float scale)
     {
+        // The text as an outline we can stroke.
         using var path = new GraphicsPath();
         using (var format = StringFormat.GenericTypographic)
             path.AddString(text, font.FontFamily, (int)font.Style, font.Size, new PointF(at.X + 1 * scale, at.Y + 1 * scale), format);
+        // Brighter glow as the pulse rises.
         int alpha = Math.Clamp(60 + (int)(170 * pulse), 0, 255);
+        // A wide faint halo, then a tighter brighter one, then the fill.
         using (var wide = new Pen(Color.FromArgb(alpha / 3, t.Charge), (3 + 4 * pulse) * scale) { LineJoin = LineJoin.Round })
             g.DrawPath(wide, path);
         using (var near = new Pen(Color.FromArgb(alpha, t.Charge), (1.2f + 1.2f * pulse) * scale) { LineJoin = LineJoin.Round })
@@ -274,12 +295,14 @@ internal static class HatchPainter
     private static void DrawPutBack(Graphics g, RectangleF r, bool pressed, float scale, OverlayTheme t, float pulse)
     {
         using var pad = new SolidBrush(Copper);
+        // Four gold legs, then the black body.
         float leg = 3 * scale;
         foreach (var (x, y) in new[] { (r.Left - leg, r.Top + 2 * scale), (r.Right, r.Top + 2 * scale), (r.Left - leg, r.Bottom - 5 * scale), (r.Right, r.Bottom - 5 * scale) })
             g.FillRectangle(pad, x, y, leg, 3 * scale);
         using (var body = new SolidBrush(Chip)) g.FillRectangle(body, r);
         using (var rim = new Pen(Color.FromArgb(255, 70, 70, 74), 1 * scale)) g.DrawRectangle(rim, r.X, r.Y, r.Width, r.Height);
 
+        // The round cap, lower and darker while pressed.
         float cap = r.Width * 0.62f, sink = pressed ? 1.2f * scale : 0;
         var c = new RectangleF(r.X + (r.Width - cap) / 2, r.Y + (r.Height - cap) / 2 + sink, cap, cap);
         using (var capFill = new LinearGradientBrush(c, pressed ? Color.FromArgb(255, 120, 120, 118) : Color.FromArgb(255, 205, 205, 200),
@@ -299,13 +322,16 @@ internal static class HatchPainter
     /// </summary>
     private static void DrawTraces(Graphics g, Size size, float scale)
     {
+        // Fixed seed: the same traces every time.
         var rng = new Random(1107);
         using var trace = new Pen(Trace, 2 * scale) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
         using var thin = new Pen(Trace, 1.2f * scale) { LineJoin = LineJoin.Round };
         float step = 14 * scale;
+        // More traces on a bigger board.
         int count = 10 + size.Width * size.Height / (int)(9000 * scale * scale);
         for (int n = 0; n < count; n++)
         {
+            // Each trace starts at a random point and runs a few straight segments.
             var pts = new List<PointF>();
             var p = new PointF(rng.NextSingle() * size.Width, rng.NextSingle() * size.Height);
             pts.Add(p);
@@ -352,6 +378,7 @@ internal static class HatchPainter
 
     private static void Ic(Graphics g, RectangleF r, int pinsPerSide, float scale)
     {
+        // Pins along the top and bottom edges.
         using var pin = new SolidBrush(Color.FromArgb(255, 190, 190, 185));
         float gap = r.Width / pinsPerSide;
         for (int i = 0; i < pinsPerSide; i++)
@@ -360,6 +387,7 @@ internal static class HatchPainter
             g.FillRectangle(pin, x, r.Y - 3 * scale, 3 * scale, 3 * scale);
             g.FillRectangle(pin, x, r.Bottom, 3 * scale, 3 * scale);
         }
+        // The black body with a pin-1 dot.
         using var body = new SolidBrush(Chip);
         g.FillRectangle(body, r);
         using var dot = new SolidBrush(Color.FromArgb(255, 60, 60, 62));
@@ -368,6 +396,7 @@ internal static class HatchPainter
 
     private static void Via(Graphics g, PointF c, float scale)
     {
+        // A copper ring with a dark hole in the middle.
         float s = 5 * scale;
         using var ring = new SolidBrush(Copper);
         using var hole = new SolidBrush(Color.FromArgb(255, 5, 20, 10));
@@ -389,6 +418,7 @@ internal static class HatchPainter
     private static GraphicsPath Rounded(RectangleF r, float radius)
     {
         var path = new GraphicsPath();
+        // A rectangle with rounded corners.
         float d = 2 * radius;
         path.AddArc(r.X, r.Y, d, d, 180, 90);
         path.AddArc(r.Right - d, r.Y, d, d, 270, 90);

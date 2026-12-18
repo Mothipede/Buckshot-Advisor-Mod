@@ -27,6 +27,7 @@ public enum ShellKnowledge : sbyte { Unknown = 0, Live = 1, Blank = 2 }
 /// </summary>
 public sealed class GameState
 {
+    // One slot per entry in Item, used to size the item arrays.
     public const int ItemKinds = 9;
 
     /// <summary>Live shells still in the gun, including the chambered one.</summary>
@@ -43,16 +44,20 @@ public sealed class GameState
     /// </summary>
     public bool CurrentInverted { get; set; }
 
+    // Current health of each side, and the round's starting (max) health.
     public int PlayerHp { get; set; }
     public int DealerHp { get; set; }
     public int MaxHp { get; set; }
 
+    // How many of each item each side holds, indexed by (int)Item.
     public int[] PlayerItems { get; set; }
     public int[] DealerItems { get; set; }
 
+    // Whose move it is.
     public Side Turn { get; set; }
     /// <summary>Handsaw is active for the next shot.</summary>
     public bool SawActive { get; set; }
+    // A cuffed side skips its next turn.
     public bool PlayerCuffed { get; set; }
     public bool DealerCuffed { get; set; }
 
@@ -98,10 +103,12 @@ public sealed class GameState
     /// <summary>The side's wire is cut: it is on its last point and nothing heals it.</summary>
     public bool CannotHeal(Side s) => SuddenDeath && HpOf(s) <= 2;
 
+    // Shells left in the gun.
     public int Remaining => Live + Blank;
 
     public GameState()
     {
+        // A fresh state: empty gun, empty trays, player to move.
         Known = [];
         PlayerItems = new int[ItemKinds];
         DealerItems = new int[ItemKinds];
@@ -132,6 +139,7 @@ public sealed class GameState
         ItemsPerBox = o.ItemsPerBox;
     }
 
+    // Clone copies the arrays too, so changes never leak back.
     /// <summary>A fully independent copy.</summary>
     public GameState Clone() => new(this)
     {
@@ -153,11 +161,13 @@ public sealed class GameState
     /// </summary>
     public void Normalize()
     {
+        // Final round: 2 HP means the wire is cut, so treat it as 1.
         if (SuddenDeath)
         {
             if (PlayerHp == 2) PlayerHp = 1;
             if (DealerHp == 2) DealerHp = 1;
         }
+        // Pad or trim Known so it matches the shell count.
         if (Known.Length != Remaining)
         {
             var k = new ShellKnowledge[Remaining];
@@ -166,12 +176,15 @@ public sealed class GameState
         }
     }
 
+    // Small helpers so callers can ask about either side by Side.
     public int[] ItemsOf(Side s) => s == Side.Player ? PlayerItems : DealerItems;
     public int HpOf(Side s) => s == Side.Player ? PlayerHp : DealerHp;
 
     public void AddHp(Side s, int delta)
     {
+        // Healing does nothing once the wire is cut.
         if (delta > 0 && CannotHeal(s)) return;
+        // Health never goes below 0 or above the round's max.
         int hp = Math.Clamp(HpOf(s) + delta, 0, MaxHp);
         if (SuddenDeath && hp is 1 or 2) hp = 1; // the wire is cut
         if (s == Side.Player) PlayerHp = hp; else DealerHp = hp;
@@ -184,6 +197,7 @@ public sealed class GameState
         if (s == Side.Player) PlayerCuffed = v; else DealerCuffed = v;
     }
 
+    // How many shells the player already knows are live / blank.
     public int KnownLiveCount() { int c = 0; foreach (var k in Known) if (k == ShellKnowledge.Live) c++; return c; }
     public int KnownBlankCount() { int c = 0; foreach (var k in Known) if (k == ShellKnowledge.Blank) c++; return c; }
 
@@ -205,11 +219,15 @@ public sealed class GameState
     /// </summary>
     public double ChanceCurrentLive()
     {
+        // Empty gun: nothing can fire.
         if (Remaining == 0) return 0;
         var k = Known[0];
+        // Already known: certain live or certain blank.
         if (k != ShellKnowledge.Unknown) return k == ShellKnowledge.Live ? 1 : 0;
+        // Otherwise the chance is unknown live shells / unknown shells.
         CountUnknown(out int unknownLive, out int unknownCount);
         double p = unknownCount == 0 ? 0 : (double)unknownLive / unknownCount;
+        // A pending inverter flips the odds.
         return CurrentInverted ? 1 - p : p;
     }
 

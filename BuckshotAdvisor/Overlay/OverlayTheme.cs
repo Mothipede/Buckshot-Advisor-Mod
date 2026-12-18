@@ -15,6 +15,7 @@ namespace BuckshotAdvisor.Overlay;
 /// </summary>
 internal sealed record OverlayTheme
 {
+    // Theme name, font, and how text is drawn.
     public required string Name { get; init; }
     public required FontFamily Font { get; init; }
     /// <summary>Font sizes are multiplied by this (pixel fonts like VT323 read small).</summary>
@@ -22,6 +23,7 @@ internal sealed record OverlayTheme
     /// <summary>Show the headline and labels in capitals.</summary>
     public bool Capitals { get; init; }
 
+    // The metal frame around the screen, and the screen itself.
     public Color Frame { get; init; }
     public Color FrameEdge { get; init; }
     /// <summary>Transparent = no frame, the screen fills the panel.</summary>
@@ -33,6 +35,7 @@ internal sealed record OverlayTheme
     /// <summary>Alpha of the soft halo drawn behind bright text; 0 = none.</summary>
     public int GlowAlpha { get; init; }
 
+    // Text colours: normal, dim, and the good / even / bad outlook colours.
     public Color Text { get; init; }
     public Color Dim { get; init; }
     public Color Good { get; init; }
@@ -40,6 +43,7 @@ internal sealed record OverlayTheme
     public Color Bad { get; init; }
     public Color DealerAccent { get; init; }
 
+    // Shell colours, the brass base, and the health charges (lit and unlit).
     public Color LiveShell { get; init; }
     public Color BlankShell { get; init; }
     public Color UnknownShell { get; init; }
@@ -50,6 +54,7 @@ internal sealed record OverlayTheme
     /// <summary>Cheat mode is on: the title bar says RIGGED (see <see cref="Rigged"/>).</summary>
     public bool IsRigged { get; init; }
 
+    // Default theme: green phosphor on gun-metal, VT323 font.
     public static OverlayTheme Roulette { get; } = new()
     {
         Name = "roulette",
@@ -77,6 +82,7 @@ internal sealed record OverlayTheme
         ChargeOff = Color.FromArgb(30, 60, 32),
     };
 
+    // Flat dark panel with Segoe UI, no frame.
     public static OverlayTheme Plain { get; } = new()
     {
         Name = "plain",
@@ -103,6 +109,7 @@ internal sealed record OverlayTheme
     /// the title bar says RIGGED, so it is never on without the player seeing it. The outlook colours
     /// (good, even, bad) keep their meaning.
     /// </summary>
+    // Already rigged: keep it. Framed theme: red phosphor.
     public OverlayTheme Rigged() => IsRigged ? this : HasFrame
         ? this with
         {
@@ -115,6 +122,7 @@ internal sealed record OverlayTheme
             ChargeOff = Color.FromArgb(66, 24, 22),
             UnknownShell = Color.FromArgb(64, 50, 48),
         }
+        // Plain theme: a dark red background.
         : this with
         {
             IsRigged = true,
@@ -142,8 +150,10 @@ internal static class EmbeddedFonts
     {
         try
         {
+            // Fonts are embedded resources in the exe.
             using var stream = typeof(EmbeddedFonts).Assembly.GetManifestResourceStream(resource);
             if (stream == null) return null;
+            // Copy the font bytes into memory that stays put, then add it to the collection.
             var bytes = new byte[stream.Length];
             stream.ReadExactly(bytes);
             _memory = Marshal.AllocCoTaskMem(bytes.Length);

@@ -13,6 +13,7 @@ public class ApplyPurityTests
             yield return [turn, known, inverted];
     }
 
+    // Applying every move to a state must leave that state exactly as it was.
     [Theory]
     [MemberData(nameof(States))]
     public void ApplyLeavesTheInputUnchanged(string turn, string known, bool inverted)

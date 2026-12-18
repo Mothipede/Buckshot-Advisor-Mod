@@ -12,6 +12,7 @@ public static class Achievements
 {
     public const string Cash70K = "ach1";         // EndingManager.BeginEnding: cashed out, at the end of any run
     public const string BronzeGates = "ach2";     // Heaven._ready: died for good (the last round of a normal match)
+    // Achievement ids as the game names them, with where the game unlocks each.
     public const string ChasingLosses = "ach3";   // IntroManager.SelectedPill: the pills taken
     public const string Nope = "ach5";            // EndingManager.BeginEnding: cashed out of double or nothing, never doubled
     public const string Doubled140K = "ach6";     // the same, after doubling at least once
@@ -55,6 +56,7 @@ public static class Achievements
     /// </summary>
     public static string? Note(PhaseMessage phase) => phase.Phase switch
     {
+        // Each phase gets its note, unless the player already has the achievement.
         "Door" => Compose(Leaderboard(phase)),
         "Pills" => Compose(HintFor(phase.Has(ChasingLosses), $"Take the pills for {Names(ChasingLosses)}"), Leaderboard(phase)),
         "Hallway" => One(phase.Has(SoakItIn), $"Stay a minute for {Names(SoakItIn)}"),
@@ -76,7 +78,9 @@ public static class Achievements
     /// </summary>
     public static string? KnowWhenToQuitNote(bool? has, int? roundWon = null) => roundWon switch
     {
+        // At the start of the run.
         null => One(has, $"Lose a round for {Names(KnowWhenToQuit)}"),
+        // After round 1 or 2 is won.
         >= 1 and <= 2 => One(has, $"Lose round {roundWon + 1} for {Names(KnowWhenToQuit)}"),
         _ => null,
     };
@@ -164,6 +168,7 @@ public static class Achievements
 
     private static string? CashOutNote(PhaseMessage phase)
     {
+        // Which achievements cashing out now would unlock.
         var earns = new List<string> { Cash70K };
         if (phase.Doubled == false) earns.Add(Nope);
         if (phase.Doubled == true) earns.Add(Doubled140K);

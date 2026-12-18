@@ -30,6 +30,7 @@ public class RecommenderTests
         Assert.Equal(new Move(MoveKind.ShootOpponent, WithSaw: true), next[0].Move);
     }
 
+    // In a position from a real game, the advice is to look first.
     [Fact]
     public void TheRealGamePositionSaysLookFirst()
     {
@@ -42,6 +43,7 @@ public class RecommenderTests
         Assert.True(advice.Best.WinChance >= 5.0 / 6 - 1e-9, $"{advice.Best.WinChance}");
     }
 
+    // Looking goes first when it's nearly as good as the best move.
     [Fact]
     public void ANearTiedLookGoesFirst()
     {
@@ -51,6 +53,7 @@ public class RecommenderTests
         Assert.Equal([Look, ShootSelf, ShootDealer], ranked.Select(m => m.Move));
     }
 
+    // A clearly worse look isn't moved up.
     [Fact]
     public void AClearlyWorseLookStaysWhereItIs()
     {
@@ -60,6 +63,7 @@ public class RecommenderTests
         Assert.Equal(moves, Recommender.Rank(state, moves));
     }
 
+    // No magnifier advice when the counts already say what the shell is.
     [Fact]
     public void NoLookWhenTheCountsAlreadyTellYou()
     {
@@ -70,6 +74,7 @@ public class RecommenderTests
         Assert.Equal(moves, Recommender.Rank(state, moves));
     }
 
+    // The phone goes first only if the shells it could show aren't all the same.
     [Fact]
     public void ThePhoneGoesFirstOnlyWhenTheHiddenShellsAreMixed()
     {
@@ -81,6 +86,7 @@ public class RecommenderTests
         Assert.Equal(moves, Recommender.Rank(allLive, moves));
     }
 
+    // The dealer's moves are not reordered.
     [Fact]
     public void TheDealersMovesAreLeftAlone()
     {
@@ -90,6 +96,7 @@ public class RecommenderTests
         Assert.Equal(moves, Recommender.Rank(state, moves));
     }
 
+    // Moves are worded the way a player would say them.
     [Theory]
     [InlineData(MoveKind.UseItem, Item.MagnifyingGlass, "Use Magnifying Glass, then decide")]
     [InlineData(MoveKind.UseItem, Item.BurnerPhone, "Use Burner Phone, then decide")]
@@ -98,10 +105,12 @@ public class RecommenderTests
     public void MovesReadLikeAPlayerWouldSayThem(MoveKind kind, Item? item, string expected) =>
         Assert.Equal(expected, Recommender.Describe(new Move(kind, item)));
 
+    // The dealer's magnifier move is just "Use Magnifying Glass", with no "then decide".
     [Fact]
     public void TheDealerJustUsesTheGlass() =>
         Assert.Equal("Use Magnifying Glass", Recommender.Describe(Look, Side.Dealer));
 
+    // Ranking doesn't change the state it's given.
     [Fact]
     public void RankingLeavesTheCallersStateAlone()
     {
@@ -116,6 +125,7 @@ public class RecommenderTests
     private static readonly Move CuffShootDealer = new(MoveKind.ShootOpponent, WithCuffs: true);
     private static readonly Move Smoke = new(MoveKind.UseItem, Item.Cigarettes);
 
+    // With the dealer on 1 HP, a nearly-as-good shot at him goes first.
     [Fact]
     public void ANearTiedShotAtADealerOnOneHpGoesFirst()
     {
@@ -125,6 +135,7 @@ public class RecommenderTests
         Assert.Equal(ShootSelf, Recommender.Rank(state, [new(ShootSelf, 0.80), new(ShootDealer, 0.75)])[0].Move);
     }
 
+    // No kill-shot preference when the shell is surely blank.
     [Fact]
     public void NoKillShotPreferenceOnASureBlank()
     {
@@ -134,6 +145,7 @@ public class RecommenderTests
         Assert.Equal(moves, Recommender.Rank(state, moves));
     }
 
+    // Spare cuffs are put on before a nearly-tied shot.
     [Fact]
     public void SpareCuffsGoOnANearTiedShot()
     {
@@ -148,6 +160,7 @@ public class RecommenderTests
         Assert.Equal(apart, Recommender.Rank(spare, apart));
     }
 
+    // Cuffs aren't added in front of a known live shot.
     [Fact]
     public void SpareCuffsStayOnAKnownLiveShot()
     {
@@ -157,6 +170,7 @@ public class RecommenderTests
         Assert.Equal(CuffShootDealer, Recommender.Rank(known, moves)[0].Move);
     }
 
+    // A kill shot doesn't jump ahead of a better item move.
     [Fact]
     public void AKillShotDoesNotJumpAheadOfAnItemUse()
     {
@@ -167,6 +181,7 @@ public class RecommenderTests
         Assert.Equal(Smoke, Recommender.Rank(state, moves)[0].Move);
     }
 
+    // Smoking for free stays the advice at the top.
     [Fact]
     public void FreeSmokingStaysTheAdviceAtTheRoot()
     {
@@ -175,6 +190,7 @@ public class RecommenderTests
 
         Assert.Equal(Smoke, moves[0].Move);
     }
+    // Item advice also shows what shooting now would give.
     [Fact]
     public void ItemAdviceAlwaysShowsWhatShootingWouldGive()
     {
@@ -186,6 +202,7 @@ public class RecommenderTests
         Assert.Equal([Smoke, beer, ShootDealer, pills, ShootSelf], ranked.Select(m => m.Move));
     }
 
+    // The solver also rates not smoking.
     [Fact]
     public void TheSolverRatesNotSmokingToo()
     {
@@ -199,6 +216,7 @@ public class RecommenderTests
         Assert.Contains(ranked.Take(1 + Recommender.ShownAlternatives), m => m.Move.Kind != MoveKind.UseItem);
     }
 
+    // Stolen items are named with spaces too ("Magnifying Glass", not "MagnifyingGlass").
     [Fact]
     public void StolenItemsGetSpacedNamesToo() =>
         Assert.Equal("Adrenaline: steal Magnifying Glass", Recommender.Describe(new Move(MoveKind.UseItem, Item.Adrenaline, Item.MagnifyingGlass)));

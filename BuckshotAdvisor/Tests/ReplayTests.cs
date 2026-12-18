@@ -39,6 +39,7 @@ public class ReplayTests
         foreach (var m in messages) live.OnMessage(m);
     }
 
+    // Lines replayed after a reconnect aren't counted or flashed again.
     [Fact]
     public void AReplayAfterADroppedConnectionIsNotCountedTwice()
     {
@@ -79,6 +80,7 @@ public class ReplayTests
         Assert.False(sink.Advice[^1].DealerPlaying);
     }
 
+    // The replay message writes and reads back the same.
     [Fact]
     public void TheReplayLineSurvivesTheWire() =>
         Assert.Equal(new ReplayMessage(3), BridgeJson.Parse("""{"type":"replay","count":3}"""));

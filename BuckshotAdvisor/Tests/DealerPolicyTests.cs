@@ -9,6 +9,7 @@ public class DealerPolicyTests
     private static GameState DealerTurn(int live, int blank) =>
         StateDto.Parse($$"""{ "live": {{live}}, "blank": {{blank}}, "playerHp": 3, "dealerHp": 3, "maxHp": 3, "turn": "Dealer" }""");
 
+    // On a shell it doesn't know, the dealer flips a coin, whatever the counts.
     [Theory]
     [InlineData(3, 1)]
     [InlineData(1, 3)]
@@ -34,6 +35,7 @@ public class DealerPolicyTests
         Assert.Equal(expected, m.Kind);
     }
 
+    // In double or nothing, an even split is still a coin flip.
     [Fact]
     public void InDoubleOrNothingATieIsStillACoin()
     {
@@ -76,6 +78,7 @@ public class DealerPolicyTests
         }
     }
 
+    // With one shell left, the dealer knows what it is.
     [Fact]
     public void KnowsTheLastShell()
     {
@@ -85,6 +88,7 @@ public class DealerPolicyTests
         Assert.Equal(MoveKind.ShootSelf, m.Kind);
     }
 
+    // The dealer doesn't act on what only the player has seen.
     [Fact]
     public void IgnoresWhatOnlyThePlayerKnows()
     {
@@ -93,6 +97,7 @@ public class DealerPolicyTests
         Assert.Equal(2, DealerPolicy.Choose(s).Count);
     }
 
+    // The dealer cuffs the player and uses beer on unknown shells.
     [Fact]
     public void CuffsYouAndRacksBlindWithBeer()
     {
@@ -105,6 +110,7 @@ public class DealerPolicyTests
         Assert.All(DealerPolicy.Choose(s), c => Assert.True(c.M.WithCuffs));
     }
 
+    // Holding a saw, the coin decides between saw-and-shoot-you and shooting itself.
     [Fact]
     public void WithASawTheFlipIsSawAndShootYouOrShootItself()
     {
@@ -115,6 +121,7 @@ public class DealerPolicyTests
         Assert.Contains(choices, c => c.P == 0.5 && c.M == new Move(MoveKind.ShootSelf));
     }
 
+    // The dealer looks first, then saws a shell it knows is live.
     [Fact]
     public void LooksThenSawsAKnownLive()
     {
@@ -130,6 +137,7 @@ public class DealerPolicyTests
         Assert.Equal(new Move(MoveKind.ShootOpponent, WithSaw: true), shot);
     }
 
+    // With adrenaline, the dealer steals the player's items after using its own.
     [Fact]
     public void WithAdrenalineItUsesYourItemsAfterItsOwn()
     {
@@ -148,6 +156,7 @@ public class DealerPolicyTests
         Assert.True(after.DealerKnowsCurrent);
     }
 
+    // A stolen handsaw counts for its saw-or-not coin flip.
     [Fact]
     public void YourHandsawCountsForItsCoinFlip()
     {
@@ -164,6 +173,7 @@ public class DealerPolicyTests
         Assert.Equal(MoveKind.ShootOpponent, shot.Kind);
     }
 
+    // The dealer's burner phone result isn't known to the player.
     [Fact]
     public void ItsBurnerPhoneTeachesThePlayerNothing()
     {
@@ -175,6 +185,7 @@ public class DealerPolicyTests
         Assert.All(after.Known, k => Assert.Equal(ShellKnowledge.Unknown, k));
     }
 
+    // The game's own dealer is never harder to beat than one that plays perfectly.
     [Fact]
     public void RealisticDealerIsNoHarderThanPerfect()
     {

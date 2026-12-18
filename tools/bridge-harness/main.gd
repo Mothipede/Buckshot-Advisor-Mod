@@ -6,14 +6,18 @@
 # (res://scripts/RoundManager.gd and the rest), which is how the bridge finds and reads them.
 extends Node
 
+# Stands in for the advisor: the bridge connects here.
 var server := TCPServer.new()
 var peer: StreamPeerTCP
+# Every line the bridge sent, plus "--- marker" lines.
 var lines: Array[String] = []
+# The fake RoundManager and ShellSpawner.
 var rm: Node
 var spawner: Node
 var scenario := ""
 
 func _ready() -> void:
+	# The scenario named after "--", "replace" by default.
 	var args := OS.get_cmdline_user_args()
 	scenario = args[0] if args.size() > 0 else "replace"
 	if scenario == "late_advisor":
@@ -33,6 +37,7 @@ func _ready() -> void:
 		_finish(await _check_reconnect())
 		return
 
+	# Every other scenario: shells go in, the round is won with them, then a new load.
 	# Load 1: 1 live, 2 blank. The dealer is cuffed and the barrel is sawn off.
 	rm.dealerCuffed = true
 	rm.barrelSawedOff = true
@@ -44,6 +49,7 @@ func _ready() -> void:
 	await _frames(10)
 	rm.health_opponent = 4
 	_mark("next load")
+	# How the next load arrives depends on the scenario.
 	match scenario:
 		"empty_first":
 			# What the game's ShellSpawner.MainShellRoutine does: an empty gun first, then the shells.
@@ -122,6 +128,7 @@ func _check_reconnect() -> String:
 		return "the replay (%d lines) isn't the load so far (%d lines)" % [count, first.size()]
 	return ""
 
+# Prints what the bridge sent and the verdict, then quits.
 func _finish(problem: String) -> void:
 	_read()
 	for line in lines:
@@ -146,11 +153,13 @@ func _between(from: String, to: String) -> Array:
 	var end := lines.find(to) if to != "" else lines.size()
 	return lines.slice(start + 1, end if end >= 0 else lines.size())
 
+# A typed shell array, as the game's sequenceArray is.
 func _shells(list: Array) -> Array[String]:
 	var a: Array[String] = []
 	a.assign(list)
 	return a
 
+# The game's round settings for one load, as roundArray[0].
 func _set_round(live: int, blank: int) -> void:
 	var r = load("res://scripts/RoundClass.gd").new()
 	r.amountLive = live
@@ -158,6 +167,7 @@ func _set_round(live: int, blank: int) -> void:
 	rm.roundArray = [r]
 	rm.currentRound = 0
 
+# A plain node, with one of the fake scripts when given.
 func _make(script: String, parent: Node) -> Node:
 	var node := Node.new()
 	if script != "":
@@ -165,6 +175,7 @@ func _make(script: String, parent: Node) -> Node:
 	parent.add_child(node)
 	return node
 
+# RoundManager with its spawner, item manager (table and hands) and dealer.
 func _build_table(dealer_script: bool, rounds: bool) -> void:
 	rm = _make("RoundManager", self)
 	spawner = _make("ShellSpawner", rm)
@@ -177,16 +188,19 @@ func _build_table(dealer_script: bool, rounds: bool) -> void:
 	if rounds:
 		_set_round(1, 2)
 
+# Takes in what's arrived, then a marker line to split the output by.
 func _mark(what: String) -> void:
 	_read()
 	lines.append("--- " + what)
 
+# Waits for the bridge to connect.
 func _wait_connected() -> void:
 	while peer == null:
 		await get_tree().process_frame
 		if server.is_connection_available():
 			peer = server.take_connection()
 
+# Lets the bridge run n frames, then reads what it sent.
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
@@ -195,6 +209,7 @@ func _frames(n: int) -> void:
 # Collects the bridge's lines, leaving out the walkthrough and volume ones this doesn't check.
 var _buf := ""
 func _read() -> void:
+	# Read whatever arrived and split it into lines.
 	peer.poll()
 	var n := peer.get_available_bytes()
 	if n > 0:

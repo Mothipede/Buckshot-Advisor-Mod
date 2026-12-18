@@ -41,9 +41,11 @@ internal enum ScrewTurn { None, Turned, Out, PlateHangs, PlateFalls }
 /// </summary>
 internal sealed class CheatHatch
 {
+    // Four screws, three clicks each, 60 degrees a click.
     public const int Screws = 4, TurnsToRemove = 3;
     public const float TurnDegrees = 60;
 
+    // Per screw: its slot angle, how many times it was turned, and whether it's out.
     private readonly float[] _angles = new float[Screws];
     private readonly int[] _turns = new int[Screws];
     private readonly bool[] _out = new bool[Screws];
@@ -68,6 +70,7 @@ internal sealed class CheatHatch
     /// <param name="angles">Each screw's slot angle to start with (degrees); random when null.</param>
     public CheatHatch(float[]? angles = null) => Reset(angles);
 
+    // Small read-only views of each screw.
     public float Angle(int screw) => _angles[screw];
     public bool IsOut(int screw) => _out[screw];
     public int ScrewsIn => _out.Count(o => !o);
@@ -78,19 +81,25 @@ internal sealed class CheatHatch
     /// </summary>
     public ScrewTurn Turn(int screw)
     {
+        // Ignore clicks on a missing screw, a bad index, or while the board is showing.
         if (screw is < 0 or >= Screws || _out[screw] || Phase is not (HatchPhase.Closed or HatchPhase.Hanging)) return ScrewTurn.None;
         Version++;
+        // Turn the slot one notch.
         _angles[screw] = (_angles[screw] + TurnDegrees) % 360;
+        // Not the last turn yet: the screw stays in.
         if (++_turns[screw] < TurnsToRemove) return ScrewTurn.Turned;
 
+        // The screw is out: what happens depends on how many are left.
         _out[screw] = true;
         switch (ScrewsIn)
         {
             case 1:
+                // One left: the panel hangs on it.
                 Phase = HatchPhase.Hanging;
                 Pivot = Array.IndexOf(_out, false);
                 return ScrewTurn.PlateHangs;
             case 0:
+                // None left: the panel falls.
                 Phase = HatchPhase.Open;
                 return ScrewTurn.PlateFalls;
             default:
@@ -101,6 +110,7 @@ internal sealed class CheatHatch
     /// <summary>The switch was flipped, or the put-back button pressed: only while the board shows.</summary>
     public bool Flip()
     {
+        // Only while the board is showing.
         if (Phase is not (HatchPhase.Hanging or HatchPhase.Open)) return false;
         Phase = HatchPhase.Flipping;
         Version++;
@@ -123,6 +133,7 @@ internal sealed class CheatHatch
     /// <summary>All four screws in, untouched, the panel closed.</summary>
     public void Reset(float[]? angles = null)
     {
+        // New random slot angles unless given.
         angles ??= SpreadAngles(Random.Shared.NextSingle() * 180f);
         for (int i = 0; i < Screws; i++)
         {
@@ -204,11 +215,13 @@ internal sealed class SwingingPlate
     /// <summary>Moves on by <paramref name="dt"/> seconds (a long frame is cut into small steps).</summary>
     public void Step(float dt)
     {
+        // Simulate in small 4 ms steps (at most 0.1 s per frame).
         for (float left = Math.Min(dt, 0.1f); left > 0; left -= 0.004f)
         {
             float h = Math.Min(left, 0.004f);
             if (Falling)
             {
+                // Falling: plain gravity, keep spinning.
                 _velocity.Y += _gravity * h;
                 _centre = new PointF(_centre.X + _velocity.X * h, _centre.Y + _velocity.Y * h);
                 Angle += Spin * h;
@@ -254,6 +267,7 @@ internal sealed class SwingingPlate
 /// <summary>A screw that came out, dropping to the bottom of the screen with a little spin.</summary>
 internal sealed class FallingScrew(PointF at, float angle, float drift, float scale)
 {
+    // Falls with the same gravity as the plate.
     private readonly float _gravity = SwingingPlate.Gravity96 * scale;
     private float _vy = -120 * scale; // a little hop as it comes free
 
@@ -263,11 +277,13 @@ internal sealed class FallingScrew(PointF at, float angle, float drift, float sc
 
     public void Step(float dt)
     {
+        // One simple gravity step, drifting sideways and spinning as it goes.
         dt = Math.Min(dt, 0.1f);
         _vy += _gravity * dt;
         Position = new PointF(Position.X + drift * dt, Position.Y + _vy * dt);
         Angle += drift * 4 * dt;
     }
 
+    // Gone once it's past the bottom edge.
     public bool Gone(float bottom) => Position.Y > bottom + 20;
 }

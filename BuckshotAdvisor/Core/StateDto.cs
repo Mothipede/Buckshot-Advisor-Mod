@@ -9,6 +9,7 @@ namespace BuckshotAdvisor.Core;
 /// </summary>
 public sealed class StateDto
 {
+    // Same fields as GameState, in a shape that's easy to write as JSON.
     public int Live { get; set; }
     public int Blank { get; set; }
     public List<ShellKnowledge>? Known { get; set; }
@@ -27,6 +28,7 @@ public sealed class StateDto
     /// <summary>Items each side takes from the next box (0: unknown or none). See <see cref="GameState.ItemsPerBox"/>.</summary>
     public int ItemsPerBox { get; set; }
 
+    // JSON settings: camelCase names, any letter case accepted, enums as their names.
     public static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -35,6 +37,7 @@ public sealed class StateDto
         WriteIndented = true,
     };
 
+    // Reads a JSON string straight into a GameState.
     public static GameState Parse(string json) =>
         (JsonSerializer.Deserialize<StateDto>(json, Options) ?? throw new JsonException("empty state")).ToState();
 
@@ -45,11 +48,13 @@ public sealed class StateDto
         if (Live < 0 || Blank < 0) throw new ArgumentException("Shell counts can't be negative.");
         if (Live + Blank > 8) throw new ArgumentException("The shotgun holds at most 8 shells.");
         if (PlayerHp < 0 || DealerHp < 0) throw new ArgumentException("Health can't be negative.");
+        // No max health given: use the higher of the two.
         if (MaxHp <= 0) MaxHp = Math.Max(PlayerHp, DealerHp);
         if (MaxHp > 15) throw new ArgumentException("Max health above 15 isn't supported.");
         if (PlayerHp > MaxHp || DealerHp > MaxHp) throw new ArgumentException("Health can't be above max health.");
         if (!Enum.IsDefined(Turn)) throw new ArgumentException("Turn must be Player or Dealer.");
         if (Known != null && Known.Any(k => !Enum.IsDefined(k))) throw new ArgumentException("Unknown shell knowledge value.");
+        // Check every item count on both trays.
         foreach (var items in new[] { PlayerItems, DealerItems })
             if (items != null)
                 foreach (var (item, n) in items)
@@ -57,6 +62,7 @@ public sealed class StateDto
                     if (!Enum.IsDefined(item)) throw new ArgumentException($"Unknown item {(int)item}.");
                     if (n < 0 || n > 8) throw new ArgumentException($"Item count for {item} must be 0 to 8.");
                 }
+        // Copy everything into a real GameState.
         var s = new GameState
         {
             Live = Live, Blank = Blank,
@@ -70,6 +76,7 @@ public sealed class StateDto
             SuddenDeath = SuddenDeath,
             ItemsPerBox = ItemsPerBox,
         };
+        // Pad Known to the shell count and fix final-round health.
         s.Normalize();
         if (s.KnownLiveCount() > s.Live || s.KnownBlankCount() > s.Blank)
             throw new ArgumentException("More known live/blank shells than the counts allow.");
@@ -78,6 +85,7 @@ public sealed class StateDto
 
     private static int[] ToCounts(Dictionary<Item, int>? items)
     {
+        // One slot per item kind, 0 for anything missing from the map.
         var counts = new int[GameState.ItemKinds];
         if (items != null)
             foreach (var (item, n) in items) counts[(int)item] = n;

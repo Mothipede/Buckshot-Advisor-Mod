@@ -23,9 +23,11 @@ internal sealed class NoticeWindow : Form
     /// <summary>Paints the pop-up at a scale with the hovered button or zone (-1: none), giving each one's place.</summary>
     public delegate PanelImage Painter(int hover, float scale, out RectangleF[] buttons);
 
+    // Draws the pop-up's content.
     private readonly Painter _paint;
     private readonly bool _zones; // the painter's places are hover zones, not buttons
     private RectangleF[] _buttons = []; // the buttons on the window, from the last paint
+    // The button or zone under the mouse (-1: none).
     private int _hover = -1;
     private int _tip = -1; // the title-bar hover spot under the mouse, its box drawn over the frame, -1 for none
 
@@ -56,14 +58,17 @@ internal sealed class NoticeWindow : Form
     public NoticeWindow(string title, Painter paint, bool zones = false, Func<int, bool>? isButton = null, Func<int, bool>? wheel = null, bool movable = false,
         Func<int, bool>? isDragZone = null, Action<int, Point, bool>? dragZone = null)
     {
+        // Keep the callbacks and settings.
         _movable = movable;
         _isDragZone = isDragZone ?? (_ => false);
         _dragZone = dragZone;
         _paint = paint;
         _zones = zones;
+        // Each tick redraws the frame (flicker and scan bar).
         _timer.Tick += (_, _) => Present();
         _isButton = isButton ?? (_ => false);
         _wheel = wheel;
+        // A bare, borderless window with no taskbar button.
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
@@ -75,6 +80,7 @@ internal sealed class NoticeWindow : Form
     {
         get
         {
+            // Layered (per-pixel alpha), always on top, never takes focus, no taskbar button.
             var cp = base.CreateParams;
             cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
             return cp;
@@ -83,6 +89,7 @@ internal sealed class NoticeWindow : Form
 
     protected override bool ShowWithoutActivation => true;
 
+    // The display's scale (1 at 96 dpi).
     private float DpiScale => Math.Max(1f, DeviceDpi / 96f);
 
     // The panel's old-screen look, on the pop-up too: the text flickers a little and the scan bar
@@ -101,6 +108,7 @@ internal sealed class NoticeWindow : Form
     public void Repaint()
     {
         if (!IsHandleCreated || !Visible) return; // drawn when shown
+        // Paint the content again, and rebuild the frame if the size changed.
         _content?.Dispose();
         _content = _paint(_hover, DpiScale, out _buttons);
         if (_chrome?.Size != _content.Size) DropFrames();
@@ -134,6 +142,7 @@ internal sealed class NoticeWindow : Form
     {
         if (_content == null || !IsHandleCreated || !Visible) return;
         var size = _content.Size;
+        // The frame and screen, drawn once per size.
         if (_chrome == null)
         {
             _chrome = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
@@ -143,11 +152,13 @@ internal sealed class NoticeWindow : Form
             OverlayPainter.DrawChrome(cg, size, _content.Tab, DpiScale, screwAngles: ScrewAngles);
         }
         _frame ??= new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+        // Each frame: the frame, then the content, then the hover box and scan bar.
         using (var g = Graphics.FromImage(_frame))
         {
             g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
             g.DrawImageUnscaled(_chrome, 0, 0);
             g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
+            // A minimized tab: content as is, with its pulsing hint.
             if (_content.Tab)
             {
                 g.DrawImageUnscaled(_content.Content, 0, 0);
@@ -155,6 +166,7 @@ internal sealed class NoticeWindow : Form
             }
             else
             {
+                // Otherwise the content flickers a little, like an old screen.
                 using var fade = new ImageAttributes();
                 fade.SetColorMatrix(new ColorMatrix { Matrix33 = OverlayForm.NextFlicker() });
                 g.DrawImage(_content.Content, new Rectangle(Point.Empty, size), 0, 0, size.Width, size.Height, GraphicsUnit.Pixel, fade);
@@ -165,6 +177,7 @@ internal sealed class NoticeWindow : Form
             }
         }
         var at = Place(size);
+        // Fade in from dark after a theme change.
         float light = Math.Clamp((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs, 0, 1);
         if (light < 1)
         {
@@ -180,9 +193,11 @@ internal sealed class NoticeWindow : Form
     {
         if (_at is not { } at)
         {
+            // Not dragged yet: centre it on the main screen.
             var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
             return new Point(area.Left + (area.Width - size.Width) / 2, area.Top + (area.Height - size.Height) / 2);
         }
+        // Dragged: keep it on the screens.
         var all = SystemInformation.VirtualScreen;
         return new Point(Math.Clamp(at.X, all.Left, Math.Max(all.Left, all.Right - size.Width)), Math.Clamp(at.Y, all.Top, Math.Max(all.Top, all.Bottom - size.Height)));
     }
@@ -190,6 +205,7 @@ internal sealed class NoticeWindow : Form
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
+        // Pressing a drag zone (the scroll thumb) drags it in place.
         if (e.Button == MouseButtons.Left && _zones && _dragZone != null && ButtonAt(e.Location) is var zone && zone >= 0 && _isDragZone(zone))
         {
             _zoneDrag = zone; // dragged in place, not a window move
@@ -197,6 +213,7 @@ internal sealed class NoticeWindow : Form
             Repaint();
             return;
         }
+        // Otherwise, a movable window starts a possible drag.
         if (!_movable || e.Button != MouseButtons.Left || _content == null) return;
         _pressed = true;
         _dragging = false;
@@ -206,6 +223,7 @@ internal sealed class NoticeWindow : Form
 
     protected override void Dispose(bool disposing)
     {
+        // Free the timer, the content and the frames.
         if (disposing)
         {
             _timer.Dispose();
@@ -222,6 +240,7 @@ internal sealed class NoticeWindow : Form
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
+        // Shown: paint and start the frames.
         if (Visible) { Repaint(); _timer.Start(); return; }
         _timer.Stop();
         // Back to nothing lit, held or dragged when it shows again: the mouse up may never come.
@@ -244,6 +263,7 @@ internal sealed class NoticeWindow : Form
     /// <summary>The button under <paramref name="p"/>, with a little slack around each like the overlay's buttons; -1 for none.</summary>
     private int ButtonAt(Point p)
     {
+        // Find the first button or zone that holds the point.
         for (int i = 0; i < _buttons.Length; i++)
         {
             var r = _buttons[i];
@@ -256,6 +276,7 @@ internal sealed class NoticeWindow : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        // Dragging a scroll thumb: move it and repaint.
         if (_zoneDrag >= 0)
         {
             _dragZone?.Invoke(_zoneDrag, e.Location, false);
@@ -276,6 +297,7 @@ internal sealed class NoticeWindow : Form
                 return;
             }
         }
+        // Show or hide the title-bar hover box.
         int tip = TipAt(e.Location);
         if (tip != _tip)
         {
@@ -283,6 +305,7 @@ internal sealed class NoticeWindow : Form
             if (tip >= 0) TipEntered?.Invoke();
             Present();
         }
+        // Hand cursor over anything clickable; repaint when the hovered item changes.
         int hover = ButtonAt(e.Location);
         Cursor = hover >= 0 && (!_zones || _isButton(hover)) ? Cursors.Hand : Cursors.Default;
         if (hover == _hover) return;
@@ -298,6 +321,7 @@ internal sealed class NoticeWindow : Form
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
+        // Only windows with a scroll handler; repaint if it scrolled.
         if (_wheel == null || !_wheel(e.Delta)) return;
         Repaint();
         Rehover();
@@ -306,6 +330,7 @@ internal sealed class NoticeWindow : Form
     /// <summary>After the zones moved under a still mouse: hover what is under it now.</summary>
     private void Rehover()
     {
+        // Find what's under the mouse now.
         int hover = ButtonAt(PointToClient(MousePosition));
         if (hover == _hover) return;
         _hover = hover;
@@ -317,6 +342,7 @@ internal sealed class NoticeWindow : Form
     private int TipAt(Point p)
     {
         if (_content == null || _content.Tab) return -1;
+        // Only the title bar's hover spots count.
         for (int i = 0; i < _content.Tips.Count; i++)
             if (_content.Tips[i].Header && _content.Tips[i].Box.Contains(p)) return i;
         return -1;
@@ -325,6 +351,7 @@ internal sealed class NoticeWindow : Form
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
+        // The mouse left: clear the hover box and the hovered item.
         if (_tip >= 0) { _tip = -1; Present(); }
         if (_hover < 0) return;
         _hover = -1;
@@ -335,10 +362,12 @@ internal sealed class NoticeWindow : Form
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        // End any drag; a drag isn't a click.
         bool dragged = _dragging || _zoneDrag >= 0;
         _pressed = _dragging = false;
         _zoneDrag = -1;
         if (dragged) { Rehover(); return; } // a drag isn't a click
+        // Left click on a real button: report it.
         int at = e.Button == MouseButtons.Left ? ButtonAt(e.Location) : -1;
         if (at < 0 || (_zones && !_isButton(at))) return;
         Clicked?.Invoke(at);

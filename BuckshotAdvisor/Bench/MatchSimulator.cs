@@ -28,9 +28,11 @@ public sealed record MatchResult(bool Won, int[] RoundAttempts, int[] RoundWins,
 /// </summary>
 public sealed class MatchSimulator
 {
+    // Tray size on each side, and every item kind.
     private const int MaxSlots = 8;
     private static readonly Item[] Kinds = Enum.GetValues<Item>();
 
+    // Random numbers, how the player picks moves, and the optional sampling hook.
     private readonly Random _rng;
     private readonly Func<GameState, Move> _advisor;
     private readonly Action<GameState>? _onPlayerPosition;
@@ -52,6 +54,7 @@ public sealed class MatchSimulator
     /// <summary>The advisor's pick, as the live overlay shows it: the solver's ranking, then the recommender's.</summary>
     public static Move AdvisorPick(GameState view, int budgetMs)
     {
+        // Search the position, then take the top move as the overlay would show it.
         var solver = new Solver();
         var moves = solver.Analyze(view, budgetMs);
         return Recommender.Rank(view, moves)[0].Move;
@@ -63,11 +66,13 @@ public sealed class MatchSimulator
 
     public MatchResult Play(MatchMode mode)
     {
+        // Counters for each of the three rounds.
         _playerMoves = 0;
         var attempts = new int[3];
         var wins = new int[3];
         for (int round = 0; round < 3; round++)
         {
+            // Retry a round until it's won (normal mode) or the match is lost.
             while (true)
             {
                 attempts[round]++;
@@ -82,6 +87,7 @@ public sealed class MatchSimulator
 
     private bool PlayNormalRound(int round)
     {
+        // (start HP, items per load) for rounds 1, 2 and 3.
         var (hp, items) = round switch { 0 => (2, 0), 1 => (4, 2), _ => (5, 4) };
         return PlayRound(hp, () => items, doubleOrNothing: false, suddenDeath: round == 2);
     }
@@ -92,6 +98,7 @@ public sealed class MatchSimulator
     /// <summary>Plays loads until one side is out of health. True when the player won.</summary>
     private bool PlayRound(int hp, Func<int> itemsPerLoad, bool doubleOrNothing, bool suddenDeath)
     {
+        // Fresh health and empty trays for the round.
         var carry = new GameState
         {
             PlayerHp = hp, DealerHp = hp, MaxHp = hp,
@@ -99,6 +106,7 @@ public sealed class MatchSimulator
         };
         for (int load = 0; load < 200; load++)
         {
+            // Deal each side its items for this load.
             int count = itemsPerLoad();
             bool noSaw = load == 0 && hp == 2;
             Deal(carry.PlayerItems, count, noSaw);
@@ -106,10 +114,12 @@ public sealed class MatchSimulator
             // What the bridge reports: this load's box, which the advisor takes as the next one's too.
             carry.ItemsPerBox = count;
 
+            // Load 2 to 8 shells, half of them live (at least one).
             int total = _rng.Next(2, 9);
             int live = Math.Max(1, total / 2);
             var table = new Table(carry, live, total - live, _rng);
             PlayLoad(table);
+            // Someone died: the round is over.
             carry = table.Truth;
             if (carry.DealerHp <= 0) return true;
             if (carry.PlayerHp <= 0) return false;
@@ -119,6 +129,7 @@ public sealed class MatchSimulator
 
     private void Deal(int[] tray, int count, bool noSaw)
     {
+        // Draw random items until the count is reached or the tray is full.
         for (int i = 0; i < count && tray.Sum() < MaxSlots; i++)
         {
             Item item;
@@ -134,6 +145,7 @@ public sealed class MatchSimulator
         {
             if (step > 500) throw new InvalidOperationException("A load didn't end after 500 moves.");
             Move move;
+            // Player's turn: the advisor picks from what the player sees.
             if (table.Truth.Turn == Side.Player)
             {
                 var view = _cheat ? table.CheatView() : table.PlayerView();
@@ -143,6 +155,7 @@ public sealed class MatchSimulator
             }
             else
             {
+                // Dealer's turn: draw one of its policy's moves by chance.
                 var choices = DealerPolicy.Choose(table.DealerView());
                 move = choices[^1].M;
                 double r = _rng.NextDouble(), acc = 0;

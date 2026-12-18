@@ -10,6 +10,7 @@ public class SimulateCommandTests
     private static readonly string DemoScript =
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Samples", "demo-game.jsonl");
 
+    // A script's message, wait and comment lines are all read.
     [Fact]
     public void ParsesMessagesWaitsAndComments()
     {
@@ -19,6 +20,7 @@ public class SimulateCommandTests
         Assert.IsType<SimulateCommand.SendStep>(steps[1]);
     }
 
+    // A bad line's error names its line number.
     [Theory]
     [InlineData("wait soon")]
     [InlineData("""{"type":"nope"}""")]
@@ -28,6 +30,7 @@ public class SimulateCommandTests
         Assert.StartsWith("Line 2:", e.Message);
     }
 
+    // The demo script plays through without the tracker going out of sync.
     [Fact]
     public void DemoScriptKeepsTheTrackerInSync()
     {
@@ -41,6 +44,7 @@ public class SimulateCommandTests
         Assert.Equal(5, tracker.State.Remaining);
     }
 
+    // The script's lines reach a listener over TCP.
     [Fact]
     public async Task SendsTheScriptToAListener()
     {

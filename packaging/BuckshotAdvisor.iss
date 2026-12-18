@@ -11,24 +11,29 @@
 ;      mod's files and its override.cfg lines out of the game folder and deletes the advisor's data folder
 ;      (%LocalAppData%\BuckshotAdvisor), then deletes the app folder and, again, the data folder.
 
+; The version, passed in by build-release.ps1; a dev build without it.
 #ifndef AppVersion
   #define AppVersion "0.0.0-dev"
 #endif
 
 [Setup]
+; Keeps the same id across versions, so a new setup updates the old install.
 AppId={{89B9F238-C860-4533-80CF-C9DFE037C743}
 AppName=Buckshot Advisor
 AppVersion={#AppVersion}
 AppPublisher=Møth
 AppPublisherURL=https://github.com/alexmartheze/Buckshot-Advisor-Mod
 AppSupportURL=https://github.com/alexmartheze/Buckshot-Advisor-Mod/issues
+; Per-user folder, no folder or ready pages: setup just installs.
 DefaultDirName={localappdata}\Programs\Buckshot Advisor
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
+; No admin rights needed.
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+; The finished setup lands in artifacts/.
 OutputDir=..\artifacts
 OutputBaseFilename=BuckshotAdvisorSetup
 Compression=lzma2/max
@@ -36,9 +41,11 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName=Buckshot Advisor
 UninstallDisplayIcon={app}\BuckshotAdvisor.exe
+; Closes the advisor if it's running, so its files can be replaced.
 CloseApplications=force
 
 [Files]
+; Everything build-release.ps1 published.
 Source: "..\artifacts\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [UninstallDelete]
@@ -59,6 +66,7 @@ FinishedLabel=Buckshot Advisor is installed. Start Buckshot Roulette from Steam 
 const
   GameExe = 'Buckshot Roulette.exe';
 
+// Runs BuckshotAdvisor.exe with Params, hidden, and returns its exit code (-1 if it wouldn't start).
 function RunAdvisor(const Params: String): Integer;
 var
   Code: Integer;
@@ -68,6 +76,7 @@ begin
   Result := Code;
 end;
 
+// Ends the advisor and its overlay if they are running.
 procedure StopAdvisor();
 var
   Code: Integer;
@@ -77,22 +86,26 @@ begin
   Exec('taskkill.exe', '/F /IM BuckshotAdvisor.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
+// Before copying the files: stop a running advisor.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   StopAdvisor();
   Result := '';
 end;
 
+// Links the advisor to the game; if Steam doesn't know where it is, asks for the folder until one works.
 procedure InstallBridge();
 var
   Folder: String;
 begin
   if RunAdvisor('install') = 0 then Exit;
+  // A silent install can't ask.
   if WizardSilent() then Exit;
 
   MsgBox('Setup couldn''t find Buckshot Roulette in your Steam libraries.' + #13#10#13#10 +
          'Pick the game''s folder next. (In Steam: right-click the game > Manage > Browse local files.)',
          mbInformation, MB_OK);
+  // Ask for the folder until the advisor accepts one, or the player cancels.
   Folder := '';
   while BrowseForFolder('Select the Buckshot Roulette folder (the one with "' + GameExe + '")', Folder, False) do
   begin
@@ -103,11 +116,13 @@ begin
          'Run "Buckshot Advisor setup" from the Start menu when you''re ready.', mbInformation, MB_OK);
 end;
 
+// After the files are copied: link the game.
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then InstallBridge();
 end;
 
+// On uninstall: stop the advisor and take the mod out of the game first.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;

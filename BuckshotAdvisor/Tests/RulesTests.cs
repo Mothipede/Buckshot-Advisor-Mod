@@ -8,6 +8,7 @@ public class RulesTests
     private static GameState State(int live, int blank, int php = 2, int dhp = 2, int max = 4) =>
         StateDto.Parse($$"""{ "live": {{live}}, "blank": {{blank}}, "playerHp": {{php}}, "dealerHp": {{dhp}}, "maxHp": {{max}} }""");
 
+    // The live chance takes known shells into account.
     [Fact]
     public void ChanceUsesKnownShells()
     {
@@ -17,6 +18,7 @@ public class RulesTests
         Assert.Equal(2.0 / 3, s.ChanceCurrentLive(), 6);
     }
 
+    // The inverter on an unknown shell flips its live chance.
     [Fact]
     public void InverterOnUnknownFlipsChance()
     {
@@ -27,6 +29,7 @@ public class RulesTests
         Assert.Equal(0.25, n.ChanceCurrentLive(), 6);
     }
 
+    // An inverted shell updates the counts the right way when fired.
     [Fact]
     public void InvertedShellUpdatesCountsWhenFired()
     {
@@ -41,6 +44,7 @@ public class RulesTests
         Assert.Equal(1, firedLive.Live);
     }
 
+    // A blank at yourself keeps your turn.
     [Fact]
     public void BlankOnSelfKeepsTurn()
     {
@@ -51,6 +55,7 @@ public class RulesTests
         Assert.Equal(2, n.PlayerHp);
     }
 
+    // A cuffed dealer loses his next turn.
     [Fact]
     public void CuffedDealerSkipsTurn()
     {
@@ -62,6 +67,7 @@ public class RulesTests
         Assert.False(n.DealerCuffed);
     }
 
+    // Beer while the dealer is cuffed doesn't lose the extra turn.
     [Fact]
     public void BeerDuringSkippedTurnKeepsTheExtraShot()
     {
@@ -86,6 +92,7 @@ public class RulesTests
         }
     }
 
+    // The saw doubles a live shot's damage.
     [Fact]
     public void SawDoublesDamage()
     {
@@ -96,6 +103,7 @@ public class RulesTests
         Assert.False(n.SawActive);
     }
 
+    // Adrenaline takes an item from the other side and uses it.
     [Fact]
     public void AdrenalineStealsAndUses()
     {
@@ -112,6 +120,7 @@ public class RulesTests
         });
     }
 
+    // Every move's outcomes add up to 100%.
     [Fact]
     public void OutcomeProbabilitiesSumToOne()
     {
@@ -126,6 +135,7 @@ public class RulesTests
 /// <summary>The expectimax search itself (<see cref="Core.Solver"/>).</summary>
 public class SolverTests
 {
+    // Saws a known live to finish the dealer.
     [Fact]
     public void SawsAKnownLiveToFinishTheDealer()
     {
@@ -135,6 +145,7 @@ public class SolverTests
         Assert.Equal(1.0, best.WinChance, 6);
     }
 
+    // Shoots the dealer with a known live to win.
     [Fact]
     public void ShootsDealerWithKnownLiveForTheWin()
     {
@@ -144,6 +155,7 @@ public class SolverTests
         Assert.Equal(1.0, best.WinChance, 6);
     }
 
+    // Shoots yourself with a known blank.
     [Fact]
     public void ShootsSelfWithKnownBlank()
     {
@@ -154,6 +166,7 @@ public class SolverTests
         Assert.Equal(1.0, best.WinChance, 6);
     }
 
+    // A full load with many items is solved in reasonable time.
     [Fact]
     public void FullLoadWithManyItemsFinishesQuickly()
     {
@@ -172,6 +185,7 @@ public class SolverTests
 /// <summary>Search shortcuts that must not change the answer.</summary>
 public class PruningTests
 {
+    // Expired medicine isn't offered at full HP.
     [Fact]
     public void ExpiredMedicineAtFullHpIsNotOffered()
     {
@@ -179,6 +193,7 @@ public class PruningTests
         Assert.DoesNotContain(Solver.LegalMoves(s), m => m.Item == Item.ExpiredMedicine);
     }
 
+    // The magnifier isn't offered when the counts already settle the shell.
     [Fact]
     public void MagnifierNotOfferedWhenCountsSettleTheShell()
     {
@@ -186,6 +201,7 @@ public class PruningTests
         Assert.DoesNotContain(Solver.LegalMoves(s), m => m.Item == Item.MagnifyingGlass);
     }
 
+    // A small load gives exactly the hand-worked chance.
     [Fact]
     public void SmallLoadIsSolvedExactly()
     {
@@ -201,6 +217,7 @@ public class RealGameCaseTests
 {
     private static List<MoveValue> Rate(string json) => new Solver().Analyze(StateDto.Parse(json), 10_000);
 
+    // Dealer on 1 HP and cuffs in hand: a certain win, cuffs first.
     [Fact]
     public void DealerOnOneHpWithCuffsInHandIsACertainWinAndCuffsGoFirst()
     {
@@ -212,6 +229,7 @@ public class RealGameCaseTests
         Assert.Equal(new Move(MoveKind.ShootOpponent, WithCuffs: true), rows[0].Move);
     }
 
+    // Without the cuffs it isn't certain any more.
     [Fact]
     public void WithoutTheCuffsBackupItIsNotCertain()
     {
@@ -219,6 +237,7 @@ public class RealGameCaseTests
         Assert.True(rows[0].WinChance < 0.99);
     }
 
+    // Beer then saw isn't rated above shooting yourself first.
     [Fact]
     public void BeerThenSawIsNoBetterThanShootingYourselfFirst()
     {
@@ -231,6 +250,7 @@ public class RealGameCaseTests
         Assert.True(self >= beer - 1e-12, $"{self} vs {beer}");
     }
 
+    // On a likely live, a nearly-tied saw shot is listed first.
     [Fact]
     public void NearTiedSawShotIsListedFirstOnALikelyLive()
     {
@@ -243,6 +263,7 @@ public class RealGameCaseTests
 /// <summary>Scoring a position when the gun runs empty (<see cref="Core.ReloadModel"/>).</summary>
 public class ReloadModelTests
 {
+    // More HP never lowers the win chance.
     [Fact]
     public void MoreHealthNeverHurts()
     {
@@ -267,6 +288,7 @@ public class ReloadModelTests
         Assert.True(Solver.Heuristic(don) < Solver.Heuristic(normal));
     }
 
+    // At even HP, acting first after a reload is an advantage.
     [Fact]
     public void MovingFirstAfterTheReloadIsAnEdgeAtEvenHealth()
     {
@@ -274,6 +296,7 @@ public class ReloadModelTests
         Assert.True(ReloadModel.FreshLoadWinChance(4, 4) > 0.5);
     }
 
+    // The dealer's saws lower your chance.
     [Fact]
     public void TheDealersSawsCountAgainstYou()
     {
@@ -294,6 +317,7 @@ public class ReloadModelTests
         Assert.True(Solver.Heuristic(sawed) <= Solver.Heuristic(calm));
     }
 
+    // Using one of several copies of an item costs less than using the only one.
     [Theory]
     [InlineData(Item.Handcuffs)]
     [InlineData(Item.Handsaw)]

@@ -15,14 +15,18 @@ namespace BuckshotAdvisor.Overlay;
 /// </summary>
 internal sealed class HatchStage : Form
 {
+    // About 66 frames a second while something moves.
     private const int FrameMs = 15;
 
+    // Frame timer, clock, the falling screws, and the DPI scale.
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = FrameMs };
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private readonly List<FallingScrew> _screws = [];
     private readonly float _scale;
+    // Clock time of the last frame.
     private long _lastTick;
 
+    // The swinging / falling panel and its picture.
     private SwingingPlate? _plate;
     private Bitmap? _plateImage;
     private float _pivotAngle;    // the slot of the screw it hangs on, drawn on top
@@ -41,6 +45,7 @@ internal sealed class HatchStage : Form
     {
         Owner = owner; // always above the overlay
         _scale = scale;
+        // A bare, borderless window with no taskbar button.
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
@@ -52,6 +57,7 @@ internal sealed class HatchStage : Form
     {
         get
         {
+            // Layered (per-pixel alpha), always on top, never takes focus, no taskbar button.
             var cp = base.CreateParams;
             cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
             return cp;
@@ -76,6 +82,7 @@ internal sealed class HatchStage : Form
     /// <summary>A screw came out at <paramref name="at"/> (screen pixels): it hops and drops.</summary>
     public void DropScrew(PointF at, float angle)
     {
+        // A random sideways drift, so screws don't all fall straight down.
         float drift = (Random.Shared.NextSingle() - 0.5f) * 160 * _scale;
         _screws.Add(new FallingScrew(at, angle, drift, _scale));
         Start();
@@ -87,6 +94,7 @@ internal sealed class HatchStage : Form
     /// </summary>
     public void Hang(Bitmap image, Point topLeft, PointF pivotInPlate, float pivotAngle)
     {
+        // Swap in the new panel picture and start it swinging.
         _plateImage?.Dispose();
         _plateImage = image;
         _plate = new SwingingPlate(image.Size, topLeft, pivotInPlate, _scale);
@@ -108,6 +116,7 @@ internal sealed class HatchStage : Form
     /// </summary>
     public void MovePlate(int dx, int dy)
     {
+        // Only a plate that's still hanging follows the panel.
         if (_plate is not { Falling: false }) return;
         _plate.MoveBy(dx, dy);
         Draw();
@@ -124,6 +133,7 @@ internal sealed class HatchStage : Form
     /// <summary>The switch was flipped: a hanging panel fades along with the board (0 gone, 1 solid).</summary>
     public void SetFade(float opacity)
     {
+        // Skip tiny changes.
         if (Math.Abs(opacity - _fade) < 0.01f) return;
         _fade = opacity;
         if (_plate != null) Draw();
@@ -159,6 +169,7 @@ internal sealed class HatchStage : Form
 
     private void Start()
     {
+        // Start the clock from now, show the window, and start the frames.
         _lastTick = _clock.ElapsedMilliseconds;
         if (!Visible) Show();
         KeepAbove();
@@ -168,13 +179,16 @@ internal sealed class HatchStage : Form
 
     private void Tick()
     {
+        // Seconds since the last frame.
         long now = _clock.ElapsedMilliseconds;
         float dt = (now - _lastTick) / 1000f;
         _lastTick = now;
 
+        // Move every screw; drop the ones that left the screen.
         float bottom = ScreenBottom;
         foreach (var s in _screws) s.Step(dt);
         if (_screws.RemoveAll(s => s.Gone(bottom)) > 0) ScrewGone?.Invoke();
+        // Move the panel; drop it once it's gone.
         _plate?.Step(dt);
         if (_plate != null && _plate.Gone(bottom))
         {
@@ -184,6 +198,7 @@ internal sealed class HatchStage : Form
             _plateImage = null;
         }
 
+        // Nothing left moving: hide the stage.
         if (_plate == null && _screws.Count == 0) { Clear(); return; }
         Draw();
         if (_screws.Count == 0 && _plate is { AtRest: true }) _timer.Stop(); // hangs still: nothing to redo
@@ -193,12 +208,14 @@ internal sealed class HatchStage : Form
     private void Draw()
     {
         if (!IsHandleCreated) return;
+        // Collect every point that has to fit in the window.
         var points = new List<PointF>();
         float pad = 12 * _scale;
         foreach (var s in _screws) points.Add(s.Position);
         if (_plate != null) points.AddRange(_plate.Corners());
         if (points.Count == 0) return;
 
+        // The box around them, with some padding.
         var box = Rectangle.FromLTRB(
             (int)Math.Floor(points.Min(p => p.X) - pad), (int)Math.Floor(points.Min(p => p.Y) - pad),
             (int)Math.Ceiling(points.Max(p => p.X) + pad), (int)Math.Ceiling(points.Max(p => p.Y) + pad));
@@ -209,6 +226,7 @@ internal sealed class HatchStage : Form
         box.Intersect(screen);
         if (box.Width <= 0 || box.Height <= 0) return;
 
+        // Draw the frame on a transparent bitmap the size of the box.
         using var frame = new Bitmap(box.Width, box.Height, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(frame))
         {
@@ -216,6 +234,7 @@ internal sealed class HatchStage : Form
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.Bilinear;
             g.TranslateTransform(-box.X, -box.Y);
+            // The panel: rotate its picture about its centre, faded by _fade.
             if (_plate != null && _plateImage != null)
             {
                 var c = _plate.Centre;
@@ -230,10 +249,13 @@ internal sealed class HatchStage : Form
                         0, 0, _plateImage.Width, _plateImage.Height, GraphicsUnit.Pixel, alpha);
                 }
                 g.Transform = saved;
+                // The screw it hangs on, drawn on top while it hangs.
                 if (!_plate.Falling && _fade > 0.5f) OverlayPainter.DrawScrew(g, _plate.Pivot, _pivotAngle, OverlayPainter.Theme, _scale);
             }
+            // The falling screws.
             foreach (var s in _screws) OverlayPainter.DrawScrew(g, s.Position, s.Angle, OverlayPainter.Theme, _scale);
         }
+        // Put the frame on screen.
         LayeredWindow.Present(Handle, frame, box.Location);
     }
 
@@ -241,8 +263,10 @@ internal sealed class HatchStage : Form
 
     private bool OverPivot()
     {
+        // Only a hanging panel has a screw to click.
         if (_plate == null || _plate.Falling) return false;
         var m = MousePosition;
+        // Within 9 pixels (scaled) of the pivot screw.
         float dx = m.X - _plate.Pivot.X, dy = m.Y - _plate.Pivot.Y, r = 9 * _scale;
         return dx * dx + dy * dy <= r * r;
     }
@@ -250,12 +274,14 @@ internal sealed class HatchStage : Form
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        // A left click on the pivot screw.
         if (e.Button == MouseButtons.Left && OverPivot()) PivotClicked?.Invoke();
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        // Hand cursor over the screw.
         Cursor = OverPivot() ? Cursors.Hand : Cursors.Default;
     }
 

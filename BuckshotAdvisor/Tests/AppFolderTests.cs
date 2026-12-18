@@ -36,6 +36,7 @@ public sealed class AppFolderTests : IDisposable
 
     private string Target(string name) => File.ReadAllText(Path.Combine(_target, name));
 
+    // A dev build's separate output folders are merged into one; where files clash, the advisor's own are kept.
     [Fact]
     public void DevBuildIsGatheredIntoOneFolderWithTheAdvisorsFilesWinning()
     {
@@ -51,6 +52,7 @@ public sealed class AppFolderTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_target, "obj")));
     }
 
+    // Syncing again copies only changed files and removes ones no longer in the build.
     [Fact]
     public void SecondSyncCopiesOnlyWhatChangedAndDropsOldFiles()
     {
@@ -68,6 +70,7 @@ public sealed class AppFolderTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_target, "unins000.exe")));
     }
 
+    // A locked file stops the sync before it writes anything, so the folder is never half-updated.
     [Fact]
     public void FilesInUseStopTheCopyBeforeAnythingIsWritten()
     {
@@ -84,6 +87,7 @@ public sealed class AppFolderTests : IDisposable
         Assert.Equal(2, AppFolder.Sync(_build, _target).Changed); // and fine once it is free
     }
 
+    // A published build already holds the overlay, so nothing is fetched from another folder.
     [Fact]
     public void PublishedFolderNeedsNoOverlayFromElsewhere()
     {
@@ -92,6 +96,7 @@ public sealed class AppFolderTests : IDisposable
         Assert.DoesNotContain(AppFolder.AppFiles(_build).Values, f => f.StartsWith(_overlayBuild));
     }
 
+    // Remove leaves a folder the installer owns (its uninstaller is there) in place, and deletes our own copy.
     [Fact]
     public void RemoveDeletesOurCopyButNotTheInstallersFolder()
     {

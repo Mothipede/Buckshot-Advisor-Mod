@@ -17,6 +17,7 @@ internal static class LayeredWindow
     /// </summary>
     public static void Present(IntPtr handle, Bitmap bmp, Point position)
     {
+        // Describe a 32-bit image the size of the bitmap.
         var header = new BITMAPINFOHEADER
         {
             biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
@@ -26,6 +27,7 @@ internal static class LayeredWindow
             biBitCount = 32,
             biCompression = BI_RGB,
         };
+        // A memory drawing surface with that image selected into it.
         IntPtr screenDc = GetDC(IntPtr.Zero);
         IntPtr memDc = CreateCompatibleDC(screenDc);
         IntPtr dib = CreateDIBSection(screenDc, ref header, DIB_RGB_COLORS, out IntPtr bits, IntPtr.Zero, 0);
@@ -38,6 +40,7 @@ internal static class LayeredWindow
             bmp.LockBits(rect, ImageLockMode.ReadOnly | ImageLockMode.UserInputBuffer, PixelFormat.Format32bppPArgb, target);
             bmp.UnlockBits(target);
 
+            // Put the image on screen at the given position, blending by each pixel's alpha.
             var dst = new POINT(position.X, position.Y);
             var size = new SIZE(bmp.Width, bmp.Height);
             var src = new POINT(0, 0);
@@ -46,6 +49,7 @@ internal static class LayeredWindow
         }
         finally
         {
+            // Free everything Windows handed us, in reverse order.
             SelectObject(memDc, old);
             DeleteObject(dib);
             DeleteDC(memDc);

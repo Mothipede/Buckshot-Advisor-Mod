@@ -48,6 +48,7 @@ public class UserPositions(ITestOutputHelper output)
     public static IEnumerable<string> Top(IEnumerable<MoveValue> ranked, int n = 4) =>
         ranked.Take(n).Select(m => $"  {m.WinChance * 100,5:0.0} %  {Recommender.Describe(m.Move)}");
 
+    // Positions from real games, against the normal dealer: the numbers must be sane.
     [Theory]
     [MemberData(nameof(Cases))]
     public void GivesSaneNumbers(string name, string json) => Check(name, json, doubleOrNothing: false);
@@ -79,6 +80,7 @@ public class UserPositions(ITestOutputHelper output)
     private static string CuffedJson(int live, int blank, int playerHp, int dealerHp) =>
         $$"""{ "live": {{live}}, "blank": {{blank}}, "playerHp": {{playerHp}}, "dealerHp": {{dealerHp}}, "maxHp": 4, "playerItems": { "Beer": 2, "Handcuffs": 2, "Cigarettes": 2 }, "dealerItems": { "Cigarettes": 1, "Handcuffs": 1, "Handsaw": 1, "Adrenaline": 1, "ExpiredMedicine": 1 } }""";
 
+    // Dealer cuffed: beer or shoot, compared.
     [Theory]
     [MemberData(nameof(CuffedCases))]
     public void CuffedDealerBeerOrShoot(string name, string json)

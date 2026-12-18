@@ -20,6 +20,7 @@ public class OverlayProcessTests
         }
     }
 
+    // If the overlay window closed, the next update starts it again.
     [Fact]
     public void AWindowThatWentAwayComesBackWithTheNextUpdate()
     {
@@ -34,6 +35,7 @@ public class OverlayProcessTests
         Assert.False(sink.WasQuitByUser);
     }
 
+    // Only the first overlay opens on the splash line.
     [Fact]
     public void OnlyTheFirstWindowOpensOnTheSplashLine()
     {
@@ -56,6 +58,7 @@ public class OverlayProcessTests
         finally { File.Delete(file); }
     }
 
+    // An overlay that keeps crashing isn't restarted on every update.
     [Fact]
     public void ACrashingWindowIsNotRestartedOnEveryUpdate()
     {
@@ -70,6 +73,7 @@ public class OverlayProcessTests
         Assert.Equal(1, sink.Starts);
     }
 
+    // Ctrl+Alt+Q keeps the overlay closed and ends live mode.
     [Fact]
     public void CtrlAltQKeepsItClosedAndTellsLiveModeToQuit()
     {

@@ -13,19 +13,23 @@ namespace BuckshotAdvisor.Cli;
 public sealed class MatchRecap
 {
     private string[]? _expected; // the advised move's possible first steps, until the player acts
+    // Counts: advised moves, followed ones, and luck on both sides.
     private int _advised, _followed, _lucky, _unlucky, _dealerLucky, _dealerUnlucky;
     private bool _cheated; // cheat mode was on at some point in this match
     private bool _cheatOn; // cheat mode is on now, so the next match starts with it
     private bool _blind;   // blind mode is on now, for each move's line in the stats
     private string _expectedLabel = ""; // the advice as the panel worded it
     private double _expectedChance;     // and its win chance
+    // Moves of this match, for the stats window.
     private readonly List<Row> _moves = [];
 
     /// <summary>A move of <see cref="MatchStats"/> still being filled in: its After comes with the next advice or the round's end.</summary>
     private sealed class Row(string advice, bool followed, double before, bool blind)
     {
+        // Win chance after this move, filled in later.
         public double? After;
         public readonly List<string> Luck = []; // in the order it came
+        // Turns the row into the finished record.
         public MoveStat ToStat() => new(advice, followed, before, After ?? before, LuckText(Luck), blind);
     }
 
@@ -44,26 +48,34 @@ public sealed class MatchRecap
     /// </summary>
     public void OnAdvice(Move move, bool eitherShot = false, string label = "", double winChance = 0)
     {
+        // Remember the advice as shown, for the stats.
         _expectedLabel = label;
         _expectedChance = winChance;
+        // Close the previous move with this advice's chance.
         if (_moves.Count > 0 && _moves[^1].After == null) _moves[^1].After = winChance;
+        // What the player's next action should look like to count as followed.
         _expected = FirstSteps(move, eitherShot);
     }
 
+    // Steal moves are matched on what is stolen.
     private static string[] FirstSteps(Move move, bool eitherShot) => eitherShot ? [Shot(Side.Player), Shot(Side.Dealer)] : move switch
     {
+        // Item moves on the item.
+        // Shots with riding items start with the first item used.
         { Kind: MoveKind.UseItem, Item: Item.Adrenaline } => [Steal(move.Stolen)],
         { Kind: MoveKind.UseItem } => [Step(move.Item)],
         { WithSmoke: true } => [Step(Item.Cigarettes)],
         { WithCuffs: true, WithSaw: true } => [Step(Item.Handcuffs), Step(Item.Handsaw)],
         { WithCuffs: true } => [Step(Item.Handcuffs)],
         { WithSaw: true } => [Step(Item.Handsaw)],
+        // A plain shot, at the dealer or at yourself.
         _ => [Shot(move.Kind == MoveKind.ShootOpponent ? Side.Dealer : Side.Player)],
     };
 
     /// <summary>The player's first action after advice counts as followed or not.</summary>
     public void OnAction(BridgeMessage message)
     {
+        // Turn the player's action into the same form as the expected steps.
         string? step = message switch
         {
             ShotMessage { Shooter: Side.Player } shot => Shot(shot.Target),
@@ -71,12 +83,16 @@ public sealed class MatchRecap
             ItemMessage { By: Side.Player } item => Step(item.Item),
             _ => null,
         };
+        // Not a player action, or no advice to compare against.
         if (step == null || _expected == null) return;
         _advised++;
+        // Did the action match the advice?
         bool followed = _expected.Contains(step);
         if (followed) _followed++;
         if (_moves.Count > 0 && _moves[^1].After == null) _moves[^1].After = _expectedChance; // no new advice in between
+        // Record the move for the stats.
         _moves.Add(new Row(_expectedLabel, followed, _expectedChance, _blind));
+        // Only the first action after advice counts.
         _expected = null;
     }
 
@@ -103,6 +119,7 @@ public sealed class MatchRecap
     public void OnLuck(string word)
     {
         // The luck belongs to the move it came after (the player's shot, or the dealer's turn after it).
+        // Count it on the right side.
         if (_moves.Count > 0 && _moves[^1].After == null) _moves[^1].Luck.Add(LuckLabel(word));
         switch (word)
         {
@@ -122,14 +139,17 @@ public sealed class MatchRecap
     /// </summary>
     public string? Take(out MatchStats? stats)
     {
+        // Build the stats from the recorded moves, then clear them.
         stats = _moves.Count > 0 ? new MatchStats(_moves.Select(m => m.ToStat()).ToArray()) : null;
         _moves.Clear();
+        // No recap if nothing was counted.
         string? recap = _advised == 0 && _lucky + _unlucky + _dealerLucky + _dealerUnlucky == 0
             ? null
             : $"Recap: you followed the advice on {_followed} of {_advised} moves."
               + $"\n\nYou\nLucky {_lucky}\nUnlucky {_unlucky}"
               + $"\n\nDealer\nLucky {_dealerLucky}\nUnlucky {_dealerUnlucky}";
         if (recap != null && _cheated) recap += "\n\nPlayed with cheat mode on.";
+        // Start over; cheat mode still on carries into the next match.
         _expected = null;
         _cheated = _cheatOn;
         _advised = _followed = _lucky = _unlucky = _dealerLucky = _dealerUnlucky = 0;
@@ -145,6 +165,7 @@ public sealed class MatchRecap
         _ => word,
     };
 
+    // Short tags that the advice steps and the player's actions are compared by.
     private static string Step(Item? item) => $"item:{item}";
     private static string Steal(Item? stolen) => $"steal:{stolen}"; // nothing taken: "steal:"
     private static string Shot(Side target) => $"shot:{target}";

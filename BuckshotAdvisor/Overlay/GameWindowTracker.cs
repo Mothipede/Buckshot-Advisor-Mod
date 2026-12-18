@@ -14,29 +14,36 @@ namespace BuckshotAdvisor.Overlay;
 /// </summary>
 internal sealed class GameWindowTracker : IDisposable
 {
+    // Backstop timer interval, and how often to scan for the game's process.
     private const int BackstopMs = 500, SearchEveryMs = 2000;
 
     private readonly Action<bool> _apply;
     private readonly WinEventProc _proc; // kept alive: the hooks call it from native code
+    // Hooks to remove on Dispose.
     private readonly List<IntPtr> _hooks = [];
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = BackstopMs };
     private readonly Stopwatch _sinceSearch = new();
+    // Our own process id, to recognise the overlay itself.
     private readonly uint _ownPid = (uint)Environment.ProcessId;
 
+    // The game's window and process, once found.
     private IntPtr _game;
     private uint _gamePid;
+    // The last foreground window already checked, so it isn't checked again and again.
     private IntPtr _lastCheckedForeground;
 
     /// <param name="apply">Called with true to show the overlay, false to hide it.</param>
     public GameWindowTracker(Action<bool> apply)
     {
         _apply = apply;
+        // Every hook event and timer tick just re-checks everything.
         _proc = (_, _, _, _, _, _, _) => Update();
         _timer.Tick += (_, _) => Update();
     }
 
     public void Start()
     {
+        // Wake up when the foreground changes, a window is minimized/restored, or cloaked.
         Hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND);
         Hook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND);
         Hook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED);
@@ -52,14 +59,17 @@ internal sealed class GameWindowTracker : IDisposable
 
     private void Update()
     {
+        // Null means "no change"; otherwise show or hide.
         if (GameWindowPolicy.ShouldShow(Snapshot()) is bool show) _apply(show);
     }
 
     private GameWindowSnapshot Snapshot()
     {
+        // Find the game; without it, report that it isn't there.
         IntPtr fg = GetForegroundWindow();
         IntPtr game = FindGame(fg);
         if (game == IntPtr.Zero) return new(false, false, ForegroundKind.None);
+        // Minimized, invisible or on another virtual desktop counts as hidden.
         bool hidden = IsIconic(game) || !IsWindowVisible(game) || IsCloaked(game);
         return new(true, hidden, Classify(fg));
     }
@@ -67,10 +77,12 @@ internal sealed class GameWindowTracker : IDisposable
     private ForegroundKind Classify(IntPtr fg)
     {
         if (fg == IntPtr.Zero) return ForegroundKind.None;
+        // Which process owns the front window?
         GetWindowThreadProcessId(fg, out uint pid);
         if (fg == _game || pid == _gamePid) return ForegroundKind.Game;
         if (pid == _ownPid) return ForegroundKind.Overlay;
         string cls = ClassName(fg);
+        // The desktop's own windows have these class names.
         return cls is "Progman" or "WorkerW" ? ForegroundKind.Desktop : ForegroundKind.Other;
     }
 
@@ -81,11 +93,13 @@ internal sealed class GameWindowTracker : IDisposable
     /// </summary>
     private IntPtr FindGame(IntPtr fg)
     {
+        // The cached window is still the game's: use it.
         if (_game != IntPtr.Zero && IsWindow(_game) && GetWindowThreadProcessId(_game, out uint pid) != 0 && pid == _gamePid)
             return _game;
         _game = IntPtr.Zero;
         _gamePid = 0;
 
+        // Cheap check: is the front window the game?
         if (fg != IntPtr.Zero && fg != _lastCheckedForeground)
         {
             _lastCheckedForeground = fg;
@@ -95,6 +109,7 @@ internal sealed class GameWindowTracker : IDisposable
             if (IsGameProcess(fgPid)) return Remember(root, fgPid);
         }
 
+        // Otherwise scan the processes, but only every couple of seconds.
         if (_sinceSearch.IsRunning && _sinceSearch.ElapsedMilliseconds < SearchEveryMs) return IntPtr.Zero;
         _sinceSearch.Restart();
         Process[] found = Process.GetProcessesByName(GameWindowPolicy.GameProcessName);
@@ -120,9 +135,11 @@ internal sealed class GameWindowTracker : IDisposable
 
     private bool IsGameProcess(uint pid)
     {
+        // Not a process, or our own.
         if (pid == 0 || pid == _ownPid) return false;
         try
         {
+            // Compare the process name with the game's.
             using var p = Process.GetProcessById((int)pid);
             return string.Equals(p.ProcessName, GameWindowPolicy.GameProcessName, StringComparison.OrdinalIgnoreCase);
         }
@@ -137,12 +154,14 @@ internal sealed class GameWindowTracker : IDisposable
 
     private static string ClassName(IntPtr hwnd)
     {
+        // Read the window's class name.
         var sb = new StringBuilder(64);
         return GetClassName(hwnd, sb, sb.Capacity) > 0 ? sb.ToString() : "";
     }
 
     public void Dispose()
     {
+        // Stop the timer and remove every hook.
         _timer.Dispose();
         foreach (var h in _hooks) UnhookWinEvent(h);
         _hooks.Clear();

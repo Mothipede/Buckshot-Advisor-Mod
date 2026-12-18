@@ -6,6 +6,7 @@ namespace BuckshotAdvisor.Tests;
 /// <summary>The eye button: blind mode folds the panel back to compact and survives the GOD lock.</summary>
 public class BlindModeTests
 {
+    // At the recap the eye and expand buttons can't be pressed and keep their last state.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -28,6 +29,7 @@ public class BlindModeTests
         Assert.Equal(blind, firstMove.Blind);
     }
 
+    // Blind mode folds an expanded panel back to compact.
     [Fact]
     public void TurningBlindOnFoldsAnExpandedPanel()
     {
@@ -36,6 +38,7 @@ public class BlindModeTests
         Assert.False(blind.Expanded);
     }
 
+    // Leaving blind mode doesn't re-expand the panel, and keeps the other settings.
     [Fact]
     public void TurningBlindOffLeavesTheCompactPanelAndKeepsTheRest()
     {
@@ -43,6 +46,7 @@ public class BlindModeTests
         Assert.Equal(new PanelView(Info: true), view);
     }
 
+    // The GOD lock doesn't turn blind mode off, and the view returns afterwards.
     [Fact]
     public void GodKeepsBlindModeAndGivesTheViewBack()
     {
@@ -54,6 +58,7 @@ public class BlindModeTests
         Assert.Equal(chosen, viewLock.OnMessage(god, null));
     }
 
+    // The info view describes what the eye button would do right now.
     [Fact]
     public void TheInfoNoteSaysWhatPressingTheEyeDoesNow()
     {

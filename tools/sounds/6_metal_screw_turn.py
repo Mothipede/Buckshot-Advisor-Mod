@@ -8,12 +8,16 @@ SR = 44100
 OUT = sys.argv[1]
 os.makedirs(OUT, exist_ok=True)
 
+# Sample times for a clip of sec seconds.
 def t(sec): return np.arange(int(sec*SR))/SR
+# A silent clip of sec seconds.
 def buf(sec): return np.zeros(int(sec*SR))
+# Mixes x into b starting at `at` seconds (cut off at the end of b).
 def add(b, x, at):
     i = int(at*SR); n = min(len(x), len(b)-i)
     if n > 0: b[i:i+n] += x[:n]
     return b
+# Butterworth bandpass, lowpass and highpass filters.
 def band(x, lo, hi, order=2): return sosfilt(butter(order, [lo, hi], 'band', fs=SR, output='sos'), x)
 def low(x, f, order=2): return sosfilt(butter(order, f, 'low', fs=SR, output='sos'), x)
 def high(x, f, order=2): return sosfilt(butter(order, f, 'high', fs=SR, output='sos'), x)
@@ -22,9 +26,12 @@ def ring(freqs, decays, amps, sec, rng):
     tt = t(sec); h = np.zeros_like(tt)
     for f, d, a in zip(freqs, decays, amps): h += a*np.sin(2*np.pi*f*tt + rng.uniform(0, 6))*np.exp(-tt/d)
     return h
+# Soft clipping (tanh), louder k = dirtier.
 def drive(x, k): return np.tanh(k*x)/np.tanh(k)
+# Fades the last few milliseconds out, so the clip doesn't end on a click.
 def fade(x, ms=4):
     f = int(ms/1000*SR); x[-f:] *= np.linspace(1, 0, f); return x
+# Writes a 16-bit mono WAV into OUT.
 def save(name, x, peak=0.89):
     x = fade(x/np.max(np.abs(x))*peak); d = (x*32767).astype('<i2')
     with wave.open(os.path.join(OUT, name+'.wav'), 'wb') as w:
@@ -41,12 +48,14 @@ def bites(rng, n, span, jitter):
 def steel_bite(seed, f0=1150, n=3, span=0.07, grind=0.35, sec=0.22):
     """A: a few uneven metal bites that ring the screw head, over a short dry grind."""
     rng = np.random.default_rng(seed)
+    # The excitation: a few sharp clicks at the bites, plus a soft band of grind noise.
     exc = buf(sec)
     for a, g in bites(rng, n, span, True):
         click = rng.uniform(-1, 1, int(0.0025*SR))*np.exp(-t(0.0025)/0.0006)
         add(exc, g*click, a)
     gr = band(rng.uniform(-1, 1, int((span+0.03)*SR)), 900, 5000)*np.hanning(int((span+0.03)*SR))
     add(exc, grind*gr*0.3, 0)
+    # Ring the screw head's modes with it, and keep some of the raw click on top.
     h = ring([f0*r for r in HEAD], [0.05, 0.03, 0.018, 0.01], [1, 0.6, 0.35, 0.2], 0.12, rng)
     y = fftconvolve(exc, h)[:len(exc)] + 0.6*high(exc, 3000)
     return drive(y/np.max(np.abs(y)), 1.6)
@@ -54,6 +63,7 @@ def steel_bite(seed, f0=1150, n=3, span=0.07, grind=0.35, sec=0.22):
 def creak(seed, f0=780, rate=95, dur=0.12, sec=0.24):
     """B: a metal creak: a fast stick-slip pulse train (wobbling rate) through the plate's modes."""
     rng = np.random.default_rng(seed)
+    # Pulses that speed up and slow down, loudest in the middle.
     exc = buf(sec); tt = 0.0
     while tt < dur:
         g = np.sin(np.pi*tt/dur)**0.7*rng.uniform(0.6, 1.0)
@@ -67,6 +77,7 @@ def scrape(seed, f0=950, dur=0.16, grain=180, sec=0.24):
     """C: metal scraping on metal: rough noise (grainy, stick-slip bumps) rubbing the head's modes."""
     rng = np.random.default_rng(seed)
     n = int(dur*SR); tt = t(dur)
+    # A bumpy envelope of lowpassed noise, so the scrape is grainy rather than smooth.
     rough = np.abs(low(rng.uniform(-1, 1, n), grain))
     rough = rough/np.max(rough)
     shape = np.sin(np.pi*tt/dur)**0.6*(0.7 + 0.3*np.sin(2*np.pi*rng.uniform(9, 14)*tt))
@@ -83,6 +94,7 @@ def thread_grind(seed, f0=520, dur=0.17, sec=0.25):
     n = int(dur*SR); tt = t(dur)
     rough = np.abs(low(rng.uniform(-1, 1, n), 90)); rough = rough/np.max(rough)
     exc = buf(sec); add(exc, band(rng.uniform(-1, 1, n), 600, 4000)*rough*np.sin(np.pi*tt/dur)**0.5, 0)
+    # A few sharp bites on top of the grind.
     for a, g in bites(rng, 3, dur*0.8, True):
         add(exc, 1.5*g*rng.uniform(-1, 1, int(0.002*SR))*np.exp(-t(0.002)/0.0005), a)
     h = ring([f0*r for r in [1, 1.71, 2.62, 3.9, 5.3]], [0.035, 0.025, 0.018, 0.012, 0.008],
@@ -91,6 +103,7 @@ def thread_grind(seed, f0=520, dur=0.17, sec=0.25):
     y = y/np.max(np.abs(y)) + 0.3*exc/np.max(np.abs(exc))
     return drive(high(y, 150)/np.max(np.abs(y)), 2.0)
 
+# Each sound and the two random seeds it's made with: two takes each.
 takes = {
     'A_steel-bite':       (lambda s: steel_bite(s),          (11, 12)),
     'B_metal-creak':      (lambda s: creak(s),               (21, 22)),

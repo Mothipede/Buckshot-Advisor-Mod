@@ -14,6 +14,7 @@ public sealed class AutostartTests : IDisposable
 
     private string Override => File.ReadAllText(Path.Combine(_game, "override.cfg"));
 
+    // Installing with the advisor's exe path adds the launcher autoload beside the bridge.
     [Fact]
     public void InstallWithExeAddsLauncherNextToBridge()
     {
@@ -28,6 +29,7 @@ public sealed class AutostartTests : IDisposable
         Assert.Contains("\"session\", \"--game-pid\"", script);
     }
 
+    // The launcher script uses tabs, as GDScript needs consistent indentation.
     [Fact]
     public void LauncherScriptIsIndentedWithTabs()
     {
@@ -39,6 +41,7 @@ public sealed class AutostartTests : IDisposable
         Assert.DoesNotContain(lines, l => l.StartsWith(' '));
     }
 
+    // Installing without an exe path takes out a launcher left by an earlier install.
     [Fact]
     public void InstallWithoutExeRemovesAnEarlierLauncher()
     {
@@ -51,6 +54,7 @@ public sealed class AutostartTests : IDisposable
         Assert.Contains(installer.AutoloadLine, Override);
     }
 
+    // Uninstalling removes the launcher as well as the bridge.
     [Fact]
     public void UninstallRemovesLauncherToo()
     {
@@ -62,6 +66,7 @@ public sealed class AutostartTests : IDisposable
         Assert.Equal(before, Directory.GetFiles(_game));
     }
 
+    // Removing our autoload leaves the file's other lines alone.
     [Fact]
     public void RemoveAutoloadKeepsOtherLines()
     {
@@ -71,6 +76,7 @@ public sealed class AutostartTests : IDisposable
         Assert.Equal("", OverrideCfg.RemoveAutoload("", "A"));
     }
 
+    // The remembered game folder reads back as it was saved.
     [Fact]
     public void GameFolderMemoryRoundTrips()
     {
@@ -150,6 +156,7 @@ public sealed class AutostartTests : IDisposable
         }
     }
 
+    // Deleting the data folder when there is none doesn't throw.
     [Fact]
     public void RemovingDataThatIsNotThereIsFine()
     {

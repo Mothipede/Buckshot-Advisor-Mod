@@ -18,6 +18,7 @@ public class KnowledgeTrackerTests
         return t;
     }
 
+    // A load starts a fresh state, with the player to act.
     [Fact]
     public void LoadGivesAFreshStateWithThePlayerToAct()
     {
@@ -30,6 +31,7 @@ public class KnowledgeTrackerTests
         Assert.Equal(0.6, t.State.ChanceCurrentLive(), 6);
     }
 
+    // Double or nothing is read from the state snapshot and stays on across loads.
     [Fact]
     public void DoubleOrNothingComesFromTheSnapshotAndLastsAcrossLoads()
     {
@@ -68,6 +70,7 @@ public class KnowledgeTrackerTests
         Assert.Equal(1, ranked[0].WinChance, 9);
     }
 
+    // Shell events before any load are ignored.
     [Fact]
     public void ShellEventsBeforeTheFirstLoadAreIgnored()
     {
@@ -76,6 +79,7 @@ public class KnowledgeTrackerTests
         Assert.False(t.IsReady);
     }
 
+    // A realistic sequence of shots moves known positions forward and passes the turn.
     [Fact]
     public void ARealisticLoadShiftsPositionsAndPassesTheTurn()
     {
@@ -101,6 +105,7 @@ public class KnowledgeTrackerTests
         Assert.True(t.IsReady);
     }
 
+    // A shell the phone revealed moves one place forward each time a shell leaves.
     [Fact]
     public void BurnerPhoneRevealMovesForwardAsShellsLeave()
     {
@@ -116,6 +121,7 @@ public class KnowledgeTrackerTests
         Assert.Equal(0.5, t.State.ChanceCurrentLive(), 6);
     }
 
+    // An inverter on an unknown shell is remembered until that shell fires.
     [Fact]
     public void InverterOnAnUnknownShellIsTrackedUntilItFires()
     {
@@ -132,6 +138,7 @@ public class KnowledgeTrackerTests
         Assert.True(t.IsReady);
     }
 
+    // Looking after an inverter corrects the counts for the flipped shell.
     [Fact]
     public void MagnifierAfterAnInverterRecountsTheShell()
     {
@@ -145,6 +152,7 @@ public class KnowledgeTrackerTests
         Assert.True(t.IsReady);
     }
 
+    // An inverter on a known shell flips what we know about it.
     [Fact]
     public void InverterOnAKnownShellFlipsWhatWeKnow()
     {
@@ -157,6 +165,7 @@ public class KnowledgeTrackerTests
         Assert.Equal(1.0, t.State.ChanceCurrentLive(), 6);
     }
 
+    // A cuffed dealer's turn is skipped.
     [Fact]
     public void HandcuffedDealerSkipsTheirTurn()
     {
@@ -168,6 +177,7 @@ public class KnowledgeTrackerTests
         Assert.False(t.State.DealerCuffed);
     }
 
+    // No cuffing again while the cuffs from the skipped turn are still on.
     [Fact]
     public void NoCuffingAgainWhileTheSkippedSideStillWearsTheCuffs()
     {
@@ -187,6 +197,7 @@ public class KnowledgeTrackerTests
         t.Apply(new StateMessage(4, 2, 4, new() { [Item.Handcuffs] = 1 }, new(), false, false, false));
         Assert.False(t.State.CuffsOn);
     }
+    // A state message sets HP, items, cuffs and saw.
     [Fact]
     public void SnapshotsOwnHpItemsCuffsAndSaw()
     {
@@ -203,6 +214,7 @@ public class KnowledgeTrackerTests
         Assert.False(t.State.SawActive);
     }
 
+    // A turn message overrides whose turn the tracker thought it was.
     [Fact]
     public void TurnMessageWins()
     {
@@ -210,6 +222,7 @@ public class KnowledgeTrackerTests
         Assert.Equal(Side.Dealer, t.State.Turn);
     }
 
+    // A shell that contradicts what we know marks the tracker out of sync until the next load.
     [Fact]
     public void ContradictionMarksOutOfSyncUntilTheNextLoad()
     {
@@ -225,6 +238,7 @@ public class KnowledgeTrackerTests
         Assert.Null(t.OutOfSyncReason);
     }
 
+    // A beer-racked shell whose colour wasn't seen marks the tracker out of sync.
     [Fact]
     public void UnseenEjectMarksOutOfSync()
     {
@@ -232,6 +246,7 @@ public class KnowledgeTrackerTests
         Assert.False(t.IsReady);
     }
 
+    // More shells of one type than the load had marks it out of sync.
     [Fact]
     public void TooManyOfOneTypeMarksOutOfSync()
     {
@@ -242,6 +257,7 @@ public class KnowledgeTrackerTests
         Assert.False(t.IsReady);
     }
 
+    // The tracked state can be handed to the solver.
     [Fact]
     public void TrackedStateCanBeSolved()
     {
