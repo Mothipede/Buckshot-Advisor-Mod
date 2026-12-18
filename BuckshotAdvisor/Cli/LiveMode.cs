@@ -72,6 +72,16 @@ public sealed class LiveMode(IAdviceSink sink)
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
+    /// <summary>The main menu's status.</summary>
+    public const string MenuStatus = "Waiting for a singleplayer game...";
+
+    /// <summary>
+    /// Whether <paramref name="status"/> means no match is on: the main menu, or no game at the
+    /// table (left mid-match, or the game is gone). An achievement note may follow on its own lines.
+    /// </summary>
+    public static bool IsOutOfMatch(string status) =>
+        status.StartsWith(MenuStatus, StringComparison.Ordinal) || status.StartsWith(WaitingForGame, StringComparison.Ordinal);
+
     /// <summary>The first bridge protocol that can send the real shell order (see <see cref="ShellsMessage"/>).</summary>
     public const int CheatBridgeVersion = 4;
 
@@ -177,7 +187,7 @@ public sealed class LiveMode(IAdviceSink sink)
     public static string? PhaseStatus(string? phase, int? round = null) => phase switch
     {
         "Splash" => "Buckshot Advisor by Møth. Loading...",
-        "Menu" => "Waiting for a singleplayer game...",
+        "Menu" => MenuStatus,
         "Door" => "Get yourself ready, then go through the door.",
         "Pills" => "Take the pills or not, get yourself ready, then go through the door.",
         "Revived" => round is { } n

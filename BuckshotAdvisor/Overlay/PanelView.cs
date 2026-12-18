@@ -24,6 +24,13 @@ internal readonly record struct PanelView(bool Expanded = false, bool Info = fal
     /// </summary>
     public bool AtRecap { get; init; }
 
+    /// <summary>
+    /// Set by the form outside a match: from the app's start until the match's first advice, and
+    /// again from the end-of-match recap until the next match's first advice. Blind mode is dulled,
+    /// so it first lights up with the expand button, on advice it can be tried on right away.
+    /// </summary>
+    public bool OutOfMatch { get; init; }
+
     /// <summary>Set by the form: every sound of the mod is off (the speaker button), drawn with a cross.</summary>
     public bool Muted { get; init; }
 
@@ -31,7 +38,7 @@ internal readonly record struct PanelView(bool Expanded = false, bool Info = fal
     public bool IsOff(PanelButton button) => button switch
     {
         PanelButton.Expand => Blind || NoMoves || AtRecap, // blind hides the moves; with none up there are none to add
-        PanelButton.Blind => AtRecap,                     // the match is over: keep whatever it was played with
+        PanelButton.Blind => AtRecap || OutOfMatch,       // no match on: keep whatever it was last played with
         _ => false,
     };
 
@@ -124,13 +131,37 @@ internal static class ScrollThumb
 }
 
 /// <summary>
-/// The info button blooms in and out a few times when the reasons for a new best move arrive, a
-/// quiet hint that they are behind it: a soft swell and fade, a pause, again, until clicked.
+/// The rhythm of a title-bar button's bloom: two soft swells back to back, a pause, again.
+/// Times are in milliseconds. No WinForms here, so the tests can use it.
+/// </summary>
+internal static class BloomPulse
+{
+    public const int PulseMs = 600, PauseMs = 1800;
+
+    /// <summary>One pulse, pulse, pause.</summary>
+    public const int CycleMs = 2 * PulseMs + PauseMs;
+
+    /// <summary>How strongly it blooms <paramref name="t"/> ms into the rhythm, 0 to 1 (0 before it starts).</summary>
+    public static float Amount(long t)
+    {
+        if (t < 0) return 0;
+        // Where we are in the pulse, pulse, pause cycle.
+        long c = t % CycleMs;
+        if (c >= 2 * PulseMs) return 0; // resting between pairs
+        // sin² gives each pulse a smooth swell and fade.
+        double s = Math.Sin(Math.PI * (c % PulseMs) / PulseMs);
+        return (float)(s * s);
+    }
+}
+
+/// <summary>
+/// The info button blooms (pulse, pulse, pause, see <see cref="BloomPulse"/>) when the reasons for
+/// a new best move arrive, a quiet hint that they are behind it, until clicked.
 /// Times are in milliseconds on any steady clock. No WinForms here, so the tests can use it.
 /// </summary>
 internal sealed class InfoBloom
 {
-    public const int PulseMs = 1100, PauseMs = 2000, DelayMs = 300; // the delay lets the new advice print in first
+    public const int DelayMs = 300; // lets the new advice print in first
 
     // The move whose reasons last arrived, and when its bloom started (-1: not blooming).
     private string? _headline;
@@ -164,20 +195,45 @@ internal sealed class InfoBloom
 
     public bool Active => _start >= 0;
 
-    /// <summary>How strongly it blooms right now, 0 to 1: each pulse swells and fades smoothly.</summary>
-    public float Amount(long now)
+    /// <summary>How strongly it blooms right now, 0 to 1.</summary>
+    public float Amount(long now) => Active ? BloomPulse.Amount(now - _start - DelayMs) : 0;
+}
+
+/// <summary>
+/// The blind and expand buttons bloom (pulse, pulse, pause) from the first advice of the app's run,
+/// when they first light up, to show they can be used now. Each keeps blooming until it is clicked
+/// once, then never again until the app starts over. A dulled button doesn't bloom; it picks up again
+/// when it lights up. Times are in milliseconds on any steady clock. No WinForms here, so the tests can use it.
+/// </summary>
+internal sealed class NewButtonsBloom
+{
+    /// <summary>The buttons it points at.</summary>
+    public static readonly IReadOnlyList<PanelButton> Buttons = [PanelButton.Blind, PanelButton.Expand];
+
+    private long _start = -1; // when the first advice came (-1: not yet)
+    private readonly HashSet<PanelButton> _clicked = [];
+
+    /// <summary>Advice is on screen: the first one starts the bloom; later ones change nothing.</summary>
+    public void OnAdvice(long now)
     {
-        if (!Active) return 0;
-        // Time since the bloom started, after the short delay.
-        long t = now - _start - DelayMs;
-        if (t < 0) return 0;
-        // Where we are in the pulse + pause cycle.
-        long c = t % (PulseMs + PauseMs);
-        if (c >= PulseMs) return 0; // resting between blooms
-        // sin² gives a smooth swell and fade.
-        double s = Math.Sin(Math.PI * c / PulseMs);
-        return (float)(s * s);
+        if (_start < 0) _start = now + InfoBloom.DelayMs; // after the advice prints in, like the info button
     }
+
+    /// <summary>The player clicked <paramref name="button"/>: it has been found, so it stops for good.</summary>
+    public void OnClick(PanelButton button)
+    {
+        if (Buttons.Contains(button)) _clicked.Add(button);
+    }
+
+    /// <summary>Whether <paramref name="button"/> is still waiting for its first click (whether or not it's dulled now).</summary>
+    public bool Waiting(PanelButton button) => _start >= 0 && Buttons.Contains(button) && !_clicked.Contains(button);
+
+    /// <summary>Whether any button is still waiting for its first click.</summary>
+    public bool Active => Buttons.Any(Waiting);
+
+    /// <summary>How strongly <paramref name="button"/> blooms right now, 0 to 1: 0 while it is dulled (<paramref name="off"/>).</summary>
+    public float Amount(PanelButton button, long now, bool off) =>
+        off || !Waiting(button) ? 0 : BloomPulse.Amount(now - _start);
 }
 
 /// <summary>

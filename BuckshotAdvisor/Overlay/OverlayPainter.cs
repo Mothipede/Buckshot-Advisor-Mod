@@ -181,9 +181,13 @@ internal static class OverlayPainter
 
         // The shells, the counts, and the live chance.
         if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, t, fonts, scale, tips));
+        // Blind: just the shells themselves, no count and no live chance (the win chance is enough).
         bool countShown = c.DealerPlaying || view.Blind;
-        if (countShown) rows.Add(TextRow(c.CountLine, fonts.Body, t.Text));
-        rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
+        if (!view.Blind)
+        {
+            if (c.DealerPlaying) rows.Add(TextRow(c.CountLine, fonts.Body, t.Text));
+            rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
+        }
         // Compact view: the notes, then stop here.
         if (!view.Expanded)
         {
@@ -191,7 +195,7 @@ internal static class OverlayPainter
             return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
         }
 
-        if (!countShown) rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim)); // once is enough: the dealer's turn has it above
+        if (!countShown) rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim)); // once is enough: the dealer's turn has it above (expanded is never blind)
         rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner)); // above the moves that aren't advice
         if (c.Notes.Count > 0 && c.Alternatives.Count > 0) rows.Add(Spacer(6 * scale)); // as much room under them as over them
         // Expanded: the alternative moves and what each would give.

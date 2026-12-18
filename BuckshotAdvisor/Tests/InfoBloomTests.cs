@@ -2,24 +2,27 @@ using BuckshotAdvisor.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
-/// <summary>The info button blooms, rests and blooms again once a new best move's reasons arrive, until clicked.</summary>
+/// <summary>The info button blooms twice, rests and blooms twice again once a new best move's reasons arrive, until clicked.</summary>
 public class InfoBloomTests
 {
-    private const long Peak = InfoBloom.DelayMs + InfoBloom.PulseMs / 2;
-    private const long Cycle = InfoBloom.PulseMs + InfoBloom.PauseMs;
+    private const long Peak = InfoBloom.DelayMs + BloomPulse.PulseMs / 2;
+    private const long Cycle = BloomPulse.CycleMs;
     private const long End = InfoBloom.DelayMs + 3 * Cycle;
 
-    // A new best move makes the info button glow, pause and glow again.
+    // A new best move makes the info button glow twice, pause and glow twice again.
     [Fact]
-    public void ANewMoveBloomsRestsAndBloomsAgain()
+    public void ANewMovePulsesTwiceRestsAndPulsesTwiceAgain()
     {
         var bloom = new InfoBloom();
         bloom.OnReasons("Shoot the dealer", now: 0);
 
         Assert.Equal(0, bloom.Amount(InfoBloom.DelayMs / 2)); // the advice prints in first
-        Assert.Equal(1f, bloom.Amount(Peak), 3);
-        Assert.Equal(0, bloom.Amount(InfoBloom.DelayMs + InfoBloom.PulseMs + InfoBloom.PauseMs / 2)); // resting
-        Assert.Equal(1f, bloom.Amount(Peak + 5 * Cycle), 3); // still going until clicked
+        Assert.Equal(1f, bloom.Amount(Peak), 3);                         // first pulse
+        Assert.Equal(0, bloom.Amount(InfoBloom.DelayMs + BloomPulse.PulseMs), 3); // between the two
+        Assert.Equal(1f, bloom.Amount(Peak + BloomPulse.PulseMs), 3);    // second pulse
+        Assert.Equal(0, bloom.Amount(InfoBloom.DelayMs + 2 * BloomPulse.PulseMs + BloomPulse.PauseMs / 2)); // resting
+        Assert.Equal(1f, bloom.Amount(Peak + 5 * Cycle), 3);             // still going until clicked
+        Assert.Equal(1f, bloom.Amount(Peak + 5 * Cycle + BloomPulse.PulseMs), 3);
         Assert.True(bloom.Active);
     }
 

@@ -20,13 +20,32 @@ public class BlindModeTests
         Assert.False(atRecap.IsOff(PanelButton.Info));
         Assert.False(atRecap.IsOff(PanelButton.Minimize));
 
-        // The recap goes (menu, a new game, Double or Nothing): both work again, as they were.
-        var menu = chosen with { NoMoves = true };
-        Assert.False(menu.IsOff(PanelButton.Blind));
+        // The recap goes (menu, a new game): the eye stays dulled, as it was left, until a match is on.
+        var menu = chosen with { NoMoves = true, OutOfMatch = true };
+        Assert.True(menu.IsOff(PanelButton.Blind));
+        Assert.Equal(blind, menu.Blind);
+        // The next match's first advice: both work again, as they were.
         var firstMove = chosen with { NoMoves = false };
         Assert.False(firstMove.IsOff(PanelButton.Blind));
         Assert.Equal(blind, firstMove.IsOff(PanelButton.Expand)); // blind still keeps expand off
         Assert.Equal(blind, firstMove.Blind);
+    }
+
+    // Out of a match (the app just started, or the match ended) the eye is dulled; on the first
+    // advice it lights up with expand. Between advice in a match (a status line) it stays lit.
+    [Fact]
+    public void TheEyeLightsUpOnlyOnceAMatchIsOn()
+    {
+        var start = new PanelView() with { NoMoves = true, OutOfMatch = true };
+        Assert.True(start.IsOff(PanelButton.Blind));
+        Assert.True(start.IsOff(PanelButton.Expand));
+
+        var firstAdvice = new PanelView();
+        Assert.False(firstAdvice.IsOff(PanelButton.Blind));
+        Assert.False(firstAdvice.IsOff(PanelButton.Expand));
+
+        var dealerLoading = new PanelView(Blind: true) with { NoMoves = true };
+        Assert.False(dealerLoading.IsOff(PanelButton.Blind));
     }
 
     // Blind mode folds an expanded panel back to compact.
