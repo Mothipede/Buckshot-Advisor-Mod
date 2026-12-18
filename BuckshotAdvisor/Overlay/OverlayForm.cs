@@ -443,10 +443,12 @@ internal sealed class OverlayForm : Form, IAdviceSink
         Tick();
     }
 
+    private bool _keepScroll; // shown again after Ctrl+Alt+O: the same picture, scrolled where it was
+
     private void Repaint()
     {
         _panel?.Dispose();
-        if (!_view.Info) _scroll = 0; // only the info view keeps its place while it updates
+        if (!_view.Info && !_keepScroll) _scroll = 0; // only the info view keeps its place while it updates
         _panel = OverlayPainter.Paint(_advice, _status, _explanations, ShownView, DpiScale, new Effects(_clock.Elapsed.TotalSeconds), _waiverName,
             new StatsButtons(_stats != null, StatsWindowInSight, _statsHover));
         // The spots may have moved or changed (new advice under a still mouse): the box follows what is under it now.
@@ -667,7 +669,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
             _hoverTip = -1;
             _hoverTarget = null;
         }
+        _keepScroll = Visible; // back from hiding: everything as it was, the scroll too
         Render();
+        _keepScroll = false;
     }
 
     /// <summary>The mouse was taken away mid-drag (another window grabbed it): the thumb is let go, as on a mouse up.</summary>
@@ -706,10 +710,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
         bool want = _followShow && !_userHidden;
         if (Visible != want)
         {
-            if (!want) PutPanelBack(); // hidden mid-hatch: it is whole again when it comes back
+            // The cheat hatch is kept as it is: turned and missing screws, a panel hanging or falling.
+            // Its loose parts hide and come back with the panel, moving on from where they stopped.
+            if (!want && _stage is { IsDisposed: false } paused) paused.Pause();
             Visible = want;
             // Back above the game, in case it raised itself (e.g. going fullscreen) while we were hidden.
             if (want) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            if (want && _stage is { IsDisposed: false } resumed) resumed.Resume();
             _stage?.KeepAbove(); // the hanging panel stays over the board
         }
         FollowWithPopup();

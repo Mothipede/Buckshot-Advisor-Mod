@@ -129,6 +129,23 @@ internal sealed class HatchStage : Form
         if (_plate != null) Draw();
     }
 
+    /// <summary>
+    /// Ctrl+Alt+O hid the overlay: the stage goes too, everything on it held just as it is (a
+    /// hanging panel mid-swing, a screw mid-fall), to carry on from there in <see cref="Resume"/>.
+    /// </summary>
+    public void Pause()
+    {
+        _timer.Stop();
+        if (Visible) Hide();
+    }
+
+    /// <summary>The overlay is back: so is whatever was on the stage, moving again from where it stopped.</summary>
+    public void Resume()
+    {
+        if (_plate == null && _screws.Count == 0) return;
+        Start(); // the clock restarts here, so nothing jumps by the time it was hidden
+    }
+
     /// <summary>Takes everything off the stage at once.</summary>
     public void Clear()
     {
