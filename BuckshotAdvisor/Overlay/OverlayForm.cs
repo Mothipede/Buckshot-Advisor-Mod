@@ -93,6 +93,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private bool _followShow = true; // what the tracker wants: shown unless the game is minimized or not in front
     private bool _userHidden;        // Ctrl+Alt+O
 
+    // The game started the advisor: the panel stays up while the game starts, even before the game
+    // window is in front (see GameWindowTracker).
+    private readonly bool _startedByGame;
+
     // ---- the cheat hatch behind the screws ----
     private const int LeverMs = 220, HoldMs = 280, DarkMs = 480, FadeInMs = 700;
     private const float ScrewHit96 = 8; // click slack around a screw's centre: the heads are tiny
@@ -122,8 +126,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private const int StatsWheelRows = 3; // table lines the stats window scrolls per notch of the wheel
     private const int HoverTickMs = 35;   // the closest two hover ticks may come
 
-    public OverlayForm()
+    /// <param name="startedByGame">The game started the advisor (the overlay opened with --splash).</param>
+    public OverlayForm(bool startedByGame = false)
     {
+        _startedByGame = startedByGame;
         // A bare, borderless window with no taskbar button.
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -779,7 +785,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         base.OnShown(e);
         // Start watching the game window, then check for a mod update.
-        _tracker ??= new GameWindowTracker(show => { _followShow = show; ApplyVisibility(); });
+        _tracker ??= new GameWindowTracker(show => { _followShow = show; ApplyVisibility(); }, _startedByGame);
         _tracker.Start();
         CheckForModUpdate(); // once, at the very start
     }

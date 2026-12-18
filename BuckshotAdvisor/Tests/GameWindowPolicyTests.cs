@@ -34,4 +34,24 @@ public class GameWindowPolicyTests
         // Windows reports no foreground window for a moment while switching; don't flicker.
         Assert.Null(GameWindowPolicy.ShouldShow(new(GamePresent: true, GameHidden: false, ForegroundKind.None)));
     }
+
+    // While the game starts up (not in front yet), show whatever is in front: Steam, another app,
+    // the desktop, or nothing for a moment.
+    [Theory]
+    [InlineData(ForegroundKind.Other)]
+    [InlineData(ForegroundKind.Desktop)]
+    [InlineData(ForegroundKind.None)]
+    [InlineData(ForegroundKind.Game)]
+    [InlineData(ForegroundKind.Overlay)]
+    public void StartingUpShowsWhateverIsInFront(ForegroundKind fg)
+    {
+        Assert.True(GameWindowPolicy.ShouldShow(new(GamePresent: true, GameHidden: false, fg, Starting: true)));
+    }
+
+    // Minimized while starting up still hides.
+    [Fact]
+    public void StartingUpStillHidesAMinimizedGame()
+    {
+        Assert.False(GameWindowPolicy.ShouldShow(new(GamePresent: true, GameHidden: true, ForegroundKind.Other, Starting: true)));
+    }
 }
