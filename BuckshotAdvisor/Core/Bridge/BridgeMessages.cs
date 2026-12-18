@@ -52,8 +52,8 @@ public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 /// Where the player is, sent when it changes and again after a reconnect. The intro: "Splash"
 /// (the game's opening logo, before the menu), "Menu",
 /// "Door" ("Pills" while double or nothing can be picked; "Revived" after dying), "Hallway"
-/// (through the restroom door, before the backroom door), "Seat" (walking to the table), "Waiver"
-/// ("God" while the typed name is GOD), "Rounds" (the health counter shows the round, then the health), "Items"
+/// (through the restroom door, before the backroom door), "Seat" (walking to the table), "WaiverOffered"
+/// (the waiver on the table, to pick up), "Waiver" (picked up, the name machine; "God" while the typed name is GOD), "Rounds" (the health counter shows the round, then the health), "Items"
 /// ("ItemsFull" once the player's item slots are all taken), "Charges" (the counter boots up after the box), then,
 /// after the load message, "Loading" (the dealer loads the shells shown) and "Table" (the shotgun
 /// is back for the player's turn). The match: "Table", "Reload" (the gun ran dry), "Rounds", "Charges",

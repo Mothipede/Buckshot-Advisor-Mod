@@ -114,7 +114,8 @@ public sealed class BridgeInstaller
     /// The launcher autoload: on game start it runs "advisor session --game-pid &lt;game&gt;", which
     /// shows the overlay and exits by itself when the game closes. If the advisor's exe is gone
     /// (deleted without uninstalling), it does nothing and the game runs as normal.
-    /// OS.create_process doesn't wait and never stops the game from starting.
+    /// OS.create_process doesn't wait and never stops the game from starting. It also asks for the
+    /// game window to come to the front, a few times while the game starts, until it has been there.
     /// </summary>
     public static string LauncherScript(string advisorExe)
     {
@@ -128,10 +129,25 @@ public sealed class BridgeInstaller
 
             const ADVISOR_EXE := "{{exe}}"
 
+            # How many times, a second apart, to ask for the front while the game starts.
+            const FRONT_TRIES := 5
+
             func _ready() -> void:
             	if OS.get_name() != "Windows" or not FileAccess.file_exists(ADVISOR_EXE):
             		return
             	OS.create_process(ADVISOR_EXE, PackedStringArray(["session", "--game-pid", str(OS.get_process_id())]), false)
+            	_come_to_front()
+
+            # Started from Steam, the game can open behind it, as a black box that only goes fullscreen
+            # once clicked. Ask Windows to bring the game window to the front until it gets there once
+            # (Windows may refuse and flash its taskbar button instead). Stops at the first focus, so
+            # switching away later is left alone.
+            func _come_to_front() -> void:
+            	for i in FRONT_TRIES:
+            		if DisplayServer.window_is_focused():
+            			return
+            		DisplayServer.window_move_to_foreground()
+            		await get_tree().create_timer(1.0).timeout
 
             """;
     }

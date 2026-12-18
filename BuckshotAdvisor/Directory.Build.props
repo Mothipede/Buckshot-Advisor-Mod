@@ -2,9 +2,12 @@
   Shared by every project under BuckshotAdvisor/. The version is the one the overlay shows beside
   its name (AdviceText.VersionLabel). A release build sets it from the tag instead
   (packaging/build-release.ps1 passes -p:Version), so bump this with each release.
+  The product version in the files' properties is the plain version too, without the SDK's
+  "+<commit hash>" on the end.
 -->
 <Project>
   <PropertyGroup>
-    <Version>1.5.0</Version>
+    <Version>1.6.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 </Project>

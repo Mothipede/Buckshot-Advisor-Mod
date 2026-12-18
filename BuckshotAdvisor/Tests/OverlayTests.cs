@@ -224,6 +224,7 @@ public class OverlayTests
         Assert.Equal(("73%", "exact", Outlook.Good), (c.WinPercent, c.Certainty, c.Outlook));
         Assert.Equal(0.734, c.WinChance);
         Assert.Equal("Next shell: 50% live", c.ShellLine);
+        Assert.Equal("1 live, 1 blank", c.CountLine); // shown in brackets after the shell line
         Assert.Equal((2, 3, 4), (c.PlayerHp, c.DealerHp, c.MaxHp));
         Assert.Equal([new AdviceAlternative("Shoot yourself", "41%"), new AdviceAlternative("Use Beer", "30%")], c.Alternatives);
         Assert.Equal("If you do this instead", c.AlternativesHeading);

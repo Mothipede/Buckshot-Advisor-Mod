@@ -1,4 +1,5 @@
 using System.Drawing.Imaging;
+using BuckshotAdvisor.Cli;
 using BuckshotAdvisor.Core.Overlay;
 using static BuckshotAdvisor.Overlay.NativeMethods;
 
@@ -78,7 +79,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private long _animStart = -1_000_000;
     private SizeF _fromSize, _shownSize;
     private bool _bloom;
-    private readonly InfoBloom _infoBloom = new(); // the i button, when a new move's reasons arrive
+    private static readonly PulseRhythm BloomRhythm = new(); // one rhythm, so every bloom swells in step
+    private readonly InfoBloom _infoBloom = new(BloomRhythm); // the i button, whenever new reasons arrive
+    private readonly NewButtonsBloom _newButtons = new(BloomRhythm); // blind and expand, from the first advice until each is clicked
+    private bool _inMatch; // from a match's first advice until its recap: blind mode can be switched
 
     // ---- scrolling a panel taller than the screen (the info view) ----
     private const float WheelStep96 = 48;
@@ -89,6 +93,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private GameWindowTracker? _tracker;
     private bool _followShow = true; // what the tracker wants: shown unless the game is minimized or not in front
     private bool _userHidden;        // Ctrl+Alt+O
+
+    // The game started the advisor: the panel stays up while the game starts, even before the game
+    // window is in front (see GameWindowTracker).
+    private readonly bool _startedByGame;
 
     // ---- the cheat hatch behind the screws ----
     private const int LeverMs = 220, HoldMs = 280, DarkMs = 480, FadeInMs = 700;
@@ -119,8 +127,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private const int StatsWheelRows = 3; // table lines the stats window scrolls per notch of the wheel
     private const int HoverTickMs = 35;   // the closest two hover ticks may come
 
-    public OverlayForm()
+    /// <param name="startedByGame">The game started the advisor (the overlay opened with --splash).</param>
+    public OverlayForm(bool startedByGame = false)
     {
+        _startedByGame = startedByGame;
         // A bare, borderless window with no taskbar button.
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -163,6 +173,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         DropStats();
         _view = _viewLock.OnMessage(_view, null);
         _infoBloom.OnNewAdvice(AdviceText.Headline(advice)); // it blooms when the reasons arrive, not before
+        // The match is on: blind and expand light up, and bloom the first time.
+        _inMatch = true;
+        _newButtons.OnAdvice();
         // Show the new advice; its reasons come later.
         _advice = advice;
         _explanations = [];
@@ -176,7 +189,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_advice?.Best is not { } best || explanations.Count == 0 || explanations[0].Move != best.Move) return;
         _explanations = explanations;
         // The info view now holds this move's reasons, beyond its usual help: point at the button.
-        if (!_advice.DealerPlaying) _infoBloom.OnReasons(AdviceText.Headline(_advice), _clock.ElapsedMilliseconds, quiet: _view.Info);
+        // Keyed on what the reasons say, so it blooms again whenever they change, even for the same move.
+        string reasons = string.Join("\n", explanations.Select(e => $"{e.Move}|{e.WinPercent}|{string.Join("|", e.Lines)}"));
+        if (!_advice.DealerPlaying) _infoBloom.OnReasons(AdviceText.Headline(_advice), _clock.ElapsedMilliseconds, quiet: _view.Info, reasons: reasons);
         if (_view.Info) Render(Animate.Change);
     });
 
@@ -192,6 +207,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         // A letter typed on the waiver lands in its slot at once, like a key strike: no print-in.
         bool typing = sameStatus && waiverName != null && _waiverName != null;
         if (!sameStatus) DropStats(); // a new status: the recap's stats are gone with it
+        if (LiveMode.IsOutOfMatch(message)) _inMatch = false; // back at the menu, or the game is gone: no match on
         // Unlock the GOD view, if it was locked, then show the status.
         _view = _viewLock.OnMessage(_view, message);
         _shownKey = null;
@@ -229,6 +245,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         // Advice took over: the stats are for a recap that's gone.
         if (_advice != null) return; // the recap is gone already
         _stats = stats;
+        _inMatch = false; // the match is over: blind mode stays dulled until the next one's first advice
         if (IsHandleCreated && Visible) { Repaint(); Tick(); }
     });
 
@@ -533,8 +550,15 @@ internal sealed class OverlayForm : Form, IAdviceSink
         float scanBar = (float)(seconds / ScanBarSeconds % 1.0);
 
         long now = _clock.ElapsedMilliseconds;
-        bool infoBloom = _infoBloom.Active && !_view.Info && !_view.Locked && !_view.Minimized && !_view.Blind; // blind: the reasons are hidden
-        using (var frame = ComposeFrame(Size.Round(_shownSize), reveal, bloom, scanBar, infoBloom ? _infoBloom.Amount(now) : 0))
+        // The info button's bloom, out of sight in blind mode (the reasons are hidden), the info view and the tab.
+        bool buttonsShown = !_view.Locked && !_view.Minimized;
+        bool infoBloom = _infoBloom.Active && buttonsShown && !_view.Info && !_view.Blind;
+        float infoAmount = _infoBloom.Amount(now, shown: infoBloom); // every frame, so it starts over when back in sight
+        // Blind and expand, until each is first clicked; a dulled one rests and starts over when it lights up again.
+        var shown = ShownView;
+        var newButtons = NewButtonsBloom.Buttons.Select(b => (b, _newButtons.Amount(b, now, off: !buttonsShown || shown.IsOff(b)))).ToArray();
+        bool newButtonsBloom = buttonsShown && NewButtonsBloom.Buttons.Any(b => _newButtons.Waiting(b) && !shown.IsOff(b));
+        using (var frame = ComposeFrame(Size.Round(_shownSize), reveal, bloom, scanBar, infoAmount, newButtons))
         {
             // Back from the cheat switch: the panel fades in out of the dark.
             float light = _hatch.Phase == HatchPhase.FadingIn ? EaseOut((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs) : 1;
@@ -547,7 +571,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (_hatch.Phase == HatchPhase.FadingIn && light >= 1) _hatch.Settle();
         }
 
-        bool moving = t < Math.Max(GlideMs, RevealMs) || _bloom || infoBloom || _hatch.Phase == HatchPhase.FadingIn;
+        bool moving = t < Math.Max(GlideMs, RevealMs) || _bloom || infoBloom || newButtonsBloom || _hatch.Phase == HatchPhase.FadingIn;
         // Always on while shown: the panel flickers, and the tab's "click to open" pulses.
         _timer.Interval = moving ? FastFrameMs : IdleFrameMs;
         _timer.Start();
@@ -557,7 +581,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// The frame and screen at <paramref name="size"/>, the content printed in up to
     /// <paramref name="reveal"/> and flickering slightly, then the glowing charges and the scan bar.
     /// </summary>
-    private Bitmap ComposeFrame(Size size, float reveal, float bloom, float scanBar, float infoBloom = 0)
+    private Bitmap ComposeFrame(Size size, float reveal, float bloom, float scanBar, float infoBloom = 0, (PanelButton Button, float Amount)[]? buttonBlooms = null)
     {
         // Draw the frame and screen, then the content on top.
         size = new Size(Math.Max(1, size.Width), Math.Max(1, size.Height));
@@ -599,8 +623,11 @@ internal sealed class OverlayForm : Form, IAdviceSink
                     scroll / (float)height, (scroll + size.Height) / (float)height, DpiScale);
             g.SetClip(screen);
         }
-        // The info button's bloom, then the glowing charges.
-        OverlayPainter.DrawButtonBloom(g, PanelButton.Info, _panel.Size.Width, infoBloom * Math.Clamp(reveal * 1.5f, 0, 1), DpiScale);
+        // The title-bar buttons' blooms (info, and blind and expand the first time), then the glowing charges.
+        float shownIn = Math.Clamp(reveal * 1.5f, 0, 1);
+        OverlayPainter.DrawButtonBloom(g, PanelButton.Info, _panel.Size.Width, infoBloom * shownIn, DpiScale);
+        foreach (var (button, amount) in buttonBlooms ?? [])
+            OverlayPainter.DrawButtonBloom(g, button, _panel.Size.Width, amount * shownIn, DpiScale);
         OverlayPainter.DrawBolts(g, _panel.Bolts, bloom, _lastChargeOn, DpiScale);
         // The hover box for the spot under the mouse.
         if (_hoverTip >= 0 && _hoverTip < _panel.Tips.Count && reveal >= 1)
@@ -761,7 +788,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         base.OnShown(e);
         // Start watching the game window, then check for a mod update.
-        _tracker ??= new GameWindowTracker(show => { _followShow = show; ApplyVisibility(); });
+        _tracker ??= new GameWindowTracker(show => { _followShow = show; ApplyVisibility(); }, _startedByGame);
         _tracker.Start();
         CheckForModUpdate(); // once, at the very start
     }
@@ -833,7 +860,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     // ---- buttons ----
 
     /// <summary>The view as drawn: which buttons are off depends on what is up (advice, the recap).</summary>
-    private PanelView ShownView => _view with { NoMoves = _advice == null, AtRecap = _stats != null, Muted = _sound.Muted };
+    private PanelView ShownView => _view with { NoMoves = _advice == null, AtRecap = _stats != null, OutOfMatch = !_inMatch, Muted = _sound.Muted };
 
     private PanelButton? ButtonAt(Point p)
     {
@@ -923,6 +950,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         // The title bar's buttons.
         var button = ButtonAt(e.Location);
         if (button != null) _sound.Play(SoundCue.Button);
+        if (button is { } clicked) _newButtons.OnClick(clicked); // found: it stops blooming for good
         if (button is not (null or PanelButton.Mute)) _scroll = 0; // a new view starts at its top; muting keeps the place
         switch (button)
         {

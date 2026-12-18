@@ -43,7 +43,7 @@ internal static class Program
         args = args.Where(a => a != OverlayProcessSink.SplashArgument).ToArray();
 
         // The panel window itself.
-        using var form = new OverlayForm();
+        using var form = new OverlayForm(startedByGame: splash);
         if (splash && LiveMode.PhaseStatus("Splash") is { } splashLine) form.ShowStatus(splashLine); // before the window exists: just sets it
         IDisposable? source = null;
         // Pick the mode from the first argument (default: the demo).

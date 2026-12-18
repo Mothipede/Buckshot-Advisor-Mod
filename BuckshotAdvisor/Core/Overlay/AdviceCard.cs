@@ -26,7 +26,7 @@ public sealed record AdviceCard
     /// <summary>Chance the chambered shell is live, 0 to 1, and its line, e.g. "Next shell: 67% live".</summary>
     public double ChanceLive { get; init; }
     public string ShellLine { get; init; } = "";
-    /// <summary>"2 live · 1 blank".</summary>
+    /// <summary>"2 live, 1 blank".</summary>
     public string CountLine { get; init; } = "";
     /// <summary>One entry per shell left, chambered first.</summary>
     public IReadOnlyList<ShellKnowledge> Shells { get; init; } = [];

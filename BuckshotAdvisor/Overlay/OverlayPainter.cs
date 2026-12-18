@@ -180,10 +180,10 @@ internal static class OverlayPainter
         }
 
         // The shells, the counts, and the live chance.
-        if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, t, fonts, scale, tips));
-        bool countShown = c.DealerPlaying || view.Blind;
-        if (countShown) rows.Add(TextRow(c.CountLine, fonts.Body, t.Text));
-        rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
+        // The count rides right after the last shell: "- 2 live, 1 blank".
+        // Blind: just the shells themselves, no count and no live chance (the win chance is enough).
+        if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, view.Blind || c.CountLine.Length == 0 ? null : $"- {c.CountLine}", t, fonts, scale, tips));
+        if (!view.Blind) rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
         // Compact view: the notes, then stop here.
         if (!view.Expanded)
         {
@@ -191,7 +191,6 @@ internal static class OverlayPainter
             return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
         }
 
-        if (!countShown) rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim)); // once is enough: the dealer's turn has it above
         rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner)); // above the moves that aren't advice
         if (c.Notes.Count > 0 && c.Alternatives.Count > 0) rows.Add(Spacer(6 * scale)); // as much room under them as over them
         // Expanded: the alternative moves and what each would give.
@@ -856,7 +855,7 @@ internal static class OverlayPainter
 
     /// <summary>
     /// A soft glow around a title-bar button, drawn each frame over the content like the charges'
-    /// bloom. <paramref name="amount"/> (0 to 1) is how strong; kept faint so it hints, not nags.
+    /// bloom. <paramref name="amount"/> (0 to a little over 1) is how strong; kept faint so it hints, not nags.
     /// </summary>
     public static void DrawButtonBloom(Graphics g, PanelButton button, int bitmapWidth, float amount, float scale)
     {
@@ -867,10 +866,10 @@ internal static class OverlayPainter
         // Three halos, from wide and faint to narrow and bright.
         foreach (var (width, alpha) in new[] { (7f, 40), (4f, 70), (1.6f, 150) })
         {
-            using var halo = new Pen(Color.FromArgb((int)(alpha * amount), t.Text), width * scale) { LineJoin = LineJoin.Round };
+            using var halo = new Pen(Color.FromArgb(Math.Min(255, (int)(alpha * amount)), t.Text), width * scale) { LineJoin = LineJoin.Round };
             g.DrawPath(halo, path);
         }
-        using var lift = new SolidBrush(Color.FromArgb((int)(45 * amount), t.Text));
+        using var lift = new SolidBrush(Color.FromArgb(Math.Min(255, (int)(45 * amount)), t.Text));
         g.FillPath(lift, path);
     }
 
@@ -960,9 +959,10 @@ internal static class OverlayPainter
 
     /// <summary>
     /// One shotgun shell per round left, chambered first: red = live, blue = blank, dark with "?" =
-    /// unknown. The chambered shell has a marker under it.
+    /// unknown. The chambered shell has a marker under it. <paramref name="count"/> (null: none) sits a
+    /// fixed gap after the last shell, so it follows the row as shells are fired; left out if it won't fit.
     /// </summary>
-    private static Row ShellRow(IReadOnlyList<ShellKnowledge> shells, OverlayTheme t, Fonts f, float scale, List<HoverSpot> spots)
+    private static Row ShellRow(IReadOnlyList<ShellKnowledge> shells, string? count, OverlayTheme t, Fonts f, float scale, List<HoverSpot> spots)
     {
         // Shell size, gap between shells, and the marker under the chambered one.
         float w = 13 * scale, h = 30 * scale, gap = 7 * scale, marker = 7 * scale;
@@ -1009,6 +1009,14 @@ internal static class OverlayPainter
                     g.FillPolygon(mark, [new PointF(mx, my), new PointF(mx - 4 * scale, my + marker - 2 * scale), new PointF(mx + 4 * scale, my + marker - 2 * scale)]);
                 }
             }
+
+            // The count, level with the middle of the shells, a fixed gap after the last one's base.
+            if (count is null) return;
+            float cx = r.X + 1 * scale + shells.Count * (w + gap) - gap + 1 * scale + 6 * scale;
+            var size = g.MeasureString(count, f.Small, PointF.Empty, OneLine);
+            if (cx + size.Width > r.Right) return;
+            using var dim = new SolidBrush(t.Dim);
+            g.DrawString(count, f.Small, dim, new RectangleF(cx, r.Y + 2 * scale + (h - size.Height) / 2, size.Width, size.Height), OneLine);
         });
     }
 
@@ -1680,10 +1688,12 @@ internal static class OverlayPainter
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         using var dim = new SolidBrush(t.Dim);
         float after = g.MeasureString(Caps(t, "Buckshot advisor"), font).Width + 4 * scale;
-        // The name on a faint band, like blind mode's stretch of the stats graph, only quieter.
+        // The name on a faint band, like blind mode's stretch of the stats graph, only quieter. 1px up, centred on the letters.
         using (var band = new SolidBrush(Color.FromArgb(16, t.Text)))
-            g.FillRectangle(band, x - 2 * scale, y, after - 2 * scale, font.GetHeight(96f) - 1 * scale);
-        g.DrawString(Caps(t, "Buckshot advisor"), font, dim, x, y);
+            g.FillRectangle(band, x - 2 * scale, y - 1 * scale, after - 2 * scale, font.GetHeight(96f) - 1 * scale);
+        // Halfway from the dim labels to the main text: it stands out as the name, in the theme's own hue.
+        using (var name = new SolidBrush(Blend(t.Dim, t.Text, 0.5f)))
+            g.DrawString(Caps(t, "Buckshot advisor"), font, name, x, y);
         if (t.IsRigged)
         {
             // Cheat mode: a red tag right after the name, boxed like a stamp, before the version.

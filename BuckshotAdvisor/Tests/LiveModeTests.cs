@@ -295,7 +295,8 @@ public class LiveModeTests
             ("Pills", "Take the pills or not, get yourself ready, then go through the door."),
             ("Door", "Get yourself ready, then go through the door."),
             ("Hallway", "Build up some courage, then go through the next door."),
-            ("Seat", "Steady your nerves.\nWalking to the table..."),
+            ("Seat", "Steady your nerves."), // the walking line goes after a moment (here at once)
+            ("WaiverOffered", "Pick up the waiver."),
             ("Waiver", "Sign the waiver."),
             ("God", "GOD"),
             ("Rounds", "Looking at the rounds and health..."),
@@ -394,6 +395,27 @@ public class LiveModeTests
     private static StateMessage Health(int playerHp, int dealerHp) =>
         new(playerHp, dealerHp, 4, new(), new(), false, false, false);
 
+    // On the way to the table, "Walking to the table..." goes after a moment; "Steady your nerves." stays.
+    [Fact]
+    public void TheWalkingLineGoesAfterAMoment()
+    {
+        var sink = new RecordingSink();
+        var later = new List<Action>();
+        var live = NewLive(sink, flashEnds: later);
+        live.OnMessage(new HelloMessage(2, "singleplayer"));
+        live.OnMessage(new PhaseMessage("Seat"));
+        Assert.Equal(LiveMode.SeatStatus, sink.Status[^1]);
+        later.ForEach(work => work()); // SeatWalkTime later
+        Assert.Equal(LiveMode.SeatSettledStatus, sink.Status[^1]);
+
+        // The waiver came first: the walking line doesn't come back over it.
+        later.Clear();
+        live.OnMessage(new PhaseMessage("Seat"));
+        live.OnMessage(new PhaseMessage("WaiverOffered"));
+        later.ForEach(work => work());
+        Assert.Equal("Pick up the waiver.", sink.Status[^1]);
+    }
+
     private static (RecordingSink Sink, LiveMode Live) Play(params BridgeMessage[] script)
     {
         var sink = new RecordingSink();
@@ -487,6 +509,7 @@ public class LiveModeTests
             "The defibrillator brought you back. Move through the door for another go at round 2.",
             "Build up some courage, then go through the next door.",
             "Steady your nerves.\nWalking to the table...",
+            "Steady your nerves.",
             "Looking at the rounds and health...",
             "New load: 2 live, 2 blank.",
         }, sink.Status);
@@ -884,7 +907,7 @@ public class LiveModeTests
     [Fact]
     public void EveryPhaseSoundsLikeAFriendNotABot()
     {
-        string[] phases = ["Splash", "Menu", "Door", "Pills", "Revived", "Hallway", "Seat", "Waiver", "Rounds", "Items", "ItemsFull",
+        string[] phases = ["Splash", "Menu", "Door", "Pills", "Revived", "Hallway", "Seat", "WaiverOffered", "Waiver", "Rounds", "Items", "ItemsFull",
             "Loading", "Reload", "FinalRound", "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing", "CashOut", "Savor", "Ending"];
         foreach (var phase in phases)
         foreach (int? round in new int?[] { null, 1 })

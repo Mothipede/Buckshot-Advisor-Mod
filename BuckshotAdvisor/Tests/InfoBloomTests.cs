@@ -2,24 +2,49 @@ using BuckshotAdvisor.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
-/// <summary>The info button blooms, rests and blooms again once a new best move's reasons arrive, until clicked.</summary>
+/// <summary>The info button blooms twice, rests and blooms again once a new best move's reasons arrive, until clicked.</summary>
 public class InfoBloomTests
 {
-    private const long Peak = InfoBloom.DelayMs + InfoBloom.PulseMs / 2;
-    private const long Cycle = InfoBloom.PulseMs + InfoBloom.PauseMs;
-    private const long End = InfoBloom.DelayMs + 3 * Cycle;
+    private const long Peak = InfoBloom.DelayMs + BloomPulse.PulseMs / 2;
+    private const long End = InfoBloom.DelayMs + 3 * BloomPulse.FirstCycleMs;
 
-    // A new best move makes the info button glow, pause and glow again.
+    // A new best move makes the info button glow twice at full strength, pause, then keep going gentler and slower.
     [Fact]
-    public void ANewMoveBloomsRestsAndBloomsAgain()
+    public void ANewMovePulsesTwiceThenEases()
     {
         var bloom = new InfoBloom();
         bloom.OnReasons("Shoot the dealer", now: 0);
 
-        Assert.Equal(0, bloom.Amount(InfoBloom.DelayMs / 2)); // the advice prints in first
-        Assert.Equal(1f, bloom.Amount(Peak), 3);
-        Assert.Equal(0, bloom.Amount(InfoBloom.DelayMs + InfoBloom.PulseMs + InfoBloom.PauseMs / 2)); // resting
-        Assert.Equal(1f, bloom.Amount(Peak + 5 * Cycle), 3); // still going until clicked
+        Assert.Equal(0, bloom.Amount(0));                         // the advice prints in first
+        Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(Peak), 3);                  // first pulse
+        Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(Peak + BloomPulse.PulseMs), 3); // second pulse
+        Assert.True(bloom.Active);
+        long later = InfoBloom.DelayMs + BloomPulse.FirstCycleMs;
+        Assert.Equal(BloomPulse.LaterStrength, bloom.Amount(later + BloomPulse.LaterPulseMs / 2), 3); // fainter after
+        Assert.Equal(0, bloom.Amount(later + BloomPulse.LaterPulseMs + 500));                         // then gone: one swell, not a pair
+        Assert.Equal(BloomPulse.LaterStrength, bloom.Amount(later + BloomPulse.LaterCycleMs + BloomPulse.LaterPulseMs / 2), 3); // and again
+    }
+
+    // The first pair blooms harder than the later swells, and the later swells are slower.
+    [Fact]
+    public void TheFirstPairIsStrongerAndQuickerThanTheLaterSwells()
+    {
+        Assert.True(BloomPulse.FirstStrength > 1f);
+        Assert.True(BloomPulse.LaterStrength < 0.65f);
+        Assert.True(BloomPulse.LaterPulseMs > BloomPulse.PulseMs);
+    }
+
+    // Hidden (blind mode) and back: it starts over with the full pair.
+    [Fact]
+    public void BackInSightItStartsOverWithTheFullPair()
+    {
+        var bloom = new InfoBloom();
+        bloom.OnReasons("Shoot the dealer", now: 0);
+        bloom.Amount(0);
+        bloom.Amount(10_000);                     // well into the gentler pulses
+        Assert.Equal(0, bloom.Amount(10_100, shown: false)); // blind mode on
+        bloom.Amount(20_000);                     // blind mode off: starts over
+        Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(20_000 + Peak), 3);
         Assert.True(bloom.Active);
     }
 
@@ -34,6 +59,56 @@ public class InfoBloomTests
 
         bloom.OnReasons("Use Beer", now: End);
         Assert.True(bloom.Active);
+    }
+
+    // The same move with new reasons (after a shot the numbers change) blooms again, even after a click.
+    [Fact]
+    public void NewReasonsForTheSameMoveBloomAgain()
+    {
+        var bloom = new InfoBloom();
+        bloom.OnReasons("Shoot the dealer", now: 0, reasons: "73%");
+        bloom.Stop();
+        bloom.OnReasons("Shoot the dealer", now: End, reasons: "73%"); // the same reasons: nothing new
+        Assert.False(bloom.Active);
+        bloom.OnReasons("Shoot the dealer", now: End, reasons: "81%"); // they changed
+        Assert.True(bloom.Active);
+        bloom.Amount(End);
+        Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(End + Peak), 3);
+    }
+
+    // The later swells take half their cycle and rest for the other half, and glow visibly for most of their half.
+    [Fact]
+    public void TheLaterSwellsBloomHalfTheTime()
+    {
+        int lit = 0, bright = 0;
+        for (int t = 0; t < BloomPulse.LaterCycleMs; t++)
+        {
+            float a = BloomPulse.Amount(BloomPulse.FirstCycleMs + t);
+            if (a > 0) lit++;
+            if (a > BloomPulse.LaterStrength / 4) bright++;
+        }
+        Assert.InRange(lit / (double)BloomPulse.LaterCycleMs, 0.49, 0.51);
+        Assert.True(bright / (double)BloomPulse.LaterCycleMs > 0.4); // sin² would only manage about a third
+    }
+
+    // The info, blind and expand blooms share one rhythm: one coming into view restarts it for all, in step.
+    [Fact]
+    public void AllTheBloomsSwellInStep()
+    {
+        var rhythm = new PulseRhythm();
+        var info = new InfoBloom(rhythm);
+        var buttons = new NewButtonsBloom(rhythm);
+        buttons.OnAdvice();
+        buttons.Amount(PanelButton.Blind, 0, off: false);
+        buttons.Amount(PanelButton.Expand, 0, off: false);
+        info.OnReasons("Shoot the dealer", now: 7_777);
+        info.Amount(7_777); // the info bloom comes into view later and restarts the rhythm
+        for (long t = 7_777; t < 7_777 + 3 * BloomPulse.FirstCycleMs; t += 37)
+        {
+            float i = info.Amount(t);
+            Assert.Equal(i, buttons.Amount(PanelButton.Blind, t, off: false), 4);
+            Assert.Equal(i, buttons.Amount(PanelButton.Expand, t, off: false), 4);
+        }
     }
 
     // Opening the info view stops the glow.
