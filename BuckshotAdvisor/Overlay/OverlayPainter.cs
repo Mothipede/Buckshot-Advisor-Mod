@@ -286,7 +286,7 @@ internal static class OverlayPainter
         {
             bool dots = EndsInDots(line);
             var wrapped = WrapLines(Shout(t, dots ? line[..^3] : line), font, inner - 4 * MeasureWidth(".", font));
-            rows.AddRange(wrapped.SkipLast(dots ? 1 : 0).Select(l => TextRow(l, font, t.Text)));
+            rows.AddRange(wrapped.SkipLast(dots ? 1 : 0).Select(l => StatusLineRow(l, font, t.Text, scale)));
             if (dots) rows.Add(HoppingDotsRow(wrapped[^1], font, t.Text, scale, fx));
         }
         if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale, fx)); }
@@ -328,7 +328,11 @@ internal static class OverlayPainter
             // The text, with or without the headline glow.
             using var brush = new SolidBrush(color);
             if (glow != null) GlowText(g, text, font, color, r, OneLine, glow, scale, bold: true);
-            else g.DrawString(text, font, brush, r, OneLine);
+            else
+            {
+                BloomSignature(g, text, font, color, r, OneLine, scale); // the splash's "by Møth", if it is on this line
+                g.DrawString(text, font, brush, r, OneLine);
+            }
             // Where the dots start, just after the text.
             float x = r.X + g.MeasureString(text, font, (int)r.Width, OneLine).Width - 3 * scale;
             float step = g.MeasureString(".", font).Width * 0.55f;
@@ -340,6 +344,57 @@ internal static class OverlayPainter
                 g.DrawString(".", font, brush, x + i * step, r.Y - hop);
             }
         });
+
+    /// <summary>One wrapped line of a status with waiting dots, like <see cref="TextRow"/>, with <see cref="BloomSignature"/> under it.</summary>
+    private static Row StatusLineRow(string text, Font font, Color color, float scale) =>
+        new(font.GetHeight(96f), (g, r) =>
+        {
+            BloomSignature(g, text, font, color, r, OneLine, scale);
+            using var brush = new SolidBrush(color);
+            g.DrawString(text, font, brush, r, OneLine);
+        });
+
+    // The maker's name in the splash line ("Buckshot Advisor by Møth. Loading..."), and how strong
+    // its bloom is: the version check's soft rings, a little stronger so the name catches the eye,
+    // but well short of the headline's glow. Same size as the rest of the line.
+    private const string Signature = "Møth";
+    private const float SignatureBloom = 1.6f;
+
+    /// <summary>
+    /// If <paramref name="line"/> has <see cref="Signature"/> in it (in any case), the soft bloom of
+    /// <see cref="DrawBloomed"/> under just that word, before the line itself is drawn on top. The
+    /// halo copies are the whole line, each clipped to the word's cell moved by the same offset, so
+    /// the bloom matches where the line puts the word and nothing around it glows.
+    /// </summary>
+    private static void BloomSignature(Graphics g, string line, Font font, Color color, RectangleF r, StringFormat format, float scale)
+    {
+        int at = line.IndexOf(Signature, StringComparison.OrdinalIgnoreCase);
+        if (at < 0) return;
+        // Where the line puts the word.
+        using var measure = (StringFormat)format.Clone();
+        measure.SetMeasurableCharacterRanges([new CharacterRange(at, Signature.Length)]);
+        var regions = g.MeasureCharacterRanges(line, font, r, measure);
+        var word = regions[0].GetBounds(g);
+        foreach (var region in regions) region.Dispose();
+        if (word.IsEmpty) return; // cut off with "...": nothing to bloom
+        // Eight copies around the word for each ring, as DrawBloomed does.
+        var saved = g.Save();
+        foreach (var (radius, alpha) in BloomRings)
+        {
+            using var halo = new SolidBrush(Color.FromArgb((int)Math.Round(alpha * SignatureBloom), color));
+            for (int k = 0; k < 8; k++)
+            {
+                double a = k * Math.PI / 4;
+                float dx = (float)(Math.Cos(a) * radius * scale), dy = (float)(Math.Sin(a) * radius * scale);
+                // Back to the panel's own clip, then narrowed to the moved word.
+                g.Restore(saved);
+                saved = g.Save();
+                g.IntersectClip(new RectangleF(word.X + dx, word.Y + dy, word.Width, word.Height));
+                g.DrawString(line, font, halo, new RectangleF(r.X + dx, r.Y + dy, r.Width, r.Height), format);
+            }
+        }
+        g.Restore(saved);
+    }
 
     /// <summary>A typed ellipsis character counts as three dots.</summary>
     private static string NormalizeEllipsis(string status) => status.Replace("…", "...");
