@@ -37,6 +37,19 @@ public class SoundTests
         Assert.All(Sounds.Samples(SoundCue.God, 0, 0), x => Assert.Equal(0, x));
     }
 
+    // A sound after a long quiet spell (13.5 h and more) starts clean instead of overflowing the count.
+    [Fact]
+    public void ALongQuietSpellDoesNotWrapTheSampleCount()
+    {
+        Assert.Equal(Sounds.SampleRate, Sounds.SamplesPlayed(1000));
+        long overnight = 14L * 60 * 60 * 1000;
+        Assert.Equal(int.MaxValue, Sounds.SamplesPlayed(overnight));
+        Assert.Equal(int.MaxValue, Sounds.SamplesPlayed(40L * 60 * 60 * 1000));
+        short[] playing = [100, 200], next = [10, 20];
+        Assert.Equal(next, Sounds.Mix(playing, Sounds.SamplesPlayed(overnight), next));
+        Assert.Equal(new short[] { 110, 220 }, Sounds.Mix(playing, -5, next)); // a negative count can't index out of range
+    }
+
     // A new sound plays over what's left of the last one.
     [Fact]
     public void ANewSoundIsMixedOverTheRestOfTheLast()

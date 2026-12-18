@@ -50,7 +50,7 @@ internal sealed class SoundOut : IDisposable
         // How far into the current sound we are, in samples.
         var next = Sounds.Samples(cue, take, Volume);
         // Mix the new sound over the rest of the old one if it's still going.
-        int played = (int)((_clock.ElapsedMilliseconds - _startedMs) * Sounds.SampleRate / 1000);
+        int played = Sounds.SamplesPlayed(_clock.ElapsedMilliseconds - _startedMs);
         // Stop the old one and start the mix.
         var samples = played < _samples.Length ? Sounds.Mix(_samples, played, next) : next;
         Stop();

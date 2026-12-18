@@ -50,6 +50,21 @@ public class ExplainerTests
         Assert.Single(e.Lines);
     }
 
+    // The last shell reloads the gun and the player always starts the new load, whoever was shot or cuffed.
+    [Fact]
+    public void TheLastShellSaysTheGunIsReloaded()
+    {
+        var state = StateDto.Parse("""{ "live": 1, "blank": 0, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "Handcuffs": 1 } }""");
+        var solver = new Solver();
+
+        var shot = Explainer.Explain(state, solver, new Move(MoveKind.ShootOpponent));
+        Assert.Equal("Live (100%): dealer loses 1 HP, the gun is reloaded, you go first", shot.Branches.Single().Description);
+
+        var cuffed = Explainer.Explain(state, solver, new Move(MoveKind.ShootOpponent, WithCuffs: true));
+        Assert.DoesNotContain("skips a turn", cuffed.Branches.Single().Description);
+        Assert.Contains("the gun is reloaded, you go first", cuffed.Branches.Single().Description);
+    }
+
     // The explanation names the saw, the cuffs and keeping the turn where they matter.
     [Fact]
     public void MentionsSawCuffsAndKeepingTheTurn()

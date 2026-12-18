@@ -112,13 +112,21 @@ public static class Sounds
     }
 
     /// <summary>
+    /// How many samples of a sound have played <paramref name="elapsedMs"/> after it started. Held at
+    /// int.MaxValue (long past any sound's end) so a long quiet spell can't wrap it round to negative.
+    /// </summary>
+    public static int SamplesPlayed(long elapsedMs) =>
+        (int)Math.Clamp(elapsedMs * SampleRate / 1000, 0, int.MaxValue);
+
+    /// <summary>
     /// What's left of a sound already playing (from sample <paramref name="playedSoFar"/> on) with a
     /// new one over it, so a click doesn't cut off the clink before it. Clipped, not wrapped.
     /// </summary>
     public static short[] Mix(short[] playing, int playedSoFar, short[] next)
     {
         // How much of the playing sound is still to come.
-        int rest = Math.Max(0, playing.Length - Math.Max(0, playedSoFar));
+        playedSoFar = Math.Max(0, playedSoFar);
+        int rest = Math.Max(0, playing.Length - playedSoFar);
         // Long enough for whichever ends last.
         var mixed = new short[Math.Max(rest, next.Length)];
         for (int i = 0; i < mixed.Length; i++)

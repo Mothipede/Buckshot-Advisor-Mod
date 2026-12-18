@@ -230,6 +230,8 @@ public static class Explainer
 
     private static string TurnText(Side me, Side target, bool live, GameState n)
     {
+        // The last shell: the gun is reloaded and the player always starts the new load (cuffs cleared).
+        if (n.Remaining == 0) return "the gun is reloaded, you go first";
         // The turn passed.
         if (n.Turn != me) return n.Turn == Side.Player ? "your turn" : "dealer's turn";
         // A blank at yourself keeps the turn.
