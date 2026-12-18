@@ -15,7 +15,7 @@ namespace BuckshotAdvisor.Overlay;
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
 //   BuckshotAdvisor.Overlay --alternatives-demo N  the expanded card with runner-up moves on 4, 2 and 1
-//                                          lines (1-3), and the same with a band behind the name (4-6)
+//                                          lines (1-3), and the same with achievement notes (4-6)
 //   add --theme plain to any of these for the original flat look
 //   add --splash to open on the splash line ("by Møth. Loading...") rather than "Waiting..."
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
@@ -52,11 +52,10 @@ internal static class Program
             case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form); break;
             case "--waiver-demo": form.Shown += (_, _) => StartWaiverDemo(form); break;
             case "--alternatives-demo" when args.Length > 1 && int.TryParse(args[1], out int a) && a >= 1 && a <= 6:
-                // 1-3: runner-up moves on several lines, two lines and one line; 4-6: the same with the
-                // trial band behind the panel's name.
-                OverlayPainter.TitleHighlight = a > 3;
+                // 1-3: runner-up moves on several lines, two lines and one line; 4-6: the same with
+                // achievement notes over them.
                 form.PlaceInGrid(a - 1, 6);
-                form.Shown += (_, _) => { form.ShowAdvice(AlternativesDemo((a - 1) % 3)); form.Expand(); };
+                form.Shown += (_, _) => { form.ShowAdvice(AlternativesDemo((a - 1) % 3, notes: a > 3)); form.Expand(); };
                 break;
             case "--notes-demo" when args.Length > 1 && int.TryParse(args[1], out int n) && n >= 1 && n <= NotesDemos.Length:
                 // "--notes-demo N CELL CELLS": a few of them on their own, in cell CELL of a grid of CELLS.
@@ -200,7 +199,7 @@ internal static class Program
         }));
 
     /// <summary>An expanded card whose runner-up moves take three, two or one line (<paramref name="which"/> 0, 1, 2).</summary>
-    private static Advice AlternativesDemo(int which)
+    private static Advice AlternativesDemo(int which, bool notes)
     {
         string[] first =
         [
@@ -215,6 +214,9 @@ internal static class Program
             ChanceLive = 2 / 3.0, Live = 2, Blank = 1,
             Shells = [ShellKnowledge.Unknown, ShellKnowledge.Unknown, ShellKnowledge.Unknown],
             PlayerHp = 3, DealerHp = 3, MaxHp = 4, Depth = 3, Exact = true,
+            Note = notes ? Achievements.Compose(
+                new Achievements.Hint("Use the magnifying glass, then shoot yourself with a live round for \"Why?\"", Unknown: false),
+                new Achievements.Hint("Saw off the barrel, then shoot yourself with a live round for \"Going Out With Style!\"", Unknown: true)) : null,
         };
     }
 

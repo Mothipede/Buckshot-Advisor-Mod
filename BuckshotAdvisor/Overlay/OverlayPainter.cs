@@ -185,8 +185,9 @@ internal static class OverlayPainter
         if (c.Notes.Count > 0 && c.Alternatives.Count > 0) rows.Add(Spacer(6 * scale)); // as much room under them as over them
         if (c.Alternatives.Count > 0)
         {
+            rows.Add(Spacer(4 * scale)); // twice the room over the divider: what's above is apart from what isn't advice
             rows.Add(Divider(t, scale));
-            rows.Add(TextRow(Caps(t, c.AlternativesHeading) + ":", fonts.Small, t.Text)); // bright, so it plainly heads what isn't advice
+            rows.Add(UnderlinedRow(Caps(t, c.AlternativesHeading) + ":", fonts.Small, t.Text, t, scale)); // bright, so it plainly heads what isn't advice
             for (int i = 0; i < c.Alternatives.Count; i++)
             {
                 if (i > 0) rows.Add(FaintRule(fonts.Body, t, scale)); // a quiet line between them
@@ -822,6 +823,21 @@ internal static class OverlayPainter
         var path = new GraphicsPath();
         path.AddPolygon([P(0.62f, 0), P(0.02f, 0.58f), P(0.44f, 0.58f), P(0.28f, 1), P(0.98f, 0.40f), P(0.56f, 0.40f), P(0.80f, 0)]);
         return path;
+    }
+
+    /// <summary>A line of text with a faint dotted line under it, as long as the text.</summary>
+    private static Row UnderlinedRow(string text, Font font, Color color, OverlayTheme t, float scale)
+    {
+        float h = font.GetHeight(96f), gap = 3 * scale;
+        float width = MeasureWidth(text, font);
+        return new(h + gap, (g, r) =>
+        {
+            using var brush = new SolidBrush(color);
+            g.DrawString(text, font, brush, new RectangleF(r.X, r.Y, r.Width, h), OneLine);
+            using var pen = new Pen(Color.FromArgb(110, t.Dim), 1 * scale) { DashPattern = [1, 2] };
+            float y = MathF.Round(r.Y + h) + 0.5f; // on a whole pixel row, just under the letters
+            g.DrawLine(pen, r.X, y, r.X + width, y);
+        });
     }
 
     /// <summary>
@@ -1547,21 +1563,15 @@ internal static class OverlayPainter
     /// reads as one that can't be clicked. At the recap the eye is dulled the same way, in the state it was left in. The version is small, slanted and in lower case, whatever the theme.
     /// </summary>
     /// <returns>The hover spot of the version's update mark, when one is shown.</returns>
-    /// <summary>A trial look: a faint band behind the panel's name (off unless a demo turns it on).</summary>
-    internal static bool TitleHighlight;
-
     private static HoverSpot? DrawTitleBar(Graphics g, PanelView view, int width, float x, float y, OverlayTheme t, float scale)
     {
         HoverSpot? markTip = null;
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         using var dim = new SolidBrush(t.Dim);
         float after = g.MeasureString(Caps(t, "Buckshot advisor"), font).Width + 4 * scale;
-        if (TitleHighlight)
-        {
-            // A trial: the name on a faint band, like blind mode's stretch of the stats graph, only quieter.
-            using var band = new SolidBrush(Color.FromArgb(16, t.Text));
+        // The name on a faint band, like blind mode's stretch of the stats graph, only quieter.
+        using (var band = new SolidBrush(Color.FromArgb(16, t.Text)))
             g.FillRectangle(band, x - 2 * scale, y, after - 2 * scale, font.GetHeight(96f) - 1 * scale);
-        }
         g.DrawString(Caps(t, "Buckshot advisor"), font, dim, x, y);
         if (t.IsRigged)
         {
