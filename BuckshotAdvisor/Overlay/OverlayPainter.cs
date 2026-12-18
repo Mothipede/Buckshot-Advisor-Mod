@@ -596,12 +596,21 @@ internal static class OverlayPainter
         float indent = MeasureWidth("x x", font) - MeasureWidth("xx", font);
         return new(h, (g, r) =>
         {
-            float x = r.X + indent, mid = r.Y + h / 2, tip = x + 8 * scale, head = 2 * scale;
-            using var pen = new Pen(color, 1 * scale);
-            g.DrawLines(pen, [new PointF(x, r.Y), new PointF(x, mid), new PointF(tip, mid)]);
-            g.DrawLines(pen, [new PointF(tip - head, mid - head), new PointF(tip, mid), new PointF(tip - head, mid + head)]);
             using var brush = new SolidBrush(color);
-            g.DrawString(text, font, brush, new RectangleF(tip + 1 * scale, r.Y, r.Width - (tip + 1 * scale - r.X), h), OneLine); // the font's own padding adds a little more
+            // Laid on whole pixels: a line between two pixels smears over both and looks a pixel wider.
+            int w = Math.Max(1, (int)MathF.Round(scale)); // line width
+            int head = Math.Max(1, (int)MathF.Round(2 * scale) - 1); // how far each side of the head reaches back
+            int x = (int)MathF.Round(r.X + indent), top = (int)MathF.Round(r.Y);
+            int mid = (int)MathF.Round(r.Y + (h - w) / 2), tip = x + (int)MathF.Round(8 * scale);
+            g.FillRectangle(brush, x, top, w, mid - top); // down
+            g.FillRectangle(brush, x, mid, tip - x + w, w); // then right
+            for (int i = 1; i <= head; i++) // the head, step by step from the tip, even above and below the line
+            {
+                g.FillRectangle(brush, tip - i, mid - i, w, w);
+                g.FillRectangle(brush, tip - i, mid + i, w, w);
+            }
+            float left = r.X + indent + 8 * scale + 1 * scale; // where it has always been
+            g.DrawString(text, font, brush, new RectangleF(left, r.Y, r.Width - (left - r.X), h), OneLine); // the font's own padding adds a little more
         });
     }
 
