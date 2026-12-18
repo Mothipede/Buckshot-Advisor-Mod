@@ -358,7 +358,7 @@ internal static class OverlayPainter
     // its bloom is: the version check's soft rings, a little fainter, so the name catches the eye
     // without competing with the headline's glow. Same size as the rest of the line.
     private const string Signature = "Møth";
-    private const float SignatureBloom = 0.74f;
+    private const float SignatureBloom = 0.72f;
 
     /// <summary>
     /// If <paramref name="line"/> has <see cref="Signature"/> in it (in any case), the soft bloom of
