@@ -328,7 +328,7 @@ internal static class OverlayPainter
             // The text, with or without the headline glow.
             using var brush = new SolidBrush(color);
             if (glow != null) GlowText(g, text, font, color, r, OneLine, glow, scale, bold: true);
-            else DrawLine(g, text, font, brush, r);
+            else g.DrawString(text, font, brush, r, OneLine);
             // Where the dots start, just after the text.
             float x = r.X + g.MeasureString(text, font, (int)r.Width, OneLine).Width - 3 * scale;
             float step = g.MeasureString(".", font).Width * 0.55f;
@@ -770,37 +770,8 @@ internal static class OverlayPainter
         new(font.GetHeight(96f), (g, r) =>
         {
             using var brush = new SolidBrush(color);
-            DrawLine(g, text, font, brush, r);
+            g.DrawString(text, font, brush, r, OneLine);
         });
-
-    /// <summary>
-    /// One line of text. VT323's Ø loses its slash at the panel's sizes (a font pixel is under two
-    /// screen pixels, so the diagonal inside the O breaks into a dot), so an Ø is drawn as an O with
-    /// a clean slash stroked through it.
-    /// </summary>
-    private static void DrawLine(Graphics g, string text, Font font, SolidBrush brush, RectangleF r)
-    {
-        int slashed = text.IndexOfAny(['Ø', 'ø']);
-        if (slashed < 0) { g.DrawString(text, font, brush, r, OneLine); return; }
-        string plain = text.Replace('Ø', 'O').Replace('ø', 'o');
-        g.DrawString(plain, font, brush, r, OneLine);
-        // The letter's cell from the layout, then the stroke from below its left foot to above its
-        // right shoulder, as the font's own slash runs.
-        using var format = (StringFormat)OneLine.Clone();
-        for (int i = slashed; i >= 0; i = text.IndexOfAny(['Ø', 'ø'], i + 1))
-        {
-            format.SetMeasurableCharacterRanges([new CharacterRange(i, 1)]);
-            var cell = g.MeasureCharacterRanges(plain, font, r, format)[0].GetBounds(g);
-            float baseline = r.Y + Ascent(font), em = font.Size;
-            float top = baseline - (char.IsUpper(text[i]) ? 0.62f : 0.45f) * em; // VT323's cap and x heights
-            float inset = cell.Width * 0.18f;
-            using var pen = new Pen(brush.Color, Math.Max(1f, em * 0.1f)) { StartCap = LineCap.Flat, EndCap = LineCap.Flat };
-            var smoothing = g.SmoothingMode;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.DrawLine(pen, cell.Left + inset, baseline + 0.08f * em, cell.Right - inset, top - 0.08f * em);
-            g.SmoothingMode = smoothing;
-        }
-    }
 
     /// <summary>
     /// The move: big, on as many lines as it takes (an adrenaline steal with its follow-up can need
