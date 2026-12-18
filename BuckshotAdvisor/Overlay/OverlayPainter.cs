@@ -355,10 +355,10 @@ internal static class OverlayPainter
         });
 
     // The maker's name in the splash line ("Buckshot Advisor by Møth. Loading..."), and how strong
-    // its bloom is: the version check's soft rings, a little stronger so the name catches the eye,
-    // but well short of the headline's glow. Same size as the rest of the line.
+    // its bloom is: the version check's soft rings, a little fainter, so the name catches the eye
+    // without competing with the headline's glow. Same size as the rest of the line.
     private const string Signature = "Møth";
-    private const float SignatureBloom = 1.6f;
+    private const float SignatureBloom = 0.8f;
 
     /// <summary>
     /// If <paramref name="line"/> has <see cref="Signature"/> in it (in any case), the soft bloom of
