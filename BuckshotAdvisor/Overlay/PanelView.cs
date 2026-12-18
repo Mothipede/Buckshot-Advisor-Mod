@@ -8,13 +8,14 @@ internal enum PanelButton { Info, Blind, Expand, Minimize, Mute }
 /// <summary>
 /// What the panel is showing: compact or expanded advice, the info text, or the minimized tab.
 /// <see cref="Locked"/>: the plain compact panel with no buttons, which can't be clicked.
-/// <see cref="Blind"/>: blind mode (the eye button), which hides the moves and keeps the odds.
+/// <see cref="Blind"/>: blind mode (the eye button), which hides the moves, the shell count and the
+/// next-shell %, and keeps the win chance and the shells.
 /// </summary>
 internal readonly record struct PanelView(bool Expanded = false, bool Info = false, bool Minimized = false, bool Locked = false, bool Blind = false)
 {
     /// <summary>
-    /// Set by the painter when no advice is up (a status line, the recap): the expand button is
-    /// dulled like in blind mode, since there are no other moves to show.
+    /// Set when no advice is up (a status line, the recap), by the form and by the painter: the
+    /// expand button is dulled like in blind mode, since there are no other moves to show.
     /// </summary>
     public bool NoMoves { get; init; }
 
@@ -214,7 +215,7 @@ internal sealed class PulseClock(PulseRhythm rhythm)
 /// </summary>
 internal sealed class InfoBloom(PulseRhythm? rhythm = null)
 {
-    public const int DelayMs = PulseRhythm.DelayMs;
+    public const int DelayMs = PulseRhythm.DelayMs; // the shared rhythm's, kept here for the tests
 
     // The move on screen, the reasons that last arrived, and whether the bloom is on.
     private string? _headline, _reasons;
@@ -244,6 +245,7 @@ internal sealed class InfoBloom(PulseRhythm? rhythm = null)
         if (reasons == _reasons) return;
         _headline = headline;
         _reasons = reasons;
+        // Bloom unless the player is already reading them, from the full pair.
         _on = !quiet;
         _clock.Reset();
     }
@@ -251,9 +253,13 @@ internal sealed class InfoBloom(PulseRhythm? rhythm = null)
     /// <summary>The player clicked the button: no need to point at it any more.</summary>
     public void Stop() => _on = false;
 
+    /// <summary>Whether it is blooming (or waiting to, while hidden).</summary>
     public bool Active => _on;
 
-    /// <summary>How strongly it blooms right now, 0 to 1. <paramref name="shown"/> false: hidden for now.</summary>
+    /// <summary>
+    /// How strongly it blooms right now, 0 to <see cref="BloomPulse.FirstStrength"/>.
+    /// <paramref name="shown"/> false: hidden for now, 0. Call it every frame, so it knows when it's back.
+    /// </summary>
     public float Amount(long now, bool shown = true) => _clock.Amount(shown && _on, now);
 }
 
@@ -296,7 +302,7 @@ internal sealed class NewButtonsBloom
     public bool Active => Buttons.Any(Waiting);
 
     /// <summary>
-    /// How strongly <paramref name="button"/> blooms right now, 0 to 1: 0 while it is dulled or out
+    /// How strongly <paramref name="button"/> blooms right now, 0 to <see cref="BloomPulse.FirstStrength"/>: 0 while it is dulled or out
     /// of sight (<paramref name="off"/>). Call it every frame, so it knows when the button is back.
     /// </summary>
     public float Amount(PanelButton button, long now, bool off) =>

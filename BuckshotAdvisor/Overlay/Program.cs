@@ -114,7 +114,6 @@ internal static class Program
         }
     });
 
-    /// <summary>An example lost match: its recap, and the moves behind the detailed stats button.</summary>
     /// <summary>
     /// The achievement notes as the advisor words them, each where Steam says the player lacks it,
     /// then where Steam didn't answer: the statuses with their notes (and the waiver's name so far),
@@ -132,8 +131,8 @@ internal static class Program
         Note(new PhaseMessage("Hallway")),
         Note(new PhaseMessage("Waiver", Achieved: Answers((Achievements.NameTaken, false))), "MO"),
         Note(new PhaseMessage("Waiver"), "MO"),
-        // Double or nothing: each on its own, then 70K with Nope! or 140K, then with 1000K too; each lacking, then unanswered.
-        // Cashing out at each amount.
+        // Double or nothing, cashing out at each amount: each on its own, then 70K with Nope! or 140K,
+        // then with 1000K too; each lacking, then unanswered.
         CashOut(70_000, false, Answers((Achievements.Cash70K, false), (Achievements.Nope, true))),
         CashOut(70_000, false, Answers((Achievements.Nope, true))),
         CashOut(70_000, false, Answers((Achievements.Cash70K, true), (Achievements.Nope, false))),
@@ -148,8 +147,8 @@ internal static class Program
         CashOut(280_000, true, null),
         CashOut(1_120_000, true, Answers((Achievements.Cash70K, false), (Achievements.Doubled140K, false), (Achievements.Million1000K, false))),
         CashOut(1_120_000, true, null),
-        // Know When To Quit: at the run's start, after round 1, after round 2; lacking, then unanswered.
-        // The between-round statuses.
+        // Know When To Quit, on the between-round statuses: at the run's start, after round 1, after
+        // round 2; lacking, then unanswered.
         Status(LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(false)),
         Status(LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(null)),
         Status(LiveMode.PhaseStatus("RoundWon", 1)!, Achievements.KnowWhenToQuitNote(false, 1)),
@@ -179,6 +178,7 @@ internal static class Program
     private static Action<OverlayForm> Note(PhaseMessage phase, string? name = null) =>
         Status(LiveMode.PhaseStatus(phase.Phase)!, Achievements.Note(phase), name);
 
+    // The double or nothing screen with what cashing out now would pay, and whether it was doubled.
     private static Action<OverlayForm> CashOut(long cash, bool doubled, Dictionary<string, bool>? answers) =>
         Note(new PhaseMessage("DoubleOrNothing", Cash: cash, Doubled: doubled, Achieved: answers));
 
@@ -194,6 +194,8 @@ internal static class Program
     private static Achievements.Answers Lacks(params string[] ids) => id => !ids.Contains(id);
     private static Achievements.Answers Unknown => _ => null; // a property: the demos above are built before any field below them
 
+    // A table for the turn notes: these shells, the player holding these items (each once), and in
+    // the last round the player down to 1 HP. Known: what the player knows of the chambered shell.
     private static GameState Table(int live, int blank, params Item[] holding) => Table(live, blank, false, ShellKnowledge.Unknown, holding);
     private static GameState Table(int live, int blank, bool lastRound, params Item[] holding) => Table(live, blank, lastRound, ShellKnowledge.Unknown, holding);
     private static GameState Table(int live, int blank, ShellKnowledge known) => Table(live, blank, false, known);
@@ -248,6 +250,7 @@ internal static class Program
         }
     });
 
+    /// <summary>An example lost match: its recap, and the moves behind the detailed stats button.</summary>
     private static void ShowStatsDemo(OverlayForm form)
     {
         form.ShowStatus("The dealer got you this time. Recap: you followed the advice on 6 of 8 moves."

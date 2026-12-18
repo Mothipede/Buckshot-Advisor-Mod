@@ -1675,15 +1675,17 @@ internal static class OverlayPainter
     public static ModUpdateState UpdateState { get; set; }
 
     /// <summary>
-    /// "BUCKSHOT ADVISOR v1.5.0" on the left ("BUCKSHOT ADVISOR [RIGGED] v1.5.0" in cheat mode), the
-    /// [i], eye (blind mode), [v]/[^] (expand) and [_] (minimize) buttons on the right. Blind, the eye
-    /// has a stripe through it and the expand button is dulled: outline and arrow faint, no fill, so it
-    /// reads as one that can't be clicked. At the recap the eye is dulled the same way, in the state it was left in. The version is small, slanted and in lower case, whatever the theme.
+    /// "BUCKSHOT ADVISOR v1.6.0" on the left ("BUCKSHOT ADVISOR [RIGGED] v1.6.0" in cheat mode), the
+    /// [i], speaker (mute), eye (blind mode), [v]/[^] (expand) and [_] (minimize) buttons on the right.
+    /// Blind, the eye has a stripe through it and the expand button is dulled: outline and arrow faint,
+    /// no fill, so it reads as one that can't be clicked. At the recap and outside a match the eye is
+    /// dulled the same way, in the state it was left in. The version is small, slanted and in lower
+    /// case, whatever the theme.
     /// </summary>
     /// <returns>The hover spot of the version's update mark, when one is shown.</returns>
     private static HoverSpot? DrawTitleBar(Graphics g, PanelView view, int width, float x, float y, OverlayTheme t, float scale)
     {
-        // The panel's name, dim, top left.
+        // The panel's name, top left.
         HoverSpot? markTip = null;
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         using var dim = new SolidBrush(t.Dim);
