@@ -59,6 +59,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
     // ---- animation state ----
     // Animation lengths in ms: the box glide, the text print-in, and the info button's bloom.
     private const int GlideMs = 170, RevealMs = 260, BloomStartMs = 120, BloomMs = 650;
+    // Each refresh glows over the whole panel as it prints in: up to this strength, for this long.
+    private const float RefreshBloom = 0.15f;
+    private const int RefreshBloomMs = 700;
     /// <summary>Frame times: smooth during a transition, slow for the steady glow and flicker.</summary>
     private const int FastFrameMs = 15, IdleFrameMs = 70;
     // How long the charges take to breathe once, and the scan bar to roll down.
@@ -558,7 +561,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         var shown = ShownView;
         var newButtons = NewButtonsBloom.Buttons.Select(b => (b, _newButtons.Amount(b, now, off: !buttonsShown || shown.IsOff(b)))).ToArray();
         bool newButtonsBloom = buttonsShown && NewButtonsBloom.Buttons.Any(b => _newButtons.Waiting(b) && !shown.IsOff(b));
-        using (var frame = ComposeFrame(Size.Round(_shownSize), reveal, bloom, scanBar, infoAmount, newButtons))
+        // A refresh (anything that prints in) swells and fades a soft glow over the whole panel.
+        float refresh = _animStart >= 0 && t < RefreshBloomMs ? RefreshBloom * (float)Math.Sin(Math.PI * t / RefreshBloomMs) : 0;
+        using (var frame = ComposeFrame(Size.Round(_shownSize), reveal, bloom, scanBar, infoAmount, newButtons, refresh))
         {
             // Back from the cheat switch: the panel fades in out of the dark.
             float light = _hatch.Phase == HatchPhase.FadingIn ? EaseOut((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs) : 1;
@@ -571,7 +576,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (_hatch.Phase == HatchPhase.FadingIn && light >= 1) _hatch.Settle();
         }
 
-        bool moving = t < Math.Max(GlideMs, RevealMs) || _bloom || infoBloom || newButtonsBloom || _hatch.Phase == HatchPhase.FadingIn;
+        bool moving = t < Math.Max(Math.Max(GlideMs, RevealMs), RefreshBloomMs) || _bloom || infoBloom || newButtonsBloom || _hatch.Phase == HatchPhase.FadingIn;
         // Always on while shown: the panel flickers, and the tab's "click to open" pulses.
         _timer.Interval = moving ? FastFrameMs : IdleFrameMs;
         _timer.Start();
@@ -581,7 +586,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// The frame and screen at <paramref name="size"/>, the content printed in up to
     /// <paramref name="reveal"/> and flickering slightly, then the glowing charges and the scan bar.
     /// </summary>
-    private Bitmap ComposeFrame(Size size, float reveal, float bloom, float scanBar, float infoBloom = 0, (PanelButton Button, float Amount)[]? buttonBlooms = null)
+    private Bitmap ComposeFrame(Size size, float reveal, float bloom, float scanBar, float infoBloom = 0, (PanelButton Button, float Amount)[]? buttonBlooms = null, float refreshBloom = 0)
     {
         // Draw the frame and screen, then the content on top.
         size = new Size(Math.Max(1, size.Width), Math.Max(1, size.Height));
@@ -629,6 +634,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         foreach (var (button, amount) in buttonBlooms ?? [])
             OverlayPainter.DrawButtonBloom(g, button, _panel.Size.Width, amount * shownIn, DpiScale);
         OverlayPainter.DrawBolts(g, _panel.Bolts, bloom, _lastChargeOn, DpiScale);
+        if (refreshBloom > 0) DrawBloom(frame, g, refreshBloom);
         // The hover box for the spot under the mouse.
         if (_hoverTip >= 0 && _hoverTip < _panel.Tips.Count && reveal >= 1)
         {
@@ -639,6 +645,32 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
         OverlayPainter.DrawScanBar(g, screen, scanBar, DpiScale);
         return frame;
+    }
+
+    /// <summary>
+    /// A soft glow over everything drawn so far: the frame, blurred (shrunk to a quarter and
+    /// stretched back) and brightened, laid over itself at <paramref name="amount"/> (0 to 1).
+    /// </summary>
+    private static void DrawBloom(Bitmap frame, Graphics g, float amount)
+    {
+        g.Flush();
+        var size = new Size(Math.Max(1, frame.Width / 4), Math.Max(1, frame.Height / 4));
+        using var small = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+        using (var sg = Graphics.FromImage(small))
+        {
+            sg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+            sg.DrawImage(frame, new Rectangle(Point.Empty, size));
+        }
+        using var glow = new ImageAttributes();
+        // Twice as bright, so it lifts the light parts instead of just softening them.
+        glow.SetColorMatrix(new ColorMatrix { Matrix00 = 2, Matrix11 = 2, Matrix22 = 2, Matrix33 = amount });
+        var clip = g.Clip;
+        var mode = g.InterpolationMode;
+        g.ResetClip();
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+        g.DrawImage(small, new Rectangle(0, 0, frame.Width, frame.Height), 0, 0, size.Width, size.Height, GraphicsUnit.Pixel, glow);
+        g.InterpolationMode = mode;
+        g.Clip = clip;
     }
 
     /// <summary>The frame and screen for a size, kept until the size changes (only during a glide).</summary>
