@@ -91,8 +91,8 @@ public class AchievementsTests
     }
 
     [Fact]
-    public void ThoseItLacksAndThoseItCantTellShareOneTag() =>
-        Assert.Equal("Cash out now for \"70K\".\nCash out now for \"140K\", if you don't have it.\n(Steam achievements)",
+    public void ThoseItLacksAndThoseItCantTellShareOneSentence() =>
+        Assert.Equal("Cash out now for \"70K\" and \"140K\", if you don't have them.\n(Steam achievements)",
             Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 140_000, Doubled: true, Achieved: Has((Achievements.Cash70K, false)))));
 
     [Fact]

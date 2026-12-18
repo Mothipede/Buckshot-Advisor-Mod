@@ -168,11 +168,10 @@ public static class Achievements
         if (phase.Doubled == false) earns.Add(Nope);
         if (phase.Doubled == true) earns.Add(Doubled140K);
         if (phase.Cash > MillionCash) earns.Add(Million1000K);
-        // Each on its own: the ones Steam says they lack, and the ones it didn't answer for.
-        var missing = earns.Where(id => phase.Has(id) == false).ToList();
-        var unknown = earns.Where(id => phase.Has(id) == null).ToList();
-        return Compose(
-            missing.Count > 0 ? new Hint($"Cash out now for {Names(missing)}", Unknown: false, missing.Count) : null,
-            unknown.Count > 0 ? new Hint($"Cash out now for {Names(unknown)}", Unknown: true, unknown.Count) : null);
+        // All in one sentence: the ones Steam says they lack and the ones it didn't answer for, with
+        // ", if you don't have them" as soon as there is one it didn't answer for.
+        var earn = earns.Where(id => phase.Has(id) != true).ToList();
+        bool unknown = earn.Any(id => phase.Has(id) == null);
+        return earn.Count == 0 ? null : Compose(new Hint($"Cash out now for {Names(earn)}", unknown, earn.Count));
     }
 }
