@@ -182,7 +182,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public const string SeatStatus = "Steady your nerves.\nWalking to the table...";
     public const string SeatSettledStatus = "Steady your nerves.";
-    public static readonly TimeSpan SeatWalkTime = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan SeatWalkTime = TimeSpan.FromSeconds(5.5);
 
     /// <summary>What to say at the first item box of a new round.</summary>
     public const string FirstBoxStatus = "Take your items from the box.";

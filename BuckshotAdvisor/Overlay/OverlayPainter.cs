@@ -1692,7 +1692,7 @@ internal static class OverlayPainter
         using (var band = new SolidBrush(Color.FromArgb(16, t.Text)))
             g.FillRectangle(band, x - 2 * scale, y, after - 2 * scale, font.GetHeight(96f) - 1 * scale);
         // A touch brighter than the other dim text, so the band doesn't make it look darker.
-        using (var name = new SolidBrush(Lighter(t.Dim, 0.07f)))
+        using (var name = new SolidBrush(Lighter(t.Dim, 0.20f)))
             g.DrawString(Caps(t, "Buckshot advisor"), font, name, x, y);
         if (t.IsRigged)
         {
