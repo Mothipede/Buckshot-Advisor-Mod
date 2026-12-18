@@ -789,6 +789,37 @@ public class LiveModeTests
         Assert.Equal("""{"type":"turn","side":"Player"}""", BridgeJson.Serialize(new TurnMessage(Side.Player)));
     }
 
+    // The turn brings Steam's answers itself, so its advice has them without waiting for the phase
+    // line; once Steam says the player has one, nothing later takes that back.
+    [Theory]
+    [InlineData(false, null, true)]   // the turn alone: they lack it, the hint shows
+    [InlineData(true, null, false)]   // the turn alone: they have it, no hint
+    [InlineData(false, true, false)]  // the phase said they have it: a turn saying otherwise is older
+    public void TheTurnBringsSteamsAnswers(bool turnSays, bool? phaseSaid, bool hint)
+    {
+        var messages = new List<BridgeMessage> { new HelloMessage(LiveMode.UsedCountBridgeVersion, "singleplayer") };
+        if (phaseSaid is { } said)
+            messages.Add(new PhaseMessage("Table", Achieved: new Dictionary<string, bool> { [Achievements.GoingOutWithStyle] = said }));
+        messages.AddRange([
+            new LoadMessage(3, 3, 3, 3, 4, new() { [Item.Handsaw] = 1 }, new()),
+            new ItemMessage(Side.Player, Item.Handsaw),
+            new StateMessage(3, 3, 4, new(), new(), false, true, false),
+            new TurnMessage(Side.Player, UsedThisTurn: 1,
+                Achieved: new Dictionary<string, bool> { [Achievements.GoingOutWithStyle] = turnSays }),
+        ]);
+        var (sink, _) = Play([.. messages]);
+        var mine = sink.Advice.Where(a => a.Turn == Side.Player && !a.DealerPlaying).ToList();
+        Assert.Equal(hint, (mine[^1].Note ?? "").Contains("Going Out With Style!"));
+    }
+
+    // Steam's answers travel in the turn message too.
+    [Fact]
+    public void TheTurnCarriesSteamsAnswers()
+    {
+        var turn = Assert.IsType<TurnMessage>(BridgeJson.Parse("""{"type":"turn","side":"Player","usedThisTurn":0,"achieved":{"ach15":true}}"""));
+        Assert.True(turn.Achieved![Achievements.GoingOutWithStyle]);
+    }
+
     // A bridge too old for the shotgun's achievements gives no turn hints.
     [Fact]
     public void NoTurnNotesFromABridgeThatDoesntSendThem()

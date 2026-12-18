@@ -484,7 +484,7 @@ public sealed class LiveMode(IAdviceSink sink)
         {
             string? before = _lastPhase;
             _lastPhase = phase.Phase;
-            foreach (var (id, has) in phase.Achieved ?? new Dictionary<string, bool>()) _achieved[id] = has;
+            RememberAchieved(phase.Achieved);
             // A reconnect re-sends the phase on screen. The recap was taken the first time, so taking
             // it again would come back empty: show the same status and stats again instead.
             if (_matchEnded && phase.Phase == before && phase.Phase is "Lost" or "Ending" && _endStatus is { } end)
@@ -561,6 +561,8 @@ public sealed class LiveMode(IAdviceSink sink)
             : null;
         WatchDealerKnowledge(message);
         TrackItemsThisTurn(message);
+        // The turn says what Steam knows now, before its advice is shown.
+        if (message is TurnMessage turn) RememberAchieved(turn.Achieved);
 
         // Count the player's action for the recap, then update both trackers.
         if (!(replayed && _replaySeenBefore)) _recap.OnAction(message);
@@ -612,6 +614,16 @@ public sealed class LiveMode(IAdviceSink sink)
 
         // Start searching the player's next position early.
         if (!replayed || _replayLeft == 0) StartEarlySolve();
+    }
+
+    /// <summary>
+    /// Keeps Steam's answers. One the player has stays had: an answer from earlier (a turn replayed
+    /// after a reconnect) can't take it back.
+    /// </summary>
+    private void RememberAchieved(IReadOnlyDictionary<string, bool>? answers)
+    {
+        foreach (var (id, has) in answers ?? new Dictionary<string, bool>())
+            if (has || !_achieved.ContainsKey(id)) _achieved[id] = has;
     }
 
     /// <summary>
