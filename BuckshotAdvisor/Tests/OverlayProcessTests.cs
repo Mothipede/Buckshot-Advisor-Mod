@@ -73,6 +73,42 @@ public class OverlayProcessTests
         Assert.Equal(1, sink.Starts);
     }
 
+    // An update sent while the window is down (and not yet due a restart) is what the reopened window shows.
+    [Fact]
+    public void AnUpdateWhileTheWindowIsDownShowsWhenItComesBack()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string dir = Path.Combine(Path.GetTempPath(), $"overlay-catch-up-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        string started = Path.Combine(dir, "started"), received = Path.Combine(dir, "received.txt");
+        try
+        {
+            // The first window closes at once; the second copies every line it is sent to a file.
+            using (var sink = OverlayProcessSink.Start(Cmd,
+                $"/c if exist \"{started}\" (findstr \"^\" > \"{received}\") else (type nul > \"{started}\")"))
+            {
+                sink.RestartAfter = TimeSpan.FromMinutes(1); // it only just started: not restarted yet
+                WaitUntil(() => !sink.Available);
+                sink.ShowStatus("New load: 2 live, 1 blank.");
+
+                sink.RestartAfter = TimeSpan.Zero;
+                sink.KeepRunning();
+                Assert.Equal(2, sink.Starts);
+                sink.KeepRunning(); // running now: sends nothing more
+            } // closing its input ends the copy
+
+            string text = "";
+            WaitUntil(() =>
+            {
+                try { text = File.Exists(received) ? File.ReadAllText(received) : ""; }
+                catch (IOException) { return false; }
+                return text.Contains("quit");
+            });
+            Assert.Single(text.Split('\n'), l => l.Contains("New load: 2 live, 1 blank."));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
     // Ctrl+Alt+Q keeps the overlay closed and ends live mode.
     [Fact]
     public void CtrlAltQKeepsItClosedAndTellsLiveModeToQuit()

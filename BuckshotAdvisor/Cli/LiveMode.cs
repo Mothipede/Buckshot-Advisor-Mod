@@ -585,6 +585,9 @@ public sealed class LiveMode(IAdviceSink sink)
         // The turn says what Steam knows now, before its advice is shown.
         if (message is TurnMessage turn) RememberAchieved(turn.Achieved);
 
+        // A health drop in a state line is a shot about to be reported (its line follows), not news.
+        bool hpDropped = message is StateMessage hp && (hp.PlayerHp < Active.State.PlayerHp || hp.DealerHp < Active.State.DealerHp);
+
         // Count the player's action for the recap, then update both trackers.
         if (!(replayed && _replaySeenBefore)) _recap.OnAction(message);
         _tracker.Apply(message);
@@ -614,6 +617,10 @@ public sealed class LiveMode(IAdviceSink sink)
                 break;
             // Something happened on the dealer's turn: update his card.
             case ShotMessage or ItemMessage or EjectMessage or InvertMessage when show && DealersTurnInPlay():
+                ShowDealerTurn();
+                break;
+            // His tray and health after an item only come in the state line that follows the item's.
+            case StateMessage when show && !hpDropped && DealersTurnInPlay():
                 ShowDealerTurn();
                 break;
             case ShellsMessage when _redoOnOrder && _cheat:

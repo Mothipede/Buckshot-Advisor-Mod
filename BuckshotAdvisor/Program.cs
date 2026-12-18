@@ -53,7 +53,7 @@ switch (args.FirstOrDefault())
             Console.Error.WriteLine("Usage: BuckshotAdvisor simulate script.jsonl [--port N] [--delay ms]");
             return 1;
         }
-        int delay = int.TryParse(Option("--delay"), out int d) ? d : 400;
+        int delay = int.TryParse(Option("--delay"), out int d) && d >= 0 ? d : 400;
         return await SimulateCommand.RunAsync(script, port, delay);
     case "help" or "--help" or "-h" or "/?":
         Console.WriteLine(Usage);
