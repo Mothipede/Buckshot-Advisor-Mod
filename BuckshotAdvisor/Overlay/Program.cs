@@ -11,7 +11,7 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
 //   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
-//   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 18), placed in cell N of a
+//   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 35), placed in cell N of a
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
 //   add --theme plain to any of these for the original flat look
@@ -51,11 +51,11 @@ internal static class Program
             case "--waiver-demo": form.Shown += (_, _) => StartWaiverDemo(form); break;
             case "--notes-demo" when args.Length > 1 && int.TryParse(args[1], out int n) && n >= 1 && n <= NotesDemos.Length:
                 form.PlaceInGrid(n - 1, NotesDemos.Length);
-                form.Shown += (_, _) => ShowNotesDemo(form, NotesDemos[n - 1]);
+                form.Shown += (_, _) => NotesDemos[n - 1](form);
                 break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo | --notes-demo 1-18 | --waiver-demo | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo | --notes-demo 1-35 | --waiver-demo | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
                 return 1;
         }
         using (source) Application.Run(form);
@@ -96,44 +96,86 @@ internal static class Program
     /// <summary>An example lost match: its recap, and the moves behind the detailed stats button.</summary>
     /// <summary>
     /// The achievement notes as the advisor words them, each where Steam says the player lacks it,
-    /// then where Steam didn't answer: the status, its note, and the waiver's name so far.
+    /// then where Steam didn't answer: the statuses with their notes (and the waiver's name so far),
+    /// then the player's turns with theirs.
     /// </summary>
-    private static readonly (string Status, string? Note, string? Name)[] NotesDemos =
+    private static readonly Action<OverlayForm>[] NotesDemos =
     [
-        Note(new PhaseMessage("Pills", Achieved: Answers((Achievements.ChasingLosses, false)))),
+        Note(new PhaseMessage("Door", Achieved: Answers((Achievements.HighRollers, false)))),
+        Note(new PhaseMessage("Door")),
+        Note(new PhaseMessage("Pills", Achieved: Answers((Achievements.ChasingLosses, false), (Achievements.HighRollers, true)))),
+        Note(new PhaseMessage("Pills", Achieved: Answers((Achievements.ChasingLosses, false), (Achievements.HighRollers, false)))),
         Note(new PhaseMessage("Pills")),
         Note(new PhaseMessage("Hallway", Achieved: Answers((Achievements.SoakItIn, false)))),
         Note(new PhaseMessage("Hallway")),
         Note(new PhaseMessage("Waiver", Achieved: Answers((Achievements.NameTaken, false))), "MO"),
         Note(new PhaseMessage("Waiver"), "MO"),
-        Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Answers((Achievements.Nope, false)))),
+        Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Answers((Achievements.Cash70K, false), (Achievements.Nope, true)))),
+        Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Answers((Achievements.Cash70K, false), (Achievements.Nope, false)))),
         Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false)),
-        Note(new PhaseMessage("DoubleOrNothing", Cash: 280_000, Doubled: true, Achieved: Answers((Achievements.Doubled140K, false)))),
+        Note(new PhaseMessage("DoubleOrNothing", Cash: 280_000, Doubled: true, Achieved: Answers((Achievements.Cash70K, true), (Achievements.Doubled140K, false)))),
+        Note(new PhaseMessage("DoubleOrNothing", Cash: 280_000, Doubled: true, Achieved: Answers((Achievements.Cash70K, false), (Achievements.Doubled140K, false)))),
         Note(new PhaseMessage("DoubleOrNothing", Cash: 280_000, Doubled: true)),
         Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true,
-            Achieved: Answers((Achievements.Doubled140K, true), (Achievements.Million1000K, false)))),
-        Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true, Achieved: Answers((Achievements.Doubled140K, true)))),
+            Achieved: Answers((Achievements.Cash70K, true), (Achievements.Doubled140K, true), (Achievements.Million1000K, false)))),
         Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true,
-            Achieved: Answers((Achievements.Doubled140K, false), (Achievements.Million1000K, false)))),
+            Achieved: Answers((Achievements.Cash70K, false), (Achievements.Doubled140K, false), (Achievements.Million1000K, false)))),
+        Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true, Achieved: Answers((Achievements.Cash70K, false)))),
         Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true)),
-        (LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(false), null),
-        (LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(null), null),
-        (LiveMode.PhaseStatus("RoundWon", 1)!, Achievements.KnowWhenToQuitNote(false, 1), null),
-        (LiveMode.PhaseStatus("RoundWon", 2)!, Achievements.KnowWhenToQuitNote(null, 2), null),
+        Status(LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(false)),
+        Status(LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(null)),
+        Status(LiveMode.PhaseStatus("RoundWon", 1)!, Achievements.KnowWhenToQuitNote(false, 1)),
+        Status(LiveMode.PhaseStatus("RoundWon", 2)!, Achievements.KnowWhenToQuitNote(null, 2)),
+        Turn(Table(3, 2, lastRound: true), [], Lacks(Achievements.BronzeGates)),
+        Turn(Table(3, 2, lastRound: true), [], Unknown),
+        Turn(Table(2, 2), [], Lacks(Achievements.CoinFlip)),
+        Turn(Table(2, 2), [], Unknown),
+        Turn(Table(2, 1, Item.MagnifyingGlass), [], Lacks(Achievements.Why)),
+        Turn(Table(2, 1, known: ShellKnowledge.Live), [Item.MagnifyingGlass], Unknown),
+        Turn(Table(2, 1, Item.Handsaw), [], Lacks(Achievements.GoingOutWithStyle)),
+        Turn(Table(2, 1), [Item.Handsaw], Unknown),
+        Turn(Table(2, 1, Item.Cigarettes, Item.Beer, Item.Handcuffs, Item.BurnerPhone, Item.Inverter, Item.Adrenaline, Item.ExpiredMedicine), [], Lacks(Achievements.FullHouse)),
+        Turn(Table(2, 1, Item.Cigarettes, Item.Beer, Item.Handcuffs, Item.Inverter, Item.Adrenaline, Item.ExpiredMedicine), [Item.BurnerPhone, Item.MagnifyingGlass], Unknown),
+        Turn(Table(2, 2, lastRound: true, Item.MagnifyingGlass, Item.Handsaw), [], Lacks(Achievements.BronzeGates, Achievements.CoinFlip, Achievements.Why, Achievements.GoingOutWithStyle)),
+        Turn(Table(2, 2, lastRound: true, Item.MagnifyingGlass, Item.Handsaw), [], Unknown),
     ];
 
     private static Dictionary<string, bool> Answers(params (string Id, bool Has)[] answers) =>
         answers.ToDictionary(a => a.Id, a => a.Has);
 
-    private static (string, string?, string?) Note(PhaseMessage phase, string? name = null) =>
-        (LiveMode.PhaseStatus(phase.Phase)!, Achievements.Note(phase), name);
+    private static Action<OverlayForm> Note(PhaseMessage phase, string? name = null) =>
+        Status(LiveMode.PhaseStatus(phase.Phase)!, Achievements.Note(phase), name);
 
-    private static void ShowNotesDemo(OverlayForm form, (string Status, string? Note, string? Name) demo)
+    private static Action<OverlayForm> Status(string status, string? note, string? name = null) => form =>
     {
-        string status = AdviceText.WithNote(demo.Status, demo.Note);
-        if (demo.Name != null) form.ShowWaiver(status, demo.Name);
+        status = AdviceText.WithNote(status, note);
+        if (name != null) form.ShowWaiver(status, name);
         else form.ShowStatus(status);
+    };
+
+    /// <summary>Steam says they lack these and have every other one.</summary>
+    private static Achievements.Answers Lacks(params string[] ids) => id => !ids.Contains(id);
+    private static readonly Achievements.Answers Unknown = _ => null;
+
+    private static GameState Table(int live, int blank, params Item[] holding) => Table(live, blank, false, ShellKnowledge.Unknown, holding);
+    private static GameState Table(int live, int blank, bool lastRound, params Item[] holding) => Table(live, blank, lastRound, ShellKnowledge.Unknown, holding);
+    private static GameState Table(int live, int blank, ShellKnowledge known) => Table(live, blank, false, known);
+
+    private static GameState Table(int live, int blank, bool lastRound, ShellKnowledge known, params Item[] holding)
+    {
+        var state = new GameState { Live = live, Blank = blank, PlayerHp = lastRound ? 2 : 3, DealerHp = lastRound ? 2 : 3, MaxHp = 4, SuddenDeath = lastRound };
+        foreach (var item in holding) state.PlayerItems[(int)item]++;
+        state.Normalize();
+        state.Known[0] = known;
+        return state;
     }
+
+    /// <summary>The player's turn, solved, with the note for what they hold and used this turn.</summary>
+    private static Action<OverlayForm> Turn(GameState state, Item[] used, Achievements.Answers has) => form =>
+        StartBackground("turn demo", () => form.ShowAdvice(Advice.Solve(state, 300) with
+        {
+            Note = Achievements.TurnNote(state, used.ToHashSet(), has),
+        }));
 
     /// <summary>Types MOTH on the waiver and deletes it again, a letter a second, round and round.</summary>
     private static void StartWaiverDemo(OverlayForm form) => StartBackground("waiver demo", () =>
