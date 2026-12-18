@@ -64,8 +64,11 @@ const SHOT_ANIMATIONS := {
 }
 
 # ---- connection ----
+# The TCP link to the advisor.
 var _peer := StreamPeerTCP.new()
+# Seconds until the next connect attempt.
 var _retry_in := 0.0
+# Connected last frame (to notice a drop or a fresh connect).
 var _was_connected := false
 var _ever_connected := false            # the advisor has answered at least once since the game started
 var _uptime := 0.0                      # seconds since the game started (see QUICK_RETRY_FOR)
@@ -118,7 +121,9 @@ var _ai: Node            # DealerIntelligence
 var _interaction: Node   # ItemInteraction: the player's hands
 var _dialogue: Node      # Dialogue used by BurnerPhone
 var _examiners: Array[Node] = []  # ShellExamine: the shell the player's magnifier shows
+# Seconds until the next search for the game's nodes.
 var _search_in := 0.0
+# "Singleplayer" or "unsupported", sent in the hello.
 var _mode := ""
 
 # ---- what we saw last frame ----
@@ -129,7 +134,9 @@ var _shell_count := 0
 var _load_shells = null
 var _on_table := {}           # item node -> [side, item]
 var _inventory := {}          # "Player"/"Dealer" -> { item: count }
+# The last state line sent, so an unchanged one isn't sent again.
 var _last_state := ""
+# The desk (the player's turn UI) was showing last frame.
 var _desk_visible := false
 
 # ---- things in progress ----
@@ -139,6 +146,7 @@ var _await_magnifier := 0.0   # seconds left to catch the player's magnifier res
 var _await_phone := 0.0       # seconds left to catch the player's burner phone message
 var _phone_texts := {}        # every message the phone can show -> [position, shell]
 var _adrenaline_by := ""      # side that used adrenaline and may be about to steal
+# Seconds left to catch the steal after adrenaline.
 var _adrenaline_wait := 0.0
 var _medicine := {}           # message, hp_before, wait
 
@@ -164,9 +172,11 @@ const MATCH_NEXT := {
 }
 var _phase := ""              # last phase sent: "Splash", "Menu", a TABLE_PHASES or match name, or "" (nothing known)
 var _phase_round := 0         # the round (1-3) sent with it, or 0
+# Seconds until the next phase check.
 var _phase_in := 0.0
 var _phase_sent := ""         # the last phase line queued, to re-send it when what it carries changes
 var _intro: Node              # IntroManager: the restroom and the two doors
+# The player has seen the backroom door in the intro.
 var _saw_backroom_door := false
 var _past_intro := false      # the shells have been out at this table
 var _round := 0               # PlayerData.currentBatchIndex of the round being played
@@ -187,11 +197,16 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	# Connect or retry, and read anything the advisor sent.
 	_update_connection(delta)
+	# Send the game's volume when it changes.
 	_watch_volume(delta)
+	# Find the game's nodes again after a scene change.
 	_update_game_nodes(delta)
 	if is_instance_valid(_rm):
+		# At a table: watch the match.
 		_observe(delta)
+	# Send what's queued.
 	_flush()
 
 
@@ -204,16 +219,19 @@ func _update_connection(delta: float) -> void:
 	_uptime += delta
 	_peer.poll()
 	var status := _peer.get_status()
+	# Connected: on the first frame of a new connection, say hello and catch the advisor up.
 	if status == StreamPeerTCP.STATUS_CONNECTED:
 		if not _was_connected:
 			_was_connected = true
 			_ever_connected = true
+			# Anything half-sent belonged to the old connection.
 			_outbox.clear()
 			_queue(_hello())
 			# Says how many lines are the load so far, re-sent: the advisor takes them in without
 			# flashing or counting them again (it may have seen them before the connection dropped).
 			if not _since_load.is_empty():
 				_queue(JSON.stringify({"type": "replay", "count": _since_load.size()}))
+			# Then every line since the last load.
 			for line in _since_load:
 				_queue(line)
 			if _phase != "":
@@ -230,6 +248,7 @@ func _update_connection(delta: float) -> void:
 			_inbox = ""
 		_read_inbox()
 		return
+	# Still trying to connect.
 	if status == StreamPeerTCP.STATUS_CONNECTING:
 		_connecting_for += delta
 		if not _quick_retry() or _connecting_for < QUICK_CONNECT_WAIT:
@@ -252,6 +271,7 @@ func _quick_retry() -> bool:
 
 # Reads what the advisor sent, without waiting. Only {"type":"cheat","on":true|false} means anything.
 func _read_inbox() -> void:
+	# Nothing waiting: done.
 	var available := _peer.get_available_bytes()
 	if available <= 0:
 		return
@@ -262,6 +282,7 @@ func _read_inbox() -> void:
 	if _inbox.length() > MAX_INBOX:
 		_inbox = ""  # not something the advisor sends; drop it
 		return
+	# Handle each complete line.
 	while _inbox.contains("\n"):
 		var at := _inbox.find("\n")
 		var line := _inbox.substr(0, at)
@@ -276,12 +297,14 @@ func _read_inbox() -> void:
 # is muted. Sent on connecting, whenever it changes, and every 10 seconds anyway, so the
 # overlay's sounds come back even if a line was lost or the overlay restarted. Not replayed.
 func _watch_volume(delta: float) -> void:
+	# Only while connected.
 	if not _was_connected:
 		return
 	_volume_in -= delta
 	if _volume_in > 0.0 and _volume_sent >= 0.0:
 		return
 	_volume_in = VOLUME_SECONDS
+	# The master bus's volume as 0..1, or 0 while muted.
 	var level := 0.0
 	if not AudioServer.is_bus_mute(0):
 		level = clampf(db_to_linear(AudioServer.get_bus_volume_db(0)), 0.0, 1.0)
@@ -293,10 +316,12 @@ func _watch_volume(delta: float) -> void:
 		_queue(JSON.stringify({"type": "volume", "level": level}))
 
 
+# The first line on every connection: protocol version and whether this is a game we can read.
 func _hello() -> String:
 	return JSON.stringify({"type": "hello", "version": PROTOCOL_VERSION, "mode": _mode if _mode != "" else "unsupported"})
 
 
+# Sends a match message and keeps it for replay; a load starts the replay list over.
 func _send(message: Dictionary) -> void:
 	var line := JSON.stringify(message)
 	if message.get("type") == "load":
@@ -307,6 +332,7 @@ func _send(message: Dictionary) -> void:
 		_queue(line)
 
 
+# Adds a line to the outgoing bytes.
 func _queue(line: String) -> void:
 	_outbox.append_array((line + "\n").to_utf8_buffer())
 	if _outbox.size() > MAX_OUTBOX:
@@ -321,11 +347,13 @@ func _flush() -> void:
 	if result[0] != OK:
 		_drop_connection()
 		return
+	# Keep whatever didn't fit for next frame.
 	var sent: int = result[1]
 	if sent > 0:
 		_outbox = _outbox.slice(sent)
 
 
+# Forget the connection and try again after the usual wait.
 func _drop_connection() -> void:
 	_outbox.clear()
 	_was_connected = false
@@ -339,17 +367,20 @@ func _drop_connection() -> void:
 # =============================================================================================
 
 func _update_game_nodes(delta: float) -> void:
+	# Still have the table: nothing to find.
 	if is_instance_valid(_rm):
 		return
 	_search_in -= delta
 	if _search_in > 0.0:
 		return
+	# Look once a second.
 	_search_in = 1.0
 
 	var root := get_tree().root
 	var rm := _find_by_script(root, "res://scripts/RoundManager.gd")
 	var mode := "singleplayer" if rm != null else "unsupported"
 	if mode != _mode:
+		# Tell the advisor when the mode changes.
 		_mode = mode
 		if _was_connected:
 			_queue(_hello())
@@ -366,6 +397,7 @@ func _update_game_nodes(delta: float) -> void:
 			_set_phase("Splash" if splash else "Menu")
 		return
 
+	# A table: remember its managers and start this table fresh.
 	_rm = rm
 	_intro = _find_by_script(root, "res://scripts/IntroManager.gd")
 	_saw_backroom_door = false
@@ -397,6 +429,7 @@ func _update_game_nodes(delta: float) -> void:
 	if hands is AnimationPlayer and not hands.animation_started.is_connected(_on_player_hands_animation):
 		hands.animation_started.connect(_on_player_hands_animation)
 
+	# Check the game still has what we read, then take in the table as it stands.
 	_check_fields()
 	_shell_count = _sequence_size()
 	_load_shells = _sequence()  # shells already in the gun when we arrive aren't a new load
@@ -409,6 +442,7 @@ func _update_game_nodes(delta: float) -> void:
 	_medicine = {}
 
 
+# Depth-first search for the first node running the script at path.
 func _find_by_script(node: Node, path: String) -> Node:
 	var script = node.get_script()
 	if script != null and script.resource_path == path:
@@ -420,6 +454,7 @@ func _find_by_script(node: Node, path: String) -> Node:
 	return null
 
 
+# Every node running the script at path.
 func _find_all_by_script(node: Node, path: String, into: Array[Node]) -> void:
 	var script = node.get_script()
 	if script != null and script.resource_path == path:
@@ -428,6 +463,7 @@ func _find_all_by_script(node: Node, path: String, into: Array[Node]) -> void:
 		_find_all_by_script(child, path, into)
 
 
+# The value if it's a live node, else null.
 func _node(value) -> Node:
 	return value if is_instance_valid(value) and value is Node else null
 
@@ -437,6 +473,7 @@ func _node(value) -> Node:
 # =============================================================================================
 
 func _observe(delta: float) -> void:
+	# Each watcher looks at one thing and sends a line when it changes.
 	_watch_shells()
 	_watch_cheat()
 	_watch_items(delta)
@@ -449,6 +486,7 @@ func _observe(delta: float) -> void:
 
 
 func _on_shotgun_animation(anim_name: StringName) -> void:
+	# Which shot animation started: remember who aims at whom and the target's HP, to tell live from blank.
 	var who = SHOT_ANIMATIONS.get(String(anim_name))
 	if who == null or not is_instance_valid(_rm):
 		return
@@ -459,13 +497,16 @@ func _on_shotgun_animation(anim_name: StringName) -> void:
 	_medicine_done()  # whatever the medicine did, it's done before anyone shoots
 
 
+# The player's hands: note what they're about to use, and how long to watch for its result.
 func _on_player_hands_animation(anim_name: StringName) -> void:
 	match String(anim_name):
 		"player use beer":
 			_beer_by = "Player"
 		"player use magnifier":
+			# Watch for the magnifier's shell for up to 10 seconds.
 			_await_magnifier = 10.0
 		"player use burner phone":
+			# Watch for the phone's message for up to 12 seconds.
 			_await_phone = 12.0
 			_build_phone_texts()
 
@@ -491,6 +532,7 @@ func _watch_shells() -> void:
 		_load_shells = sequence
 		_send_load()
 	elif count == _shell_count - 1:
+		# One shell fewer: a shot or a beer.
 		_shell_left()
 	_shell_count = count
 
@@ -505,6 +547,7 @@ func _watch_cheat() -> void:
 	if not (sequence is Array) or not _shells_in_play():
 		_cheat_order = null  # the next load is sent even if it happens to match the last one
 		return
+	# The order as "Live"/"Blank" words, chambered first.
 	var order: Array = []
 	for shell in sequence:
 		order.append("Live" if str(shell).to_lower() == "live" else "Blank")
@@ -515,6 +558,7 @@ func _watch_cheat() -> void:
 
 
 func _send_load() -> void:
+	# The game's rounds, and which one is being played.
 	var rounds = _rm.get("roundArray")
 	var index = _rm.get("currentRound")
 	if not (rounds is Array) or not (index is int) or index >= rounds.size() or rounds[index] == null:
@@ -538,6 +582,7 @@ func _send_load() -> void:
 	})
 
 
+# A shell left the gun: settle a pending shot, or report a beer's ejected shell.
 func _shell_left() -> void:
 	if not _pending_shot.is_empty():
 		if not _pending_shot["sent"]:
@@ -557,6 +602,7 @@ func _shell_left() -> void:
 	_beer_by = ""
 
 
+# Reports the pending shot, live or blank.
 func _send_shot(live: bool) -> void:
 	_pending_shot["sent"] = true
 	_send({
@@ -565,6 +611,7 @@ func _send_shot(live: bool) -> void:
 	})
 
 
+# The colour of the shell a beer racked out, from the eject node's mesh.
 func _ejected_colour(manager: Node):
 	if manager == null:
 		return null
@@ -589,23 +636,27 @@ func _shell_colour(mesh: MeshInstance3D, source: Node):
 func _watch_items(delta: float) -> void:
 	# Used items are freed by the game (queue_free). Items that merely moved off the table, as when
 	# it is cleared between batches, are still valid nodes and don't count as used.
+	# Anything gone from the table since last frame was used.
 	for holder in _on_table:
 		if not is_instance_valid(holder) or holder.is_queued_for_deletion():
 			_item_used(_on_table[holder][0], _on_table[holder][1])
 	_read_table()
 
+	# Adrenaline: if nothing gets stolen in time, report it on its own.
 	if _adrenaline_by != "":
 		_adrenaline_wait -= delta
 		var stealing: bool = is_instance_valid(_interaction) and bool(_interaction.get("stealing"))
 		if _adrenaline_wait <= 0.0 and not stealing:  # took nothing (the steal timer ran out)
 			_send({"type": "item", "by": _adrenaline_by, "item": "Adrenaline"})
 			_adrenaline_by = ""
+	# Medicine: report once the HP moves, or when the wait runs out.
 	if not _medicine.is_empty():
 		_medicine["wait"] -= delta
 		if _hp(_medicine["message"]["by"]) != _medicine["hp_before"] or _medicine["wait"] <= 0.0:
 			_medicine_done()
 
 
+# An item left the table: report it (adrenaline and medicine wait a bit to see what follows).
 func _item_used(side: String, item: String) -> void:
 	if item == "Adrenaline":
 		_adrenaline_by = side  # reported together with whatever gets stolen
@@ -627,6 +678,7 @@ func _item_used(side: String, item: String) -> void:
 		_send({"type": "invert", "by": by})
 
 
+# Sends the held medicine message, with Healed or Hurt if the HP changed.
 func _medicine_done() -> void:
 	if _medicine.is_empty():
 		return
@@ -650,10 +702,12 @@ func _read_table() -> void:
 	for holder in parent.get_children():
 		if holder.is_queued_for_deletion() or holder.get_child_count() < 2:
 			continue
+		# The item's InteractionBranch: its name and side.
 		var branch = holder.get_child(1)
 		var item = ITEM_NAMES.get(str(branch.get("itemName")))
 		if item == null:
 			continue
+		# Skip a dealer item the player is carrying from the briefcase.
 		var players := bool(branch.get("isPlayerSide"))
 		if not players and is_instance_valid(in_hand) and holder == in_hand:
 			continue
@@ -665,6 +719,7 @@ func _read_table() -> void:
 # --- the player's own reveals ------------------------------------------------------------------
 
 func _watch_reveals(delta: float) -> void:
+	# The magnifier: the first examiner showing a coloured shell has the answer.
 	if _await_magnifier > 0.0:
 		_await_magnifier -= delta
 		for examiner in _examiners:
@@ -673,6 +728,7 @@ func _watch_reveals(delta: float) -> void:
 				_send({"type": "reveal", "position": 0, "shell": colour, "source": "MagnifyingGlass"})
 				_await_magnifier = 0.0
 				break
+	# The phone: its message on screen, matched against every message it could show.
 	if _await_phone > 0.0:
 		_await_phone -= delta
 		var label = _dialogue.get("dialogueUI") if is_instance_valid(_dialogue) else null
@@ -705,6 +761,7 @@ func _build_phone_texts() -> void:
 
 # --- table state and turn -----------------------------------------------------------------------
 
+# Sends the table (HP, items, cuffs, saw) whenever any of it changes.
 func _watch_state() -> void:
 	var state := _state_message()
 	var line := JSON.stringify(state)
@@ -737,6 +794,7 @@ func _watch_turn() -> void:
 	# is_visible_in_tree, not .visible: the button keeps visible = true while its parent panel is
 	# hidden, so only this tells us it is really on screen.
 	var visible: bool = is_instance_valid(desk) and desk is CanvasItem and desk.is_visible_in_tree()
+	# A turn starts when the button appears.
 	if visible and not _desk_visible:
 		_send({"type": "turn", "side": "Player"})
 	_desk_visible = visible
@@ -779,11 +837,14 @@ func _watch_phase(delta: float) -> void:
 		_saw_backroom_door = true  # only IntroManager.Interaction_BackroomDoor turns it off again
 	if _cash_lid_open():
 		_saw_cash_lid = true       # only BriefcaseMachine.OpenLid turns it off again
+	# The rest only every PHASE_SECONDS.
 	_phase_in -= delta
 	if _phase_in > 0.0:
 		return
 	_phase_in = PHASE_SECONDS
+	# The phase line itself (re-sent when what it carries changes).
 	_watch_phase_line()
+	# In the match: phases may go back and forth, as MATCH_NEXT allows.
 	if _past_intro:
 		var phase := _match_phase()
 		var allowed = MATCH_NEXT.get(_phase)
@@ -793,6 +854,7 @@ func _watch_phase(delta: float) -> void:
 				number = _round + 1
 			_set_phase(phase, number)
 		return
+	# In the intro: only ever forward (see TABLE_PHASES).
 	var detected := _table_phase(_saw_backroom_door and not door_open)
 	var rank: int = TABLE_PHASES.get(detected, -1)
 	var current: int = TABLE_PHASES.get(_phase, -1)
@@ -805,6 +867,7 @@ func _watch_phase(delta: float) -> void:
 		_set_phase(detected, _batch_index() + 1 if detected == "Revived" else 0)
 
 
+# Which intro step the player is at, latest step first.
 func _table_phase(through_backroom_door: bool) -> String:
 	if _sequence_size() > 0:
 		return _shells_phase()
@@ -922,17 +985,20 @@ func _items_phase() -> String:
 	return "ItemsFull" if used is int and used >= PLAYER_SLOTS else "Items"
 
 
+# The cash briefcase's lid can be opened.
 func _cash_lid_open() -> bool:
 	var brief = _rm.get("brief")
 	return is_instance_valid(brief) and _allowed(brief.get("intbranch_lid"))
 
 
+# Which round of three (0-2) the game is on.
 func _batch_index() -> int:
 	var data = _rm.get("playerData")
 	var index = data.get("currentBatchIndex") if is_instance_valid(data) else null
 	return index if index is int else 0
 
 
+# Came back to the table after dying in round 1 or 2.
 func _revived() -> bool:
 	var data = _rm.get("playerData")
 	return is_instance_valid(data) and data.get("playerEnteringFromDeath") == true \
@@ -956,6 +1022,7 @@ func _in_hallway() -> bool:
 	return camera is AnimationPlayer and camera.assigned_animation == "camera exit bathroom"
 
 
+# The backroom door can be clicked.
 func _backroom_door_open() -> bool:
 	return is_instance_valid(_intro) and _allowed(_intro.get("intbranch_backroomdoor"))
 
@@ -990,6 +1057,7 @@ func _typed_name() -> String:
 # once it is put away. Like the phase it is not part of the load replay; after a reconnect it is
 # sent again (see _update_connection).
 func _watch_name() -> void:
+	# The name, only while the machine is up.
 	var signature = _rm.get("sign")
 	var typed := ""
 	if is_instance_valid(signature) and _shown(signature.get("parent_signatureMachineMainParent")):
@@ -1006,6 +1074,7 @@ func _watch_name() -> void:
 # then "" once the box is put away.
 func _watch_picks() -> void:
 	var picks := ""
+	# Only while the box is out, and only once the game says how many items it hands out.
 	if _briefcase_out():
 		var rounds = _rm.get("roundArray")
 		var current = _rm.get("currentRound")
@@ -1022,17 +1091,20 @@ func _watch_picks() -> void:
 		_queue(JSON.stringify({"type": "picks", "picks": picks}))
 
 
+# The player has signed the waiver (PlayerData.hasSignedWaiver).
 func _waiver_signed() -> bool:
 	var data = _rm.get("playerData")
 	return is_instance_valid(data) and data.get("hasSignedWaiver") == true
 
 
+# The item briefcase is out on the table.
 func _briefcase_out() -> bool:
 	var compartment = _items.get("comp") if is_instance_valid(_items) else null
 	var anim = compartment.get("animator_briefcase") if is_instance_valid(compartment) else null
 	return is_instance_valid(anim) and anim is AnimationPlayer and anim.assigned_animation == "show briefcase"
 
 
+# Remembers the phase and sends it, unless nothing changed.
 func _set_phase(phase: String, number: int = 0) -> void:
 	if phase == _phase and number == _phase_round:
 		return
@@ -1122,6 +1194,7 @@ func _allowed(branch) -> bool:
 	return is_instance_valid(branch) and branch is Node and branch.get("interactionAllowed") == true
 
 
+# The node is on screen, its parents included.
 func _shown(node) -> bool:
 	if not is_instance_valid(node):
 		return false
@@ -1137,6 +1210,7 @@ func _sequence():
 	return _spawner.get("sequenceArray") if is_instance_valid(_spawner) else null
 
 
+# How many shells are in the gun.
 func _sequence_size() -> int:
 	var sequence = _sequence()
 	return sequence.size() if sequence is Array else 0
@@ -1148,11 +1222,13 @@ func _shells_in_play() -> bool:
 	return sequence is Array and sequence.size() > 0 and not is_same(sequence, _spent_shells)
 
 
+# A side's HP from RoundManager.
 func _hp(side: String) -> int:
 	var value = _rm.get("health_player" if side == "Player" else "health_opponent")
 	return int(value) if value != null else 0
 
 
+# The starting HP of this match (the first round's), or the higher HP if unknown.
 func _max_hp() -> int:
 	var rounds = _rm.get("roundArray")
 	if rounds is Array and rounds.size() > 0 and rounds[0] != null:
@@ -1212,5 +1288,6 @@ func _note_missing(what: String) -> void:
 		_queue(_compat_line())
 
 
+# {"type":"compat","missing":[...]}: what the game lacks so far.
 func _compat_line() -> String:
 	return JSON.stringify({"type": "compat", "missing": _missing})
