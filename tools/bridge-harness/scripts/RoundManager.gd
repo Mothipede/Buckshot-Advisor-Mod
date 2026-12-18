@@ -1,3 +1,4 @@
+# Stand-in for the game's RoundManager.gd: same path, only the fields the bridge reads.
 extends Node
 var health_player := 4
 var health_opponent := 4
