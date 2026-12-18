@@ -72,10 +72,16 @@ public class BridgeMessageTests
     }
 
     [Fact]
-    public void DoubleOrNothingCarriesTheCashAndTheAchievement()
+    public void DoubleOrNothingCarriesTheCashAndTheAchievements()
     {
-        Assert.Equal(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Has1000K: false),
-            BridgeJson.Parse("""{"type":"phase","phase":"DoubleOrNothing","cash":1120000,"has1000K":false}"""));
+        var msg = Assert.IsType<PhaseMessage>(BridgeJson.Parse(
+            """{"type":"phase","phase":"DoubleOrNothing","cash":1120000,"doubled":true,"achieved":{"ach7":false,"ach10":true}}"""));
+        Assert.Equal(1_120_000, msg.Cash);
+        Assert.True(msg.Doubled);
+        Assert.False(msg.Has(Achievements.Million1000K));
+        Assert.True(msg.Has(Achievements.KnowWhenToQuit));
+        Assert.Null(msg.Has(Achievements.Nope)); // Steam didn't answer for it
+
         Assert.Equal(new PhaseMessage("DoubleOrNothing", Cash: 70_000),
             BridgeJson.Parse("""{"type":"phase","phase":"DoubleOrNothing","cash":70000}"""));
     }

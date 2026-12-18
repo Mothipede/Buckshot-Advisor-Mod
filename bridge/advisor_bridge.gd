@@ -45,7 +45,7 @@ const QUICK_RETRY_FOR := 30.0   # seconds after the game starts; after that (or 
 # A connect to a closed port on this PC can hang for about 2 s on Windows before it is refused. While
 # retrying quickly, an attempt still pending after this long is dropped and a fresh one made.
 const QUICK_CONNECT_WAIT := 0.5
-const PROTOCOL_VERSION := 8     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing
+const PROTOCOL_VERSION := 9     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -165,6 +165,7 @@ const MATCH_NEXT := {
 var _phase := ""              # last phase sent: "Splash", "Menu", a TABLE_PHASES or match name, or "" (nothing known)
 var _phase_round := 0         # the round (1-3) sent with it, or 0
 var _phase_in := 0.0
+var _phase_sent := ""         # the last phase line queued, to re-send it when what it carries changes
 var _intro: Node              # IntroManager: the restroom and the two doors
 var _saw_backroom_door := false
 var _past_intro := false      # the shells have been out at this table
@@ -216,7 +217,8 @@ func _update_connection(delta: float) -> void:
 			for line in _since_load:
 				_queue(line)
 			if _phase != "":
-				_queue(_phase_line())  # after the replay, so the walkthrough has the last word
+				_phase_sent = _phase_line()
+				_queue(_phase_sent)  # after the replay, so the walkthrough has the last word
 			if not _missing.is_empty():
 				_queue(_compat_line())  # every connection: the advisor may have started after the game
 			_last_state = ""        # resend the current table and turn too
@@ -781,6 +783,7 @@ func _watch_phase(delta: float) -> void:
 	if _phase_in > 0.0:
 		return
 	_phase_in = PHASE_SECONDS
+	_watch_phase_line()
 	if _past_intro:
 		var phase := _match_phase()
 		var allowed = MATCH_NEXT.get(_phase)
@@ -1036,41 +1039,81 @@ func _set_phase(phase: String, number: int = 0) -> void:
 	_phase = phase
 	_phase_round = number
 	if phase != "" and _was_connected:
-		_queue(_phase_line())  # not part of the load replay: on reconnect only the latest is sent
+		_phase_sent = _phase_line()
+		_queue(_phase_sent)  # not part of the load replay: on reconnect only the latest is sent
+
+
+# While the phase stays, what its line carries can still change: an achievement unlocks right there
+# (a minute in the club, GOD entered on the waiver). Then the line is sent again.
+func _watch_phase_line() -> void:
+	if _phase == "" or not _was_connected or not ACHIEVEMENTS.has(_phase):
+		return
+	var line := _phase_line()
+	if line != _phase_sent:
+		_phase_sent = line
+		_queue(line)
 
 
 # {"type":"phase","phase":"RoundWon","round":1}; "round" only when the phase has one.
-# DoubleOrNothing also carries what cashing out now would pay, and whether the player already has
-# the achievement for cashing out over 1,000,000 (see _cash_out_fields).
+# The phases in ACHIEVEMENTS also carry which of their achievements the player has ("achieved").
+# DoubleOrNothing also carries what cashing out now would pay and whether it has been doubled yet
+# (see _cash_out_fields).
 func _phase_line() -> String:
 	var message := {"type": "phase", "phase": _phase}
 	if _phase_round > 0:
 		message["round"] = _phase_round
 	if _phase == "DoubleOrNothing":
 		message.merge(_cash_out_fields())
+	var achieved := _achieved(ACHIEVEMENTS.get(_phase, []))
+	if not achieved.is_empty():
+		message["achieved"] = achieved
 	return JSON.stringify(message)
 
 
-# RoundManager.endscore: the cash on the double or nothing screen (set by BeginScoreLerp before the
-# yes/no buttons show). EndingManager.BeginEnding unlocks "ach7" when it is over 1,000,000 at
-# cash-out. "has1000K" only when Steam answers: the game's GodotSteam singleton has getAchievement,
-# a read the game itself never makes. Without Steam (or not signed in) its "ret" is false: no field.
-const CASH_OUT_ACHIEVEMENT := "ach7"
+# The game's Steam achievement ids (AchievementManager.UnlockAchievement) the advisor can point out
+# at each phase, and where the game unlocks them:
+#   ach3   IntroManager.SelectedPill: the double or nothing pills taken
+#   ach14  IntroManager.CountTimer: over 60 s between the bathroom door and the backroom door
+#   ach11  SignatureManager.Input_Enter: GOD typed on the waiver
+#   ach5   EndingManager.BeginEnding: cashed out of double or nothing without doubling
+#   ach6   the same, after doubling at least once
+#   ach7   the same, with RoundManager.endscore over 1,000,000
+#   ach10  DeathManager.MainDeathRoutine: died in double or nothing with endscore over 1,000,000
+const ACHIEVEMENTS := {
+	"Pills": ["ach3"],
+	"Hallway": ["ach14"],
+	"Waiver": ["ach11"],
+	"DoubleOrNothing": ["ach5", "ach6", "ach7", "ach10"],
+}
 
+# {"ach3": false, ...}: only the ones Steam answered for. The game's GodotSteam singleton has
+# getAchievement, a read the game itself never makes. Without Steam (or not signed in) its "ret" is
+# false: left out.
+func _achieved(ids: Array) -> Dictionary:
+	var achieved := {}
+	if ids.is_empty() or not Engine.has_singleton("Steam"):
+		return achieved
+	var steam = Engine.get_singleton("Steam")
+	if not is_instance_valid(steam) or not steam.has_method("getAchievement"):
+		return achieved
+	for id in ids:
+		var result = steam.getAchievement(id)
+		if result is Dictionary and result.get("ret") == true and result.get("achieved") is bool:
+			achieved[id] = result["achieved"]
+	return achieved
+
+
+# RoundManager.endscore: the cash on the double or nothing screen (set by BeginScoreLerp before the
+# yes/no buttons show). RoundManager.doubled: set by BeginScoreLerp once the player went again and
+# won, so cashing out now is "ach6" rather than "ach5".
 func _cash_out_fields() -> Dictionary:
 	var fields := {}
 	var cash = _rm.get("endscore")
-	if not (cash is int or cash is float):
-		return fields
-	fields["cash"] = int(cash)
-	if not Engine.has_singleton("Steam"):
-		return fields
-	var steam = Engine.get_singleton("Steam")
-	if not is_instance_valid(steam) or not steam.has_method("getAchievement"):
-		return fields
-	var result = steam.getAchievement(CASH_OUT_ACHIEVEMENT)
-	if result is Dictionary and result.get("ret") == true and result.get("achieved") is bool:
-		fields["has1000K"] = result["achieved"]
+	if cash is int or cash is float:
+		fields["cash"] = int(cash)
+	var doubled = _rm.get("doubled")
+	if doubled is bool:
+		fields["doubled"] = doubled
 	return fields
 
 

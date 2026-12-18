@@ -35,6 +35,9 @@ public sealed class LiveMode(IAdviceSink sink)
     private KnowledgeTracker _cheatTracker = new(cheat: true);  // the same, plus the real shell order
     private bool _cheat;            // cheat mode is on: advise from _cheatTracker
     private bool _oldBridge;        // the game's bridge is older than cheat mode (protocol < 4)
+    private bool _sendsAchievements; // the game's bridge says which achievements the player has (protocol 9)
+    private bool _quitAtStake;      // went again over 1,000,000: dying this run unlocks Know When To Quit
+    private bool? _hasQuit;         // and whether Steam says they have it (null: it didn't answer)
     private string? _lastProblem;
     private UInt128? _lastAdvised;
     private EarlySolve? _early;     // the player's next position, searched ahead of their turn
@@ -61,6 +64,12 @@ public sealed class LiveMode(IAdviceSink sink)
 
     /// <summary>The first bridge protocol that can send the real shell order (see <see cref="ShellsMessage"/>).</summary>
     public const int CheatBridgeVersion = 4;
+
+    /// <summary>
+    /// The first bridge protocol that sends the achievements a phase can earn. An older bridge
+    /// sends nothing about them, which isn't the same as Steam not answering: no notes then.
+    /// </summary>
+    public const int AchievementBridgeVersion = 9;
 
     /// <summary>Shown when cheat mode is on but the game still has a bridge from before it.</summary>
     public const string OldBridgeStatus = "Cheat mode needs the newer game bridge. Run the advisor's setup again, then restart the game.";
@@ -182,18 +191,29 @@ public sealed class LiveMode(IAdviceSink sink)
         _ => null,
     };
 
-    /// <summary>The cash over which cashing out of double or nothing unlocks the 1000K achievement.</summary>
-    public const long AchievementCash = 1_000_000;
-
     /// <summary>
-    /// Under "Double or nothing?" once the cash is over 1,000,000: cashing out now unlocks the 1000K
-    /// achievement. Not when Steam says the player has it already; "if you don't have it yet" when
-    /// Steam didn't answer.
+    /// The achievement note for this step (see <see cref="Achievements"/>). After going again from
+    /// double or nothing over 1,000,000: Know When To Quit at the run's first step and after each
+    /// round won but the last, until the run is over.
     /// </summary>
-    public static string? CashOutNote(PhaseMessage phase) =>
-        phase.Phase != "DoubleOrNothing" || phase.Cash is not > AchievementCash || phase.Has1000K == true ? null
-        : phase.Has1000K == false ? "Note: cash out now for the 1000K achievement."
-        : "Note: cash out now for the 1000K achievement, if you don't have it yet.";
+    private string? AchievementNote(PhaseMessage phase, string? before)
+    {
+        if (phase.Phase == "DoubleOrNothing")
+        {
+            _quitAtStake = Achievements.KnowWhenToQuitAtStake(phase);
+            _hasQuit = phase.Has(Achievements.KnowWhenToQuit);
+            return Achievements.Note(phase);
+        }
+        if (!_quitAtStake) return Achievements.Note(phase);
+        if (before == "DoubleOrNothing")
+        {
+            // Cashed out instead: nothing at stake.
+            if (phase.Phase is "CashOut" or "Savor" or "Ending" or "Menu") { _quitAtStake = false; return null; }
+            return Achievements.KnowWhenToQuitNote(_hasQuit);
+        }
+        if (phase.Phase is "Won" or "Lost" or "Died" or "Ending" or "Menu") _quitAtStake = false;
+        return phase.Phase == "RoundWon" ? Achievements.KnowWhenToQuitNote(_hasQuit, phase.Round) : null;
+    }
 
     /// <summary>Phases after which the game changes scene: their status stays up meanwhile.</summary>
     private static bool EndsTheMatch(string phase) => phase is "Died" or "Lost" or "Ending";
@@ -406,6 +426,7 @@ public sealed class LiveMode(IAdviceSink sink)
             bool atTable = hello.Mode == "singleplayer";
             // A new connection starts fair: tell this bridge again that cheat mode is on.
             _oldBridge = hello.Version < CheatBridgeVersion;
+            _sendsAchievements = hello.Version >= AchievementBridgeVersion;
             if (_cheat) SendToGame(new CheatMessage(true));
             if (!atTable && _atTable)
             {
@@ -449,7 +470,7 @@ public sealed class LiveMode(IAdviceSink sink)
             else if (phase.Phase is "Died" or "Lost") _recap.OnRoundEnd(won: false);
             if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
             {
-                if (CashOutNote(phase) is { } note) status += "\n" + note;
+                if (_sendsAchievements) status = AdviceText.WithNote(status, AchievementNote(phase, before));
                 MatchStats? stats = null;
                 if (phase.Phase is "Lost" or "Ending")
                 {

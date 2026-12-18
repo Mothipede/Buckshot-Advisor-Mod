@@ -10,6 +10,34 @@ public enum Outlook { Bad, Even, Good }
 public static class AdviceText
 {
     /// <summary>
+    /// Starts a note line in a status (an achievement that can be earned there): the overlay draws
+    /// these lines in the small font under the rest, without the prompt. Zero-width, so a console
+    /// prints the note as it is.
+    /// </summary>
+    public const char NoteMark = '\u200B';
+
+    /// <summary>
+    /// The line under an achievement note that says what it is; the overlay draws an arrow before it
+    /// that comes down from the sentence above.
+    /// </summary>
+    public const string SteamTag = "(Steam achievement)", SteamTags = "(Steam achievements)";
+
+    /// <summary>True for a note line that is <see cref="SteamTag"/> or <see cref="SteamTags"/>.</summary>
+    public static bool IsSteamTag(string line) => line is SteamTag or SteamTags;
+
+    /// <summary>The status with each line of <paramref name="note"/> under it as a note line.</summary>
+    public static string WithNote(string status, string? note) =>
+        note == null ? status : status + string.Concat(note.Split('\n').Select(line => "\n" + NoteMark + line));
+
+    /// <summary>A status split into its own lines and its note lines (without their mark).</summary>
+    public static (string Status, List<string> Notes) SplitNotes(string status)
+    {
+        var lines = status.Split('\n');
+        var notes = lines.Where(l => l.StartsWith(NoteMark)).Select(l => l[1..]).ToList();
+        return notes.Count == 0 ? (status, notes) : (string.Join("\n", lines.Where(l => !l.StartsWith(NoteMark))), notes);
+    }
+
+    /// <summary>
     /// A status as the overlay prints it: one sentence per line (see <see cref="OneSentencePerLine"/>)
     /// and no full stop at the end of a line, the panel's house style. "..." (a wait, with hopping
     /// dots), "?" and "!" stay. Paragraphs, such as the info view's, keep their punctuation.

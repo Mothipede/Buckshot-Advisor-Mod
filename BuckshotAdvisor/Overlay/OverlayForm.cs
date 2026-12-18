@@ -465,7 +465,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
         long t = _clock.ElapsedMilliseconds - _animStart;
         double seconds = _clock.Elapsed.TotalSeconds;
 
-        bool dots = !_view.Minimized && !_view.Info && (_advice == null ? OverlayPainter.HasWaitingDots(_status) : _advice.DealerPlaying);
+        // Repainted every frame: the hopping dots, and the waiver's pulsing next slot.
+        bool dots = !_view.Minimized && !_view.Info && (_advice == null ? OverlayPainter.HasWaitingDots(_status) || _waiverName != null : _advice.DealerPlaying);
         if (dots && t > RevealMs) Repaint();
 
         // Charges: a slow breathe all the time, plus a flare right after expanding.
@@ -617,10 +618,24 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private static float EaseOut(float p) { p = Math.Clamp(p, 0, 1); return 1 - (1 - p) * (1 - p) * (1 - p); }
     private static float Lerp(float a, float b, float p) => a + (b - a) * p;
 
+    /// <summary>
+    /// For previews several at once: the panel's cell in a grid of <c>count</c> cells over the
+    /// screen, left to right then down, instead of its corner. Null: the corner.
+    /// </summary>
+    private (int Slot, int Count)? _grid;
+
+    internal void PlaceInGrid(int slot, int count) => _grid = (slot, count);
+
     private Point CornerPosition(Size size)
     {
         var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
         int m = (int)(CornerMargin96 * DpiScale);
+        if (_grid is var (slot, count))
+        {
+            int columns = Math.Max(1, (area.Width - m) / (size.Width + m));
+            int rows = (count + columns - 1) / columns;
+            return new(area.Left + m + slot % columns * (size.Width + m), area.Top + m + slot / columns * (area.Height / rows));
+        }
         int left = area.Left + m, right = area.Right - m - size.Width;
         int top = area.Top + m, bottom = area.Bottom - m - size.Height;
         return _corner switch

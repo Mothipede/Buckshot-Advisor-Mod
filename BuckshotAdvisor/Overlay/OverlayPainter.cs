@@ -216,7 +216,19 @@ internal static class OverlayPainter
 
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
-        status = AdviceText.ForDisplay(NormalizeEllipsis(status));
+        // Achievement notes: in the version label's size at the bottom (under the waiver's name too),
+        // without the prompt, wrapping from the edge.
+        var (main, notes) = AdviceText.SplitNotes(status);
+        status = AdviceText.ForDisplay(NormalizeEllipsis(main));
+        void AddNotes(List<Row> rows)
+        {
+            if (notes.Count == 0) return;
+            rows.Add(Spacer(6 * scale));
+            foreach (string note in notes)
+                rows.Add(AdviceText.IsSteamTag(note)
+                    ? TaggedRow(note, fonts.Tiny, t.Dim, scale)
+                    : PromptParagraph(AdviceText.ForDisplay(note), fonts.Tiny, t.Dim, inner - 12 * scale)); // wrapped by hand, with room to spare: small text can draw wider than it measures
+        }
         if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, PanelWidth, t, scale, titleBar: false); // only GOD: no name, version or buttons
 
         if (!HasWaitingDots(status))
@@ -242,7 +254,8 @@ internal static class OverlayPainter
                     plain.Add(cut > 0 ? SplitRow(line[..cut], line[(cut + 1)..], fonts.Small, t.Dim, RecapCount(table[0], line[..cut], t)) : Paragraph(line, fonts.Small, t.Dim, inner));
                 }
             }
-            if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale)); }
+            if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale, fx)); }
+            AddNotes(plain);
             AddStatsButtons(plain);
             return Compose(plain, view, PanelWidth, t, scale);
         }
@@ -257,7 +270,8 @@ internal static class OverlayPainter
             rows.AddRange(wrapped.SkipLast(dots ? 1 : 0).Select(l => TextRow(l, font, t.Text)));
             if (dots) rows.Add(HoppingDotsRow(wrapped[^1], font, t.Text, scale, fx));
         }
-        if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale)); }
+        if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale, fx)); }
+        AddNotes(rows);
         AddStatsButtons(rows);
         return Compose(rows, view, PanelWidth, t, scale);
     }
@@ -314,7 +328,15 @@ internal static class OverlayPainter
     /// typed in the game so far in a typewriter face, like the waiver's own print. The next slot to
     /// fill has a bright underline, like the machine's marker.
     /// </summary>
-    private static Row WaiverRow(string name, OverlayTheme t, float scale)
+    /// <summary>Seconds for the next waiver slot's line to go from bright to dull and back.</summary>
+    public const double WaiverPulseSeconds = 1.2;
+
+    /// <summary><paramref name="from"/> at 0, <paramref name="to"/> at 1.</summary>
+    private static Color Blend(Color from, Color to, float amount) => Color.FromArgb(
+        (int)(from.A + (to.A - from.A) * amount), (int)(from.R + (to.R - from.R) * amount),
+        (int)(from.G + (to.G - from.G) * amount), (int)(from.B + (to.B - from.B) * amount));
+
+    private static Row WaiverRow(string name, OverlayTheme t, float scale, Effects fx)
     {
         float cell = 24 * scale, gap = 6 * scale, line = 2 * scale;
         float letterH = 26 * scale, h = letterH + line + 4 * scale;
@@ -325,7 +347,9 @@ internal static class OverlayPainter
             using var font = TypewriterFont(22 * scale);
             using var ink = new SolidBrush(t.Text);
             using var empty = new SolidBrush(t.ChargeOff);
-            using var marker = new SolidBrush(t.Text);
+            // The next slot's line pulses between bright and dull; the window repaints while the waiver is up.
+            float pulse = (float)(0.5 + 0.5 * Math.Cos(2 * Math.PI * fx.Time / WaiverPulseSeconds));
+            using var marker = new SolidBrush(Blend(t.ChargeOff, t.Text, pulse));
             using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Far };
             for (int i = 0; i < slots.Length; i++)
             {
@@ -558,6 +582,26 @@ internal static class OverlayPainter
         {
             using var brush = new SolidBrush(color);
             g.DrawString(text, font, brush, r, Wrapped);
+        });
+    }
+
+    /// <summary>
+    /// "(Steam achievement)" under an achievement note, after an arrow drawn by hand (the panel's
+    /// font has no arrows) that comes down from the note and turns right, pointing at it.
+    /// </summary>
+    private static Row TaggedRow(string text, Font font, Color color, float scale)
+    {
+        float h = font.GetHeight(96f);
+        // One space in from the edge: the width of "x x" beyond "xx".
+        float indent = MeasureWidth("x x", font) - MeasureWidth("xx", font);
+        return new(h, (g, r) =>
+        {
+            float x = r.X + indent, mid = r.Y + h / 2, tip = x + 8 * scale, head = 2 * scale;
+            using var pen = new Pen(color, 1 * scale);
+            g.DrawLines(pen, [new PointF(x, r.Y), new PointF(x, mid), new PointF(tip, mid)]);
+            g.DrawLines(pen, [new PointF(tip - head, mid - head), new PointF(tip, mid), new PointF(tip - head, mid + head)]);
+            using var brush = new SolidBrush(color);
+            g.DrawString(text, font, brush, new RectangleF(tip + 1 * scale, r.Y, r.Width - (tip + 1 * scale - r.X), h), OneLine); // the font's own padding adds a little more
         });
     }
 
@@ -1412,7 +1456,7 @@ internal static class OverlayPainter
     public static ModUpdateState UpdateState { get; set; }
 
     /// <summary>
-    /// "BUCKSHOT ADVISOR v1.4.0" on the left ("BUCKSHOT ADVISOR [RIGGED] v1.4.0" in cheat mode), the
+    /// "BUCKSHOT ADVISOR v1.4.1" on the left ("BUCKSHOT ADVISOR [RIGGED] v1.4.1" in cheat mode), the
     /// [i], eye (blind mode), [v]/[^] (expand) and [_] (minimize) buttons on the right. Blind, the eye
     /// has a stripe through it and the expand button is dulled: outline and arrow faint, no fill, so it
     /// reads as one that can't be clicked. At the recap the eye is dulled the same way, in the state it was left in. The version is small, slanted and in lower case, whatever the theme.
@@ -1810,6 +1854,8 @@ internal static class OverlayPainter
         public Font Big { get; }
         public Font Body { get; }
         public Font Small { get; }
+        /// <summary>The size of the version label: the achievement notes.</summary>
+        public Font Tiny { get; }
 
         public Fonts(OverlayTheme t, float scale)
         {
@@ -1818,8 +1864,9 @@ internal static class OverlayPainter
             Big = Make(30);
             Body = Make(14);
             Small = Make(12);
+            Tiny = Make(9);
         }
 
-        public void Dispose() { Head.Dispose(); Big.Dispose(); Body.Dispose(); Small.Dispose(); }
+        public void Dispose() { Head.Dispose(); Big.Dispose(); Body.Dispose(); Small.Dispose(); Tiny.Dispose(); }
     }
 }
