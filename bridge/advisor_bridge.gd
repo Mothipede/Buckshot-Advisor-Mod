@@ -8,7 +8,8 @@
 #   - shell counts as the game shows them at load, and each shell's colour as it leaves the gun
 #     (a shot's result is read from the health counter, a beer's from the ejected shell)
 #   - the player's OWN magnifier and burner phone results, read from what is drawn on screen
-#   - HP, items on the table, handcuffs, sawed-off barrel, whose turn it is
+#   - HP, items on the table, handcuffs, sawed-off barrel, whose turn it is, and how many items the
+#     game counts as used this turn
 # It never sends the hidden shell order or what the dealer learns with his own items, with one
 # exception the player has to ask for: cheat mode. Only after the advisor sends
 # {"type":"cheat","on":true} does the bridge send the real shell order ({"type":"shells",...}, see
@@ -20,6 +21,10 @@
 # It also says where the player is in the intro and the match ({"type":"phase","phase":"Door"},
 # {"type":"phase","phase":"RoundWon","round":1}, see _watch_phase), so the advisor can keep them
 # company from the menu to the cash.
+#
+# On some phases and on the player's turns it also says which of the Steam achievements that can be
+# earned there the player has ("achieved", see ACHIEVEMENTS), so the advisor can point out the ones
+# still missing.
 #
 # It also sends the game's volume ({"type":"volume","level":0.8}, see _watch_volume), so the
 # overlay's few sounds are as loud as the game is, muted with it, with no slider of their own.

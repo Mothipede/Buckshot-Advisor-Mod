@@ -65,10 +65,12 @@ public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 /// "DoubleOrNothing" also carries Cash, what cashing out now would pay (protocol 8), and Doubled,
 /// whether the player went again and won at least once (protocol 9). "Pills" carries Pills, how
 /// many times the double or nothing pills have been taken over all runs (protocol 9).
-/// "Pills", "Hallway", "Waiver" and "DoubleOrNothing" carry Achieved (protocol 9): for the game's
-/// Steam achievement ids that can be earned there ("ach3", see <see cref="Achievements"/>), whether
-/// the player has it, only for those Steam answered. The bridge sends the phase again when one of
-/// them unlocks while the player is still there.
+/// "Pills", "Hallway", "Waiver" and "DoubleOrNothing" carry Achieved (protocol 9; "Door" and
+/// "Table" too from protocol 10): for the game's Steam achievement ids that can be earned there
+/// ("ach3", see <see cref="Achievements"/>), whether the player has it, only for those Steam
+/// answered. At "Table" only those the turn's note could point at are asked about. The bridge sends
+/// the phase again when one of them unlocks while the player is still there ("Door", "Pills",
+/// "Hallway", "Waiver"); one the player has is never taken back.
 /// </summary>
 public sealed record PhaseMessage(
     string Phase, int? Round = null, long? Cash = null, bool? Doubled = null, int? Pills = null,

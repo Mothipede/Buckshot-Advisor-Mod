@@ -9,8 +9,9 @@ namespace BuckshotAdvisor.Overlay;
 /// Watches the game window and the foreground window and tells the overlay whether to be on screen
 /// (the decision itself is <see cref="GameWindowPolicy"/>). Woken by WinEvents when the foreground
 /// changes or a window is minimized, restored or cloaked, plus a slow timer as a backstop for what
-/// those miss (the game window appearing or closing). Must be created on the UI thread: the hook
-/// callbacks arrive through its message loop.
+/// those miss (the game window appearing or closing). When the game started the advisor it also
+/// times the start-up, so the overlay stays up until the game window has first been in front.
+/// Must be created on the UI thread: the hook callbacks arrive through its message loop.
 /// </summary>
 internal sealed class GameWindowTracker : IDisposable
 {

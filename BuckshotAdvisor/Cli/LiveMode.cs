@@ -39,8 +39,8 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _sendsAchievements; // the game's bridge says which achievements the player has (protocol 9)
     private bool _quitAtStake;      // went again over 1,000,000: dying this run unlocks Know When To Quit
     private bool? _hasQuit;         // and whether Steam says they have it (null: it didn't answer)
-    private bool _sendsTurnAchievements; // and those earned with the shotgun, at the table (protocol 10)
-    private readonly Dictionary<string, bool> _achieved = []; // every answer Steam gave, by id
+    private bool _sendsTurnAchievements; // the bridge also says which of the shotgun's achievements the player has (protocol 10)
+    private readonly Dictionary<string, bool> _achieved = []; // every answer Steam gave, by id (see RememberAchieved)
     private readonly HashSet<Item> _usedThisTurn = []; // as the game counts them for its achievements
     private bool _sendsUsedCount;   // the bridge says when the game starts the player's count over (protocol 11)
     private bool _turnHadUsedCount; // the player's last turn message carried that count (the game may lack it)
@@ -660,14 +660,17 @@ public sealed class LiveMode(IAdviceSink sink)
     {
         switch (message)
         {
+            // A new load: always a fresh start.
             case LoadMessage:
                 _usedThisTurn.Clear();
                 break;
+            // The item the player used, and the one adrenaline stole with it.
             case ItemMessage { By: Side.Player } item:
                 _usedThisTurn.Add(item.Item);
                 if (item.Stolen is { } stolen) _usedThisTurn.Add(stolen);
                 break;
-            // The game's own count: nothing used yet this turn.
+            // The player's turn, with the game's own count when the bridge sends it: 0 means the
+            // game started a new turn, anything else that it carried on from the last one.
             case TurnMessage { Side: Side.Player } turn:
                 _turnHadUsedCount = turn.UsedThisTurn != null;
                 if (turn.UsedThisTurn == 0) _usedThisTurn.Clear();
