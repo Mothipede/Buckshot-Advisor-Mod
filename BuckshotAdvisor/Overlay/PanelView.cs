@@ -141,7 +141,7 @@ internal static class BloomPulse
     public const int PulseMs = 600, PauseMs = 1800;
     public const float FirstStrength = 1.1f; // the first pair blooms a little past the usual full glow
     public const float LaterStrength = 0.6f; // the later swells are faint
-    public const int LaterPulseMs = 1000, LaterCycleMs = 5040; // one slow swell, then rest until the next
+    public const int LaterCycleMs = 5040, LaterPulseMs = LaterCycleMs * 2 / 5; // one slow swell for 40% of the cycle, rest for 60%
 
     /// <summary>The first pair and its pause.</summary>
     public const int FirstCycleMs = 2 * PulseMs + PauseMs;
@@ -166,39 +166,57 @@ internal static class BloomPulse
 }
 
 /// <summary>
-/// Where a bloom is in its <see cref="BloomPulse"/> rhythm. Each time it comes into view (its button
-/// shown and lit again) it starts over, with the full first pair, after <paramref name="delayMs"/>.
+/// The one <see cref="BloomPulse"/> rhythm every bloom on the panel follows, so they all swell
+/// together. It starts over, with the full first pair after <see cref="DelayMs"/>, whenever any
+/// bloom comes into view; the others already showing start over with it, in step.
 /// </summary>
-internal sealed class PulseClock(int delayMs)
+internal sealed class PulseRhythm
 {
-    private long _from = -1; // when the rhythm started (-1: out of view)
+    public const int DelayMs = 300; // lets the new advice print in first
+
+    private long _from; // when the rhythm started
+
+    /// <summary>A bloom came into view: everyone starts over from the first pair.</summary>
+    public void Restart(long now) => _from = now + DelayMs;
+
+    /// <summary>How strongly a bloom that is showing swells now.</summary>
+    public float Amount(long now) => BloomPulse.Amount(now - _from);
+}
+
+/// <summary>
+/// One bloom's place in the shared <see cref="PulseRhythm"/>. Each time it comes into view (its
+/// button shown and lit again) the rhythm starts over, with the full first pair.
+/// </summary>
+internal sealed class PulseClock(PulseRhythm rhythm)
+{
+    private bool _shown; // in view on the last call
 
     /// <summary>Out of view: the next showing starts over.</summary>
-    public void Reset() => _from = -1;
+    public void Reset() => _shown = false;
 
-    /// <summary>How strongly it blooms now, 0 to 1. <paramref name="shown"/> false: out of view, 0.</summary>
+    /// <summary>How strongly it blooms now. <paramref name="shown"/> false: out of view, 0.</summary>
     public float Amount(bool shown, long now)
     {
-        if (!shown) { _from = -1; return 0; }
-        if (_from < 0) _from = now + delayMs;
-        return BloomPulse.Amount(now - _from);
+        if (!shown) { _shown = false; return 0; }
+        if (!_shown) { _shown = true; rhythm.Restart(now); }
+        return rhythm.Amount(now);
     }
 }
 
 /// <summary>
-/// The info button blooms (see <see cref="BloomPulse"/>) when the reasons for a new best move
-/// arrive, a quiet hint that they are behind it, until clicked. Hidden for a while (blind mode,
-/// the info view, the tab), it starts over with the full pair when it's back.
+/// The info button blooms (see <see cref="BloomPulse"/>) whenever new reasons arrive (what the
+/// info view explains changed), a quiet hint that they are behind it, until clicked. Hidden for a
+/// while (blind mode, the info view, the tab), it starts over with the full pair when it's back.
 /// Times are in milliseconds on any steady clock. No WinForms here, so the tests can use it.
 /// </summary>
-internal sealed class InfoBloom
+internal sealed class InfoBloom(PulseRhythm? rhythm = null)
 {
-    public const int DelayMs = 300; // lets the new advice print in first
+    public const int DelayMs = PulseRhythm.DelayMs;
 
-    // The move whose reasons last arrived, and whether its bloom is on.
-    private string? _headline;
+    // The move on screen, the reasons that last arrived, and whether the bloom is on.
+    private string? _headline, _reasons;
     private bool _on;
-    private readonly PulseClock _clock = new(DelayMs);
+    private readonly PulseClock _clock = new(rhythm ?? new PulseRhythm());
 
     /// <summary>
     /// A new advice is on screen. It doesn't bloom by itself (its reasons come a moment later, see
@@ -212,14 +230,17 @@ internal sealed class InfoBloom
 
     /// <summary>
     /// The reasons for the advice on screen arrived, so the info view now says more than its usual
-    /// help: blooms if the move differs from the last one that had reasons, from the full pair.
-    /// <paramref name="quiet"/> (the info view is open already) only notes the move.
+    /// help: blooms, from the full pair, if they differ from the last reasons (<paramref name="reasons"/>
+    /// is their text; null: the move alone), even after a click. <paramref name="quiet"/> (the info
+    /// view is open already) only notes them.
     /// </summary>
-    public void OnReasons(string headline, long now, bool quiet = false)
+    public void OnReasons(string headline, long now, bool quiet = false, string? reasons = null)
     {
-        // Same move as before: nothing new to point at.
-        if (headline == _headline) return;
+        reasons ??= headline;
+        // The same reasons as before: nothing new to point at.
+        if (reasons == _reasons) return;
         _headline = headline;
+        _reasons = reasons;
         _on = !quiet;
         _clock.Reset();
     }
@@ -247,7 +268,14 @@ internal sealed class NewButtonsBloom
 
     private bool _started; // the first advice came
     private readonly HashSet<PanelButton> _clicked = [];
-    private readonly Dictionary<PanelButton, PulseClock> _clocks = Buttons.ToDictionary(b => b, _ => new PulseClock(InfoBloom.DelayMs));
+    private readonly Dictionary<PanelButton, PulseClock> _clocks;
+
+    /// <param name="rhythm">The rhythm the panel's blooms share (null: one of its own).</param>
+    public NewButtonsBloom(PulseRhythm? rhythm = null)
+    {
+        var shared = rhythm ?? new PulseRhythm();
+        _clocks = Buttons.ToDictionary(b => b, _ => new PulseClock(shared));
+    }
 
     /// <summary>Advice is on screen: the first one starts the bloom; later ones change nothing.</summary>
     public void OnAdvice() => _started = true;

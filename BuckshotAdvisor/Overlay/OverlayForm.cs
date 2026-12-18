@@ -79,8 +79,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private long _animStart = -1_000_000;
     private SizeF _fromSize, _shownSize;
     private bool _bloom;
-    private readonly InfoBloom _infoBloom = new(); // the i button, when a new move's reasons arrive
-    private readonly NewButtonsBloom _newButtons = new(); // blind and expand, from the first advice until each is clicked
+    private static readonly PulseRhythm BloomRhythm = new(); // one rhythm, so every bloom swells in step
+    private readonly InfoBloom _infoBloom = new(BloomRhythm); // the i button, whenever new reasons arrive
+    private readonly NewButtonsBloom _newButtons = new(BloomRhythm); // blind and expand, from the first advice until each is clicked
     private bool _inMatch; // from a match's first advice until its recap: blind mode can be switched
 
     // ---- scrolling a panel taller than the screen (the info view) ----
@@ -188,7 +189,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_advice?.Best is not { } best || explanations.Count == 0 || explanations[0].Move != best.Move) return;
         _explanations = explanations;
         // The info view now holds this move's reasons, beyond its usual help: point at the button.
-        if (!_advice.DealerPlaying) _infoBloom.OnReasons(AdviceText.Headline(_advice), _clock.ElapsedMilliseconds, quiet: _view.Info);
+        // Keyed on what the reasons say, so it blooms again whenever they change, even for the same move.
+        string reasons = string.Join("\n", explanations.Select(e => $"{e.Move}|{e.WinPercent}|{string.Join("|", e.Lines)}"));
+        if (!_advice.DealerPlaying) _infoBloom.OnReasons(AdviceText.Headline(_advice), _clock.ElapsedMilliseconds, quiet: _view.Info, reasons: reasons);
         if (_view.Info) Render(Animate.Change);
     });
 
