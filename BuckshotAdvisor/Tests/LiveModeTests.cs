@@ -630,7 +630,7 @@ public class LiveModeTests
     [InlineData(1_000_000L, null, null)] // the game wants more than 1,000,000
     [InlineData(1_120_000L, true, null)] // Steam says they have it
     [InlineData(1_120_000L, false, "Cash out now for \"1000K\" (Steam achievement).")]
-    [InlineData(1_120_000L, null, "Cash out now for \"1000K\" (Steam achievement), if you don't have it yet.")]
+    [InlineData(1_120_000L, null, "Cash out now for \"1000K\", if you don't have it yet (Steam achievement).")]
     public void PointsOutTheMillionCashOutAchievement(long cash, bool? has, string? note)
     {
         var achieved = has is { } h ? new Dictionary<string, bool> { [Achievements.Million1000K] = h } : null;

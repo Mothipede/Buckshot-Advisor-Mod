@@ -63,19 +63,24 @@ public static class Achievements
         _ => null,
     };
 
-    /// <summary>"Nope!" (Steam achievement), "140K" and "1000K" (Steam achievements).</summary>
-    private static string Names(params IEnumerable<string> ids)
-    {
-        var names = ids.Select(id => $"\"{SteamNames[id]}\"").ToList();
-        return $"{string.Join(" and ", names)} (Steam achievement{(names.Count == 1 ? "" : "s")})";
-    }
+    /// <summary>"Nope!", or "140K" and "1000K".</summary>
+    private static string Names(params IEnumerable<string> ids) =>
+        string.Join(" and ", ids.Select(id => $"\"{SteamNames[id]}\""));
+
+    /// <summary>
+    /// The sentence, then ", if you don't have it yet" when Steam didn't answer, then what kind of
+    /// achievement it is: "(Steam achievement)", or "(Steam achievements)" for two.
+    /// </summary>
+    private static string Sentence(string text, bool unknown, int count = 1) =>
+        text + (unknown ? $", if you don't have {(count == 1 ? "it" : "them")} yet" : "")
+        + $" (Steam achievement{(count == 1 ? "" : "s")}).";
 
     /// <summary>A note for one achievement: none when the player has it.</summary>
     private static string? One(bool? has, string text) => has switch
     {
         true => null,
-        false => text + ".",
-        null => text + ", if you don't have it yet.",
+        false => Sentence(text, unknown: false),
+        null => Sentence(text, unknown: true),
     };
 
     private static string? CashOutNote(PhaseMessage phase)
@@ -88,9 +93,8 @@ public static class Achievements
         var missing = earns.Where(id => phase.Has(id) == false).ToList();
         var unknown = earns.Where(id => phase.Has(id) == null).ToList();
         var parts = new List<string>();
-        if (missing.Count > 0) parts.Add($"Cash out now for {Names(missing)}.");
-        if (unknown.Count > 0)
-            parts.Add($"Cash out now for {Names(unknown)}, if you don't have {(unknown.Count == 1 ? "it" : "them")} yet.");
+        if (missing.Count > 0) parts.Add(Sentence($"Cash out now for {Names(missing)}", unknown: false, missing.Count));
+        if (unknown.Count > 0) parts.Add(Sentence($"Cash out now for {Names(unknown)}", unknown: true, unknown.Count));
         return parts.Count == 0 ? null : string.Join("\n", parts);
     }
 }
