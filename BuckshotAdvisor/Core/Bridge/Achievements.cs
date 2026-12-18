@@ -95,8 +95,8 @@ public static class Achievements
     /// The note for the player's turn, or null: what they could do now for the achievements earned
     /// with the shotgun, each while Steam doesn't say they have it. <paramref name="used"/> is what
     /// the game counts as used this turn (RoundManager.playerCurrentTurnItemArray, stolen items too).
-    /// Bronze Gates: the last round of a normal match. Coin Flip: as many live as blank, the
-    /// magnifying glass and burner phone unused. Why? and Going Out With Style!: holding the
+    /// Bronze Gates: the last round of a normal match. Coin Flip: as many live as blank (as the
+    /// shells really are, after an inverter too), the magnifying glass and burner phone unused. Why? and Going Out With Style!: holding the
     /// magnifying glass or the handsaw, or having used it. Full House: 2 or fewer kinds of item
     /// short of all 9.
     /// </summary>
