@@ -14,6 +14,8 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 41), placed in cell N of a
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
+//   BuckshotAdvisor.Overlay --alternatives-demo N  the expanded card with runner-up moves on 3, 2 and 1
+//                                          lines (1-3), and the same without the arrow to their % (4-6)
 //   add --theme plain to any of these for the original flat look
 //   add --splash to open on the splash line ("by Møth. Loading...") rather than "Waiting..."
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
@@ -49,6 +51,12 @@ internal static class Program
             case "--demo": form.Shown += (_, _) => StartDemo(form); break;
             case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form); break;
             case "--waiver-demo": form.Shown += (_, _) => StartWaiverDemo(form); break;
+            case "--alternatives-demo" when args.Length > 1 && int.TryParse(args[1], out int a) && a >= 1 && a <= 6:
+                // 1-3: runner-up moves on three, two and one lines, with the arrow to their %; 4-6: the same without it.
+                OverlayPainter.AlternativeArrows = a <= 3;
+                form.PlaceInGrid(a - 1, 6);
+                form.Shown += (_, _) => { form.ShowAdvice(AlternativesDemo((a - 1) % 3)); form.Expand(); };
+                break;
             case "--notes-demo" when args.Length > 1 && int.TryParse(args[1], out int n) && n >= 1 && n <= NotesDemos.Length:
                 // "--notes-demo N CELL CELLS": a few of them on their own, in cell CELL of a grid of CELLS.
                 if (args.Length > 3 && int.TryParse(args[2], out int cell) && int.TryParse(args[3], out int cells) && cell >= 1 && cell <= cells)
@@ -189,6 +197,25 @@ internal static class Program
         {
             Note = Achievements.TurnNote(state, used.ToHashSet(), has),
         }));
+
+    /// <summary>An expanded card whose runner-up moves take three, two or one line (<paramref name="which"/> 0, 1, 2).</summary>
+    private static Advice AlternativesDemo(int which)
+    {
+        string[] first =
+        [
+            "Use the handsaw, then the magnifying glass, then the handcuffs, then the beer, then shoot the dealer",
+            "Use the handcuffs, then shoot the dealer",
+            "Shoot yourself",
+        ];
+        return new Advice
+        {
+            Turn = Side.Player,
+            Options = [new("Shoot the dealer", 0.87), new(first[which], 0.79), new("Use the beer", 0.62)],
+            ChanceLive = 2 / 3.0, Live = 2, Blank = 1,
+            Shells = [ShellKnowledge.Unknown, ShellKnowledge.Unknown, ShellKnowledge.Unknown],
+            PlayerHp = 3, DealerHp = 3, MaxHp = 4, Depth = 3, Exact = true,
+        };
+    }
 
     /// <summary>Types MOTH on the waiver and deletes it again, a letter a second, round and round.</summary>
     private static void StartWaiverDemo(OverlayForm form) => StartBackground("waiver demo", () =>

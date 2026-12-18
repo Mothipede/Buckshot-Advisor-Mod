@@ -187,7 +187,7 @@ internal static class OverlayPainter
         {
             rows.Add(Divider(t, scale));
             rows.Add(TextRow(Caps(t, c.AlternativesHeading) + ":", fonts.Small, t.Dim));
-            rows.AddRange(c.Alternatives.Select(alt => WrappedSplitRow(alt.Move, alt.WinPercent + " win", fonts.Body, t.Dim, t.Text, inner)));
+            rows.AddRange(c.Alternatives.Select(alt => WrappedSplitRow(alt.Move, alt.WinPercent + " win", fonts.Body, t.Dim, t.Text, inner, arrow: AlternativeArrows ? scale : 0)));
         }
         return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
     }
@@ -554,11 +554,16 @@ internal static class OverlayPainter
     });
 
     /// <summary>Like <see cref="SplitRow"/>, but the left text wraps onto more lines instead of being cut off.</summary>
-    private static Row WrappedSplitRow(string left, string right, Font font, Color leftColor, Color rightColor, float width)
+    /// <summary>A small arrow from each "If you do this instead" move to its win %. Off for a comparison in the demos.</summary>
+    internal static bool AlternativeArrows = true;
+
+    /// <param name="arrow">With a DPI scale: a small arrow just left of the right text, level with its middle.</param>
+    private static Row WrappedSplitRow(string left, string right, Font font, Color leftColor, Color rightColor, float width, float arrow = 0)
     {
         using var measure = Measurer();
         float rw = measure.MeasureString(right, font).Width;
-        float leftWidth = Math.Max(1, width - rw - 4);
+        float arrowRoom = arrow > 0 ? 12 * arrow : 0; // the arrow and a little air on each side
+        float leftWidth = Math.Max(1, width - rw - 4 - arrowRoom);
         // As tall as the lines the move wraps onto: the measured height can run a little past them,
         // which pushed the % below their middle.
         measure.MeasureString(left, font, new SizeF((int)leftWidth, 10_000), Wrapped, out _, out int lines);
@@ -570,6 +575,19 @@ internal static class OverlayPainter
             using var rb = new SolidBrush(rightColor);
             using var centred = new StringFormat(RightLine) { LineAlignment = StringAlignment.Center };
             g.DrawString(right, font, rb, new RectangleF(r.X, r.Y, r.Width, textH), centred);
+            if (arrow > 0)
+            {
+                // Whole pixels, like the note arrows: a short line and its head, close to the %.
+                int w = Math.Max(1, (int)MathF.Round(arrow)), head = Math.Max(1, (int)MathF.Round(2 * arrow));
+                int tip = (int)MathF.Round(r.Right - rw - 2 * arrow), tail = tip - (int)MathF.Round(6 * arrow);
+                int mid = (int)MathF.Round(r.Y + (textH - w) / 2);
+                g.FillRectangle(lb, tail, mid, tip - tail + w, w);
+                for (int i = 1; i <= head; i++)
+                {
+                    g.FillRectangle(lb, tip - i, mid - i, w, w);
+                    g.FillRectangle(lb, tip - i, mid + i, w, w);
+                }
+            }
             g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, leftWidth, r.Height), Wrapped); // the gap under it too, so nothing is clipped
         });
     }
