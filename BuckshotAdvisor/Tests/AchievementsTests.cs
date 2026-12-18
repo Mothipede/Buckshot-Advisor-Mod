@@ -1,3 +1,4 @@
+using BuckshotAdvisor.Core;
 using BuckshotAdvisor.Core.Bridge;
 using BuckshotAdvisor.Core.Overlay;
 using Xunit;
@@ -17,12 +18,12 @@ public class AchievementsTests
     public void UsesTheNamesSteamShows()
     {
         Assert.Equal(
-            ["70K", "Chasing Losses", "Nope!", "140K", "1000K", "Know When To Quit", "Name Taken", "Soak It In"],
+            ["70K", "Bronze Gates", "Chasing Losses", "Nope!", "140K", "1000K", "Coin Flip", "Know When To Quit", "Name Taken", "Full House", "Why?", "Soak It In", "Going Out With Style!", "High Rollers"],
             Achievements.SteamNames.Values);
     }
 
     [Theory]
-    [InlineData("Pills", "Take the pills for \"Chasing Losses\"", Achievements.ChasingLosses)]
+    [InlineData("Door", "Look at the leaderboard for \"High Rollers\"", Achievements.HighRollers)]
     [InlineData("Hallway", "Stay a minute for \"Soak It In\"", Achievements.SoakItIn)]
     [InlineData("Waiver", "Enter GOD for \"Name Taken\"", Achievements.NameTaken)]
     public void OneNoteUntilTheyHaveIt(string phase, string note, string id)
@@ -110,7 +111,107 @@ public class AchievementsTests
 
     [Fact]
     public void OtherPhasesHaveNoNote() =>
-        Assert.Null(Achievements.Note(new PhaseMessage("Door")));
+        Assert.Null(Achievements.Note(new PhaseMessage("Seat")));
+
+    [Fact]
+    public void ThePillsAndTheLeaderboardShareTheRestroom()
+    {
+        Assert.Equal("Take the pills for \"Chasing Losses\".\nLook at the leaderboard for \"High Rollers\".\n(Steam achievements)",
+            Achievements.Note(new PhaseMessage("Pills", Achieved: Has((Achievements.ChasingLosses, false), (Achievements.HighRollers, false)))));
+        Assert.Equal("Take the pills for \"Chasing Losses\".\n(Steam achievement)",
+            Achievements.Note(new PhaseMessage("Pills", Achieved: Has((Achievements.ChasingLosses, false), (Achievements.HighRollers, true)))));
+        Assert.Equal("Take the pills for \"Chasing Losses\", if you don't have it.\nLook at the leaderboard for \"High Rollers\", if you don't have it.\n(Steam achievements)",
+            Achievements.Note(new PhaseMessage("Pills")));
+    }
+
+    // --- the player's turn ---
+
+    private static GameState Turn(int live, int blank, params Item[] holding)
+    {
+        var state = new GameState { Live = live, Blank = blank, PlayerHp = 3, DealerHp = 3, MaxHp = 4 };
+        foreach (var item in holding) state.PlayerItems[(int)item]++;
+        state.Normalize();
+        return state;
+    }
+
+    private static Achievements.Answers None => _ => false;
+    private static string? TurnNote(GameState state, params Item[] used) =>
+        Achievements.TurnNote(state, used.ToHashSet(), None);
+
+    [Fact]
+    public void NothingToPointOutOnAPlainTurn() =>
+        Assert.Null(TurnNote(Turn(2, 1)));
+
+    [Fact]
+    public void BronzeGatesForTheWholeLastRoundOfANormalMatch()
+    {
+        var last = Turn(2, 1);
+        last.SuddenDeath = true;
+        Assert.Equal("Die this round for \"Bronze Gates\".\n(Steam achievement)", TurnNote(last));
+        last.DoubleOrNothing = true; // no heaven in double or nothing
+        Assert.Null(TurnNote(last));
+    }
+
+    [Fact]
+    public void CoinFlipWhenTheCountsAreEvenAndNothingWasPeekedAt()
+    {
+        Assert.Equal("Shoot yourself and get a blank for \"Coin Flip\".\n(Steam achievement)", TurnNote(Turn(2, 2)));
+        Assert.DoesNotContain("Coin Flip", TurnNote(Turn(2, 2), Item.MagnifyingGlass)); // only "Why?" is left
+        Assert.Null(TurnNote(Turn(2, 2), Item.BurnerPhone));
+        Assert.Equal("Shoot yourself and get a blank for \"Coin Flip\".\n(Steam achievement)", TurnNote(Turn(2, 2), Item.Beer));
+        Assert.Null(TurnNote(Turn(0, 0)));
+    }
+
+    [Fact]
+    public void WhyAndStyleWhileHoldingTheItemOrAfterUsingIt()
+    {
+        Assert.Equal("Use the magnifying glass, then shoot yourself with a live round for \"Why?\".\n(Steam achievement)",
+            TurnNote(Turn(2, 1, Item.MagnifyingGlass)));
+        Assert.Equal("Saw off the barrel, then shoot yourself with a live round for \"Going Out With Style!\".\n(Steam achievement)",
+            TurnNote(Turn(2, 1, Item.Handsaw)));
+        Assert.Equal("Shoot yourself with a live round for \"Going Out With Style!\".\n(Steam achievement)",
+            TurnNote(Turn(2, 1), Item.Handsaw));
+
+        var live = Turn(2, 1);
+        live.Known[0] = ShellKnowledge.Live;
+        Assert.Equal("Shoot yourself now for \"Why?\".\n(Steam achievement)", TurnNote(live, Item.MagnifyingGlass));
+        var blank = Turn(2, 1, Item.Handsaw);
+        blank.Known[0] = ShellKnowledge.Blank;
+        Assert.Null(TurnNote(blank, Item.MagnifyingGlass)); // seen it's a blank: nothing to do for either now
+    }
+
+    [Fact]
+    public void FullHouseTwoKindsShortOrCloser()
+    {
+        var kinds = Enum.GetValues<Item>().Where(k => k is not (Item.MagnifyingGlass or Item.Handsaw)).ToArray();
+        Assert.Equal("Get 2 more kinds of item, then use all 9 in one turn, for \"Full House\".\n(Steam achievement)", TurnNote(Turn(2, 1, kinds)));
+        Assert.Null(TurnNote(Turn(2, 1, kinds[1..])));
+        // Used this turn counts as much as held.
+        Assert.Contains("Get 1 more kind of item, then use all 9 in one turn, for \"Full House\".\n",
+            TurnNote(Turn(2, 1, kinds[1..]), kinds[0], Item.BurnerPhone, Item.MagnifyingGlass));
+        var all = Turn(2, 1, Enum.GetValues<Item>().Where(k => k is not (Item.MagnifyingGlass or Item.Handsaw)).ToArray());
+        Assert.Contains("Use all 9 kinds of item this turn for \"Full House\".", TurnNote(all, Item.MagnifyingGlass, Item.Handsaw));
+    }
+
+    [Fact]
+    public void SeveralShareOneTagAndTheOnesTheyHaveDrop()
+    {
+        var state = Turn(2, 2, Item.MagnifyingGlass, Item.Handsaw);
+        state.SuddenDeath = true;
+        Assert.Equal(
+            "Die this round for \"Bronze Gates\".\nShoot yourself and get a blank for \"Coin Flip\".\n"
+            + "Use the magnifying glass, then shoot yourself with a live round for \"Why?\".\n"
+            + "Saw off the barrel, then shoot yourself with a live round for \"Going Out With Style!\".\n(Steam achievements)",
+            TurnNote(state));
+        Assert.Equal(
+            "Die this round for \"Bronze Gates\", if you don't have it.\nShoot yourself and get a blank for \"Coin Flip\".\n(Steam achievements)",
+            Achievements.TurnNote(state, new HashSet<Item>(), id => id switch
+            {
+                Achievements.BronzeGates => null,
+                Achievements.CoinFlip => false,
+                _ => true,
+            }));
+    }
 
     [Fact]
     public void NotesTravelInTheStatusAndComeOutAgain()

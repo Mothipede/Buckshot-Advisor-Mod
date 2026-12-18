@@ -11,38 +11,52 @@ namespace BuckshotAdvisor.Core.Bridge;
 public static class Achievements
 {
     public const string Cash70K = "ach1";         // EndingManager.BeginEnding: cashed out, at the end of any run
+    public const string BronzeGates = "ach2";     // Heaven._ready: died for good (the last round of a normal match)
     public const string ChasingLosses = "ach3";   // IntroManager.SelectedPill: the pills taken
     public const string Nope = "ach5";            // EndingManager.BeginEnding: cashed out of double or nothing, never doubled
     public const string Doubled140K = "ach6";     // the same, after doubling at least once
     public const string Million1000K = "ach7";    // the same, over 1,000,000
+    public const string CoinFlip = "ach8";        // ShotgunShooting: a blank at yourself with as many live as blank, no magnifying glass or burner phone this turn
     public const string KnowWhenToQuit = "ach10"; // DeathManager.MainDeathRoutine: died in double or nothing over 1,000,000
     public const string NameTaken = "ach11";      // SignatureManager.Input_Enter: GOD entered on the waiver
+    public const string FullHouse = "ach12";      // all 9 kinds of item used in one turn (stolen ones count)
+    public const string Why = "ach13";            // ShotgunShooting: a live at yourself, the magnifying glass used this turn
     public const string SoakItIn = "ach14";       // IntroManager.CountTimer: over 60 s between the two doors
+    public const string GoingOutWithStyle = "ach15"; // ShotgunShooting: a live at yourself, the handsaw used this turn
+    public const string HighRollers = "ach16";    // the leaderboard showing at least one score
 
     /// <summary>The names Steam shows, exactly.</summary>
     public static readonly IReadOnlyDictionary<string, string> SteamNames = new Dictionary<string, string>
     {
         [Cash70K] = "70K",
+        [BronzeGates] = "Bronze Gates",
         [ChasingLosses] = "Chasing Losses",
         [Nope] = "Nope!",
         [Doubled140K] = "140K",
         [Million1000K] = "1000K",
+        [CoinFlip] = "Coin Flip",
         [KnowWhenToQuit] = "Know When To Quit",
         [NameTaken] = "Name Taken",
+        [FullHouse] = "Full House",
+        [Why] = "Why?",
         [SoakItIn] = "Soak It In",
+        [GoingOutWithStyle] = "Going Out With Style!",
+        [HighRollers] = "High Rollers",
     };
 
     /// <summary>The cash over which cashing out unlocks 1000K, and dying unlocks Know When To Quit.</summary>
     public const long MillionCash = 1_000_000;
 
     /// <summary>
-    /// The note for the phase, or null. "Pills": take them (Chasing Losses). "Hallway": stay a minute
+    /// The note for the phase, or null. "Door" and "Pills": the leaderboard (High Rollers). "Pills":
+    /// take them (Chasing Losses). "Hallway": stay a minute
     /// (Soak It In). "Waiver": enter GOD (Name Taken). "DoubleOrNothing": what cashing out now unlocks
     /// (70K always, Nope! before doubling, 140K after, 1000K over 1,000,000), in one line.
     /// </summary>
     public static string? Note(PhaseMessage phase) => phase.Phase switch
     {
-        "Pills" => One(phase.Has(ChasingLosses), $"Take the pills for {Names(ChasingLosses)}"),
+        "Door" => Compose(Leaderboard(phase)),
+        "Pills" => Compose(HintFor(phase.Has(ChasingLosses), $"Take the pills for {Names(ChasingLosses)}"), Leaderboard(phase)),
         "Hallway" => One(phase.Has(SoakItIn), $"Stay a minute for {Names(SoakItIn)}"),
         "Waiver" => One(phase.Has(NameTaken), $"Enter GOD for {Names(NameTaken)}"),
         "DoubleOrNothing" => CashOutNote(phase),
@@ -66,6 +80,55 @@ public static class Achievements
         >= 1 and <= 2 => One(has, $"Lose round {roundWon + 1} for {Names(KnowWhenToQuit)}"),
         _ => null,
     };
+
+    private static Hint? Leaderboard(PhaseMessage phase) =>
+        HintFor(phase.Has(HighRollers), $"Look at the leaderboard for {Names(HighRollers)}");
+
+    /// <summary>The cheapest way to find what Steam says about an achievement: true, false or null (no answer).</summary>
+    public delegate bool? Answers(string id);
+
+    /// <summary>
+    /// The note for the player's turn, or null: what they could do now for the achievements earned
+    /// with the shotgun, each while Steam doesn't say they have it. <paramref name="used"/> is what
+    /// the game counts as used this turn (RoundManager.playerCurrentTurnItemArray, stolen items too).
+    /// Bronze Gates: the last round of a normal match. Coin Flip: as many live as blank, the
+    /// magnifying glass and burner phone unused. Why? and Going Out With Style!: holding the
+    /// magnifying glass or the handsaw, or having used it. Full House: 2 or fewer kinds of item
+    /// short of all 9.
+    /// </summary>
+    public static string? TurnNote(GameState state, IReadOnlySet<Item> used, Answers has)
+    {
+        double live = state.Remaining == 0 ? 0 : state.ChanceCurrentLive();
+        bool knownLive = live >= 1, knownBlank = live <= 0;
+        bool Holds(Item item) => state.PlayerItems[(int)item] > 0;
+
+        Hint? bronze = state.SuddenDeath && !state.DoubleOrNothing
+            ? HintFor(has(BronzeGates), $"Die this round for {Names(BronzeGates)}") : null;
+
+        Hint? coin = state.Live == state.Blank && state.Live > 0 && !knownLive
+                && !used.Contains(Item.MagnifyingGlass) && !used.Contains(Item.BurnerPhone)
+            ? HintFor(has(CoinFlip), knownBlank ? $"Shoot yourself now for {Names(CoinFlip)}" : $"Shoot yourself and get a blank for {Names(CoinFlip)}")
+            : null;
+
+        Hint? ShootLive(Item item, string id, string first) =>
+            used.Contains(item)
+                ? knownBlank ? null
+                : HintFor(has(id), knownLive ? $"Shoot yourself now for {Names(id)}" : $"Shoot yourself with a live round for {Names(id)}")
+            : Holds(item) && !knownBlank ? HintFor(has(id), $"{first}, then shoot yourself with a live round for {Names(id)}")
+            : null;
+        Hint? why = ShootLive(Item.MagnifyingGlass, Why, "Use the magnifying glass");
+        Hint? style = ShootLive(Item.Handsaw, GoingOutWithStyle, "Saw off the barrel");
+
+        var kinds = Enum.GetValues<Item>().Count(k => used.Contains(k) || Holds(k));
+        int short_ = GameState.ItemKinds - kinds;
+        Hint? full = short_ switch
+        {
+            0 => HintFor(has(FullHouse), $"Use all 9 kinds of item this turn for {Names(FullHouse)}"),
+            1 or 2 => HintFor(has(FullHouse), $"Get {short_} more kind{(short_ == 1 ? "" : "s")} of item, then use all 9 in one turn, for {Names(FullHouse)}"),
+            _ => null,
+        };
+        return Compose(bronze, coin, why, style, full);
+    }
 
     /// <summary>"Nope!"; "140K" and "1000K"; "70K", "140K" and "1000K".</summary>
     private static string Names(params IEnumerable<string> ids)
