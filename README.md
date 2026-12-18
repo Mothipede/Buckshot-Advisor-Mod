@@ -61,6 +61,38 @@ It changes none of the game's own files ([what it adds](docs/features.md#what-th
 | **v** / **^** | Show or hide the other moves and details |
 | **_** | Shrink to a small tab |
 
+## How it works
+
+```
+ ┌───────────── Buckshot Roulette (Godot 4.1) ──────────────┐
+ │  override.cfg autoloads                                  │
+ │   advisor_bridge.gd   watches the table each frame       │
+ │   advisor_launcher.gd starts the advisor with the game   │
+ └───────────────────────────┬──────────────────────────────┘
+                             │ TCP 127.0.0.1:47615, one JSON message per line
+                             ▼
+ ┌─────────────────── BuckshotAdvisor (C#) ─────────────────┐
+ │  BridgeListener ─► KnowledgeTracker ─► GameState         │
+ │                                          │               │
+ │  LiveMode ◄── Solver + Recommender ◄─────┘               │
+ │     │ statuses, advice, recap                            │
+ └─────┼────────────────────────────────────────────────────┘
+       │ one JSON line per update (stdin)
+       ▼
+ ┌──────────── BuckshotAdvisor.Overlay (WinForms) ──────────┐
+ │  OverlayForm + OverlayPainter: the CRT panel on top      │
+ └──────────────────────────────────────────────────────────┘
+```
+
+1. **Bridge.** A small script inside the game watches the table and sends what you can see (shells
+   loaded, shots, items, HP) to the advisor on your own PC.
+2. **Brain.** The advisor turns that into the position and searches every move you and the dealer
+   can make, and every way the shells can come out, weighted by its chance. Small loads are solved
+   exactly to the end. The dealer is modelled on the game's own dealer logic.
+3. **Overlay.** A separate window draws the advice on top of the game.
+
+More on the search, the dealer and the final round: [How it works](docs/how-it-works.md).
+
 ## Fair play
 
 - **Single player only.** In multiplayer it stays quiet.
