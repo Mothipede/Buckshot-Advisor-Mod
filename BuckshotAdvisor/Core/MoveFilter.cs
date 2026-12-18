@@ -27,6 +27,7 @@ public static class MoveFilter
             return m.Item == Item.Beer && s.Remaining == 1;
         }
 
+        // Chance the chambered shell is live, and who is who.
         double pLive = s.ChanceCurrentLive();
         var me = s.Turn;
         var them = Rules.Other(me);
@@ -47,8 +48,10 @@ public static class MoveFilter
         // same on your next shot can't do.
         if ((m.WithCuffs || m.WithSmoke) && atSelf && pLive == 0) return true;
 
+        // A sure live at the opponent:
         if (pLive == 1 && !atSelf)
         {
+            // Damage this shot does (2 with a saw).
             int dmg = s.SawActive || m.WithSaw ? 2 : 1;
             // A sure kill: nothing used alongside it matters.
             if (s.HpOf(them) <= 1 && m.WithSaw) return true;

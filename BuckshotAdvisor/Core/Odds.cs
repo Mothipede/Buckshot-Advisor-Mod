@@ -12,11 +12,15 @@ public static class Odds
     /// </summary>
     public static string Percent(double p, int decimals = 0)
     {
+        // Only a real certainty reads 100% or 0%.
         if (p >= 1 - Sure) return "100%";
         if (p <= Sure) return "0%";
+        // Round to the asked number of decimals.
         double shown = Math.Round(p * 100, decimals, MidpointRounding.AwayFromZero);
+        // Rounding must never turn a near-certainty into 100% or 0%.
         if (shown >= 100) return "99.9%";
         if (shown <= 0) return "0.1%";
+        // Format with the right number of decimals.
         return shown.ToString(decimals == 0 ? "0" : "0." + new string('0', decimals)) + "%";
     }
 }

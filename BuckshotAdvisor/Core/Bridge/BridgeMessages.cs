@@ -18,6 +18,7 @@ public enum MedicineResult { Healed, Hurt }
 /// <see cref="CheatMessage"/> with On = true does the bridge send <see cref="ShellsMessage"/> (the
 /// real shell order).
 /// </summary>
+// Each subtype below is tagged with the "type" value it uses on the wire.
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(HelloMessage), "hello")]
 [JsonDerivedType(typeof(LoadMessage), "load")]
@@ -180,6 +181,7 @@ public sealed record ReplayMessage(int Count) : BridgeMessage;
 /// <summary>Reads and writes bridge messages as single JSON lines.</summary>
 public static class BridgeJson
 {
+    // JSON settings shared by reading and writing.
     public static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -187,6 +189,7 @@ public static class BridgeJson
         Converters = { new JsonStringEnumConverter() },
         // The bridge builds its JSON from Godot dictionaries; don't insist that "type" comes first.
         AllowOutOfOrderMetadataProperties = true,
+        // Leave out fields that are null, to keep lines short.
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 

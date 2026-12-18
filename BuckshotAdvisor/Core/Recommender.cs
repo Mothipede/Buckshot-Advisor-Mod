@@ -22,10 +22,13 @@ public static partial class Recommender
     /// </summary>
     public static List<MoveValue> Rank(GameState state, IReadOnlyList<MoveValue> moves)
     {
+        // Work on a copy of the list; the dealer's moves and single moves need no reordering.
         var ranked = moves.ToList();
         if (state.Turn != Side.Player || ranked.Count < 2) return ranked;
 
+        // The best win chance on offer.
         double best = ranked.Max(m => m.WinChance);
+        // A normalised copy, so the live chance is right.
         var normal = state.Clone();
         normal.Normalize();
         double chance = normal.ChanceCurrentLive();
@@ -36,10 +39,12 @@ public static partial class Recommender
         // line that only wins on paper. On a known blank the sure line is to shoot yourself.
         if (best >= 1 - 1e-9)
         {
+            // Look for a magnifier or phone move that still wins for sure and would teach something.
             int look = ranked.FindIndex(m => m.WinChance >= 1 - 1e-9 && m.Move.Item is Item.MagnifyingGlass or Item.BurnerPhone
                                              && IsLook(m.Move, m.Move.Item.Value) && LookHelps(state, m.Move.Item.Value));
             if (look >= 0) MoveTo(ranked, look, 0);
             else if (FastestSureKill(normal, ranked) is int kill and >= 0) MoveTo(ranked, kill, 0);
+            // Known blank: shoot yourself rather than the dealer.
             if (chance == 0 && ranked[0].Move.Kind == MoveKind.ShootOpponent)
             {
                 int self = ranked.FindIndex(m => m.Move.Kind == MoveKind.ShootSelf && !m.Move.WithCuffs && !m.Move.WithSaw && !m.Move.WithSmoke);
@@ -48,6 +53,7 @@ public static partial class Recommender
             return WithBestShotShown(SmokeFirst(normal, ranked, best));
         }
 
+        // Otherwise, a look within NearTie of the best goes first.
         bool looked = false, cuffed = false;
         foreach (var item in new[] { Item.MagnifyingGlass, Item.BurnerPhone })
         {
@@ -79,6 +85,7 @@ public static partial class Recommender
         // (Not when spare cuffs were just put on the shot: that is the same shot, cuffed.)
         if (!cuffed && chance is 0 or 1 && ranked[0].Move.Kind is MoveKind.ShootSelf or MoveKind.ShootOpponent)
         {
+            // The shot a player would take on this known shell.
             var natural = chance == 0 ? MoveKind.ShootSelf : MoveKind.ShootOpponent;
             int j = ranked.FindIndex(m => m.Move.Kind == natural && !m.Move.WithCuffs && !m.Move.WithSaw && !m.Move.WithSmoke);
             if (j > 0 && ranked[j].WinChance >= ranked[0].WinChance - 1e-9) MoveTo(ranked, j, 0);
@@ -93,6 +100,7 @@ public static partial class Recommender
     /// </summary>
     private static List<MoveValue> SmokeFirst(GameState s, List<MoveValue> ranked, double best)
     {
+        // Full health (or a cut wire): smoking can't heal, so leave the order alone.
         if (s.PlayerHp >= s.MaxHp || s.CannotHeal(Side.Player)) return ranked;
         int cig = ranked.FindIndex(m => m.Move.Kind == MoveKind.UseItem && m.Move.Item == Item.Cigarettes);
         if (cig > 0 && ranked[cig].WinChance >= best - NearTie) MoveTo(ranked, cig, 0);
@@ -107,6 +115,7 @@ public static partial class Recommender
     {
         if (ranked[0].Move.Kind == MoveKind.UseItem)
         {
+            // Find the best plain shot and pull it up into the shown rows.
             int shot = ranked.FindIndex(m => m.Move.Kind != MoveKind.UseItem);
             if (shot > ShownAlternatives) MoveTo(ranked, shot, ShownAlternatives);
         }
@@ -124,6 +133,7 @@ public static partial class Recommender
     private static int FastestSureKill(GameState s, List<MoveValue> ranked)
     {
         int budget = 20_000; // positions; the search is a tie-break, never worth a slow answer
+        // Try 1 move, then 2, ... so the shortest kill wins.
         for (int steps = 1; steps <= MaxKillSteps; steps++)
             for (int i = 0; i < ranked.Count && ranked[i].WinChance >= 1 - 1e-9; i++)
                 if (KillsWithin(s, ranked[i].Move, steps, ref budget)) return i;
@@ -133,11 +143,15 @@ public static partial class Recommender
     /// <summary>True when <paramref name="move"/> and at most steps - 1 more of the player's moves surely kill the dealer.</summary>
     private static bool KillsWithin(GameState s, Move move, int steps, ref int budget)
     {
+        // Stop searching once the budget is spent.
         if (--budget < 0) return false;
         foreach (var (p, n) in Rules.Apply(s, move))
         {
+            // Outcomes where the dealer is already dead are fine.
             if (p <= 0 || n.DealerHp <= 0) continue;
+            // Out of steps, or the turn/load/player ended: not a sure kill.
             if (steps <= 1 || n.PlayerHp <= 0 || n.Turn != Side.Player || n.Remaining == 0) return false;
+            // Every outcome needs some follow-up move that still kills.
             bool found = false;
             foreach (var next in Solver.LegalMoves(n))
                 if (KillsWithin(n, next, steps - 1, ref budget)) { found = true; break; }
@@ -152,12 +166,15 @@ public static partial class Recommender
     /// <summary>Moves the best move matching <paramref name="wanted"/> to the front if it is within <see cref="NearTie"/> of <paramref name="best"/>.</summary>
     private static bool PromoteNearTie(List<MoveValue> ranked, double best, Func<Move, bool> wanted)
     {
+        // Find the first move that matches.
         int i = ranked.FindIndex(m => wanted(m.Move));
+        // Not found, already first, or too far behind: leave it.
         if (i <= 0 || ranked[i].WinChance < best - NearTie) return false;
         MoveTo(ranked, i, 0);
         return true;
     }
 
+    // Moves one entry from one position to another.
     private static void MoveTo(List<MoveValue> ranked, int from, int to)
     {
         var m = ranked[from];
@@ -171,8 +188,10 @@ public static partial class Recommender
     /// </summary>
     public static string Describe(Move move, Side turn = Side.Player)
     {
+        // Looks read "then decide", since the next move depends on what's seen.
         if (turn == Side.Player && move.Kind == MoveKind.UseItem && move.Item is Item.MagnifyingGlass or Item.BurnerPhone)
             return $"Use {Name(move.Item.Value)}, then decide";
+        // Put spaces into CamelCase names and say who "the opponent" is.
         var text = CamelGap().Replace(move.ToString(), " ");
         return text.Replace("the opponent", turn == Side.Player ? "the dealer" : "you");
     }
@@ -184,14 +203,18 @@ public static partial class Recommender
     /// </summary>
     public static string FollowUp(GameState s, Move move)
     {
+        // Only for the player's adrenaline steals.
         if (s.Turn != Side.Player || move is not { Kind: MoveKind.UseItem, Item: Item.Adrenaline, Stolen: not null }) return "";
         var outcomes = Rules.Apply(s, move);
+        // More than one outcome: the next move depends on what happens.
         if (outcomes.Count != 1) return ", then decide";
         var next = outcomes[0].S;
         if (next.Turn != Side.Player || next.Remaining == 0 || next.PlayerHp <= 0 || next.DealerHp <= 0) return "";
+        // Quick search for the best move after the steal.
         var ranked = Rank(next, new Solver().Analyze(next, 200));
         if (ranked.Count == 0) return "";
         string then = Describe(ranked[0].Move);
+        // Lowercase the first letter so it reads as one sentence.
         return ", then " + char.ToLowerInvariant(then[0]) + then[1..];
     }
 
@@ -217,6 +240,7 @@ public static partial class Recommender
         return unknownLive > 0 && unknownBlank > 0 && s.Known.Skip(1).Any(k => k == ShellKnowledge.Unknown);
     }
 
+    // Matches the point between a lowercase and an uppercase letter.
     [GeneratedRegex("(?<=[a-z])(?=[A-Z])")]
     private static partial Regex CamelGap();
 }

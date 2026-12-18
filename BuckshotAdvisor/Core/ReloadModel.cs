@@ -25,12 +25,15 @@ namespace BuckshotAdvisor.Core;
 /// </summary>
 public static class ReloadModel
 {
+    // Highest health the fresh-load tables cover.
     public const int MaxHp = 15;
 
     /// <summary>Item slots on each side of the table (the game's ItemManager checks for 8).</summary>
     public const int Slots = 8;
+    // Smallest and largest load the game deals.
     private const int MinShells = 2, MaxShells = 8;
 
+    // Win chances for a fresh load, indexed [player HP, dealer HP].
     private static readonly double[,] FreshLoad = Solve(countReadingDealer: false);
     /// <summary>The same for double or nothing, whose dealer shoots by the counts (see <see cref="DealerPolicy"/>).</summary>
     private static readonly double[,] FreshLoadDoubleOrNothing = Solve(countReadingDealer: true);
@@ -38,6 +41,7 @@ public static class ReloadModel
     /// <summary>Chance the player wins from a fresh load with these health totals, player first, no items.</summary>
     public static double FreshLoadWinChance(int playerHp, int dealerHp, bool doubleOrNothing = false)
     {
+        // Dead sides: certain loss or win.
         if (playerHp <= 0) return 0;
         if (dealerHp <= 0) return 1;
         var table = doubleOrNothing ? FreshLoadDoubleOrNothing : FreshLoad;
@@ -52,7 +56,9 @@ public static class ReloadModel
     /// </summary>
     public static double ItemHealth(int[] items, int hp, int maxHp, bool canHeal = true)
     {
+        // How much health the side could still heal.
         int room = Math.Max(0, maxHp - hp);
+        // Cigarettes beyond that room are only worth a little.
         double cigs = !canHeal ? 0 : Math.Min(items[(int)Item.Cigarettes], room) + 0.2 * Math.Max(0, items[(int)Item.Cigarettes] - room);
         return cigs
                + (canHeal ? Stacked(items[(int)Item.ExpiredMedicine], 0.4) : 0)
@@ -82,9 +88,11 @@ public static class ReloadModel
     /// </summary>
     public static double RestockHealth(int[] items, int hp, int maxHp, int perBox, bool canHeal = true)
     {
+        // No space on the tray: the box gives nothing.
         int fits = Fits(items, perBox);
         if (fits == 0) return 0;
         int room = Math.Max(0, maxHp - hp);
+        // The next cigarette is worth a full point only if there's room to heal it.
         double cig = !canHeal ? 0 : items[(int)Item.Cigarettes] < room ? 1 : 0.2;
         double gain = cig
                       + (canHeal ? Next(items[(int)Item.ExpiredMedicine], 0.4) : 0)
@@ -92,6 +100,7 @@ public static class ReloadModel
                       + Next(items[(int)Item.Beer], 0.2)
                       + Next(items[(int)Item.Inverter], 0.2)
                       + Next(items[(int)Item.Adrenaline], 0.25);
+        // Average over the item kinds, since each item is random.
         return fits * gain / GameState.ItemKinds;
     }
 
@@ -103,6 +112,7 @@ public static class ReloadModel
     public static int Fits(int[] items, int perBox)
     {
         if (perBox <= 0) return 0;
+        // Count the items already held.
         int held = 0;
         foreach (var n in items) held += n;
         return Math.Clamp(Slots - held, 0, perBox);
@@ -117,9 +127,13 @@ public static class ReloadModel
     /// </summary>
     private static double Lasting(GameState s, Side side)
     {
+        // hp = current health, items = the side's tray.
         int hp = s.HpOf(side);
+        // Normal rounds: health plus items plus the next box.
         var items = s.ItemsOf(side);
+        // Wire already cut: only one hit left and no healing.
         if (!s.SuddenDeath) return hp + ItemHealth(items, hp, s.MaxHp) + RestockHealth(items, hp, s.MaxHp, s.ItemsPerBox);
+        // Final round, wire not cut yet: one hit fewer than the health shows.
         if (s.CannotHeal(side)) return 1 + ItemHealth(items, hp, s.MaxHp, canHeal: false) + RestockHealth(items, hp, s.MaxHp, s.ItemsPerBox, canHeal: false);
         return hp - 1 + ItemHealth(items, hp, s.MaxHp) + RestockHealth(items, hp, s.MaxHp, s.ItemsPerBox);
     }
@@ -129,6 +143,7 @@ public static class ReloadModel
     {
         if (s.PlayerHp <= 0) return 0;
         if (s.DealerHp <= 0) return 1;
+        // Effective health of each side, after the other side's saws.
         double p = AfterSaws(Lasting(s, Side.Player), s.DealerItems, s.ItemsPerBox);
         double d = AfterSaws(Lasting(s, Side.Dealer), s.PlayerItems, s.ItemsPerBox);
         // Items help but can't take a side below one point or make a win certain.
@@ -147,8 +162,10 @@ public static class ReloadModel
     /// <summary>Bilinear interpolation of a fresh-load table at fractional health.</summary>
     private static double Interpolate(double[,] fresh, double p, double d)
     {
+        // The four whole-number table cells around (p, d)...
         int p0 = (int)Math.Floor(p), d0 = (int)Math.Floor(d);
         int p1 = Math.Min(p0 + 1, MaxHp), d1 = Math.Min(d0 + 1, MaxHp);
+        // ...and how far between them we are.
         double fp = p - p0, fd = d - d0;
         double v00 = At(p0, d0), v01 = At(p0, d1), v10 = At(p1, d0), v11 = At(p1, d1);
         return (1 - fp) * ((1 - fd) * v00 + fd * v01) + fp * ((1 - fd) * v10 + fd * v11);
@@ -163,17 +180,21 @@ public static class ReloadModel
 
     private static double[,] Solve(bool countReadingDealer)
     {
+        // fresh[player HP, dealer HP] = win chance for the player.
         var fresh = new double[MaxHp + 1, MaxHp + 1];
         // A load always fires at least one live shell, so it always lowers the total health:
         // solving in order of total health means every end-of-load value is already known.
         for (int total = 2; total <= 2 * MaxHp; total++)
         for (int ph = Math.Max(1, total - MaxHp); ph <= Math.Min(MaxHp, total - 1); ph++)
         {
+            // Dealer health that goes with this player health.
             int dh = total - ph;
             var memo = new Dictionary<(int, int, int, int, bool), double>();
             double sum = 0;
+            // Average over every load size the game can deal.
             for (int n = MinShells; n <= MaxShells; n++)
             {
+                // Lives in a load of n shells.
                 int lives = Math.Max(1, n / 2);
                 sum += Load(lives, n - lives, ph, dh, true, countReadingDealer, fresh, memo);
             }
@@ -185,20 +206,26 @@ public static class ReloadModel
     private static double Load(int live, int blank, int ph, int dh, bool playerTurn, bool countReading,
                                double[,] fresh, Dictionary<(int, int, int, int, bool), double> memo)
     {
+        // Someone is dead.
         if (ph <= 0) return 0;
         if (dh <= 0) return 1;
+        // Gun empty: the next load starts fresh (already solved).
         if (live + blank == 0) return fresh[ph, dh];
         var key = (live, blank, ph, dh, playerTurn);
         if (memo.TryGetValue(key, out var v)) return v;
 
+        // Chance the next shell is live.
         double p = (double)live / (live + blank);
+        // Value of shooting at the player (atPlayer) or the dealer.
         double Shot(bool atPlayer)
         {
             double r = 0;
+            // Live: the target loses a point and the turn passes.
             if (live > 0)
                 r += p * Load(live - 1, blank, atPlayer ? ph - 1 : ph, atPlayer ? dh : dh - 1, !playerTurn, countReading, fresh, memo);
             if (blank > 0)
             {
+                // Blank: the shooter keeps the turn only if they shot themselves.
                 bool shooterIsTarget = atPlayer == playerTurn;
                 r += (1 - p) * Load(live, blank - 1, ph, dh, shooterIsTarget ? playerTurn : !playerTurn, countReading, fresh, memo);
             }
@@ -206,10 +233,14 @@ public static class ReloadModel
         }
 
         double value;
+        // The player picks the better shot.
         if (playerTurn)
             value = Math.Max(Shot(atPlayer: false), Shot(atPlayer: true));
+        // The dealer shoots the player on a sure live (or when lives outnumber blanks in double or nothing)...
         else if (p == 1 || (countReading && live > blank)) value = Shot(atPlayer: true);
+        // ...itself on a sure blank (or fewer lives)...
         else if (p == 0 || (countReading && live < blank)) value = Shot(atPlayer: false);
+        // ...and otherwise flips a coin.
         else value = 0.5 * Shot(atPlayer: true) + 0.5 * Shot(atPlayer: false);
         memo[key] = value;
         return value;

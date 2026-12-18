@@ -12,8 +12,10 @@ public enum MoveKind { ShootSelf, ShootOpponent, UseItem }
 /// </summary>
 public readonly record struct Move(MoveKind Kind, Item? Item = null, Item? Stolen = null, bool WithSaw = false, bool WithCuffs = false, bool WithSmoke = false)
 {
+    // Readable text for the move, e.g. "Use Handcuffs, then shoot the opponent".
     public override string ToString()
     {
+        // Items that ride along with the shot come first in the text.
         string extras = (WithSmoke ? "Use Cigarettes, then " : "") + (WithCuffs ? "use Handcuffs, then " : "") + (WithSaw ? "use Handsaw, then " : "");
         string main = Kind switch
         {
@@ -22,11 +24,13 @@ public readonly record struct Move(MoveKind Kind, Item? Item = null, Item? Stole
             _ when Item == Core.Item.Adrenaline => $"Adrenaline: steal {Stolen}",
             _ => $"Use {Item}",
         };
+        // Capitalise the first letter.
         string text = extras + main;
         return char.ToUpper(text[0]) + text[1..];
     }
 }
 
+// A move paired with the player's chance to win if it's played.
 public readonly record struct MoveValue(Move Move, double WinChance);
 
 /// <summary>How the solver expects the dealer to play.</summary>
@@ -58,21 +62,29 @@ public enum DealerModel
 /// </summary>
 public sealed class Solver
 {
+    // One stored search result: its value, how deep it looked, and whether it was exact.
     private readonly record struct Entry(double Value, int Depth, bool Exact);
 
     /// <summary>Cap on stored positions, so a long search can't eat all the memory (about 40 bytes each).</summary>
     private const int MaxEntries = 4_000_000;
 
+    // Transposition table: state key -> stored result.
     private readonly Dictionary<UInt128, Entry> _table = new();
+    // Time spent on the current Analyze call.
     private System.Diagnostics.Stopwatch _clock = new();
+    // How long Analyze may run, in milliseconds.
     private long _budgetMs;
+    // Set when some line of play reached the depth limit (so the result isn't exact).
     private bool _hitHorizon;
+    // When true the time budget is ignored (the search must finish this depth).
     private bool _mustFinish;
+    // Set from another thread by Stop().
     private volatile bool _stopped;
 
     /// <summary>Defaults to the game's own dealer AI; <see cref="DealerModel.Perfect"/> is the worst case.</summary>
     public DealerModel Dealer { get; init; } = DealerModel.Realistic;
 
+    // Positions searched so far (for stats and the clock check).
     public int NodesEvaluated { get; private set; }
     /// <summary>How many shots ahead the returned answer looked.</summary>
     public int DepthReached { get; private set; }
@@ -93,6 +105,7 @@ public sealed class Solver
     /// </summary>
     public List<MoveValue> Analyze(GameState state, int timeBudgetMs = 1500, int depth = 0)
     {
+        // Fix up Known and final-round health before searching.
         state.Normalize();
         // Nothing to decide with an empty gun (the reload comes next) or once someone is dead.
         if (state.Remaining == 0 || state.PlayerHp <= 0 || state.DealerHp <= 0)
@@ -101,6 +114,7 @@ public sealed class Solver
             Exact = true;
             return [];
         }
+        // Start fresh: new clock, empty table, nothing found yet.
         _clock = System.Diagnostics.Stopwatch.StartNew();
         _budgetMs = timeBudgetMs;
         _table.Clear();
@@ -109,6 +123,7 @@ public sealed class Solver
         DepthReached = 0;
         Exact = false;
 
+        // Never look deeper than the number of shells left.
         int deepest = depth > 0 ? Math.Min(depth, state.Remaining) : state.Remaining;
         for (int d = 1; d <= Math.Max(1, deepest); d++)
         {
@@ -122,47 +137,59 @@ public sealed class Solver
                 // skipping the advised item would cost. Inside the tree the shortcut keeps search fast.
                 foreach (var m in LegalMoves(state, forceObvious: false))
                     result.Add(new MoveValue(m, ExpectedValue(state, m, d)));
+                // The player wants the highest win chance, the dealer the lowest.
                 bool maximise = state.Turn == Side.Player;
                 result.Sort((a, b) => maximise ? b.WinChance.CompareTo(a.WinChance) : a.WinChance.CompareTo(b.WinChance));
                 best = maximise ? PreferPressOnNearTies(state, result) : result;
+                // Free cigarette goes to the top of the list.
                 if (SmokingIsFree(state)) SmokeFirst(best);
                 DepthReached = d;
                 Exact = !_hitHorizon;
             }
+            // Ran out of time mid-depth: keep the last finished answer.
             catch (OperationCanceledException)
             {
                 break;
             }
+            // Stop when exact, stopped, or out of time.
             if (Exact || _stopped || (depth == 0 && _clock.ElapsedMilliseconds > _budgetMs)) break;
         }
         return best ?? [];
     }
 
+    // Win chance for the player from position s, looking shotsLeft shots ahead.
     private double Value(GameState s, int shotsLeft)
     {
+        // Someone is dead: certain loss or certain win.
         if (s.PlayerHp <= 0) return 0;
         if (s.DealerHp <= 0) return 1;
+        // Gun is empty or the depth limit was reached: estimate instead of searching.
         if (s.Remaining == 0) return Heuristic(s);
         if (shotsLeft == 0) { _hitHorizon = true; return Heuristic(s); }
 
+        // Reuse a stored result if it looked at least as deep (or was exact).
         UInt128 key = s.Key();
         if (_table.TryGetValue(key, out var e) && (e.Exact || e.Depth >= shotsLeft))
         {
             if (!e.Exact) _hitHorizon = true;
             return e.Value;
         }
+        // Every 1024 positions, check whether to stop.
         if ((++NodesEvaluated & 1023) == 0 && (_stopped || (!_mustFinish && _clock.ElapsedMilliseconds > _budgetMs)))
             throw new OperationCanceledException();
 
+        // Track horizon hits for this position on its own, then merge back.
         bool outerHit = _hitHorizon;
         _hitHorizon = false;
         double value;
+        // Realistic dealer: average over the moves the dealer AI would pick.
         if (s.Turn == Side.Dealer && Dealer == DealerModel.Realistic)
         {
             value = 0;
             foreach (var (p, m) in DealerPolicy.Choose(s))
                 value += p * ExpectedValue(s, m, shotsLeft);
         }
+        // Player (or perfect dealer): pick the best move for whoever is moving.
         else
         {
             bool maximise = s.Turn == Side.Player;
@@ -175,9 +202,11 @@ public sealed class Solver
                 if (maximise ? value >= 1 : value <= 0) break;
             }
         }
+        // This result is exact only if nothing below it hit the horizon.
         bool exact = !_hitHorizon;
         _hitHorizon |= outerHit;
 
+        // Memory cap reached: start the table over.
         if (_table.Count >= MaxEntries) _table.Clear();
         _table[key] = new Entry(value, shotsLeft, exact);
         return value;
@@ -198,13 +227,17 @@ public sealed class Solver
     /// </summary>
     public static List<MoveValue> PreferPressOnNearTies(GameState s, List<MoveValue> ranked)
     {
+        // Nothing to reorder with fewer than two moves, or on the dealer's turn.
         if (ranked.Count < 2 || s.Turn != Side.Player) return ranked;
         double top = ranked[0].WinChance;
         int n = 0;
+        // Count the moves that tie with the best one.
         while (n < ranked.Count && ranked[n].WinChance >= top - TieMargin) n++;
         if (n < 2) return ranked;
 
+        // Pressing only makes sense if the shell is probably live.
         bool likelyLive = s.ChanceCurrentLive() >= 0.5;
+        // Higher score = presses harder (cuffs count most, then the saw).
         int Press(Move m) => m.Kind == MoveKind.ShootOpponent && likelyLive
             ? 1 + (m.WithCuffs ? 2 : 0) + (m.WithSaw ? 1 : 0)
             : 0;
@@ -235,6 +268,7 @@ public sealed class Solver
     public double ValueOf(GameState s, int shotsLeft)
     {
         s.Normalize();
+        // Save the search flags so valuing doesn't disturb a running search.
         bool saveFinish = _mustFinish, saveHit = _hitHorizon;
         _mustFinish = true;
         try { return Value(s, shotsLeft); }
@@ -243,8 +277,10 @@ public sealed class Solver
 
     private double ExpectedValue(GameState s, Move m, int shotsLeft)
     {
+        // Items don't use up a shot; shots move one step closer to the horizon.
         int next = m.Kind == MoveKind.UseItem ? shotsLeft : shotsLeft - 1;
         double total = 0;
+        // Average the value of every outcome, weighted by its chance.
         foreach (var (p, n) in Rules.Apply(s, m))
             if (p > 0) total += p * Value(n, next);
         return total;
@@ -258,6 +294,7 @@ public sealed class Solver
     /// </summary>
     private static bool SmokingIsFree(GameState s)
     {
+        // The mover's tray and the other side's tray.
         var mine = s.ItemsOf(s.Turn);
         var theirs = s.ItemsOf(Rules.Other(s.Turn));
         return mine[(int)Item.Cigarettes] > 0 && s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn)
@@ -268,6 +305,7 @@ public sealed class Solver
     /// <summary>Puts "use Cigarettes" first when smoking is free; the numbers can only tie it, never beat it.</summary>
     private static void SmokeFirst(List<MoveValue> ranked)
     {
+        // Find the cigarette move; nothing to do if it's missing or already first.
         int i = ranked.FindIndex(m => m.Move.Kind == MoveKind.UseItem && m.Move.Item == Item.Cigarettes);
         if (i <= 0) return;
         var smoke = ranked[i];
@@ -282,6 +320,7 @@ public sealed class Solver
     /// </summary>
     public static IEnumerable<Move> LegalMoves(GameState s, bool forceObvious = true)
     {
+        // The mover's tray and the other side's tray.
         var mine = s.ItemsOf(s.Turn);
         var theirs = s.ItemsOf(Rules.Other(s.Turn));
 
@@ -293,12 +332,14 @@ public sealed class Solver
             yield break;
         }
 
+        // Whether a saw or cuffs could ride along with a shot right now.
         bool canSaw = mine[(int)Item.Handsaw] > 0 && !s.SawActive;
         bool canCuff = mine[(int)Item.Handcuffs] > 0 && !s.IsCuffed(Rules.Other(s.Turn)) && !s.CuffsOn;
         // MoveFilter drops shots and item uses that some kept move always matches or beats.
         // A cigarette that can't heal (full HP, or the wire is cut) is still worth smoking with the shot
         // when the other side could steal it with adrenaline.
         bool canSmokeSpare = mine[(int)Item.Cigarettes] > 0 && theirs[(int)Item.Adrenaline] > 0 && !Rules.IsUseful(s, Item.Cigarettes);
+        // Try every combination of riding items: with/without the spare smoke and the cuffs.
         foreach (bool smoke in canSmokeSpare ? new[] { false, true } : [false])
         foreach (bool cuff in canCuff ? new[] { false, true } : [false])
         {
@@ -312,8 +353,11 @@ public sealed class Solver
                 new Move(MoveKind.ShootSelf, WithSaw: true, WithCuffs: cuff, WithSmoke: smoke),
             })
             {
+                // No saw to use: skip the sawed versions.
                 if (shot.WithSaw && !canSaw) continue;
+                // Sawing yourself only makes sense to keep the saw from being stolen.
                 if (shot is { Kind: MoveKind.ShootSelf, WithSaw: true } && theirs[(int)Item.Adrenaline] == 0) continue;
+                // Skip shots that another shot always matches or beats.
                 if (!MoveFilter.IsDominated(s, shot)) yield return shot;
             }
         }
@@ -323,14 +367,18 @@ public sealed class Solver
         // Spare cigarettes (no healing possible) ride along with a shot instead (WithSmoke): smoking
         // them changes nothing until the turn passes, so that gives the same answers with fewer orderings.
         bool theyCanSteal = theirs[(int)Item.Adrenaline] > 0;
+        // Go through every item the mover holds.
         for (int i = 0; i < GameState.ItemKinds; i++)
         {
             var item = (Item)i;
+            // Adrenaline is handled below; saw and cuffs ride along with shots.
             if (item is Item.Adrenaline or Item.Handsaw or Item.Handcuffs) continue;
+            // Rules.IsUseful = the item actually does something now. The second part covers using it up so it can't be stolen.
             if (mine[i] > 0 && (Rules.IsUseful(s, item) || (theyCanSteal && item is Item.MagnifyingGlass or Item.Beer && Rules.CanUse(s, item)))
                 && !MoveFilter.IsDominated(s, new Move(MoveKind.UseItem, item)))
                 yield return new Move(MoveKind.UseItem, item);
         }
+        // With adrenaline, offer stealing each item the other side holds.
         if (mine[(int)Item.Adrenaline] > 0)
         {
             // Every steal at least takes the item off the other side, so any steal the game allows is
@@ -338,7 +386,9 @@ public sealed class Solver
             for (int i = 0; i < GameState.ItemKinds; i++)
             {
                 var item = (Item)i;
+                // Can't steal adrenaline, and can't steal what they don't have.
                 if (item == Item.Adrenaline || theirs[i] == 0) continue;
+                // Rules.CanUse = the game allows using it right now, even to no effect.
                 if (Rules.CanUse(s, item))
                     yield return new Move(MoveKind.UseItem, Item.Adrenaline, item);
             }
