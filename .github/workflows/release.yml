@@ -3,6 +3,7 @@
 # GitHub Release. Only that release step may write to the repository.
 name: Build release
 
+# Run on pushes to main, version tags, pull requests, and by hand.
 on:
   push:
     branches: [main]
@@ -10,22 +11,28 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Read-only by default; only the release job gets write access.
 permissions:
   contents: read
 
 jobs:
+  # Builds and tests on Windows (the overlay is a Windows app).
   build:
     runs-on: windows-latest
     steps:
+      # Get the code.
       - uses: actions/checkout@v5
 
+      # The .NET 10 SDK.
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"
 
+      # All the unit tests first; a failure stops the build.
       - name: Test
         run: dotnet test BuckshotAdvisor/Tests/BuckshotAdvisor.Tests.csproj -c Release
 
+      # Only if the runner doesn't have it already.
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -46,6 +53,7 @@ jobs:
           }
           if (-not (Test-Path artifacts/BuckshotAdvisorSetup.exe)) { throw "the installer wasn't built" }
 
+      # Keep both downloads with the run, for the release job (and for testing a branch build).
       - uses: actions/upload-artifact@v6
         with:
           name: BuckshotAdvisor-downloads
@@ -53,6 +61,7 @@ jobs:
             artifacts/BuckshotAdvisorSetup.exe
             artifacts/BuckshotAdvisor-portable.zip
 
+  # Tags only: attach the downloads to a GitHub Release.
   release:
     needs: build
     if: github.ref_type == 'tag'

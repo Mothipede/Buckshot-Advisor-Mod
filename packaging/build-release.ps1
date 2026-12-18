@@ -7,13 +7,17 @@
 # Without -Version it builds the version in BuckshotAdvisor/Directory.Build.props, marked "-dev" for
 # the installer. The app itself always gets the plain number, so the panel's version tag shows.
 param([string]$Version = "")
+# Stop at the first error.
 $ErrorActionPreference = "Stop"
 
+# The repository root (this script lives in packaging/).
 $root = Split-Path $PSScriptRoot -Parent
+# No version given: take it from Directory.Build.props, marked -dev.
 if (-not $Version) {
     $props = [xml](Get-Content (Join-Path $root "BuckshotAdvisor/Directory.Build.props") -Raw)
     $Version = "$($props.Project.PropertyGroup.Version)".Trim() + "-dev"
 }
+# Start from an empty artifacts/ folder; every exe goes into artifacts/app.
 $out = Join-Path $root "artifacts"
 $app = Join-Path $out "app"
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
@@ -34,8 +38,10 @@ if ($LASTEXITCODE) { throw "publishing the advisor failed" }
 # The GPL travels with the app, so both downloads carry it.
 Copy-Item (Join-Path $root "LICENSE") (Join-Path $app "LICENSE.txt")
 
+# The portable zip: everything in app/.
 Compress-Archive -Path (Join-Path $app "*") -DestinationPath (Join-Path $out "BuckshotAdvisor-portable.zip")
 
+# Find Inno Setup's compiler: on the PATH, or in its usual install folders.
 $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
 if (-not (Test-Path $iscc)) { $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" }
