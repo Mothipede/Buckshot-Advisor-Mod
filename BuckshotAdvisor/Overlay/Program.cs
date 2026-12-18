@@ -176,7 +176,7 @@ internal static class Program
 
     private static GameState Table(int live, int blank, bool lastRound, ShellKnowledge known, params Item[] holding)
     {
-        var state = new GameState { Live = live, Blank = blank, PlayerHp = lastRound ? 2 : 3, DealerHp = lastRound ? 2 : 3, MaxHp = 4, SuddenDeath = lastRound };
+        var state = new GameState { Live = live, Blank = blank, PlayerHp = lastRound ? 1 : 3, DealerHp = 3, MaxHp = 4, SuddenDeath = lastRound };
         foreach (var item in holding) state.PlayerItems[(int)item]++;
         state.Normalize();
         state.Known[0] = known;

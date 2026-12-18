@@ -182,6 +182,7 @@ internal static class OverlayPainter
 
         if (!countShown) rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim)); // once is enough: the dealer's turn has it above
         rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner)); // above the moves that aren't advice
+        if (c.Notes.Count > 0 && c.Alternatives.Count > 0) rows.Add(Spacer(6 * scale)); // as much room under them as over them
         if (c.Alternatives.Count > 0)
         {
             rows.Add(Divider(t, scale));
@@ -594,17 +595,52 @@ internal static class OverlayPainter
     {
         if (notes.Count == 0) yield break;
         yield return Spacer(6 * scale);
-        foreach (string note in notes)
-            yield return AdviceText.IsSteamTag(note)
-                ? TaggedRow(note, fonts.Tiny, t.Dim, scale)
-                : PromptParagraph(AdviceText.ForDisplay(note), fonts.Tiny, t.Dim, inner - 12 * scale); // wrapped by hand, with room to spare: small text can draw wider than it measures
+        for (int i = 0; i < notes.Count; i++)
+        {
+            // The last sentence before the tag carries the arrow's line down from its dash.
+            bool last = i + 1 < notes.Count && AdviceText.IsSteamTag(notes[i + 1]);
+            yield return AdviceText.IsSteamTag(notes[i])
+                ? TaggedRow(notes[i], fonts.Tiny, t.Dim, scale)
+                : HintRow(AdviceText.ForDisplay(notes[i]), fonts.Tiny, t.Dim, scale, inner, last);
+        }
+    }
+
+    /// <summary>
+    /// Where a note's marks go: one space in from the edge (the width of "x x" beyond "xx"), and
+    /// where its text starts, past the dash or the arrow.
+    /// </summary>
+    private static (float Indent, float Text) NoteColumns(Font font, float scale)
+    {
+        float indent = MeasureWidth("x x", font) - MeasureWidth("xx", font);
+        return (indent, indent + 8 * scale + 1 * scale);
+    }
+
+    /// <summary>
+    /// One achievement sentence: a dash, then the text, wrapped in its own column so the dash stands
+    /// alone at the left. On the last one, the arrow's line comes down from the dash past its
+    /// wrapped lines to the tag under it.
+    /// </summary>
+    private static Row HintRow(string text, Font font, Color color, float scale, float inner, bool last)
+    {
+        var (indent, left) = NoteColumns(font, scale);
+        var lines = WrapLines(text, font, inner - left - 12 * scale); // room to spare: small text can draw wider than it measures
+        float line = font.GetHeight(96f);
+        return new(line * lines.Count, (g, r) =>
+        {
+            using var brush = new SolidBrush(color);
+            int w = Math.Max(1, (int)MathF.Round(scale)); // the arrow's line width (see TaggedRow)
+            int x = (int)MathF.Round(r.X + indent), mid = (int)MathF.Round(r.Y + (line - w) / 2);
+            g.FillRectangle(brush, x, mid, (int)MathF.Round(5 * scale), w); // the dash
+            if (last) g.FillRectangle(brush, x, mid, w, (int)MathF.Round(r.Y + r.Height) - mid); // down to the arrow
+            for (int i = 0; i < lines.Count; i++)
+                g.DrawString(lines[i], font, brush, new RectangleF(r.X + left, r.Y + i * line, r.Width - left, line), OneLine);
+        });
     }
 
     private static Row TaggedRow(string text, Font font, Color color, float scale)
     {
         float h = font.GetHeight(96f);
-        // One space in from the edge: the width of "x x" beyond "xx".
-        float indent = MeasureWidth("x x", font) - MeasureWidth("xx", font);
+        var (indent, _) = NoteColumns(font, scale);
         return new(h, (g, r) =>
         {
             using var brush = new SolidBrush(color);
