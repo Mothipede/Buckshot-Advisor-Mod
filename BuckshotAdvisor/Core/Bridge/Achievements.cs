@@ -111,8 +111,13 @@ public static class Achievements
         Hint? bronze = state.SuddenDeath && !state.DoubleOrNothing
             ? HintFor(has(BronzeGates), $"Die this round for {Names(BronzeGates)}") : null;
 
-        // Coin Flip: a blank at yourself at even odds, without having peeked this turn.
-        Hint? coin = state.Live == state.Blank && state.Live > 0 && !knownLive
+        // Coin Flip: a blank at yourself at even odds, without having peeked this turn. The game counts
+        // the shells as they really are. After an inverter on an unknown shell, Live and Blank still
+        // count it as it was: the real counts are even only if it was live (now blank), one more live
+        // than blank here, and then the blank is in the chamber.
+        bool invertedUnknown = state.CurrentInverted && state.Remaining > 0 && state.Known[0] == ShellKnowledge.Unknown;
+        bool even = invertedUnknown ? state.Live == state.Blank + 2 : state.Live == state.Blank && state.Live > 0;
+        Hint? coin = even && !knownLive
                 && !used.Contains(Item.MagnifyingGlass) && !used.Contains(Item.BurnerPhone)
             ? HintFor(has(CoinFlip), knownBlank ? $"Shoot yourself now for {Names(CoinFlip)}" : $"Shoot yourself and get a blank for {Names(CoinFlip)}")
             : null;

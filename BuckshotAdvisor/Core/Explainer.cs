@@ -36,12 +36,14 @@ public static class Explainer
 
         // Merge outcomes by what they look like, keeping first-seen order.
         var groups = new List<(string? Label, string Effect, double P, double Weighted)>();
-        foreach (var (p, child) in Rules.Apply(s, move))
+        var outcomes = Rules.Apply(s, move);
+        for (int b = 0; b < outcomes.Count; b++)
         {
+            var (p, child) = outcomes[b];
             // Skip outcomes that can't happen.
             if (p <= 0) continue;
             // How this outcome reads, and what it's worth to the player.
-            var (label, effect) = Outcome(s, move, child);
+            var (label, effect) = Outcome(s, move, child, b);
             double win = valueOf(child);
             // Add it to a matching group, or start a new one.
             int i = groups.FindIndex(g => g.Label == label && g.Effect == effect);
@@ -129,7 +131,8 @@ public static class Explainer
 
     // ----- wording -----
 
-    private static (string? Label, string Effect) Outcome(GameState s, Move m, GameState n)
+    /// <summary>How outcome number <paramref name="branch"/> of <see cref="Rules.Apply"/> reads.</summary>
+    private static (string? Label, string Effect) Outcome(GameState s, Move m, GameState n, int branch)
     {
         // me = whoever is moving.
         var me = s.Turn;
@@ -154,13 +157,13 @@ public static class Explainer
         // Adrenaline: describe the stolen item's effect.
         if (m.Item == Item.Adrenaline)
         {
-            var (label, effect) = ItemOutcome(m.Stolen!.Value, s, n);
+            var (label, effect) = ItemOutcome(m.Stolen!.Value, s, n, branch);
             return (label, $"steal {Name(m.Stolen.Value)}: {effect}");
         }
-        return ItemOutcome(m.Item!.Value, s, n);
+        return ItemOutcome(m.Item!.Value, s, n, branch);
     }
 
-    private static (string? Label, string Effect) ItemOutcome(Item item, GameState s, GameState n)
+    private static (string? Label, string Effect) ItemOutcome(Item item, GameState s, GameState n, int branch)
     {
         // "you see" or "dealer sees", depending on who moved.
         var me = s.Turn;
@@ -174,14 +177,19 @@ public static class Explainer
                 bool ejectedLive = FiredLive(s, n);
                 return (ejectedLive ? "Live" : "Blank", $"ejects a {(ejectedLive ? "live" : "blank")} shell");
             case Item.Cigarettes:
-                return (null, $"{Who(me)} {(me == Side.Player ? "gain" : "gains")} 1 HP");
+                return (null, HealText(me, s, n, "gain"));
             case Item.ExpiredMedicine:
-                bool healed = n.HpOf(me) > s.HpOf(me);
-                string text = healed
-                    ? $"{Who(me)} {(me == Side.Player ? "heal" : "heals")} 2 HP"
-                    : $"{Who(me)} {(me == Side.Player ? "lose" : "loses")} 1 HP";
+            {
+                // Rules.Apply lists the heal first, then the loss. Say what each really does to the
+                // HP: a heal at full HP or with the wire cut changes nothing (used to keep it from
+                // being stolen, or stolen to keep it from the dealer).
+                bool healBranch = branch == 0;
+                string text = healBranch
+                    ? HealText(me, s, n, "heal")
+                    : $"{Who(me)} {(me == Side.Player ? "lose" : "loses")} {s.HpOf(me) - n.HpOf(me)} HP";
                 if (GameOver(n) is { } end) text += $": {end}";
-                return (healed ? "Healed" : "Hurt", text);
+                return (healBranch ? "Healed" : "Hurt", text);
+            }
             case Item.BurnerPhone:
                 // Find the later shell the phone revealed.
                 for (int i = 1; i < n.Known.Length && i < s.Known.Length; i++)
@@ -200,6 +208,15 @@ public static class Explainer
             default:
                 return (null, $"uses {Name(item)}");
         }
+    }
+
+    /// <summary>"you heal 2 HP" (with <paramref name="verb"/>), or why a heal gained nothing.</summary>
+    private static string HealText(Side me, GameState s, GameState n, string verb)
+    {
+        int gained = n.HpOf(me) - s.HpOf(me);
+        if (gained > 0) return $"{Who(me)} {(me == Side.Player ? verb : verb + "s")} {gained} HP";
+        string why = s.CannotHeal(me) ? "the wire is cut" : "already at full HP";
+        return $"{Who(me)} {(me == Side.Player ? "gain" : "gains")} nothing ({why})";
     }
 
     /// <summary>

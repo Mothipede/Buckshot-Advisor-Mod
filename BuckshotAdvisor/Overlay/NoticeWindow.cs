@@ -43,7 +43,7 @@ internal sealed class NoticeWindow : Form
     private readonly Func<int, bool>? _wheel;   // with zones: scroll by a wheel turn; true when that changed anything
     private readonly bool _movable;              // can be dragged anywhere
     private readonly Func<int, bool> _isDragZone; // with zones: which of them are dragged in place (a scroll thumb), not clicked
-    private readonly Action<int, Point, bool>? _dragZone; // the mouse at this point on that zone; true on the press
+    private readonly Action<int, Point, bool, float>? _dragZone; // the mouse at this point on that zone; true on the press; this window's scale
     private int _zoneDrag = -1;                    // the zone being dragged, while it is
     private Point? _at;                           // its top left once dragged; till then, the middle of the screen
     private Point _dragMouse, _dragFrom;         // where the mouse went down, and where the window was
@@ -54,9 +54,9 @@ internal sealed class NoticeWindow : Form
     /// <param name="wheel">With zones: the wheel turned by this much over the window; true when that changed what it shows.</param>
     /// <param name="movable">It can be dragged anywhere by any part that isn't a button; it opens in the middle of the screen.</param>
     /// <param name="isDragZone">With zones: which of them are dragged in place, like a scroll thumb, instead of clicked.</param>
-    /// <param name="dragZone">Such a zone pressed (true) or dragged on (false) at a point on the window; it is painted again after.</param>
+    /// <param name="dragZone">Such a zone pressed (true) or dragged on (false) at a point on the window; it is painted again after. Gets this window's scale, which can differ from the panel's.</param>
     public NoticeWindow(string title, Painter paint, bool zones = false, Func<int, bool>? isButton = null, Func<int, bool>? wheel = null, bool movable = false,
-        Func<int, bool>? isDragZone = null, Action<int, Point, bool>? dragZone = null)
+        Func<int, bool>? isDragZone = null, Action<int, Point, bool, float>? dragZone = null)
     {
         // Keep the callbacks and settings.
         _movable = movable;
@@ -91,6 +91,10 @@ internal sealed class NoticeWindow : Form
 
     // The display's scale (1 at 96 dpi).
     private float DpiScale => Math.Max(1f, DeviceDpi / 96f);
+
+    /// <summary>The screen area it opens in the middle of, until dragged. Null: the main screen.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Func<Rectangle>? HomeArea { get; init; }
 
     // The panel's old-screen look, on the pop-up too: the text flickers a little and the scan bar
     // runs down the screen, at the panel's idle frame rate. Only the frame is put together each tick:
@@ -193,8 +197,8 @@ internal sealed class NoticeWindow : Form
     {
         if (_at is not { } at)
         {
-            // Not dragged yet: centre it on the main screen.
-            var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
+            // Not dragged yet: centre it on the game's screen (or the main one).
+            var area = HomeArea?.Invoke() ?? (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
             return new Point(area.Left + (area.Width - size.Width) / 2, area.Top + (area.Height - size.Height) / 2);
         }
         // Dragged: keep it on the screens.
@@ -209,7 +213,7 @@ internal sealed class NoticeWindow : Form
         if (e.Button == MouseButtons.Left && _zones && _dragZone != null && ButtonAt(e.Location) is var zone && zone >= 0 && _isDragZone(zone))
         {
             _zoneDrag = zone; // dragged in place, not a window move
-            _dragZone(zone, e.Location, true);
+            _dragZone(zone, e.Location, true, DpiScale);
             Repaint();
             return;
         }
@@ -279,7 +283,7 @@ internal sealed class NoticeWindow : Form
         // Dragging a scroll thumb: move it and repaint.
         if (_zoneDrag >= 0)
         {
-            _dragZone?.Invoke(_zoneDrag, e.Location, false);
+            _dragZone?.Invoke(_zoneDrag, e.Location, false, DpiScale);
             Repaint();
             return;
         }

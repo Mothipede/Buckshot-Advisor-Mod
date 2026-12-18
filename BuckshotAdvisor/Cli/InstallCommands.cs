@@ -9,11 +9,14 @@ namespace BuckshotAdvisor.Cli;
 /// </summary>
 public static class InstallCommands
 {
+    /// <summary>Install's exit code when the game wasn't found (the setup then asks for its folder). Any other failure is 1.</summary>
+    public const int GameNotFound = 2;
+
     public static int Install(string? gamePath, bool autostart = true)
     {
         // Find the game folder; nothing to do without it.
         var installer = Locate(gamePath);
-        if (installer == null) return 1;
+        if (installer == null) return GameNotFound;
 
         // With autostart, copy the app to its fixed folder and point the game at it.
         string? exe = null;

@@ -70,8 +70,9 @@ it works whether or not your PC already has .NET.
 > Next the Buckshot Advisor setup wizard opens: click **Install**, wait a few seconds while it
 > installs, then click **Finish**.
 
-**Update:** run the newer setup with the game closed. It brings everything up to that version and
-says what changed. If the game is open, it changes nothing and asks you to close it.
+**Update:** run the newer setup, ideally with the game closed. It brings everything up to that
+version. If the advisor's overlay is open, the setup closes it first; restart the game afterwards
+to get the new version.
 
 **Uninstall:** Windows Settings > Apps > Installed apps > *Buckshot Advisor* > Uninstall. The mod's
 files and its lines in `override.cfg` are taken out of the game folder (anything else added to that
@@ -80,7 +81,7 @@ with the session log, the remembered game folder, the overlay's corner and the m
 
 **No installer?** Download `BuckshotAdvisor-portable.zip`, unzip it and double-click
 `BuckshotAdvisor.exe`. It installs to `%LocalAppData%\Programs\Buckshot Advisor`; run it again to
-update or uninstall.
+update or uninstall. It doesn't update while the game is open: it says so and asks you to close it.
 
 ### What the install changes
 

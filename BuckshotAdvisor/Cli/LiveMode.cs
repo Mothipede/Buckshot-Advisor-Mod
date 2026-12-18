@@ -43,6 +43,7 @@ public sealed class LiveMode(IAdviceSink sink)
     private readonly Dictionary<string, bool> _achieved = []; // every answer Steam gave, by id
     private readonly HashSet<Item> _usedThisTurn = []; // as the game counts them for its achievements
     private bool _sendsUsedCount;   // the bridge says when the game starts the player's count over (protocol 11)
+    private bool _turnHadUsedCount; // the player's last turn message carried that count (the game may lack it)
     // The last "shells don't add up" reason shown, so it's shown once.
     private string? _lastProblem;
     // Key of the position whose advice is on screen (null when a status is up).
@@ -631,8 +632,9 @@ public sealed class LiveMode(IAdviceSink sink)
     /// (RoundManager.playerCurrentTurnItemArray: what adrenaline steals counts too). It starts over
     /// with each load. From a bridge that sends the game's own count (protocol 11), it starts over
     /// when that count is back to 0, so a turn kept after shooting a cuffed dealer goes by what the
-    /// game does. From an older bridge: with each shot that ends the player's turn, as a guess; a
-    /// blank at themselves keeps it.
+    /// game does. From an older bridge, or when the player's last turn came without the count (the
+    /// game's field is missing): with each shot that ends the player's turn, as a guess; a blank at
+    /// themselves keeps it.
     /// </summary>
     private void TrackItemsThisTurn(BridgeMessage message)
     {
@@ -646,11 +648,12 @@ public sealed class LiveMode(IAdviceSink sink)
                 if (item.Stolen is { } stolen) _usedThisTurn.Add(stolen);
                 break;
             // The game's own count: nothing used yet this turn.
-            case TurnMessage { Side: Side.Player, UsedThisTurn: 0 }:
-                _usedThisTurn.Clear();
+            case TurnMessage { Side: Side.Player } turn:
+                _turnHadUsedCount = turn.UsedThisTurn != null;
+                if (turn.UsedThisTurn == 0) _usedThisTurn.Clear();
                 break;
-            // An older bridge: guess from the shot.
-            case ShotMessage shot when !_sendsUsedCount && !(shot.Shooter == Side.Player && shot.Target == Side.Player && shot.Result == Shell.Blank):
+            // No count to go by: guess from the shot.
+            case ShotMessage shot when !(_sendsUsedCount && _turnHadUsedCount) && !(shot.Shooter == Side.Player && shot.Target == Side.Player && shot.Result == Shell.Blank):
                 _usedThisTurn.Clear();
                 break;
         }
