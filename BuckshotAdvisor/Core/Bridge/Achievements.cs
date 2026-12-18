@@ -1,3 +1,5 @@
+using BuckshotAdvisor.Core.Overlay;
+
 namespace BuckshotAdvisor.Core.Bridge;
 
 /// <summary>
@@ -68,12 +70,12 @@ public static class Achievements
         string.Join(" and ", ids.Select(id => $"\"{SteamNames[id]}\""));
 
     /// <summary>
-    /// The sentence, then ", if you don't have it" when Steam didn't answer, then what kind of
-    /// achievement it is: "(Steam achievement)", or "(Steam achievements)" for two.
+    /// The sentence, with ", if you don't have it" when Steam didn't answer, and under it what kind
+    /// of achievement it is (<see cref="AdviceText.SteamTag"/>, drawn after an arrow).
     /// </summary>
     private static string Sentence(string text, bool unknown, int count = 1) =>
-        text + (unknown ? $", if you don't have {(count == 1 ? "it" : "them")}" : "")
-        + $" (Steam achievement{(count == 1 ? "" : "s")}).";
+        text + (unknown ? $", if you don't have {(count == 1 ? "it" : "them")}" : "") + ".\n"
+        + (count == 1 ? AdviceText.SteamTag : AdviceText.SteamTags);
 
     /// <summary>A note for one achievement: none when the player has it.</summary>
     private static string? One(bool? has, string text) => has switch

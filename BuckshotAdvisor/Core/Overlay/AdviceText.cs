@@ -16,6 +16,15 @@ public static class AdviceText
     /// </summary>
     public const char NoteMark = '\u200B';
 
+    /// <summary>
+    /// The line under an achievement note that says what it is; the overlay draws an arrow before it
+    /// that comes down from the sentence above.
+    /// </summary>
+    public const string SteamTag = "(Steam achievement)", SteamTags = "(Steam achievements)";
+
+    /// <summary>True for a note line that is <see cref="SteamTag"/> or <see cref="SteamTags"/>.</summary>
+    public static bool IsSteamTag(string line) => line is SteamTag or SteamTags;
+
     /// <summary>The status with each line of <paramref name="note"/> under it as a note line.</summary>
     public static string WithNote(string status, string? note) =>
         note == null ? status : status + string.Concat(note.Split('\n').Select(line => "\n" + NoteMark + line));

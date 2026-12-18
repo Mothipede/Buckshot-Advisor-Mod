@@ -224,7 +224,10 @@ internal static class OverlayPainter
         {
             if (notes.Count == 0) return;
             rows.Add(Spacer(6 * scale));
-            foreach (string note in notes) rows.Add(PromptParagraph(AdviceText.ForDisplay(note), fonts.Tiny, t.Dim, inner)); // wrapped by hand: every line shows
+            foreach (string note in notes)
+                rows.Add(AdviceText.IsSteamTag(note)
+                    ? TaggedRow(note, fonts.Tiny, t.Dim, scale)
+                    : PromptParagraph(AdviceText.ForDisplay(note), fonts.Tiny, t.Dim, inner - 12 * scale)); // wrapped by hand, with room to spare: small text can draw wider than it measures
         }
         if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, PanelWidth, t, scale, titleBar: false); // only GOD: no name, version or buttons
 
@@ -569,6 +572,24 @@ internal static class OverlayPainter
         {
             using var brush = new SolidBrush(color);
             g.DrawString(text, font, brush, r, Wrapped);
+        });
+    }
+
+    /// <summary>
+    /// "(Steam achievement)" under an achievement note, after an arrow drawn by hand (the panel's
+    /// font has no arrows) that comes down from the note and turns right, pointing at it.
+    /// </summary>
+    private static Row TaggedRow(string text, Font font, Color color, float scale)
+    {
+        float h = font.GetHeight(96f);
+        return new(h, (g, r) =>
+        {
+            float x = r.X + 2 * scale, mid = r.Y + h / 2, tip = x + 8 * scale, head = 2 * scale;
+            using var pen = new Pen(color, 1 * scale);
+            g.DrawLines(pen, [new PointF(x, r.Y), new PointF(x, mid), new PointF(tip, mid)]);
+            g.DrawLines(pen, [new PointF(tip - head, mid - head), new PointF(tip, mid), new PointF(tip - head, mid + head)]);
+            using var brush = new SolidBrush(color);
+            g.DrawString(text, font, brush, new RectangleF(tip + 3 * scale, r.Y, r.Width - (tip + 3 * scale - r.X), h), OneLine);
         });
     }
 
