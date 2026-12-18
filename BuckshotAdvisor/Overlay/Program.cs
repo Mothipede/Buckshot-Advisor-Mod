@@ -155,7 +155,7 @@ internal static class Program
 
     /// <summary>Steam says they lack these and have every other one.</summary>
     private static Achievements.Answers Lacks(params string[] ids) => id => !ids.Contains(id);
-    private static readonly Achievements.Answers Unknown = _ => null;
+    private static Achievements.Answers Unknown => _ => null; // a property: the demos above are built before any field below them
 
     private static GameState Table(int live, int blank, params Item[] holding) => Table(live, blank, false, ShellKnowledge.Unknown, holding);
     private static GameState Table(int live, int blank, bool lastRound, params Item[] holding) => Table(live, blank, lastRound, ShellKnowledge.Unknown, holding);
