@@ -31,14 +31,23 @@ internal sealed class GameWindowTracker : IDisposable
     private uint _gamePid;
     // The last foreground window already checked, so it isn't checked again and again.
     private IntPtr _lastCheckedForeground;
+    // Start-up: true while the game started us and its window hasn't been in front yet. Timed from
+    // Start, and ends for good at GameWindowPolicy.StartupGrace.
+    private bool _starting;
+    private readonly Stopwatch _sinceStart = new();
 
-    /// <param name="apply">Called with true to show the overlay, false to hide it.</param>
     /// <summary>The game's main window once found (zero until then, or after it closed).</summary>
     public IntPtr GameWindow => _game != IntPtr.Zero && IsWindow(_game) ? _game : IntPtr.Zero;
 
-    public GameWindowTracker(Action<bool> apply)
+    /// <param name="apply">Called with true to show the overlay, false to hide it.</param>
+    /// <param name="startedByGame">
+    /// The game started the advisor (the overlay opened on the splash line): stay shown while the
+    /// game starts up, until its window is first in front (see <see cref="GameWindowPolicy"/>).
+    /// </param>
+    public GameWindowTracker(Action<bool> apply, bool startedByGame = false)
     {
         _apply = apply;
+        _starting = startedByGame;
         // Every hook event and timer tick just re-checks everything.
         _proc = (_, _, _, _, _, _, _) => Update();
         _timer.Tick += (_, _) => Update();
@@ -51,6 +60,7 @@ internal sealed class GameWindowTracker : IDisposable
         Hook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND);
         Hook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED);
         _timer.Start();
+        _sinceStart.Start();
         Update();
     }
 
@@ -74,7 +84,11 @@ internal sealed class GameWindowTracker : IDisposable
         if (game == IntPtr.Zero) return new(false, false, ForegroundKind.None);
         // Minimized, invisible or on another virtual desktop counts as hidden.
         bool hidden = IsIconic(game) || !IsWindowVisible(game) || IsCloaked(game);
-        return new(true, hidden, Classify(fg));
+        ForegroundKind front = Classify(fg);
+        // Start-up ends once the game has been in front, or after the grace time.
+        if (_starting && (front == ForegroundKind.Game || _sinceStart.Elapsed >= GameWindowPolicy.StartupGrace))
+            _starting = false;
+        return new(true, hidden, front, _starting);
     }
 
     private ForegroundKind Classify(IntPtr fg)
