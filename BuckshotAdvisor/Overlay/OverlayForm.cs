@@ -59,8 +59,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
     // ---- animation state ----
     // Animation lengths in ms: the box glide, the text print-in, and the info button's bloom.
     private const int GlideMs = 170, RevealMs = 260, BloomStartMs = 120, BloomMs = 650;
-    // Each refresh glows over the whole panel as it prints in: up to this strength, for this long.
-    private const float RefreshBloom = 0.15f;
+    // Each refresh glows on the screen as it prints in: up to this strength, for this long.
+    private const float RefreshBloom = 0.5f;
     private const int RefreshBloomMs = 700;
     /// <summary>Frame times: smooth during a transition, slow for the steady glow and flicker.</summary>
     private const int FastFrameMs = 15, IdleFrameMs = 70;
@@ -561,7 +561,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         var shown = ShownView;
         var newButtons = NewButtonsBloom.Buttons.Select(b => (b, _newButtons.Amount(b, now, off: !buttonsShown || shown.IsOff(b)))).ToArray();
         bool newButtonsBloom = buttonsShown && NewButtonsBloom.Buttons.Any(b => _newButtons.Waiting(b) && !shown.IsOff(b));
-        // A refresh (anything that prints in) swells and fades a soft glow over the whole panel.
+        // A refresh (anything that prints in) swells and fades a soft glow on the screen.
         float refresh = _animStart >= 0 && t < RefreshBloomMs ? RefreshBloom * (float)Math.Sin(Math.PI * t / RefreshBloomMs) : 0;
         using (var frame = ComposeFrame(Size.Round(_shownSize), reveal, bloom, scanBar, infoAmount, newButtons, refresh))
         {
@@ -634,7 +634,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         foreach (var (button, amount) in buttonBlooms ?? [])
             OverlayPainter.DrawButtonBloom(g, button, _panel.Size.Width, amount * shownIn, DpiScale);
         OverlayPainter.DrawBolts(g, _panel.Bolts, bloom, _lastChargeOn, DpiScale);
-        if (refreshBloom > 0) DrawBloom(frame, g, refreshBloom);
+        if (refreshBloom > 0) DrawBloom(frame, g, Rectangle.Round(screen), refreshBloom);
         // The hover box for the spot under the mouse.
         if (_hoverTip >= 0 && _hoverTip < _panel.Tips.Count && reveal >= 1)
         {
@@ -648,29 +648,56 @@ internal sealed class OverlayForm : Form, IAdviceSink
     }
 
     /// <summary>
-    /// A soft glow over everything drawn so far: the frame, blurred (shrunk to a quarter and
-    /// stretched back) and brightened, laid over itself at <paramref name="amount"/> (0 to 1).
+    /// A soft glow on the screen only (the green, the text and everything on it; not the frame or
+    /// its screws): the screen blurred (shrunk to a quarter and stretched back) and added on top at
+    /// <paramref name="amount"/> (0 to 1). It only adds light, so the text stays sharp, and at 0
+    /// nothing is drawn at all.
     /// </summary>
-    private static void DrawBloom(Bitmap frame, Graphics g, float amount)
+    private static void DrawBloom(Bitmap frame, Graphics g, Rectangle screen, float amount)
     {
+        screen.Intersect(new Rectangle(Point.Empty, frame.Size));
+        if (screen.Width < 4 || screen.Height < 4) return;
         g.Flush();
-        var size = new Size(Math.Max(1, frame.Width / 4), Math.Max(1, frame.Height / 4));
-        using var small = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+        // The blur: the screen at a quarter size, stretched back to full size.
+        using var small = new Bitmap(screen.Width / 4, screen.Height / 4, PixelFormat.Format32bppPArgb);
         using (var sg = Graphics.FromImage(small))
         {
             sg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
-            sg.DrawImage(frame, new Rectangle(Point.Empty, size));
+            sg.DrawImage(frame, new Rectangle(Point.Empty, small.Size), screen, GraphicsUnit.Pixel);
         }
-        using var glow = new ImageAttributes();
-        // Twice as bright, so it lifts the light parts instead of just softening them.
-        glow.SetColorMatrix(new ColorMatrix { Matrix00 = 2, Matrix11 = 2, Matrix22 = 2, Matrix33 = amount });
-        var clip = g.Clip;
-        var mode = g.InterpolationMode;
-        g.ResetClip();
-        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
-        g.DrawImage(small, new Rectangle(0, 0, frame.Width, frame.Height), 0, 0, size.Width, size.Height, GraphicsUnit.Pixel, glow);
-        g.InterpolationMode = mode;
-        g.Clip = clip;
+        using var glow = new Bitmap(screen.Width, screen.Height, PixelFormat.Format32bppPArgb);
+        using (var gg = Graphics.FromImage(glow))
+        {
+            gg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+            gg.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            gg.DrawImage(small, new Rectangle(Point.Empty, glow.Size));
+        }
+        // Added onto the screen's pixels, colour by colour (alpha untouched).
+        var area = frame.LockBits(screen, ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);
+        var light = glow.LockBits(new Rectangle(Point.Empty, glow.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+        try
+        {
+            int rowBytes = screen.Width * 4;
+            var px = new byte[rowBytes];
+            var add = new byte[rowBytes];
+            for (int y = 0; y < screen.Height; y++)
+            {
+                IntPtr row = area.Scan0 + y * area.Stride;
+                System.Runtime.InteropServices.Marshal.Copy(row, px, 0, rowBytes);
+                System.Runtime.InteropServices.Marshal.Copy(light.Scan0 + y * light.Stride, add, 0, rowBytes);
+                for (int i = 0; i < rowBytes; i += 4)
+                {
+                    int alpha = px[i + 3];
+                    for (int c = 0; c < 3; c++) px[i + c] = (byte)Math.Min(alpha, px[i + c] + (int)(add[i + c] * amount));
+                }
+                System.Runtime.InteropServices.Marshal.Copy(px, 0, row, rowBytes);
+            }
+        }
+        finally
+        {
+            glow.UnlockBits(light);
+            frame.UnlockBits(area);
+        }
     }
 
     /// <summary>The frame and screen for a size, kept until the size changes (only during a glide).</summary>
