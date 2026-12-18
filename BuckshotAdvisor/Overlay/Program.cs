@@ -11,7 +11,7 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
 //   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
-//   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 35), placed in cell N of a
+//   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 41), placed in cell N of a
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
 //   add --theme plain to any of these for the original flat look
@@ -50,12 +50,16 @@ internal static class Program
             case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form); break;
             case "--waiver-demo": form.Shown += (_, _) => StartWaiverDemo(form); break;
             case "--notes-demo" when args.Length > 1 && int.TryParse(args[1], out int n) && n >= 1 && n <= NotesDemos.Length:
-                form.PlaceInGrid(n - 1, NotesDemos.Length);
+                // "--notes-demo N CELL CELLS": a few of them on their own, in cell CELL of a grid of CELLS.
+                if (args.Length > 3 && int.TryParse(args[2], out int cell) && int.TryParse(args[3], out int cells) && cell >= 1 && cell <= cells)
+                    form.PlaceInGrid(cell - 1, cells);
+                else
+                    form.PlaceInGrid(n - 1, NotesDemos.Length);
                 form.Shown += (_, _) => NotesDemos[n - 1](form);
                 break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo | --notes-demo 1-35 | --waiver-demo | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo | --notes-demo 1-41 | --waiver-demo | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
                 return 1;
         }
         using (source) Application.Run(form);
@@ -110,21 +114,27 @@ internal static class Program
         Note(new PhaseMessage("Hallway")),
         Note(new PhaseMessage("Waiver", Achieved: Answers((Achievements.NameTaken, false))), "MO"),
         Note(new PhaseMessage("Waiver"), "MO"),
-        Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Answers((Achievements.Cash70K, false), (Achievements.Nope, true)))),
-        Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Answers((Achievements.Cash70K, false), (Achievements.Nope, false)))),
-        Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false)),
-        Note(new PhaseMessage("DoubleOrNothing", Cash: 280_000, Doubled: true, Achieved: Answers((Achievements.Cash70K, true), (Achievements.Doubled140K, false)))),
-        Note(new PhaseMessage("DoubleOrNothing", Cash: 280_000, Doubled: true, Achieved: Answers((Achievements.Cash70K, false), (Achievements.Doubled140K, false)))),
-        Note(new PhaseMessage("DoubleOrNothing", Cash: 280_000, Doubled: true)),
-        Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true,
-            Achieved: Answers((Achievements.Cash70K, true), (Achievements.Doubled140K, true), (Achievements.Million1000K, false)))),
-        Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true,
-            Achieved: Answers((Achievements.Cash70K, false), (Achievements.Doubled140K, false), (Achievements.Million1000K, false)))),
-        Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true, Achieved: Answers((Achievements.Cash70K, false)))),
-        Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true)),
+        // Double or nothing: each on its own, then 70K with Nope! or 140K, then with 1000K too; each lacking, then unanswered.
+        CashOut(70_000, false, Answers((Achievements.Cash70K, false), (Achievements.Nope, true))),
+        CashOut(70_000, false, Answers((Achievements.Nope, true))),
+        CashOut(70_000, false, Answers((Achievements.Cash70K, true), (Achievements.Nope, false))),
+        CashOut(70_000, false, Answers((Achievements.Cash70K, true))),
+        CashOut(280_000, true, Answers((Achievements.Cash70K, true), (Achievements.Doubled140K, false))),
+        CashOut(280_000, true, Answers((Achievements.Cash70K, true))),
+        CashOut(1_120_000, true, Answers((Achievements.Cash70K, true), (Achievements.Doubled140K, true), (Achievements.Million1000K, false))),
+        CashOut(1_120_000, true, Answers((Achievements.Cash70K, true), (Achievements.Doubled140K, true))),
+        CashOut(70_000, false, Answers((Achievements.Cash70K, false), (Achievements.Nope, false))),
+        CashOut(70_000, false, null),
+        CashOut(280_000, true, Answers((Achievements.Cash70K, false), (Achievements.Doubled140K, false))),
+        CashOut(280_000, true, null),
+        CashOut(1_120_000, true, Answers((Achievements.Cash70K, false), (Achievements.Doubled140K, false), (Achievements.Million1000K, false))),
+        CashOut(1_120_000, true, null),
+        // Know When To Quit: at the run's start, after round 1, after round 2; lacking, then unanswered.
         Status(LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(false)),
         Status(LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(null)),
         Status(LiveMode.PhaseStatus("RoundWon", 1)!, Achievements.KnowWhenToQuitNote(false, 1)),
+        Status(LiveMode.PhaseStatus("RoundWon", 1)!, Achievements.KnowWhenToQuitNote(null, 1)),
+        Status(LiveMode.PhaseStatus("RoundWon", 2)!, Achievements.KnowWhenToQuitNote(false, 2)),
         Status(LiveMode.PhaseStatus("RoundWon", 2)!, Achievements.KnowWhenToQuitNote(null, 2)),
         Turn(Table(3, 2, lastRound: true), [], Lacks(Achievements.BronzeGates)),
         Turn(Table(3, 2, lastRound: true), [], Unknown),
@@ -145,6 +155,9 @@ internal static class Program
 
     private static Action<OverlayForm> Note(PhaseMessage phase, string? name = null) =>
         Status(LiveMode.PhaseStatus(phase.Phase)!, Achievements.Note(phase), name);
+
+    private static Action<OverlayForm> CashOut(long cash, bool doubled, Dictionary<string, bool>? answers) =>
+        Note(new PhaseMessage("DoubleOrNothing", Cash: cash, Doubled: doubled, Achieved: answers));
 
     private static Action<OverlayForm> Status(string status, string? note, string? name = null) => form =>
     {
