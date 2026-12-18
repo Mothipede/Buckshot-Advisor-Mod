@@ -10,39 +10,55 @@ namespace BuckshotAdvisor.Core.Bridge;
 /// </summary>
 public static class Achievements
 {
+    public const string Cash70K = "ach1";         // EndingManager.BeginEnding: cashed out, at the end of any run
+    public const string BronzeGates = "ach2";     // Heaven._ready: died for good (the last round of a normal match)
     // Achievement ids as the game names them, with where the game unlocks each.
     public const string ChasingLosses = "ach3";   // IntroManager.SelectedPill: the pills taken
     public const string Nope = "ach5";            // EndingManager.BeginEnding: cashed out of double or nothing, never doubled
     public const string Doubled140K = "ach6";     // the same, after doubling at least once
     public const string Million1000K = "ach7";    // the same, over 1,000,000
+    public const string CoinFlip = "ach8";        // ShotgunShooting: a blank at yourself with as many live as blank, no magnifying glass or burner phone this turn
     public const string KnowWhenToQuit = "ach10"; // DeathManager.MainDeathRoutine: died in double or nothing over 1,000,000
     public const string NameTaken = "ach11";      // SignatureManager.Input_Enter: GOD entered on the waiver
+    public const string FullHouse = "ach12";      // all 9 kinds of item used in one turn (stolen ones count)
+    public const string Why = "ach13";            // ShotgunShooting: a live at yourself, the magnifying glass used this turn
     public const string SoakItIn = "ach14";       // IntroManager.CountTimer: over 60 s between the two doors
+    public const string GoingOutWithStyle = "ach15"; // ShotgunShooting: a live at yourself, the handsaw used this turn
+    public const string HighRollers = "ach16";    // the leaderboard showing at least one score
 
     /// <summary>The names Steam shows, exactly.</summary>
     public static readonly IReadOnlyDictionary<string, string> SteamNames = new Dictionary<string, string>
     {
+        [Cash70K] = "70K",
+        [BronzeGates] = "Bronze Gates",
         [ChasingLosses] = "Chasing Losses",
         [Nope] = "Nope!",
         [Doubled140K] = "140K",
         [Million1000K] = "1000K",
+        [CoinFlip] = "Coin Flip",
         [KnowWhenToQuit] = "Know When To Quit",
         [NameTaken] = "Name Taken",
+        [FullHouse] = "Full House",
+        [Why] = "Why?",
         [SoakItIn] = "Soak It In",
+        [GoingOutWithStyle] = "Going Out With Style!",
+        [HighRollers] = "High Rollers",
     };
 
     /// <summary>The cash over which cashing out unlocks 1000K, and dying unlocks Know When To Quit.</summary>
     public const long MillionCash = 1_000_000;
 
     /// <summary>
-    /// The note for the phase, or null. "Pills": take them (Chasing Losses). "Hallway": stay a minute
+    /// The note for the phase, or null. "Door" and "Pills": the leaderboard (High Rollers). "Pills":
+    /// take them (Chasing Losses). "Hallway": stay a minute
     /// (Soak It In). "Waiver": enter GOD (Name Taken). "DoubleOrNothing": what cashing out now unlocks
-    /// (Nope! before doubling, 140K after, 1000K over 1,000,000), in one line.
+    /// (70K always, Nope! before doubling, 140K after, 1000K over 1,000,000), in one line.
     /// </summary>
     public static string? Note(PhaseMessage phase) => phase.Phase switch
     {
         // Each phase gets its note, unless the player already has the achievement.
-        "Pills" => One(phase.Has(ChasingLosses), $"Take the pills for {Names(ChasingLosses)}"),
+        "Door" => Compose(Leaderboard(phase)),
+        "Pills" => Compose(HintFor(phase.Has(ChasingLosses), $"Take the pills for {Names(ChasingLosses)}"), Leaderboard(phase)),
         "Hallway" => One(phase.Has(SoakItIn), $"Stay a minute for {Names(SoakItIn)}"),
         "Waiver" => One(phase.Has(NameTaken), $"Enter GOD for {Names(NameTaken)}"),
         "DoubleOrNothing" => CashOutNote(phase),
@@ -69,39 +85,98 @@ public static class Achievements
         _ => null,
     };
 
-    /// <summary>"Nope!", or "140K" and "1000K".</summary>
-    private static string Names(params IEnumerable<string> ids) =>
-        string.Join(" and ", ids.Select(id => $"\"{SteamNames[id]}\""));
+    private static Hint? Leaderboard(PhaseMessage phase) =>
+        HintFor(phase.Has(HighRollers), $"Look at the leaderboard for {Names(HighRollers)}");
+
+    /// <summary>The cheapest way to find what Steam says about an achievement: true, false or null (no answer).</summary>
+    public delegate bool? Answers(string id);
 
     /// <summary>
-    /// The sentence, with ", if you don't have it" when Steam didn't answer, and under it what kind
-    /// of achievement it is (<see cref="AdviceText.SteamTag"/>, drawn after an arrow).
+    /// The note for the player's turn, or null: what they could do now for the achievements earned
+    /// with the shotgun, each while Steam doesn't say they have it. <paramref name="used"/> is what
+    /// the game counts as used this turn (RoundManager.playerCurrentTurnItemArray, stolen items too).
+    /// Bronze Gates: the last round of a normal match. Coin Flip: as many live as blank, the
+    /// magnifying glass and burner phone unused. Why? and Going Out With Style!: holding the
+    /// magnifying glass or the handsaw, or having used it. Full House: 2 or fewer kinds of item
+    /// short of all 9.
     /// </summary>
-    private static string Sentence(string text, bool unknown, int count = 1) =>
-        text + (unknown ? $", if you don't have {(count == 1 ? "it" : "them")}" : "") + ".\n"
-        + (count == 1 ? AdviceText.SteamTag : AdviceText.SteamTags);
+    public static string? TurnNote(GameState state, IReadOnlySet<Item> used, Answers has)
+    {
+        double live = state.Remaining == 0 ? 0 : state.ChanceCurrentLive();
+        bool knownLive = live >= 1, knownBlank = live <= 0;
+        bool Holds(Item item) => state.PlayerItems[(int)item] > 0;
+
+        Hint? bronze = state.SuddenDeath && !state.DoubleOrNothing
+            ? HintFor(has(BronzeGates), $"Die this round for {Names(BronzeGates)}") : null;
+
+        Hint? coin = state.Live == state.Blank && state.Live > 0 && !knownLive
+                && !used.Contains(Item.MagnifyingGlass) && !used.Contains(Item.BurnerPhone)
+            ? HintFor(has(CoinFlip), knownBlank ? $"Shoot yourself now for {Names(CoinFlip)}" : $"Shoot yourself and get a blank for {Names(CoinFlip)}")
+            : null;
+
+        Hint? ShootLive(Item item, string id, string first) =>
+            used.Contains(item)
+                ? knownBlank ? null
+                : HintFor(has(id), knownLive ? $"Shoot yourself now for {Names(id)}" : $"Shoot yourself with a live round for {Names(id)}")
+            : Holds(item) && !knownBlank ? HintFor(has(id), $"{first}, then shoot yourself with a live round for {Names(id)}")
+            : null;
+        Hint? why = ShootLive(Item.MagnifyingGlass, Why, "Use the magnifying glass");
+        Hint? style = ShootLive(Item.Handsaw, GoingOutWithStyle, "Saw off the barrel");
+
+        var kinds = Enum.GetValues<Item>().Count(k => used.Contains(k) || Holds(k));
+        int short_ = GameState.ItemKinds - kinds;
+        Hint? full = short_ switch
+        {
+            0 => HintFor(has(FullHouse), $"Use all 9 kinds of item this turn for {Names(FullHouse)}"),
+            1 or 2 => HintFor(has(FullHouse), $"Get {short_} more kind{(short_ == 1 ? "" : "s")} of item, then use all 9 in one turn, for {Names(FullHouse)}"),
+            _ => null,
+        };
+        return Compose(bronze, coin, why, style, full);
+    }
+
+    /// <summary>"Nope!"; "140K" and "1000K"; "70K", "140K" and "1000K".</summary>
+    private static string Names(params IEnumerable<string> ids)
+    {
+        var names = ids.Select(id => $"\"{SteamNames[id]}\"").ToList();
+        return names.Count == 1 ? names[0] : string.Join(", ", names[..^1]) + " and " + names[^1];
+    }
+
+    /// <summary>One sentence of a note, for <paramref name="Count"/> achievements.</summary>
+    /// <param name="Unknown">Steam didn't answer: ", if you don't have it" (or "them") is added.</param>
+    public sealed record Hint(string Text, bool Unknown, int Count = 1)
+    {
+        public override string ToString() => Text + (Unknown ? $", if you don't have {(Count == 1 ? "it" : "them")}" : "") + ".";
+    }
+
+    /// <summary>A hint for one achievement, by what Steam says: none when the player has it.</summary>
+    public static Hint? HintFor(bool? has, string text) => has == true ? null : new Hint(text, Unknown: has == null);
+
+    /// <summary>
+    /// The hints, one sentence a line, and under them once what kind of achievements they are
+    /// (<see cref="AdviceText.SteamTag"/>, or <see cref="AdviceText.SteamTags"/> for more than one,
+    /// drawn after an arrow). Null when there is none.
+    /// </summary>
+    public static string? Compose(params IEnumerable<Hint?> hints)
+    {
+        var all = hints.OfType<Hint>().ToList();
+        if (all.Count == 0) return null;
+        return string.Join("\n", all) + "\n" + (all.Sum(h => h.Count) == 1 ? AdviceText.SteamTag : AdviceText.SteamTags);
+    }
 
     /// <summary>A note for one achievement: none when the player has it.</summary>
-    private static string? One(bool? has, string text) => has switch
-    {
-        true => null,
-        false => Sentence(text, unknown: false),
-        null => Sentence(text, unknown: true),
-    };
+    private static string? One(bool? has, string text) => Compose(HintFor(has, text));
 
     private static string? CashOutNote(PhaseMessage phase)
     {
         // Which achievements cashing out now would unlock.
-        var earns = new List<string>();
+        var earns = new List<string> { Cash70K };
         if (phase.Doubled == false) earns.Add(Nope);
         if (phase.Doubled == true) earns.Add(Doubled140K);
         if (phase.Cash > MillionCash) earns.Add(Million1000K);
-        // Each on its own: the ones Steam says they lack, and the ones it didn't answer for.
-        var missing = earns.Where(id => phase.Has(id) == false).ToList();
-        var unknown = earns.Where(id => phase.Has(id) == null).ToList();
-        var parts = new List<string>();
-        if (missing.Count > 0) parts.Add(Sentence($"Cash out now for {Names(missing)}", unknown: false, missing.Count));
-        if (unknown.Count > 0) parts.Add(Sentence($"Cash out now for {Names(unknown)}", unknown: true, unknown.Count));
-        return parts.Count == 0 ? null : string.Join("\n", parts);
+        // All in one sentence: the ones Steam says they lack and the ones it didn't answer for, with
+        // ", if you don't have them" as soon as there is one it didn't answer for.
+        var earn = earns.Where(id => phase.Has(id) != true).ToList();
+        bool unknown = earn.Any(id => phase.Has(id) == null);
+        return earn.Count == 0 ? null : Compose(new Hint($"Cash out now for {Names(earn)}", unknown, earn.Count));
     }
 }

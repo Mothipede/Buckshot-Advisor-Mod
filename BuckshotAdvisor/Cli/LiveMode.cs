@@ -39,6 +39,9 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _sendsAchievements; // the game's bridge says which achievements the player has (protocol 9)
     private bool _quitAtStake;      // went again over 1,000,000: dying this run unlocks Know When To Quit
     private bool? _hasQuit;         // and whether Steam says they have it (null: it didn't answer)
+    private bool _sendsTurnAchievements; // and those earned with the shotgun, at the table (protocol 10)
+    private readonly Dictionary<string, bool> _achieved = []; // every answer Steam gave, by id
+    private readonly HashSet<Item> _usedThisTurn = []; // as the game counts them for its achievements
     // The last "shells don't add up" reason shown, so it's shown once.
     private string? _lastProblem;
     // Key of the position whose advice is on screen (null when a status is up).
@@ -75,6 +78,8 @@ public sealed class LiveMode(IAdviceSink sink)
     /// sends nothing about them, which isn't the same as Steam not answering: no notes then.
     /// </summary>
     public const int AchievementBridgeVersion = 9;
+    /// <summary>The bridge also says which of the shotgun's achievements the player has, at the table (protocol 10).</summary>
+    public const int TurnAchievementBridgeVersion = 10;
 
     /// <summary>Shown when cheat mode is on but the game still has a bridge from before it.</summary>
     public const string OldBridgeStatus = "Cheat mode needs the newer game bridge. Run the advisor's setup again, then restart the game.";
@@ -452,6 +457,7 @@ public sealed class LiveMode(IAdviceSink sink)
             // A new connection starts fair: tell this bridge again that cheat mode is on.
             _oldBridge = hello.Version < CheatBridgeVersion;
             _sendsAchievements = hello.Version >= AchievementBridgeVersion;
+            _sendsTurnAchievements = hello.Version >= TurnAchievementBridgeVersion;
             if (_cheat) SendToGame(new CheatMessage(true));
             if (!atTable && _atTable)
             {
@@ -474,6 +480,7 @@ public sealed class LiveMode(IAdviceSink sink)
         {
             string? before = _lastPhase;
             _lastPhase = phase.Phase;
+            foreach (var (id, has) in phase.Achieved ?? new Dictionary<string, bool>()) _achieved[id] = has;
             // A reconnect re-sends the phase on screen. The recap was taken the first time, so taking
             // it again would come back empty: show the same status and stats again instead.
             if (_matchEnded && phase.Phase == before && phase.Phase is "Lost" or "Ending" && _endStatus is { } end)
@@ -549,6 +556,7 @@ public sealed class LiveMode(IAdviceSink sink)
             ? LuckFor(shot, _tracker.State.ChanceCurrentLive())
             : null;
         WatchDealerKnowledge(message);
+        TrackItemsThisTurn(message);
 
         // Count the player's action for the recap, then update both trackers.
         if (!(replayed && _replaySeenBefore)) _recap.OnAction(message);
@@ -600,6 +608,28 @@ public sealed class LiveMode(IAdviceSink sink)
 
         // Start searching the player's next position early.
         if (!replayed || _replayLeft == 0) StartEarlySolve();
+    }
+
+    /// <summary>
+    /// The kinds of item the player used this turn, as the game counts them for its achievements
+    /// (RoundManager.playerCurrentTurnItemArray: what adrenaline steals counts too). It starts over
+    /// with each load and each shot that ends the player's turn; a blank at themselves keeps it.
+    /// </summary>
+    private void TrackItemsThisTurn(BridgeMessage message)
+    {
+        switch (message)
+        {
+            case LoadMessage:
+                _usedThisTurn.Clear();
+                break;
+            case ItemMessage { By: Side.Player } item:
+                _usedThisTurn.Add(item.Item);
+                if (item.Stolen is { } stolen) _usedThisTurn.Add(stolen);
+                break;
+            case ShotMessage shot when !(shot.Shooter == Side.Player && shot.Target == Side.Player && shot.Result == Shell.Blank):
+                _usedThisTurn.Clear();
+                break;
+        }
     }
 
     /// <summary>A search started before the player's turn, for the position it was started on.</summary>
@@ -775,6 +805,8 @@ public sealed class LiveMode(IAdviceSink sink)
         // Use the early search if it was for this position.
         var (moves, solver) = SolvePlayerTurn(state, key);
         var advice = Advice.From(state, moves, solver);
+        if (_sendsTurnAchievements)
+            advice = advice with { Note = Achievements.TurnNote(state, _usedThisTurn, id => _achieved.TryGetValue(id, out bool has) ? has : null) };
         Show(() => sink.ShowAdvice(advice));
         _lastAdvised = key; // only once it's really on screen, so a failure is retried
         // Note the advised move for the recap, then work out the reasons.

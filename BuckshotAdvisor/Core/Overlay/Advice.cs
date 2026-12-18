@@ -59,6 +59,12 @@ public sealed record Advice
     /// <summary>The advice for a known blank where who you shoot makes no difference.</summary>
     public const string EitherShot = "Shoot yourself / the dealer";
 
+    /// <summary>
+    /// Achievement hints for this turn, one sentence a line with the Steam tag last (see
+    /// <see cref="Bridge.Achievements.Compose"/>), or null. Only on the player's turn.
+    /// </summary>
+    public string? Note { get; init; }
+
     // The top move, or null when there is none.
     [JsonIgnore] public AdviceOption? Best => Options.Count > 0 ? Options[0] : null;
 
