@@ -181,13 +181,11 @@ internal static class OverlayPainter
 
         // The shells, the counts, and the live chance.
         if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, t, fonts, scale, tips));
+        // The live chance with the count after it, a size smaller: "Next shell: 67% live (2 live, 1 blank)".
         // Blind: just the shells themselves, no count and no live chance (the win chance is enough).
-        bool countShown = c.DealerPlaying || view.Blind;
-        if (!view.Blind)
-        {
-            if (c.DealerPlaying) rows.Add(TextRow(c.CountLine, fonts.Body, t.Text));
-            rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
-        }
+        if (!view.Blind) rows.Add(c.CountLine.Length > 0 && c.ShellLine != AdviceText.GunEmpty
+            ? TextWithAsideRow(c.ShellLine, fonts.Body, t.Text, $"({c.CountLine})", fonts.Small, t.Dim)
+            : TextRow(c.ShellLine, fonts.Body, t.Text));
         // Compact view: the notes, then stop here.
         if (!view.Expanded)
         {
@@ -195,7 +193,6 @@ internal static class OverlayPainter
             return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
         }
 
-        if (!countShown) rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim)); // once is enough: the dealer's turn has it above (expanded is never blind)
         rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner)); // above the moves that aren't advice
         if (c.Notes.Count > 0 && c.Alternatives.Count > 0) rows.Add(Spacer(6 * scale)); // as much room under them as over them
         // Expanded: the alternative moves and what each would give.
@@ -779,6 +776,25 @@ internal static class OverlayPainter
         });
 
     /// <summary>
+    /// A line of text with an aside right after it in a smaller font, on the same baseline. The aside
+    /// is left out when the two don't fit the width.
+    /// </summary>
+    private static Row TextWithAsideRow(string text, Font font, Color color, string aside, Font asideFont, Color asideColor) =>
+        new(font.GetHeight(96f), (g, r) =>
+        {
+            using var brush = new SolidBrush(color);
+            g.DrawString(text, font, brush, r, OneLine);
+            // Right after the text (its measured width carries GDI+'s padding, which leaves a small gap).
+            float x = r.X + g.MeasureString(text, font, PointF.Empty, OneLine).Width;
+            float asideWidth = g.MeasureString(aside, asideFont, PointF.Empty, OneLine).Width;
+            if (x + asideWidth > r.Right) return;
+            // Same baseline: drop the smaller text by the difference in ascent.
+            float drop = Ascent(font) - Ascent(asideFont);
+            using var asideBrush = new SolidBrush(asideColor);
+            g.DrawString(aside, asideFont, asideBrush, new RectangleF(x, r.Y + drop, r.Right - x, asideFont.GetHeight(96f)), OneLine);
+        });
+
+    /// <summary>
     /// The move: big, on as many lines as it takes (an adrenaline steal with its follow-up can need
     /// four or five), with a phosphor glow if the theme has one. Never cut short: its last words say
     /// who to shoot.
@@ -860,7 +876,7 @@ internal static class OverlayPainter
 
     /// <summary>
     /// A soft glow around a title-bar button, drawn each frame over the content like the charges'
-    /// bloom. <paramref name="amount"/> (0 to 1) is how strong; kept faint so it hints, not nags.
+    /// bloom. <paramref name="amount"/> (0 to a little over 1) is how strong; kept faint so it hints, not nags.
     /// </summary>
     public static void DrawButtonBloom(Graphics g, PanelButton button, int bitmapWidth, float amount, float scale)
     {
@@ -871,10 +887,10 @@ internal static class OverlayPainter
         // Three halos, from wide and faint to narrow and bright.
         foreach (var (width, alpha) in new[] { (7f, 40), (4f, 70), (1.6f, 150) })
         {
-            using var halo = new Pen(Color.FromArgb((int)(alpha * amount), t.Text), width * scale) { LineJoin = LineJoin.Round };
+            using var halo = new Pen(Color.FromArgb(Math.Min(255, (int)(alpha * amount)), t.Text), width * scale) { LineJoin = LineJoin.Round };
             g.DrawPath(halo, path);
         }
-        using var lift = new SolidBrush(Color.FromArgb((int)(45 * amount), t.Text));
+        using var lift = new SolidBrush(Color.FromArgb(Math.Min(255, (int)(45 * amount)), t.Text));
         g.FillPath(lift, path);
     }
 

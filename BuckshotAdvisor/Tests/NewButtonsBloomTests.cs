@@ -28,8 +28,8 @@ public class NewButtonsBloomTests
         foreach (var button in NewButtonsBloom.Buttons)
         {
             Assert.Equal(0, bloom.Amount(button, 0, off: false)); // the advice prints in first
-            Assert.Equal(1f, bloom.Amount(button, Peak, off: false), 3);
-            Assert.Equal(1f, bloom.Amount(button, Peak + BloomPulse.PulseMs, off: false), 3);
+            Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(button, Peak, off: false), 3);
+            Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(button, Peak + BloomPulse.PulseMs, off: false), 3);
             Assert.Equal(0, bloom.Amount(button, Start + 2 * BloomPulse.PulseMs + BloomPulse.PauseMs / 2, off: false));
             Assert.Equal(BloomPulse.LaterStrength, bloom.Amount(button, Start + BloomPulse.FirstCycleMs + BloomPulse.LaterPulseMs / 2, off: false), 3);
         }
@@ -48,7 +48,7 @@ public class NewButtonsBloomTests
         Assert.Equal(0, bloom.Amount(PanelButton.Expand, 10_100, off: true));    // blind mode on
         Assert.True(bloom.Waiting(PanelButton.Expand));
         Assert.Equal(0, bloom.Amount(PanelButton.Expand, 20_000, off: false));   // blind off: starts over
-        Assert.Equal(1f, bloom.Amount(PanelButton.Expand, 20_000 + Peak, off: false), 3);
+        Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(PanelButton.Expand, 20_000 + Peak, off: false), 3);
     }
 
     // A click stops that button for good; the other keeps going.
@@ -61,7 +61,7 @@ public class NewButtonsBloomTests
         bloom.Amount(PanelButton.Expand, 0, off: false);
         bloom.OnClick(PanelButton.Blind);
         Assert.Equal(0, bloom.Amount(PanelButton.Blind, Peak, off: false));
-        Assert.Equal(1f, bloom.Amount(PanelButton.Expand, Peak, off: false), 3);
+        Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(PanelButton.Expand, Peak, off: false), 3);
         Assert.True(bloom.Active);
 
         bloom.OnClick(PanelButton.Expand);

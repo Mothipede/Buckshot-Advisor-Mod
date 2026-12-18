@@ -16,10 +16,22 @@ public class InfoBloomTests
         bloom.OnReasons("Shoot the dealer", now: 0);
 
         Assert.Equal(0, bloom.Amount(0));                         // the advice prints in first
-        Assert.Equal(1f, bloom.Amount(Peak), 3);                  // first pulse
-        Assert.Equal(1f, bloom.Amount(Peak + BloomPulse.PulseMs), 3); // second pulse
+        Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(Peak), 3);                  // first pulse
+        Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(Peak + BloomPulse.PulseMs), 3); // second pulse
         Assert.True(bloom.Active);
-        Assert.True(bloom.Amount(InfoBloom.DelayMs + BloomPulse.FirstCycleMs + BloomPulse.LaterPulseMs / 2) is > 0.79f and < 0.81f); // gentler after
+        long later = InfoBloom.DelayMs + BloomPulse.FirstCycleMs;
+        Assert.Equal(BloomPulse.LaterStrength, bloom.Amount(later + BloomPulse.LaterPulseMs / 2), 3); // fainter after
+        Assert.Equal(0, bloom.Amount(later + BloomPulse.LaterPulseMs + 500));                         // then gone: one swell, not a pair
+        Assert.Equal(BloomPulse.LaterStrength, bloom.Amount(later + BloomPulse.LaterCycleMs + BloomPulse.LaterPulseMs / 2), 3); // and again
+    }
+
+    // The first pair blooms harder than the later swells, and the later swells are slower.
+    [Fact]
+    public void TheFirstPairIsStrongerAndQuickerThanTheLaterSwells()
+    {
+        Assert.True(BloomPulse.FirstStrength > 1f);
+        Assert.True(BloomPulse.LaterStrength < 0.65f);
+        Assert.True(BloomPulse.LaterPulseMs > BloomPulse.PulseMs);
     }
 
     // Hidden (blind mode) and back: it starts over with the full pair.
@@ -32,7 +44,7 @@ public class InfoBloomTests
         bloom.Amount(10_000);                     // well into the gentler pulses
         Assert.Equal(0, bloom.Amount(10_100, shown: false)); // blind mode on
         bloom.Amount(20_000);                     // blind mode off: starts over
-        Assert.Equal(1f, bloom.Amount(20_000 + Peak), 3);
+        Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(20_000 + Peak), 3);
         Assert.True(bloom.Active);
     }
 

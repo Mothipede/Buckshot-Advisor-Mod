@@ -86,15 +86,18 @@ public static class AdviceText
     public static string ShellLine(Advice a)
     {
         // No shells left.
-        if (a.Live + a.Blank == 0) return "Gun empty";
+        if (a.Live + a.Blank == 0) return GunEmpty;
         string line = $"Next shell: {Percent(a.ChanceLive)} live";
         if (a.CurrentInverted) line += " (inverted)";
         if (a.SawActive) line += ", saw on";
         return line;
     }
 
-    /// <summary>"2 live · 1 blank".</summary>
-    public static string CountLine(Advice a) => $"{a.Live} live · {a.Blank} blank";
+    /// <summary>The shell line when no shells are left.</summary>
+    public const string GunEmpty = "Gun empty";
+
+    /// <summary>"2 live, 1 blank": shown in brackets after the shell line.</summary>
+    public static string CountLine(Advice a) => $"{a.Live} live, {a.Blank} blank";
 
     /// <summary>One character per shell, chambered first: L live, B blank, ? unknown.</summary>
     public static string ShellStrip(Advice a) =>

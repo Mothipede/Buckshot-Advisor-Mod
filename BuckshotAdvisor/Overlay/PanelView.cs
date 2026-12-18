@@ -131,31 +131,30 @@ internal static class ScrollThumb
 }
 
 /// <summary>
-/// The rhythm of a title-bar button's bloom: two soft swells back to back, a pause, then the same
-/// pair again but gentler (<see cref="LaterStrength"/>) and slower (<see cref="LaterSlowdown"/>),
-/// repeating. Times are in milliseconds. No WinForms here, so the tests can use it.
+/// The rhythm of a title-bar button's bloom: two strong swells back to back
+/// (<see cref="FirstStrength"/>), a pause, then single slow, faint swells (<see cref="LaterStrength"/>)
+/// with a rest between them, repeating: pulse, gone, pulse, gone. Times are in milliseconds.
+/// No WinForms here, so the tests can use it.
 /// </summary>
 internal static class BloomPulse
 {
     public const int PulseMs = 600, PauseMs = 1800;
-    public const float LaterStrength = 0.8f; // 20% less bloom after the first pair
-    public const double LaterSlowdown = 1.2; // and 20% slower
+    public const float FirstStrength = 1.1f; // the first pair blooms a little past the usual full glow
+    public const float LaterStrength = 0.6f; // the later swells are faint
+    public const int LaterPulseMs = 1000, LaterCycleMs = 5040; // one slow swell, then rest until the next
 
     /// <summary>The first pair and its pause.</summary>
     public const int FirstCycleMs = 2 * PulseMs + PauseMs;
 
-    /// <summary>One later pair and its pause.</summary>
-    public static readonly int LaterPulseMs = (int)(PulseMs * LaterSlowdown), LaterCycleMs = (int)(FirstCycleMs * LaterSlowdown);
-
-    /// <summary>How strongly it blooms <paramref name="t"/> ms into the rhythm, 0 to 1 (0 before it starts).</summary>
+    /// <summary>How strongly it blooms <paramref name="t"/> ms into the rhythm, 0 to <see cref="FirstStrength"/> (0 before it starts).</summary>
     public static float Amount(long t)
     {
         if (t < 0) return 0;
-        // The first pair: full strength.
-        if (t < FirstCycleMs) return t < 2 * PulseMs ? Swell(t % PulseMs, PulseMs) : 0;
-        // Then the gentler, slower pairs.
+        // The first pair: strongest.
+        if (t < FirstCycleMs) return t < 2 * PulseMs ? FirstStrength * Swell(t % PulseMs, PulseMs) : 0;
+        // Then one faint, slow swell per cycle.
         long c = (t - FirstCycleMs) % LaterCycleMs;
-        return c < 2 * LaterPulseMs ? LaterStrength * Swell(c % LaterPulseMs, LaterPulseMs) : 0;
+        return c < LaterPulseMs ? LaterStrength * Swell(c, LaterPulseMs) : 0;
     }
 
     // sin² gives each pulse a smooth swell and fade.
