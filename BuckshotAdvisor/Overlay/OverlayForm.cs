@@ -465,7 +465,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
         long t = _clock.ElapsedMilliseconds - _animStart;
         double seconds = _clock.Elapsed.TotalSeconds;
 
-        bool dots = !_view.Minimized && !_view.Info && (_advice == null ? OverlayPainter.HasWaitingDots(_status) : _advice.DealerPlaying);
+        // Repainted every frame: the hopping dots, and the waiver's pulsing next slot.
+        bool dots = !_view.Minimized && !_view.Info && (_advice == null ? OverlayPainter.HasWaitingDots(_status) || _waiverName != null : _advice.DealerPlaying);
         if (dots && t > RevealMs) Repaint();
 
         // Charges: a slow breathe all the time, plus a flare right after expanding.

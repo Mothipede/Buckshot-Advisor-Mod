@@ -254,7 +254,7 @@ internal static class OverlayPainter
                     plain.Add(cut > 0 ? SplitRow(line[..cut], line[(cut + 1)..], fonts.Small, t.Dim, RecapCount(table[0], line[..cut], t)) : Paragraph(line, fonts.Small, t.Dim, inner));
                 }
             }
-            if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale)); }
+            if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale, fx)); }
             AddNotes(plain);
             AddStatsButtons(plain);
             return Compose(plain, view, PanelWidth, t, scale);
@@ -270,7 +270,7 @@ internal static class OverlayPainter
             rows.AddRange(wrapped.SkipLast(dots ? 1 : 0).Select(l => TextRow(l, font, t.Text)));
             if (dots) rows.Add(HoppingDotsRow(wrapped[^1], font, t.Text, scale, fx));
         }
-        if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale)); }
+        if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale, fx)); }
         AddNotes(rows);
         AddStatsButtons(rows);
         return Compose(rows, view, PanelWidth, t, scale);
@@ -328,7 +328,15 @@ internal static class OverlayPainter
     /// typed in the game so far in a typewriter face, like the waiver's own print. The next slot to
     /// fill has a bright underline, like the machine's marker.
     /// </summary>
-    private static Row WaiverRow(string name, OverlayTheme t, float scale)
+    /// <summary>Seconds for the next waiver slot's line to go from bright to dull and back.</summary>
+    public const double WaiverPulseSeconds = 1.2;
+
+    /// <summary><paramref name="from"/> at 0, <paramref name="to"/> at 1.</summary>
+    private static Color Blend(Color from, Color to, float amount) => Color.FromArgb(
+        (int)(from.A + (to.A - from.A) * amount), (int)(from.R + (to.R - from.R) * amount),
+        (int)(from.G + (to.G - from.G) * amount), (int)(from.B + (to.B - from.B) * amount));
+
+    private static Row WaiverRow(string name, OverlayTheme t, float scale, Effects fx)
     {
         float cell = 24 * scale, gap = 6 * scale, line = 2 * scale;
         float letterH = 26 * scale, h = letterH + line + 4 * scale;
@@ -339,7 +347,9 @@ internal static class OverlayPainter
             using var font = TypewriterFont(22 * scale);
             using var ink = new SolidBrush(t.Text);
             using var empty = new SolidBrush(t.ChargeOff);
-            using var marker = new SolidBrush(t.Text);
+            // The next slot's line pulses between bright and dull; the window repaints while the waiver is up.
+            float pulse = (float)(0.5 + 0.5 * Math.Cos(2 * Math.PI * fx.Time / WaiverPulseSeconds));
+            using var marker = new SolidBrush(Blend(t.ChargeOff, t.Text, pulse));
             using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Far };
             for (int i = 0; i < slots.Length; i++)
             {

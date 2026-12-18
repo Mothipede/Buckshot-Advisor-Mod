@@ -13,6 +13,7 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
 //   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 18), placed in cell N of a
 //                                          grid so all of them can be open side by side
+//   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
 //   add --theme plain to any of these for the original flat look
 //   add --splash to open on the splash line ("by Møth. Loading...") rather than "Waiting..."
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
@@ -47,13 +48,14 @@ internal static class Program
             case "--stdin": form.Shown += (_, _) => StartStdin(form); break;
             case "--demo": form.Shown += (_, _) => StartDemo(form); break;
             case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form); break;
+            case "--waiver-demo": form.Shown += (_, _) => StartWaiverDemo(form); break;
             case "--notes-demo" when args.Length > 1 && int.TryParse(args[1], out int n) && n >= 1 && n <= NotesDemos.Length:
                 form.PlaceInGrid(n - 1, NotesDemos.Length);
                 form.Shown += (_, _) => ShowNotesDemo(form, NotesDemos[n - 1]);
                 break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo | --notes-demo 1-18 | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo | --notes-demo 1-18 | --waiver-demo | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
                 return 1;
         }
         using (source) Application.Run(form);
@@ -132,6 +134,18 @@ internal static class Program
         if (demo.Name != null) form.ShowWaiver(status, demo.Name);
         else form.ShowStatus(status);
     }
+
+    /// <summary>Types MOTH on the waiver and deletes it again, a letter a second, round and round.</summary>
+    private static void StartWaiverDemo(OverlayForm form) => StartBackground("waiver demo", () =>
+    {
+        string status = LiveMode.PhaseStatus("Waiver")!;
+        string[] steps = ["", "M", "MO", "MOT", "MOTH", "MOT", "MO", "M"];
+        for (int i = 0; ; i = (i + 1) % steps.Length)
+        {
+            form.ShowWaiver(status, steps[i]);
+            Thread.Sleep(1000);
+        }
+    });
 
     private static void ShowStatsDemo(OverlayForm form)
     {
