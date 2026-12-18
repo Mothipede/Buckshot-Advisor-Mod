@@ -4,7 +4,7 @@ namespace BuckshotAdvisor.Core.Bridge;
 /// The game's Steam achievements the advisor points out, by the id the game unlocks them with
 /// (AchievementManager.UnlockAchievement) and the name Steam shows for them. A note goes under the
 /// status where the achievement can be earned while Steam says the player doesn't have it, with
-/// "if you don't have it yet" when Steam didn't answer, and none when Steam says they have it.
+/// "if you don't have it" when Steam didn't answer, and none when Steam says they have it.
 /// </summary>
 public static class Achievements
 {
@@ -68,11 +68,11 @@ public static class Achievements
         string.Join(" and ", ids.Select(id => $"\"{SteamNames[id]}\""));
 
     /// <summary>
-    /// The sentence, then ", if you don't have it yet" when Steam didn't answer, then what kind of
+    /// The sentence, then ", if you don't have it" when Steam didn't answer, then what kind of
     /// achievement it is: "(Steam achievement)", or "(Steam achievements)" for two.
     /// </summary>
     private static string Sentence(string text, bool unknown, int count = 1) =>
-        text + (unknown ? $", if you don't have {(count == 1 ? "it" : "them")} yet" : "")
+        text + (unknown ? $", if you don't have {(count == 1 ? "it" : "them")}" : "")
         + $" (Steam achievement{(count == 1 ? "" : "s")}).";
 
     /// <summary>A note for one achievement: none when the player has it.</summary>

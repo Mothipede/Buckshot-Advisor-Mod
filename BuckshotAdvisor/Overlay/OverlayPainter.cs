@@ -224,7 +224,7 @@ internal static class OverlayPainter
         {
             if (notes.Count == 0) return;
             rows.Add(Spacer(6 * scale));
-            foreach (string note in notes) rows.Add(Paragraph(AdviceText.ForDisplay(note), fonts.Tiny, t.Dim, inner));
+            foreach (string note in notes) rows.Add(PromptParagraph(AdviceText.ForDisplay(note), fonts.Tiny, t.Dim, inner)); // wrapped by hand: every line shows
         }
         if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, PanelWidth, t, scale, titleBar: false); // only GOD: no name, version or buttons
 
