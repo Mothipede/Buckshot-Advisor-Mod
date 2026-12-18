@@ -174,14 +174,25 @@ internal static class OverlayPainter
         bool countShown = c.DealerPlaying || view.Blind;
         if (countShown) rows.Add(TextRow(c.CountLine, fonts.Body, t.Text));
         rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
-        if (!view.Expanded) return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
+        if (!view.Expanded)
+        {
+            rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner));
+            return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
+        }
 
         if (!countShown) rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim)); // once is enough: the dealer's turn has it above
+        rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner)); // above the moves that aren't advice
+        if (c.Notes.Count > 0 && c.Alternatives.Count > 0) rows.Add(Spacer(6 * scale)); // as much room under them as over them
         if (c.Alternatives.Count > 0)
         {
+            rows.Add(Spacer(4 * scale)); // twice the room over the divider: what's above is apart from what isn't advice
             rows.Add(Divider(t, scale));
-            rows.Add(TextRow(Caps(t, c.AlternativesHeading) + ":", fonts.Small, t.Dim));
-            rows.AddRange(c.Alternatives.Select(alt => WrappedSplitRow(alt.Move, alt.WinPercent + " win", fonts.Body, t.Dim, t.Text, inner)));
+            rows.Add(UnderlinedRow(Caps(t, c.AlternativesHeading) + ":", fonts.Small, t.Text, t, scale)); // bright, so it plainly heads what isn't advice
+            for (int i = 0; i < c.Alternatives.Count; i++)
+            {
+                if (i > 0) rows.Add(FaintRule(fonts.Body, t, scale)); // a quiet line between them
+                rows.Add(WrappedSplitRow(c.Alternatives[i].Move, c.Alternatives[i].WinPercent + " win", fonts.Body, t.Dim, t.Text, inner));
+            }
         }
         return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
     }
@@ -220,15 +231,7 @@ internal static class OverlayPainter
         // without the prompt, wrapping from the edge.
         var (main, notes) = AdviceText.SplitNotes(status);
         status = AdviceText.ForDisplay(NormalizeEllipsis(main));
-        void AddNotes(List<Row> rows)
-        {
-            if (notes.Count == 0) return;
-            rows.Add(Spacer(6 * scale));
-            foreach (string note in notes)
-                rows.Add(AdviceText.IsSteamTag(note)
-                    ? TaggedRow(note, fonts.Tiny, t.Dim, scale)
-                    : PromptParagraph(AdviceText.ForDisplay(note), fonts.Tiny, t.Dim, inner - 12 * scale)); // wrapped by hand, with room to spare: small text can draw wider than it measures
-        }
+        void AddNotes(List<Row> rows) => rows.AddRange(NoteRows(notes, fonts, t, scale, inner));
         if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, PanelWidth, t, scale, titleBar: false); // only GOD: no name, version or buttons
 
         if (!HasWaitingDots(status))
@@ -561,7 +564,10 @@ internal static class OverlayPainter
         using var measure = Measurer();
         float rw = measure.MeasureString(right, font).Width;
         float leftWidth = Math.Max(1, width - rw - 4);
-        float textH = Math.Max(font.GetHeight(96f), measure.MeasureString(left, font, (int)leftWidth, Wrapped).Height);
+        // As tall as the lines the move wraps onto: the measured height can run a little past them,
+        // which pushed the % below their middle.
+        measure.MeasureString(left, font, new SizeF((int)leftWidth, 10_000), Wrapped, out _, out int lines);
+        float textH = Math.Max(1, lines) * font.GetHeight(96f);
         float gap = font.GetHeight(96f) * 0.45f; // space after each entry, so every % plainly belongs to its move
         return new(textH + gap, (g, r) =>
         {
@@ -569,7 +575,7 @@ internal static class OverlayPainter
             using var rb = new SolidBrush(rightColor);
             using var centred = new StringFormat(RightLine) { LineAlignment = StringAlignment.Center };
             g.DrawString(right, font, rb, new RectangleF(r.X, r.Y, r.Width, textH), centred);
-            g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, leftWidth, textH), Wrapped);
+            g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, leftWidth, r.Height), Wrapped); // the gap under it too, so nothing is clipped
         });
     }
 
@@ -589,19 +595,88 @@ internal static class OverlayPainter
     /// "(Steam achievement)" under an achievement note, after an arrow drawn by hand (the panel's
     /// font has no arrows) that comes down from the note and turns right, pointing at it.
     /// </summary>
+    /// <summary>
+    /// Achievement notes in the version label's size, without the prompt, wrapping from the edge,
+    /// the Steam tag after its arrow. Nothing when there are none.
+    /// </summary>
+    private static IEnumerable<Row> NoteRows(IReadOnlyList<string> notes, Fonts fonts, OverlayTheme t, float scale, float inner)
+    {
+        if (notes.Count == 0) yield break;
+        yield return Spacer(6 * scale);
+        for (int i = 0; i < notes.Count; i++)
+        {
+            // The arrow's line starts at the first sentence's dash and runs through the others' to the tag.
+            bool first = i == 0 || AdviceText.IsSteamTag(notes[i - 1]);
+            yield return AdviceText.IsSteamTag(notes[i])
+                ? TaggedRow(notes[i], fonts.Tiny, t.Dim, scale)
+                : HintRow(AdviceText.ForDisplay(notes[i]), fonts.Tiny, t.Dim, scale, inner, first);
+        }
+    }
+
+    /// <summary>
+    /// Where a note's marks go: one space in from the edge (the width of "x x" beyond "xx"), and
+    /// where its text starts, past the dash or the arrow.
+    /// </summary>
+    private static (float Indent, float Text) NoteColumns(Font font, float scale)
+    {
+        float indent = MeasureWidth("x x", font) - MeasureWidth("xx", font);
+        return (indent, indent + 8 * scale + 1 * scale);
+    }
+
+    /// <summary>
+    /// The marks of a note, on whole pixels (a line between two pixels smears over both and looks a
+    /// pixel wider): the line width, the dash's left end and length, and the arrow's line, down
+    /// the middle of the dashes.
+    /// </summary>
+    private static (int W, int Dash, int DashLength, int Line) NoteMarks(RectangleF r, float indent, float scale)
+    {
+        int w = Math.Max(1, (int)MathF.Round(scale));
+        int dash = (int)MathF.Round(r.X + indent), length = (int)MathF.Round(5 * scale);
+        return (w, dash, length, dash + (length - w) / 2);
+    }
+
+    /// <summary>
+    /// One achievement sentence: a dash, then the text, wrapped in its own column so the dash stands
+    /// alone at the left. The arrow's line runs down the middle of the dash, from the first
+    /// sentence's on, past every wrapped line to the tag.
+    /// </summary>
+    private static Row HintRow(string text, Font font, Color color, float scale, float inner, bool first)
+    {
+        var (indent, left) = NoteColumns(font, scale);
+        var lines = WrapLines(text, font, inner - left - 12 * scale); // room to spare: small text can draw wider than it measures
+        float line = font.GetHeight(96f);
+        return new(line * lines.Count, (g, r) =>
+        {
+            using var brush = new SolidBrush(color);
+            var (w, dash, length, down) = NoteMarks(r, indent, scale);
+            int mid = (int)MathF.Round(r.Y + (line - w) / 2), top = first ? mid : (int)MathF.Round(r.Y);
+            g.FillRectangle(brush, dash, mid, length, w);
+            g.FillRectangle(brush, down, top, w, (int)MathF.Round(r.Y + r.Height) - top); // on down to the arrow
+            for (int i = 0; i < lines.Count; i++)
+                g.DrawString(lines[i], font, brush, new RectangleF(r.X + left, r.Y + i * line, r.Width - left, line), OneLine);
+        });
+    }
+
     private static Row TaggedRow(string text, Font font, Color color, float scale)
     {
         float h = font.GetHeight(96f);
-        // One space in from the edge: the width of "x x" beyond "xx".
-        float indent = MeasureWidth("x x", font) - MeasureWidth("xx", font);
+        var (indent, _) = NoteColumns(font, scale);
         return new(h, (g, r) =>
         {
-            float x = r.X + indent, mid = r.Y + h / 2, tip = x + 8 * scale, head = 2 * scale;
-            using var pen = new Pen(color, 1 * scale);
-            g.DrawLines(pen, [new PointF(x, r.Y), new PointF(x, mid), new PointF(tip, mid)]);
-            g.DrawLines(pen, [new PointF(tip - head, mid - head), new PointF(tip, mid), new PointF(tip - head, mid + head)]);
             using var brush = new SolidBrush(color);
-            g.DrawString(text, font, brush, new RectangleF(tip + 1 * scale, r.Y, r.Width - (tip + 1 * scale - r.X), h), OneLine); // the font's own padding adds a little more
+            var (w, dash, _, x) = NoteMarks(r, indent, scale); // down the middle of the dashes above
+            int head = Math.Max(1, (int)MathF.Round(2 * scale) - 1); // how far each side of the head reaches back
+            int top = (int)MathF.Round(r.Y);
+            int mid = (int)MathF.Round(r.Y + (h - w) / 2), tip = dash + (int)MathF.Round(8 * scale);
+            g.FillRectangle(brush, x, top, w, mid - top); // down
+            g.FillRectangle(brush, x, mid, tip - x + w, w); // then right
+            for (int i = 1; i <= head; i++) // the head, step by step from the tip, even above and below the line
+            {
+                g.FillRectangle(brush, tip - i, mid - i, w, w);
+                g.FillRectangle(brush, tip - i, mid + i, w, w);
+            }
+            float left = r.X + indent + 8 * scale + 1 * scale; // where it has always been
+            g.DrawString(text, font, brush, new RectangleF(left, r.Y, r.Width - (left - r.X), h), OneLine); // the font's own padding adds a little more
         });
     }
 
@@ -750,6 +825,32 @@ internal static class OverlayPainter
         return path;
     }
 
+    /// <summary>A line of text with a faint dotted line under it, as long as the text.</summary>
+    private static Row UnderlinedRow(string text, Font font, Color color, OverlayTheme t, float scale)
+    {
+        float h = font.GetHeight(96f), gap = 3 * scale;
+        float width = MeasureWidth(text, font);
+        return new(h + gap, (g, r) =>
+        {
+            using var brush = new SolidBrush(color);
+            g.DrawString(text, font, brush, new RectangleF(r.X, r.Y, r.Width, h), OneLine);
+            using var pen = new Pen(Color.FromArgb(110, t.Dim), 1 * scale) { DashPattern = [1, 2] };
+            float y = MathF.Round(r.Y + h) + 0.5f; // on a whole pixel row, just under the letters
+            g.DrawLine(pen, r.X, y, r.X + width, y);
+        });
+    }
+
+    /// <summary>
+    /// A very faint dotted line between two "If you do this instead" moves, in the middle of the gap
+    /// the one above leaves under it (see <see cref="WrappedSplitRow"/>), so it takes no room.
+    /// </summary>
+    private static Row FaintRule(Font font, OverlayTheme t, float scale) => new(0, (g, r) =>
+    {
+        using var pen = new Pen(Color.FromArgb(60, t.Dim), 1 * scale) { DashPattern = [1, 2] };
+        float y = MathF.Round(r.Y - font.GetHeight(96f) * 0.45f / 2) + 0.5f; // on a whole pixel row
+        g.DrawLine(pen, r.X, y, r.Right, y);
+    });
+
     private static Row Divider(OverlayTheme t, float scale) => new(8 * scale, (g, r) =>
     {
         using var pen = new Pen(t.Dim, 1 * scale) { DashPattern = [3, 2] };
@@ -817,7 +918,7 @@ internal static class OverlayPainter
                 var head = new RectangleF(x - 1 * scale, y + h - baseH, w + 2 * scale, baseH);
                 var kind = shells[i];
                 var dot = kind switch { ShellKnowledge.Live => t.LiveShell, ShellKnowledge.Blank => t.BlankShell, _ => t.Dim };
-                spots.Add(new HoverSpot(RectangleF.FromLTRB(head.Left, hull.Top, head.Right, head.Bottom), AdviceText.ShellTip(kind, current: i == 0), dot));
+                spots.Add(new HoverSpot(RectangleF.FromLTRB(head.Left, hull.Top, head.Right, head.Bottom), AdviceText.ShellTip(kind, i + 1), dot));
 
                 using (var hullPath = Rounded(hull, 3 * scale, topOnly: true))
                 {
@@ -1467,8 +1568,11 @@ internal static class OverlayPainter
         HoverSpot? markTip = null;
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         using var dim = new SolidBrush(t.Dim);
-        g.DrawString(Caps(t, "Buckshot advisor"), font, dim, x, y);
         float after = g.MeasureString(Caps(t, "Buckshot advisor"), font).Width + 4 * scale;
+        // The name on a faint band, like blind mode's stretch of the stats graph, only quieter.
+        using (var band = new SolidBrush(Color.FromArgb(16, t.Text)))
+            g.FillRectangle(band, x - 2 * scale, y, after - 2 * scale, font.GetHeight(96f) - 1 * scale);
+        g.DrawString(Caps(t, "Buckshot advisor"), font, dim, x, y);
         if (t.IsRigged)
         {
             // Cheat mode: a red tag right after the name, boxed like a stamp, before the version.
@@ -1512,7 +1616,7 @@ internal static class OverlayPainter
             if (button == PanelButton.Mute) DrawSpeaker(g, r, ink, view.Muted, scale);
             else if (button == PanelButton.Blind) DrawEye(g, r, ink, on ? t.Text : off ? t.Screen : t.ChargeOff, shut: view.Blind, scale);
             else if (button == PanelButton.Info) g.DrawString(label, font, text, r with { Y = r.Y + 2 * scale }, center); // the i's dot sits high in VT323: down a touch, clear of the top edge
-            else if (button == PanelButton.Expand) g.DrawString(label, font, text, new RectangleF(r.X, r.Y + 1 * scale, r.Width, r.Height), center); // v and ^ alike: 1px down, to the button's middle
+            else if (button == PanelButton.Expand) g.DrawString(label, font, text, new RectangleF(r.X, r.Y + (on ? 2 : 1) * scale, r.Width, r.Height), center); // 1px down, to the button's middle; the ^ sits high: 1px more
             else g.DrawString(label, font, text, r, center);
         }
         return markTip;

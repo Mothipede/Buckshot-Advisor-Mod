@@ -45,7 +45,7 @@ const QUICK_RETRY_FOR := 30.0   # seconds after the game starts; after that (or 
 # A connect to a closed port on this PC can hang for about 2 s on Windows before it is refused. While
 # retrying quickly, an attempt still pending after this long is dropped and a fresh one made.
 const QUICK_CONNECT_WAIT := 0.5
-const PROTOCOL_VERSION := 9     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"
+const PROTOCOL_VERSION := 10    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -1072,18 +1072,29 @@ func _phase_line() -> String:
 
 # The game's Steam achievement ids (AchievementManager.UnlockAchievement) the advisor can point out
 # at each phase, and where the game unlocks them:
+#   ach16  the leaderboard showing at least one score (Door, Pills)
 #   ach3   IntroManager.SelectedPill: the double or nothing pills taken
 #   ach14  IntroManager.CountTimer: over 60 s between the bathroom door and the backroom door
 #   ach11  SignatureManager.Input_Enter: GOD typed on the waiver
+#   ach1   EndingManager.BeginEnding: cashed out, at the end of any run
 #   ach5   EndingManager.BeginEnding: cashed out of double or nothing without doubling
 #   ach6   the same, after doubling at least once
 #   ach7   the same, with RoundManager.endscore over 1,000,000
 #   ach10  DeathManager.MainDeathRoutine: died in double or nothing with endscore over 1,000,000
+# and on the player's turns (Table), keyed on RoundManager.playerCurrentTurnItemArray:
+#   ach2   Heaven._ready: died for good, in the last round of a normal match
+#   ach8   ShotgunShooting: a blank at yourself with as many live as blank, no magnifying glass or
+#          burner phone this turn
+#   ach12  all 9 kinds of item used in one turn
+#   ach13  a live at yourself, the magnifying glass used this turn
+#   ach15  a live at yourself, the handsaw used this turn
 const ACHIEVEMENTS := {
-	"Pills": ["ach3"],
+	"Door": ["ach16"],
+	"Pills": ["ach3", "ach16"],
 	"Hallway": ["ach14"],
 	"Waiver": ["ach11"],
-	"DoubleOrNothing": ["ach5", "ach6", "ach7", "ach10"],
+	"DoubleOrNothing": ["ach1", "ach5", "ach6", "ach7", "ach10"],
+	"Table": ["ach2", "ach8", "ach12", "ach13", "ach15"],
 }
 
 # {"ach3": false, ...}: only the ones Steam answered for. The game's GodotSteam singleton has

@@ -135,6 +135,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     // ---- content, callable from any thread ----
 
+    /// <summary>For the demos: opens the expanded view, as its button does.</summary>
+    internal void Expand() => OnUi(() =>
+    {
+        _view = new PanelView(Expanded: true);
+        Render(Animate.Change);
+    });
+
     public void ShowAdvice(Advice advice) => OnUi(() =>
     {
         // The same advice again (e.g. resent after a reconnect) shouldn't replay the animation.

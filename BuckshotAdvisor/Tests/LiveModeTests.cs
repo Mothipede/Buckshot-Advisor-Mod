@@ -633,7 +633,8 @@ public class LiveModeTests
     [InlineData(1_120_000L, null, "Cash out now for \"1000K\", if you don't have it.\n(Steam achievement)")]
     public void PointsOutTheMillionCashOutAchievement(long cash, bool? has, string? note)
     {
-        var achieved = has is { } h ? new Dictionary<string, bool> { [Achievements.Million1000K] = h } : null;
+        var achieved = new Dictionary<string, bool> { [Achievements.Cash70K] = true };
+        if (has is { } h) achieved[Achievements.Million1000K] = h;
         var (sink, _) = Play(
             new HelloMessage(9, "singleplayer"),
             new PhaseMessage("DoubleOrNothing", Cash: cash, Achieved: achieved),
@@ -675,6 +676,61 @@ public class LiveModeTests
             new PhaseMessage("CashOut"),
             new PhaseMessage("RoundWon", 1));
         Assert.Equal(LiveMode.PhaseStatus("RoundWon", 1), sink.Status[^1]);
+    }
+
+    [Fact]
+    public void PointsOutWhatTheShotgunCanEarnOnThePlayersTurn()
+    {
+        var answers = new Dictionary<string, bool>
+        {
+            [Achievements.BronzeGates] = true, [Achievements.CoinFlip] = true, [Achievements.FullHouse] = true,
+            [Achievements.Why] = false, [Achievements.GoingOutWithStyle] = true,
+        };
+        var (sink, _) = Play(
+            new HelloMessage(10, "singleplayer"),
+            new PhaseMessage("Table", Achieved: answers),
+            Load(1, 2),
+            PlayerTurn,
+            new ItemMessage(Side.Player, Item.MagnifyingGlass),
+            new RevealMessage(0, Shell.Live, Item.MagnifyingGlass),
+            PlayerTurn);
+
+        var mine = sink.Advice.Where(a => a.Turn == Side.Player).ToList();
+        Assert.Equal("Use the magnifying glass, then shoot yourself with a live round for \"Why?\".\n(Steam achievement)", mine[0].Note);
+        Assert.Equal("Shoot yourself now for \"Why?\".\n(Steam achievement)", mine[^1].Note);
+    }
+
+    [Fact]
+    public void ItemsUsedCountUntilTheTurnIsOver()
+    {
+        var answers = new Dictionary<string, bool> { [Achievements.GoingOutWithStyle] = false };
+        var (sink, _) = Play(
+            new HelloMessage(10, "singleplayer"),
+            new PhaseMessage("Table", Achieved: answers),
+            new LoadMessage(3, 3, 3, 3, 4, new(), new()),
+            PlayerTurn,
+            new ItemMessage(Side.Player, Item.Handsaw),
+            PlayerTurn,
+            new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0),
+            new ShotMessage(Side.Dealer, Side.Player, Shell.Blank, 0),
+            new ShotMessage(Side.Dealer, Side.Dealer, Shell.Blank, 0),
+            new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1),
+            PlayerTurn);
+
+        var mine = sink.Advice.Where(a => a.Turn == Side.Player && !a.DealerPlaying).ToList();
+        Assert.Contains("Shoot yourself with a live round for \"Going Out With Style!\"", mine[1].Note);
+        Assert.DoesNotContain("Going Out With Style!", mine[^1].Note ?? ""); // a new turn, no saw
+    }
+
+    [Fact]
+    public void NoTurnNotesFromABridgeThatDoesntSendThem()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(9, "singleplayer"),
+            new PhaseMessage("Table", Achieved: new Dictionary<string, bool> { [Achievements.Why] = false }),
+            Load(1, 2),
+            PlayerTurn);
+        Assert.Null(sink.Advice[^1].Note);
     }
 
     [Fact]
