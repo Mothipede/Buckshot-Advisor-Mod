@@ -18,9 +18,9 @@ public class AchievementsTests
     }
 
     [Theory]
-    [InlineData("Pills", "Take the pills for \"Chasing Losses\"", Achievements.ChasingLosses)]
-    [InlineData("Hallway", "Stay a minute for \"Soak It In\"", Achievements.SoakItIn)]
-    [InlineData("Waiver", "Enter GOD for \"Name Taken\"", Achievements.NameTaken)]
+    [InlineData("Pills", "Take the pills for \"Chasing Losses\" (Steam achievement)", Achievements.ChasingLosses)]
+    [InlineData("Hallway", "Stay a minute for \"Soak It In\" (Steam achievement)", Achievements.SoakItIn)]
+    [InlineData("Waiver", "Enter GOD for \"Name Taken\" (Steam achievement)", Achievements.NameTaken)]
     public void OneNoteUntilTheyHaveIt(string phase, string note, string id)
     {
         Assert.Equal(note + ".", Achievements.Note(new PhaseMessage(phase, Achieved: Has((id, false)))));
@@ -31,9 +31,9 @@ public class AchievementsTests
     [Fact]
     public void CashingOutAtOnceIsNope()
     {
-        Assert.Equal("Cash out now for \"Nope!\".",
+        Assert.Equal("Cash out now for \"Nope!\" (Steam achievement).",
             Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Has((Achievements.Nope, false)))));
-        Assert.Equal("Cash out now for \"Nope!\", if you don't have it yet.",
+        Assert.Equal("Cash out now for \"Nope!\" (Steam achievement), if you don't have it yet.",
             Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false)));
         Assert.Null(Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Has((Achievements.Nope, true)))));
     }
@@ -41,21 +41,21 @@ public class AchievementsTests
     [Fact]
     public void CashingOutAfterDoublingIs140K()
     {
-        Assert.Equal("Cash out now for \"140K\".",
+        Assert.Equal("Cash out now for \"140K\" (Steam achievement).",
             Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 140_000, Doubled: true, Achieved: Has((Achievements.Doubled140K, false)))));
-        Assert.Equal("Cash out now for \"140K\", if you don't have it yet.",
+        Assert.Equal("Cash out now for \"140K\" (Steam achievement), if you don't have it yet.",
             Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 140_000, Doubled: true)));
     }
 
     [Fact]
     public void OverAMillionBothShareALine()
     {
-        Assert.Equal("Cash out now for \"140K\" and \"1000K\".",
+        Assert.Equal("Cash out now for \"140K\" and \"1000K\" (Steam achievements).",
             Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true,
                 Achieved: Has((Achievements.Doubled140K, false), (Achievements.Million1000K, false)))));
-        Assert.Equal("Cash out now for \"140K\" and \"1000K\", if you don't have them yet.",
+        Assert.Equal("Cash out now for \"140K\" and \"1000K\" (Steam achievements), if you don't have them yet.",
             Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true)));
-        Assert.Equal("Cash out now for \"1000K\".",
+        Assert.Equal("Cash out now for \"1000K\" (Steam achievement).",
             Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true,
                 Achieved: Has((Achievements.Doubled140K, true), (Achievements.Million1000K, false)))));
         // The game wants more than 1,000,000.
@@ -71,9 +71,9 @@ public class AchievementsTests
         Assert.False(Achievements.KnowWhenToQuitAtStake(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Achieved: Has((Achievements.KnowWhenToQuit, true)))));
         Assert.False(Achievements.KnowWhenToQuitAtStake(new PhaseMessage("DoubleOrNothing", Cash: 560_000)));
 
-        Assert.Equal("Lose a round for \"Know When To Quit\".", Achievements.KnowWhenToQuitNote(false));
-        Assert.Equal("Lose round 2 for \"Know When To Quit\", if you don't have it yet.", Achievements.KnowWhenToQuitNote(null, 1));
-        Assert.Equal("Lose round 3 for \"Know When To Quit\".", Achievements.KnowWhenToQuitNote(false, 2));
+        Assert.Equal("Lose a round for \"Know When To Quit\" (Steam achievement).", Achievements.KnowWhenToQuitNote(false));
+        Assert.Equal("Lose round 2 for \"Know When To Quit\" (Steam achievement), if you don't have it yet.", Achievements.KnowWhenToQuitNote(null, 1));
+        Assert.Equal("Lose round 3 for \"Know When To Quit\" (Steam achievement).", Achievements.KnowWhenToQuitNote(false, 2));
         Assert.Null(Achievements.KnowWhenToQuitNote(false, 3));
     }
 

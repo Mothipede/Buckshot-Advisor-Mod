@@ -11,8 +11,8 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
 //   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
-//   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 9), placed in cell N of a
-//                                          grid so all nine can be open side by side
+//   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 18), placed in cell N of a
+//                                          grid so all of them can be open side by side
 //   add --theme plain to any of these for the original flat look
 //   add --splash to open on the splash line ("by Møth. Loading...") rather than "Waiting..."
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
@@ -48,12 +48,12 @@ internal static class Program
             case "--demo": form.Shown += (_, _) => StartDemo(form); break;
             case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form); break;
             case "--notes-demo" when args.Length > 1 && int.TryParse(args[1], out int n) && n >= 1 && n <= NotesDemos.Length:
-                form.PlaceInGrid(n - 1);
+                form.PlaceInGrid(n - 1, NotesDemos.Length);
                 form.Shown += (_, _) => ShowNotesDemo(form, NotesDemos[n - 1]);
                 break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo | --notes-demo 1-9 | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo | --notes-demo 1-18 | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
                 return 1;
         }
         using (source) Application.Run(form);
@@ -93,21 +93,31 @@ internal static class Program
 
     /// <summary>An example lost match: its recap, and the moves behind the detailed stats button.</summary>
     /// <summary>
-    /// The achievement notes as the advisor words them, one example each: the phase, what Steam
-    /// said (null: it didn't answer), and the waiver's name so far.
+    /// The achievement notes as the advisor words them, each where Steam says the player lacks it,
+    /// then where Steam didn't answer: the status, its note, and the waiver's name so far.
     /// </summary>
     private static readonly (string Status, string? Note, string? Name)[] NotesDemos =
     [
         Note(new PhaseMessage("Pills", Achieved: Answers((Achievements.ChasingLosses, false)))),
+        Note(new PhaseMessage("Pills")),
         Note(new PhaseMessage("Hallway", Achieved: Answers((Achievements.SoakItIn, false)))),
+        Note(new PhaseMessage("Hallway")),
         Note(new PhaseMessage("Waiver", Achieved: Answers((Achievements.NameTaken, false))), "MO"),
+        Note(new PhaseMessage("Waiver"), "MO"),
         Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Answers((Achievements.Nope, false)))),
+        Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false)),
+        Note(new PhaseMessage("DoubleOrNothing", Cash: 280_000, Doubled: true, Achieved: Answers((Achievements.Doubled140K, false)))),
         Note(new PhaseMessage("DoubleOrNothing", Cash: 280_000, Doubled: true)),
+        Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true,
+            Achieved: Answers((Achievements.Doubled140K, true), (Achievements.Million1000K, false)))),
+        Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true, Achieved: Answers((Achievements.Doubled140K, true)))),
         Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true,
             Achieved: Answers((Achievements.Doubled140K, false), (Achievements.Million1000K, false)))),
         Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true)),
         (LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(false), null),
-        (LiveMode.PhaseStatus("RoundWon", 1)!, Achievements.KnowWhenToQuitNote(null, 1), null),
+        (LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(null), null),
+        (LiveMode.PhaseStatus("RoundWon", 1)!, Achievements.KnowWhenToQuitNote(false, 1), null),
+        (LiveMode.PhaseStatus("RoundWon", 2)!, Achievements.KnowWhenToQuitNote(null, 2), null),
     ];
 
     private static Dictionary<string, bool> Answers(params (string Id, bool Has)[] answers) =>

@@ -38,9 +38,9 @@ public static class Achievements
     /// </summary>
     public static string? Note(PhaseMessage phase) => phase.Phase switch
     {
-        "Pills" => One(phase.Has(ChasingLosses), $"Take the pills for {Name(ChasingLosses)}"),
-        "Hallway" => One(phase.Has(SoakItIn), $"Stay a minute for {Name(SoakItIn)}"),
-        "Waiver" => One(phase.Has(NameTaken), $"Enter GOD for {Name(NameTaken)}"),
+        "Pills" => One(phase.Has(ChasingLosses), $"Take the pills for {Names(ChasingLosses)}"),
+        "Hallway" => One(phase.Has(SoakItIn), $"Stay a minute for {Names(SoakItIn)}"),
+        "Waiver" => One(phase.Has(NameTaken), $"Enter GOD for {Names(NameTaken)}"),
         "DoubleOrNothing" => CashOutNote(phase),
         _ => null,
     };
@@ -58,12 +58,17 @@ public static class Achievements
     /// </summary>
     public static string? KnowWhenToQuitNote(bool? has, int? roundWon = null) => roundWon switch
     {
-        null => One(has, $"Lose a round for {Name(KnowWhenToQuit)}"),
-        >= 1 and <= 2 => One(has, $"Lose round {roundWon + 1} for {Name(KnowWhenToQuit)}"),
+        null => One(has, $"Lose a round for {Names(KnowWhenToQuit)}"),
+        >= 1 and <= 2 => One(has, $"Lose round {roundWon + 1} for {Names(KnowWhenToQuit)}"),
         _ => null,
     };
 
-    private static string Name(string id) => $"\"{SteamNames[id]}\"";
+    /// <summary>"Nope!" (Steam achievement), "140K" and "1000K" (Steam achievements).</summary>
+    private static string Names(params IEnumerable<string> ids)
+    {
+        var names = ids.Select(id => $"\"{SteamNames[id]}\"").ToList();
+        return $"{string.Join(" and ", names)} (Steam achievement{(names.Count == 1 ? "" : "s")})";
+    }
 
     /// <summary>A note for one achievement: none when the player has it.</summary>
     private static string? One(bool? has, string text) => has switch
@@ -83,9 +88,9 @@ public static class Achievements
         var missing = earns.Where(id => phase.Has(id) == false).ToList();
         var unknown = earns.Where(id => phase.Has(id) == null).ToList();
         var parts = new List<string>();
-        if (missing.Count > 0) parts.Add($"Cash out now for {string.Join(" and ", missing.Select(Name))}.");
+        if (missing.Count > 0) parts.Add($"Cash out now for {Names(missing)}.");
         if (unknown.Count > 0)
-            parts.Add($"Cash out now for {string.Join(" and ", unknown.Select(Name))}, if you don't have {(unknown.Count == 1 ? "it" : "them")} yet.");
+            parts.Add($"Cash out now for {Names(unknown)}, if you don't have {(unknown.Count == 1 ? "it" : "them")} yet.");
         return parts.Count == 0 ? null : string.Join("\n", parts);
     }
 }

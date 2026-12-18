@@ -216,7 +216,7 @@ internal static class OverlayPainter
 
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
-        // Achievement notes: in the recap's small font at the bottom (under the waiver's name too),
+        // Achievement notes: in the version label's size at the bottom (under the waiver's name too),
         // without the prompt, wrapping from the edge.
         var (main, notes) = AdviceText.SplitNotes(status);
         status = AdviceText.ForDisplay(NormalizeEllipsis(main));
@@ -224,7 +224,7 @@ internal static class OverlayPainter
         {
             if (notes.Count == 0) return;
             rows.Add(Spacer(6 * scale));
-            foreach (string note in notes) rows.Add(Paragraph(AdviceText.ForDisplay(note), fonts.Small, t.Dim, inner));
+            foreach (string note in notes) rows.Add(Paragraph(AdviceText.ForDisplay(note), fonts.Tiny, t.Dim, inner));
         }
         if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, PanelWidth, t, scale, titleBar: false); // only GOD: no name, version or buttons
 
@@ -1821,6 +1821,8 @@ internal static class OverlayPainter
         public Font Big { get; }
         public Font Body { get; }
         public Font Small { get; }
+        /// <summary>The size of the version label: the achievement notes.</summary>
+        public Font Tiny { get; }
 
         public Fonts(OverlayTheme t, float scale)
         {
@@ -1829,8 +1831,9 @@ internal static class OverlayPainter
             Big = Make(30);
             Body = Make(14);
             Small = Make(12);
+            Tiny = Make(9);
         }
 
-        public void Dispose() { Head.Dispose(); Big.Dispose(); Body.Dispose(); Small.Dispose(); }
+        public void Dispose() { Head.Dispose(); Big.Dispose(); Body.Dispose(); Small.Dispose(); Tiny.Dispose(); }
     }
 }

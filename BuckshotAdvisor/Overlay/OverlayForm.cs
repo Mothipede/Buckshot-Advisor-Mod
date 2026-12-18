@@ -618,21 +618,22 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private static float Lerp(float a, float b, float p) => a + (b - a) * p;
 
     /// <summary>
-    /// For previews several at once: the panel's cell in a grid over the screen, left to right then
-    /// down a half screen, instead of its corner. Null: the corner.
+    /// For previews several at once: the panel's cell in a grid of <c>count</c> cells over the
+    /// screen, left to right then down, instead of its corner. Null: the corner.
     /// </summary>
-    private int? _gridSlot;
+    private (int Slot, int Count)? _grid;
 
-    internal void PlaceInGrid(int slot) => _gridSlot = slot;
+    internal void PlaceInGrid(int slot, int count) => _grid = (slot, count);
 
     private Point CornerPosition(Size size)
     {
         var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
         int m = (int)(CornerMargin96 * DpiScale);
-        if (_gridSlot is { } slot)
+        if (_grid is var (slot, count))
         {
             int columns = Math.Max(1, (area.Width - m) / (size.Width + m));
-            return new(area.Left + m + slot % columns * (size.Width + m), area.Top + m + slot / columns * (area.Height / 2));
+            int rows = (count + columns - 1) / columns;
+            return new(area.Left + m + slot % columns * (size.Width + m), area.Top + m + slot / columns * (area.Height / rows));
         }
         int left = area.Left + m, right = area.Right - m - size.Width;
         int top = area.Top + m, bottom = area.Bottom - m - size.Height;

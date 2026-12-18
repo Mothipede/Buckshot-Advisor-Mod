@@ -629,8 +629,8 @@ public class LiveModeTests
     [InlineData(560_000L, null, null)]
     [InlineData(1_000_000L, null, null)] // the game wants more than 1,000,000
     [InlineData(1_120_000L, true, null)] // Steam says they have it
-    [InlineData(1_120_000L, false, "Cash out now for \"1000K\".")]
-    [InlineData(1_120_000L, null, "Cash out now for \"1000K\", if you don't have it yet.")]
+    [InlineData(1_120_000L, false, "Cash out now for \"1000K\" (Steam achievement).")]
+    [InlineData(1_120_000L, null, "Cash out now for \"1000K\" (Steam achievement), if you don't have it yet.")]
     public void PointsOutTheMillionCashOutAchievement(long cash, bool? has, string? note)
     {
         var achieved = has is { } h ? new Dictionary<string, bool> { [Achievements.Million1000K] = h } : null;
@@ -657,7 +657,7 @@ public class LiveModeTests
             new PhaseMessage("RoundWon", 2),
             new PhaseMessage("Won"));
 
-        string quit = "\"Know When To Quit\".";
+        string quit = "\"Know When To Quit\" (Steam achievement).";
         Assert.Equal(AdviceText.WithNote(LiveMode.PhaseStatus("Rounds")!, "Lose a round for " + quit), sink.Status[^5]);
         Assert.Equal(LiveMode.PhaseStatus("Items"), sink.Status[^4]);
         Assert.Equal(AdviceText.WithNote(LiveMode.PhaseStatus("RoundWon", 1)!, "Lose round 2 for " + quit), sink.Status[^3]);
@@ -693,7 +693,7 @@ public class LiveModeTests
             new PhaseMessage("Hallway", Achieved: new Dictionary<string, bool> { [Achievements.SoakItIn] = true }));
 
         string hallway = LiveMode.PhaseStatus("Hallway")!;
-        Assert.Equal(AdviceText.WithNote(hallway, "Stay a minute for \"Soak It In\"."), sink.Status[^2]);
+        Assert.Equal(AdviceText.WithNote(hallway, "Stay a minute for \"Soak It In\" (Steam achievement)."), sink.Status[^2]);
         Assert.Equal(hallway, sink.Status[^1]);
     }
 
