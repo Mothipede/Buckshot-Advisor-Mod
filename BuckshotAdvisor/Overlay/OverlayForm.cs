@@ -168,7 +168,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _infoBloom.OnNewAdvice(AdviceText.Headline(advice)); // it blooms when the reasons arrive, not before
         // The match is on: blind and expand light up, and bloom the first time.
         _inMatch = true;
-        _newButtons.OnAdvice(_clock.ElapsedMilliseconds);
+        _newButtons.OnAdvice();
         // Show the new advice; its reasons come later.
         _advice = advice;
         _explanations = [];
@@ -541,14 +541,15 @@ internal sealed class OverlayForm : Form, IAdviceSink
         float scanBar = (float)(seconds / ScanBarSeconds % 1.0);
 
         long now = _clock.ElapsedMilliseconds;
-        bool infoBloom = _infoBloom.Active && !_view.Info && !_view.Locked && !_view.Minimized && !_view.Blind; // blind: the reasons are hidden
-        // Blind and expand, until each is first clicked; a dulled one rests until it lights up again.
+        // The info button's bloom, out of sight in blind mode (the reasons are hidden), the info view and the tab.
         bool buttonsShown = !_view.Locked && !_view.Minimized;
+        bool infoBloom = _infoBloom.Active && buttonsShown && !_view.Info && !_view.Blind;
+        float infoAmount = _infoBloom.Amount(now, shown: infoBloom); // every frame, so it starts over when back in sight
+        // Blind and expand, until each is first clicked; a dulled one rests and starts over when it lights up again.
         var shown = ShownView;
-        var newButtons = buttonsShown && _newButtons.Active
-            ? NewButtonsBloom.Buttons.Select(b => (b, _newButtons.Amount(b, now, off: shown.IsOff(b)))).ToArray()
-            : [];
-        using (var frame = ComposeFrame(Size.Round(_shownSize), reveal, bloom, scanBar, infoBloom ? _infoBloom.Amount(now) : 0, newButtons))
+        var newButtons = NewButtonsBloom.Buttons.Select(b => (b, _newButtons.Amount(b, now, off: !buttonsShown || shown.IsOff(b)))).ToArray();
+        bool newButtonsBloom = buttonsShown && NewButtonsBloom.Buttons.Any(b => _newButtons.Waiting(b) && !shown.IsOff(b));
+        using (var frame = ComposeFrame(Size.Round(_shownSize), reveal, bloom, scanBar, infoAmount, newButtons))
         {
             // Back from the cheat switch: the panel fades in out of the dark.
             float light = _hatch.Phase == HatchPhase.FadingIn ? EaseOut((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs) : 1;
@@ -561,7 +562,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (_hatch.Phase == HatchPhase.FadingIn && light >= 1) _hatch.Settle();
         }
 
-        bool moving = t < Math.Max(GlideMs, RevealMs) || _bloom || infoBloom || newButtons.Any(b => !shown.IsOff(b.Item1)) || _hatch.Phase == HatchPhase.FadingIn;
+        bool moving = t < Math.Max(GlideMs, RevealMs) || _bloom || infoBloom || newButtonsBloom || _hatch.Phase == HatchPhase.FadingIn;
         // Always on while shown: the panel flickers, and the tab's "click to open" pulses.
         _timer.Interval = moving ? FastFrameMs : IdleFrameMs;
         _timer.Start();

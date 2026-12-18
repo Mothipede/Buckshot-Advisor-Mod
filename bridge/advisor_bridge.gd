@@ -154,7 +154,7 @@ var _medicine := {}           # message, hp_before, wait
 const PHASE_SECONDS := 0.25   # how often to look
 # The intro's phases, in the order they happen. Rounds, Items and Charges share a rank: the health
 # counter shows the round, then the box comes, then the counter boots up again for the charges.
-const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Hallway": 1, "Seat": 2, "Waiver": 3, "God": 3, "Rounds": 4, "Items": 4, "ItemsFull": 4, "Charges": 4, "Loading": 5, "Table": 6}
+const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Hallway": 1, "Seat": 2, "WaiverOffered": 3, "Waiver": 4, "God": 4, "Rounds": 5, "Items": 5, "ItemsFull": 5, "Charges": 5, "Loading": 6, "Table": 7}
 const SPLASH_SECONDS := 6.5     # the logo is gone by then; the game's own intro timer runs to 9
 const LAST_ROUND := 2         # PlayerData.currentBatchIndex of the third and final round
 const PLAYER_SLOTS := 8       # the player's item grid (ItemManager.GrabItem checks for 8)
@@ -825,8 +825,10 @@ func _watch_turn() -> void:
 #            club's music opening up, until the backroom door is used
 #   Seat    IntroManager.intbranch_backroomdoor was clickable and no longer is: walking in to the
 #            table, the dealer arriving
-#   Waiver   Signature (RoundManager.sign) offers the waiver (intrbranch_waiver clickable) or shows
-#            the name machine (btnParent_signature / parent_signatureMachineMainParent)
+#   WaiverOffered  Signature (RoundManager.sign) offers the waiver on the table (intrbranch_waiver
+#            clickable): it has to be picked up first
+#   Waiver   the waiver is picked up: the name machine shows (btnParent_signature /
+#            parent_signatureMachineMainParent)
 #   God      the same, while the letters typed spell GOD (the game refuses it, with an achievement)
 #   Charges  the round is being set up (RoundManager.lerping, or the waiver just signed): the camera
 #            is on the health counter (RoundManager.RoundIndicator, HealthCounter.Bootup); it holds
@@ -889,8 +891,10 @@ func _table_phase(through_backroom_door: bool) -> String:
 	if _rm.get("lerping") == true or _camera_socket() == "health counter" \
 			or ((_phase == "Waiver" or _phase == "God") and _waiver_signed()):
 		return _setup_phase()
-	if _waiver_open(through_backroom_door):
+	if _waiver_picked_up(through_backroom_door):
 		return "God" if _typed_name() == "god" else "Waiver"
+	if _waiver_offered(through_backroom_door):
+		return "WaiverOffered"
 	if through_backroom_door:
 		return "Seat"
 	if _in_hallway():
@@ -1042,16 +1046,27 @@ func _backroom_door_open() -> bool:
 	return is_instance_valid(_intro) and _allowed(_intro.get("intbranch_backroomdoor"))
 
 
-func _waiver_open(through_backroom_door: bool) -> bool:
-	# Only once the player is past the backroom door, in case the scene leaves any of these on.
+# The waiver is picked up: the name machine is on screen.
+func _waiver_picked_up(through_backroom_door: bool) -> bool:
+	var signature = _signature(through_backroom_door)
+	if signature == null:
+		return false
+	return _shown(signature.get("btnParent_signature")) or _shown(signature.get("parent_signatureMachineMainParent"))
+
+
+# The waiver lies on the table and can be clicked to pick it up.
+func _waiver_offered(through_backroom_door: bool) -> bool:
+	var signature = _signature(through_backroom_door)
+	return signature != null and _allowed(signature.get("intrbranch_waiver"))
+
+
+# The waiver's script (RoundManager.sign), only once the player is past the backroom door, in case
+# the scene leaves any of its parts on.
+func _signature(through_backroom_door: bool):
 	if not through_backroom_door:
-		return false
+		return null
 	var signature = _rm.get("sign")
-	if not is_instance_valid(signature):
-		return false
-	if _shown(signature.get("btnParent_signature")) or _shown(signature.get("parent_signatureMachineMainParent")):
-		return true
-	return _allowed(signature.get("intrbranch_waiver"))
+	return signature if is_instance_valid(signature) else null
 
 
 # The name on the waiver machine so far (SignatureManager.letterArray), lower case.

@@ -195,6 +195,7 @@ public sealed class LiveMode(IAdviceSink sink)
             : "The defibrillator brought you back. Go through the door.",
         "Hallway" => "Build up some courage, then go through the next door.",
         "Seat" => "Steady your nerves.\nWalking to the table...",
+        "WaiverOffered" => "Pick up the waiver.",
         "Waiver" => "Sign the waiver.",
         "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
         "Rounds" => "Looking at the rounds and health...", // the counter shows the round, then the charges

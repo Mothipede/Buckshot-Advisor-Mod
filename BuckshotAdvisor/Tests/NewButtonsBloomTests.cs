@@ -15,38 +15,40 @@ public class NewButtonsBloomTests
     {
         var bloom = new NewButtonsBloom();
         Assert.False(bloom.Active);
+        bloom.Amount(PanelButton.Blind, 0, off: false);
         Assert.Equal(0, bloom.Amount(PanelButton.Blind, Peak, off: false));
     }
 
-    // The first advice starts both, pulse, pulse, pause, in step.
+    // The first advice starts both, pulse, pulse at full strength, then gentler and slower.
     [Fact]
     public void TheFirstAdviceStartsBothInStep()
     {
         var bloom = new NewButtonsBloom();
-        bloom.OnAdvice(now: 0);
-        Assert.Equal(0, bloom.Amount(PanelButton.Blind, Start / 2, off: false)); // the advice prints in first
+        bloom.OnAdvice();
         foreach (var button in NewButtonsBloom.Buttons)
         {
+            Assert.Equal(0, bloom.Amount(button, 0, off: false)); // the advice prints in first
             Assert.Equal(1f, bloom.Amount(button, Peak, off: false), 3);
             Assert.Equal(1f, bloom.Amount(button, Peak + BloomPulse.PulseMs, off: false), 3);
             Assert.Equal(0, bloom.Amount(button, Start + 2 * BloomPulse.PulseMs + BloomPulse.PauseMs / 2, off: false));
+            Assert.Equal(BloomPulse.LaterStrength, bloom.Amount(button, Start + BloomPulse.FirstCycleMs + BloomPulse.LaterPulseMs / 2, off: false), 3);
         }
-        // Later advice doesn't restart it.
-        bloom.OnAdvice(now: Peak);
-        Assert.Equal(1f, bloom.Amount(PanelButton.Blind, Peak, off: false), 3);
         // Only blind and expand.
         Assert.Equal(0, bloom.Amount(PanelButton.Info, Peak, off: false));
     }
 
-    // A dulled button rests and picks up again once it lights up, until it is clicked.
+    // A dulled button rests and, lit again, starts over with the full pair, until it is clicked.
     [Fact]
-    public void ADulledButtonRestsThenPicksUpAgain()
+    public void ADulledButtonRestsThenStartsOver()
     {
         var bloom = new NewButtonsBloom();
-        bloom.OnAdvice(now: 0);
-        Assert.Equal(0, bloom.Amount(PanelButton.Expand, Peak, off: true)); // blind mode on
+        bloom.OnAdvice();
+        bloom.Amount(PanelButton.Expand, 0, off: false);
+        bloom.Amount(PanelButton.Expand, 10_000, off: false);                    // gentler by now
+        Assert.Equal(0, bloom.Amount(PanelButton.Expand, 10_100, off: true));    // blind mode on
         Assert.True(bloom.Waiting(PanelButton.Expand));
-        Assert.Equal(1f, bloom.Amount(PanelButton.Expand, Peak + 10 * BloomPulse.CycleMs, off: false), 3);
+        Assert.Equal(0, bloom.Amount(PanelButton.Expand, 20_000, off: false));   // blind off: starts over
+        Assert.Equal(1f, bloom.Amount(PanelButton.Expand, 20_000 + Peak, off: false), 3);
     }
 
     // A click stops that button for good; the other keeps going.
@@ -54,7 +56,9 @@ public class NewButtonsBloomTests
     public void AClickStopsOnlyThatButtonForGood()
     {
         var bloom = new NewButtonsBloom();
-        bloom.OnAdvice(now: 0);
+        bloom.OnAdvice();
+        bloom.Amount(PanelButton.Blind, 0, off: false);
+        bloom.Amount(PanelButton.Expand, 0, off: false);
         bloom.OnClick(PanelButton.Blind);
         Assert.Equal(0, bloom.Amount(PanelButton.Blind, Peak, off: false));
         Assert.Equal(1f, bloom.Amount(PanelButton.Expand, Peak, off: false), 3);
@@ -62,7 +66,7 @@ public class NewButtonsBloomTests
 
         bloom.OnClick(PanelButton.Expand);
         Assert.False(bloom.Active);
-        bloom.OnAdvice(now: 100_000); // a new match doesn't bring it back
+        bloom.OnAdvice(); // a new match doesn't bring it back
         Assert.False(bloom.Active);
     }
 

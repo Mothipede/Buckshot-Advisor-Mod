@@ -2,27 +2,37 @@ using BuckshotAdvisor.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
-/// <summary>The info button blooms twice, rests and blooms twice again once a new best move's reasons arrive, until clicked.</summary>
+/// <summary>The info button blooms twice, rests and blooms again once a new best move's reasons arrive, until clicked.</summary>
 public class InfoBloomTests
 {
     private const long Peak = InfoBloom.DelayMs + BloomPulse.PulseMs / 2;
-    private const long Cycle = BloomPulse.CycleMs;
-    private const long End = InfoBloom.DelayMs + 3 * Cycle;
+    private const long End = InfoBloom.DelayMs + 3 * BloomPulse.FirstCycleMs;
 
-    // A new best move makes the info button glow twice, pause and glow twice again.
+    // A new best move makes the info button glow twice at full strength, pause, then keep going gentler and slower.
     [Fact]
-    public void ANewMovePulsesTwiceRestsAndPulsesTwiceAgain()
+    public void ANewMovePulsesTwiceThenEases()
     {
         var bloom = new InfoBloom();
         bloom.OnReasons("Shoot the dealer", now: 0);
 
-        Assert.Equal(0, bloom.Amount(InfoBloom.DelayMs / 2)); // the advice prints in first
-        Assert.Equal(1f, bloom.Amount(Peak), 3);                         // first pulse
-        Assert.Equal(0, bloom.Amount(InfoBloom.DelayMs + BloomPulse.PulseMs), 3); // between the two
-        Assert.Equal(1f, bloom.Amount(Peak + BloomPulse.PulseMs), 3);    // second pulse
-        Assert.Equal(0, bloom.Amount(InfoBloom.DelayMs + 2 * BloomPulse.PulseMs + BloomPulse.PauseMs / 2)); // resting
-        Assert.Equal(1f, bloom.Amount(Peak + 5 * Cycle), 3);             // still going until clicked
-        Assert.Equal(1f, bloom.Amount(Peak + 5 * Cycle + BloomPulse.PulseMs), 3);
+        Assert.Equal(0, bloom.Amount(0));                         // the advice prints in first
+        Assert.Equal(1f, bloom.Amount(Peak), 3);                  // first pulse
+        Assert.Equal(1f, bloom.Amount(Peak + BloomPulse.PulseMs), 3); // second pulse
+        Assert.True(bloom.Active);
+        Assert.True(bloom.Amount(InfoBloom.DelayMs + BloomPulse.FirstCycleMs + BloomPulse.LaterPulseMs / 2) is > 0.79f and < 0.81f); // gentler after
+    }
+
+    // Hidden (blind mode) and back: it starts over with the full pair.
+    [Fact]
+    public void BackInSightItStartsOverWithTheFullPair()
+    {
+        var bloom = new InfoBloom();
+        bloom.OnReasons("Shoot the dealer", now: 0);
+        bloom.Amount(0);
+        bloom.Amount(10_000);                     // well into the gentler pulses
+        Assert.Equal(0, bloom.Amount(10_100, shown: false)); // blind mode on
+        bloom.Amount(20_000);                     // blind mode off: starts over
+        Assert.Equal(1f, bloom.Amount(20_000 + Peak), 3);
         Assert.True(bloom.Active);
     }
 

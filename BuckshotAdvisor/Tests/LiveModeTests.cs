@@ -296,6 +296,7 @@ public class LiveModeTests
             ("Door", "Get yourself ready, then go through the door."),
             ("Hallway", "Build up some courage, then go through the next door."),
             ("Seat", "Steady your nerves.\nWalking to the table..."),
+            ("WaiverOffered", "Pick up the waiver."),
             ("Waiver", "Sign the waiver."),
             ("God", "GOD"),
             ("Rounds", "Looking at the rounds and health..."),
@@ -884,7 +885,7 @@ public class LiveModeTests
     [Fact]
     public void EveryPhaseSoundsLikeAFriendNotABot()
     {
-        string[] phases = ["Splash", "Menu", "Door", "Pills", "Revived", "Hallway", "Seat", "Waiver", "Rounds", "Items", "ItemsFull",
+        string[] phases = ["Splash", "Menu", "Door", "Pills", "Revived", "Hallway", "Seat", "WaiverOffered", "Waiver", "Rounds", "Items", "ItemsFull",
             "Loading", "Reload", "FinalRound", "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing", "CashOut", "Savor", "Ending"];
         foreach (var phase in phases)
         foreach (int? round in new int?[] { null, 1 })
