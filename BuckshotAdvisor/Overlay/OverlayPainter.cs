@@ -559,7 +559,10 @@ internal static class OverlayPainter
         using var measure = Measurer();
         float rw = measure.MeasureString(right, font).Width;
         float leftWidth = Math.Max(1, width - rw - 4);
-        float textH = Math.Max(font.GetHeight(96f), measure.MeasureString(left, font, (int)leftWidth, Wrapped).Height);
+        // As tall as the lines the move wraps onto: the measured height can run a little past them,
+        // which pushed the % below their middle.
+        measure.MeasureString(left, font, new SizeF((int)leftWidth, 10_000), Wrapped, out _, out int lines);
+        float textH = Math.Max(1, lines) * font.GetHeight(96f);
         float gap = font.GetHeight(96f) * 0.45f; // space after each entry, so every % plainly belongs to its move
         return new(textH + gap, (g, r) =>
         {
@@ -567,7 +570,7 @@ internal static class OverlayPainter
             using var rb = new SolidBrush(rightColor);
             using var centred = new StringFormat(RightLine) { LineAlignment = StringAlignment.Center };
             g.DrawString(right, font, rb, new RectangleF(r.X, r.Y, r.Width, textH), centred);
-            g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, leftWidth, textH), Wrapped);
+            g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, leftWidth, r.Height), Wrapped); // the gap under it too, so nothing is clipped
         });
     }
 
