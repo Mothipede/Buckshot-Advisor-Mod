@@ -887,7 +887,7 @@ internal static class OverlayPainter
                 var head = new RectangleF(x - 1 * scale, y + h - baseH, w + 2 * scale, baseH);
                 var kind = shells[i];
                 var dot = kind switch { ShellKnowledge.Live => t.LiveShell, ShellKnowledge.Blank => t.BlankShell, _ => t.Dim };
-                spots.Add(new HoverSpot(RectangleF.FromLTRB(head.Left, hull.Top, head.Right, head.Bottom), AdviceText.ShellTip(kind, current: i == 0), dot));
+                spots.Add(new HoverSpot(RectangleF.FromLTRB(head.Left, hull.Top, head.Right, head.Bottom), AdviceText.ShellTip(kind, i + 1), dot));
 
                 using (var hullPath = Rounded(hull, 3 * scale, topOnly: true))
                 {

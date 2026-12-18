@@ -21,18 +21,18 @@ public class OverlayTests
     }
 
     [Theory]
-    [InlineData(ShellKnowledge.Live, "Round is live")]
-    [InlineData(ShellKnowledge.Blank, "Round is blank")]
-    [InlineData(ShellKnowledge.Unknown, "Round unknown")]
-    public void EachShellOnThePanelIsNamedInItsHoverBox(ShellKnowledge kind, string tip) =>
-        Assert.Equal(tip, AdviceText.ShellTip(kind));
+    [InlineData(ShellKnowledge.Live, 2, "Round 2 is live")]
+    [InlineData(ShellKnowledge.Blank, 4, "Round 4 is blank")]
+    [InlineData(ShellKnowledge.Unknown, 3, "Round 3 unknown")]
+    public void EachShellOnThePanelIsNamedInItsHoverBox(ShellKnowledge kind, int number, string tip) =>
+        Assert.Equal(tip, AdviceText.ShellTip(kind, number));
 
     [Fact]
     public void TheShellInTheChamberIsCalledTheCurrentRound()
     {
-        Assert.Equal("Current round is live", AdviceText.ShellTip(ShellKnowledge.Live, current: true));
-        Assert.Equal("Current round is blank", AdviceText.ShellTip(ShellKnowledge.Blank, current: true));
-        Assert.Equal("Current round unknown", AdviceText.ShellTip(ShellKnowledge.Unknown, current: true));
+        Assert.Equal("Current round is live", AdviceText.ShellTip(ShellKnowledge.Live, 1));
+        Assert.Equal("Current round is blank", AdviceText.ShellTip(ShellKnowledge.Blank, 1));
+        Assert.Equal("Current round unknown", AdviceText.ShellTip(ShellKnowledge.Unknown, 1));
     }
 
     [Fact]

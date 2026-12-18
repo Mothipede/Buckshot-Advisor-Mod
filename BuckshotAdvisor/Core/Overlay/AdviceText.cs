@@ -246,8 +246,11 @@ public static class AdviceText
         return shown.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "% win chance";
     }
 
-    /// <summary>The hover box on a shell of the panel's row; the first, the one in the chamber, is the current round.</summary>
-    public static string ShellTip(ShellKnowledge kind, bool current = false) => (current ? "Current round" : "Round") + kind switch
+    /// <summary>
+    /// The hover box on a shell of the panel's row, by its place in it counted from 1: the first,
+    /// the one in the chamber, is the current round; the others go by their number ("Round 2").
+    /// </summary>
+    public static string ShellTip(ShellKnowledge kind, int number) => (number == 1 ? "Current round" : $"Round {number}") + kind switch
     {
         ShellKnowledge.Live => " is live",
         ShellKnowledge.Blank => " is blank",
