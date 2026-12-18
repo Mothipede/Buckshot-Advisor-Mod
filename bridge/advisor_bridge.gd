@@ -123,7 +123,7 @@ var _dialogue: Node      # Dialogue used by BurnerPhone
 var _examiners: Array[Node] = []  # ShellExamine: the shell the player's magnifier shows
 # Seconds until the next search for the game's nodes.
 var _search_in := 0.0
-# "Singleplayer" or "unsupported", sent in the hello.
+# "singleplayer" or "unsupported", sent in the hello.
 var _mode := ""
 
 # ---- what we saw last frame ----

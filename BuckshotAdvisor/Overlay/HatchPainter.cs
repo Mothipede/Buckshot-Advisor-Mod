@@ -364,7 +364,6 @@ internal static class HatchPainter
         g.DrawString("U2", font, silk, side + 52 * scale, y + 60 * scale);
 
         // Resistors and capacitors along the bottom.
-        // Resistors and capacitors along the bottom.
         using var tan = new SolidBrush(Color.FromArgb(255, 150, 120, 80));
         using var pad = new SolidBrush(Copper);
         for (int i = 0; i < 5; i++)
