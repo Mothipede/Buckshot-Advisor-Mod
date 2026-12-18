@@ -186,8 +186,12 @@ internal static class OverlayPainter
         if (c.Alternatives.Count > 0)
         {
             rows.Add(Divider(t, scale));
-            rows.Add(TextRow(Caps(t, c.AlternativesHeading) + ":", fonts.Small, t.Dim));
-            rows.AddRange(c.Alternatives.Select(alt => WrappedSplitRow(alt.Move, alt.WinPercent + " win", fonts.Body, t.Dim, t.Text, inner, arrow: AlternativeArrows ? scale : 0)));
+            rows.Add(TextRow(Caps(t, c.AlternativesHeading) + ":", fonts.Small, t.Text)); // bright, so it plainly heads what isn't advice
+            for (int i = 0; i < c.Alternatives.Count; i++)
+            {
+                if (i > 0) rows.Add(FaintRule(fonts.Body, t, scale)); // a quiet line between them
+                rows.Add(WrappedSplitRow(c.Alternatives[i].Move, c.Alternatives[i].WinPercent + " win", fonts.Body, t.Dim, t.Text, inner));
+            }
         }
         return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
     }
@@ -554,16 +558,11 @@ internal static class OverlayPainter
     });
 
     /// <summary>Like <see cref="SplitRow"/>, but the left text wraps onto more lines instead of being cut off.</summary>
-    /// <summary>A small arrow from each "If you do this instead" move to its win %. Off for a comparison in the demos.</summary>
-    internal static bool AlternativeArrows = true;
-
-    /// <param name="arrow">With a DPI scale: a small arrow just left of the right text, level with its middle.</param>
-    private static Row WrappedSplitRow(string left, string right, Font font, Color leftColor, Color rightColor, float width, float arrow = 0)
+    private static Row WrappedSplitRow(string left, string right, Font font, Color leftColor, Color rightColor, float width)
     {
         using var measure = Measurer();
         float rw = measure.MeasureString(right, font).Width;
-        float arrowRoom = arrow > 0 ? 12 * arrow : 0; // the arrow and a little air on each side
-        float leftWidth = Math.Max(1, width - rw - 4 - arrowRoom);
+        float leftWidth = Math.Max(1, width - rw - 4);
         // As tall as the lines the move wraps onto: the measured height can run a little past them,
         // which pushed the % below their middle.
         measure.MeasureString(left, font, new SizeF((int)leftWidth, 10_000), Wrapped, out _, out int lines);
@@ -575,19 +574,6 @@ internal static class OverlayPainter
             using var rb = new SolidBrush(rightColor);
             using var centred = new StringFormat(RightLine) { LineAlignment = StringAlignment.Center };
             g.DrawString(right, font, rb, new RectangleF(r.X, r.Y, r.Width, textH), centred);
-            if (arrow > 0)
-            {
-                // Whole pixels, like the note arrows: a short line and its head, close to the %.
-                int w = Math.Max(1, (int)MathF.Round(arrow)), head = Math.Max(1, (int)MathF.Round(2 * arrow));
-                int tip = (int)MathF.Round(r.Right - rw - 2 * arrow), tail = tip - (int)MathF.Round(6 * arrow);
-                int mid = (int)MathF.Round(r.Y + (textH - w) / 2);
-                g.FillRectangle(lb, tail, mid, tip - tail + w, w);
-                for (int i = 1; i <= head; i++)
-                {
-                    g.FillRectangle(lb, tip - i, mid - i, w, w);
-                    g.FillRectangle(lb, tip - i, mid + i, w, w);
-                }
-            }
             g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, leftWidth, r.Height), Wrapped); // the gap under it too, so nothing is clipped
         });
     }
@@ -837,6 +823,17 @@ internal static class OverlayPainter
         path.AddPolygon([P(0.62f, 0), P(0.02f, 0.58f), P(0.44f, 0.58f), P(0.28f, 1), P(0.98f, 0.40f), P(0.56f, 0.40f), P(0.80f, 0)]);
         return path;
     }
+
+    /// <summary>
+    /// A very faint dotted line between two "If you do this instead" moves, in the middle of the gap
+    /// the one above leaves under it (see <see cref="WrappedSplitRow"/>), so it takes no room.
+    /// </summary>
+    private static Row FaintRule(Font font, OverlayTheme t, float scale) => new(0, (g, r) =>
+    {
+        using var pen = new Pen(Color.FromArgb(60, t.Dim), 1 * scale) { DashPattern = [1, 2] };
+        float y = MathF.Round(r.Y - font.GetHeight(96f) * 0.45f / 2) + 0.5f; // on a whole pixel row
+        g.DrawLine(pen, r.X, y, r.Right, y);
+    });
 
     private static Row Divider(OverlayTheme t, float scale) => new(8 * scale, (g, r) =>
     {
@@ -1550,13 +1547,22 @@ internal static class OverlayPainter
     /// reads as one that can't be clicked. At the recap the eye is dulled the same way, in the state it was left in. The version is small, slanted and in lower case, whatever the theme.
     /// </summary>
     /// <returns>The hover spot of the version's update mark, when one is shown.</returns>
+    /// <summary>A trial look: a faint band behind the panel's name (off unless a demo turns it on).</summary>
+    internal static bool TitleHighlight;
+
     private static HoverSpot? DrawTitleBar(Graphics g, PanelView view, int width, float x, float y, OverlayTheme t, float scale)
     {
         HoverSpot? markTip = null;
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         using var dim = new SolidBrush(t.Dim);
-        g.DrawString(Caps(t, "Buckshot advisor"), font, dim, x, y);
         float after = g.MeasureString(Caps(t, "Buckshot advisor"), font).Width + 4 * scale;
+        if (TitleHighlight)
+        {
+            // A trial: the name on a faint band, like blind mode's stretch of the stats graph, only quieter.
+            using var band = new SolidBrush(Color.FromArgb(16, t.Text));
+            g.FillRectangle(band, x - 2 * scale, y, after - 2 * scale, font.GetHeight(96f) - 1 * scale);
+        }
+        g.DrawString(Caps(t, "Buckshot advisor"), font, dim, x, y);
         if (t.IsRigged)
         {
             // Cheat mode: a red tag right after the name, boxed like a stamp, before the version.
