@@ -45,7 +45,7 @@ const QUICK_RETRY_FOR := 30.0   # seconds after the game starts; after that (or 
 # A connect to a closed port on this PC can hang for about 2 s on Windows before it is refused. While
 # retrying quickly, an attempt still pending after this long is dropped and a fresh one made.
 const QUICK_CONNECT_WAIT := 0.5
-const PROTOCOL_VERSION := 9     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled", "pills"
+const PROTOCOL_VERSION := 9     # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -1044,7 +1044,7 @@ func _set_phase(phase: String, number: int = 0) -> void:
 
 
 # While the phase stays, what its line carries can still change: an achievement unlocks right there
-# (the leaderboard read on the restroom screen, a minute in the club). Then the line is sent again.
+# (a minute in the club, GOD entered on the waiver). Then the line is sent again.
 func _watch_phase_line() -> void:
 	if _phase == "" or not _was_connected or not ACHIEVEMENTS.has(_phase):
 		return
@@ -1057,17 +1057,13 @@ func _watch_phase_line() -> void:
 # {"type":"phase","phase":"RoundWon","round":1}; "round" only when the phase has one.
 # The phases in ACHIEVEMENTS also carry which of their achievements the player has ("achieved").
 # DoubleOrNothing also carries what cashing out now would pay and whether it has been doubled yet
-# (see _cash_out_fields); Pills how many times the pills have been taken (see _pills_taken).
+# (see _cash_out_fields).
 func _phase_line() -> String:
 	var message := {"type": "phase", "phase": _phase}
 	if _phase_round > 0:
 		message["round"] = _phase_round
 	if _phase == "DoubleOrNothing":
 		message.merge(_cash_out_fields())
-	if _phase == "Pills":
-		var taken := _pills_taken()
-		if taken >= 0:
-			message["pills"] = taken
 	var achieved := _achieved(ACHIEVEMENTS.get(_phase, []))
 	if not achieved.is_empty():
 		message["achieved"] = achieved
@@ -1077,8 +1073,6 @@ func _phase_line() -> String:
 # The game's Steam achievement ids (AchievementManager.UnlockAchievement) the advisor can point out
 # at each phase, and where the game unlocks them:
 #   ach3   IntroManager.SelectedPill: the double or nothing pills taken
-#   ach4   DonUnlockManager.IncrementAmount: the pills taken for the 10th time (all runs)
-#   ach16  LeaderboardManager.UpdateDisplay: the first leaderboard rows drawn on the restroom screen
 #   ach14  IntroManager.CountTimer: over 60 s between the bathroom door and the backroom door
 #   ach11  SignatureManager.Input_Enter: GOD typed on the waiver
 #   ach5   EndingManager.BeginEnding: cashed out of double or nothing without doubling
@@ -1086,7 +1080,7 @@ func _phase_line() -> String:
 #   ach7   the same, with RoundManager.endscore over 1,000,000
 #   ach10  DeathManager.MainDeathRoutine: died in double or nothing with endscore over 1,000,000
 const ACHIEVEMENTS := {
-	"Pills": ["ach3", "ach4", "ach16"],
+	"Pills": ["ach3"],
 	"Hallway": ["ach14"],
 	"Waiver": ["ach11"],
 	"DoubleOrNothing": ["ach5", "ach6", "ach7", "ach10"],
@@ -1121,26 +1115,6 @@ func _cash_out_fields() -> Dictionary:
 	if doubled is bool:
 		fields["doubled"] = doubled
 	return fields
-
-
-# How many times the pills have been taken, over all runs: DonUnlockManager keeps
-# {"total_amount_selected": n} in this file (written when the game is first beaten, counted up by
-# IncrementAmount). -1 when it can't be read.
-const PILLS_FILE := "user://buckshotroulette_pills.shell"
-
-func _pills_taken() -> int:
-	if not FileAccess.file_exists(PILLS_FILE):
-		return -1
-	var file := FileAccess.open(PILLS_FILE, FileAccess.READ)
-	if file == null:
-		return -1
-	var data = file.get_var()
-	file.close()
-	if data is Dictionary:
-		var amount = data.get("total_amount_selected")
-		if amount is int or amount is float:
-			return int(amount)
-	return -1
 
 
 # An InteractionBranch the player can click right now.

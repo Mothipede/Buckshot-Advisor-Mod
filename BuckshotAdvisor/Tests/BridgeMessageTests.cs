@@ -87,16 +87,6 @@ public class BridgeMessageTests
     }
 
     [Fact]
-    public void PillsCarryHowOftenTheyWereTaken()
-    {
-        var msg = Assert.IsType<PhaseMessage>(BridgeJson.Parse(
-            """{"type":"phase","phase":"Pills","pills":4,"achieved":{"ach3":true,"ach4":false,"ach16":false}}"""));
-        Assert.Equal(4, msg.Pills);
-        Assert.True(msg.Has(Achievements.ChasingLosses));
-        Assert.False(msg.Has(Achievements.HighRollers));
-    }
-
-    [Fact]
     public void ParsesWhatTheGameLacks()
     {
         // As advisor_bridge.gd's _compat_line sends it.

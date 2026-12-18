@@ -2,113 +2,90 @@ namespace BuckshotAdvisor.Core.Bridge;
 
 /// <summary>
 /// The game's Steam achievements the advisor points out, by the id the game unlocks them with
-/// (AchievementManager.UnlockAchievement) and the name Steam shows for them. The notes go under the
-/// status of the phase where the achievement can be earned, only while Steam says the player
-/// doesn't have it yet, or "if you don't have it yet" when Steam didn't answer.
+/// (AchievementManager.UnlockAchievement) and the name Steam shows for them. A note goes under the
+/// status where the achievement can be earned while Steam says the player doesn't have it, with
+/// "if you don't have it yet" when Steam didn't answer, and none when Steam says they have it.
 /// </summary>
 public static class Achievements
 {
     public const string ChasingLosses = "ach3";   // IntroManager.SelectedPill: the pills taken
-    public const string Overdose = "ach4";        // DonUnlockManager.IncrementAmount: the 10th time, over all runs
     public const string Nope = "ach5";            // EndingManager.BeginEnding: cashed out of double or nothing, never doubled
     public const string Doubled140K = "ach6";     // the same, after doubling at least once
     public const string Million1000K = "ach7";    // the same, over 1,000,000
     public const string KnowWhenToQuit = "ach10"; // DeathManager.MainDeathRoutine: died in double or nothing over 1,000,000
-    public const string NameTaken = "ach11";      // SignatureManager.Input_Enter: GOD on the waiver
+    public const string NameTaken = "ach11";      // SignatureManager.Input_Enter: GOD entered on the waiver
     public const string SoakItIn = "ach14";       // IntroManager.CountTimer: over 60 s between the two doors
-    public const string HighRollers = "ach16";    // LeaderboardManager.UpdateDisplay: leaderboard rows on the restroom screen
 
     /// <summary>The names Steam shows, exactly.</summary>
     public static readonly IReadOnlyDictionary<string, string> SteamNames = new Dictionary<string, string>
     {
         [ChasingLosses] = "Chasing Losses",
-        [Overdose] = "Overdose",
         [Nope] = "Nope!",
         [Doubled140K] = "140K",
         [Million1000K] = "1000K",
         [KnowWhenToQuit] = "Know When To Quit",
         [NameTaken] = "Name Taken",
         [SoakItIn] = "Soak It In",
-        [HighRollers] = "High Rollers",
     };
 
-    /// <summary>Times the pills must be taken, over all runs, for Overdose.</summary>
-    public const int OverdosePills = 10;
-
-    /// <summary>The cash over which cashing out unlocks 1000K, and losing unlocks Know When To Quit.</summary>
+    /// <summary>The cash over which cashing out unlocks 1000K, and dying unlocks Know When To Quit.</summary>
     public const long MillionCash = 1_000_000;
 
-    private const string IfNotYet = ", if you don't have it yet";
+    /// <summary>
+    /// The note for the phase, or null. "Pills": take them (Chasing Losses). "Hallway": stay a minute
+    /// (Soak It In). "Waiver": enter GOD (Name Taken). "DoubleOrNothing": what cashing out now unlocks
+    /// (Nope! before doubling, 140K after, 1000K over 1,000,000), in one line.
+    /// </summary>
+    public static string? Note(PhaseMessage phase) => phase.Phase switch
+    {
+        "Pills" => One(phase.Has(ChasingLosses), $"Take the pills for {Name(ChasingLosses)}"),
+        "Hallway" => One(phase.Has(SoakItIn), $"Stay a minute for {Name(SoakItIn)}"),
+        "Waiver" => One(phase.Has(NameTaken), $"Enter GOD for {Name(NameTaken)}"),
+        "DoubleOrNothing" => CashOutNote(phase),
+        _ => null,
+    };
 
     /// <summary>
-    /// The note to show under the phase's status, or null. "Pills": take them (Chasing Losses,
-    /// then Overdose with the count so far), check the leaderboard (High Rollers). "Hallway": stay a
-    /// minute (Soak It In). "Waiver": sign as GOD (Name Taken). "DoubleOrNothing": what cashing out
-    /// now unlocks (Nope!, 140K, 1000K), and over 1,000,000 with 1000K in hand, what losing unlocks
-    /// (Know When To Quit).
+    /// Whether going again from this double or nothing screen puts Know When To Quit on the line
+    /// (dying in a run started over 1,000,000 unlocks it) and Steam doesn't say they have it.
     /// </summary>
-    public static string? Note(PhaseMessage phase)
+    public static bool KnowWhenToQuitAtStake(PhaseMessage phase) =>
+        phase.Phase == "DoubleOrNothing" && phase.Cash > MillionCash && phase.Has(KnowWhenToQuit) != true;
+
+    /// <summary>
+    /// While a run started over 1,000,000 is on: at its start, "Lose a round for ..."; after round
+    /// <paramref name="roundWon"/> is won, "Lose round n+1 for ...". None after the last round.
+    /// </summary>
+    public static string? KnowWhenToQuitNote(bool? has, int? roundWon = null) => roundWon switch
     {
-        var lines = phase.Phase switch
-        {
-            "Pills" => PillsNotes(phase),
-            "Hallway" => One(phase.Has(SoakItIn), $"stay here for a minute for the {Name(SoakItIn)} achievement"),
-            "Waiver" => One(phase.Has(NameTaken), $"sign as GOD for the {Name(NameTaken)} achievement"),
-            "DoubleOrNothing" => CashOutNotes(phase),
-            _ => [],
-        };
-        return lines.Count == 0 ? null : string.Join("\n", lines);
-    }
+        null => One(has, $"Lose a round for {Name(KnowWhenToQuit)}"),
+        >= 1 and <= 2 => One(has, $"Lose round {roundWon + 1} for {Name(KnowWhenToQuit)}"),
+        _ => null,
+    };
 
     private static string Name(string id) => $"\"{SteamNames[id]}\"";
 
     /// <summary>A note for one achievement: none when the player has it.</summary>
-    private static List<string> One(bool? has, string text) => has switch
+    private static string? One(bool? has, string text) => has switch
     {
-        true => [],
-        false => [$"Note: {text}."],
-        null => [$"Note: {text}{IfNotYet}."],
+        true => null,
+        false => text + ".",
+        null => text + ", if you don't have it yet.",
     };
 
-    private static List<string> PillsNotes(PhaseMessage phase)
-    {
-        // Taken before means Chasing Losses was unlocked then; ten times means Overdose too.
-        bool? chasing = phase.Has(ChasingLosses) ?? (phase.Pills > 0 ? true : null);
-        bool? overdose = phase.Has(Overdose) ?? (phase.Pills >= OverdosePills ? true : null);
-        var notes = One(chasing, $"take the pills for the {Name(ChasingLosses)} achievement");
-        if (notes.Count == 0)
-        {
-            string soFar = phase.Pills is { } n ? $" ({n} of {OverdosePills} so far)" : $" ({OverdosePills} times in all)";
-            notes = One(overdose, $"take the pills for the {Name(Overdose)} achievement{soFar}");
-        }
-        // The restroom screen only works through Steam: no note when Steam didn't answer.
-        if (phase.Has(HighRollers) == false)
-            notes.Add($"Note: check the leaderboard on the screen for the {Name(HighRollers)} achievement.");
-        return notes;
-    }
-
-    private static List<string> CashOutNotes(PhaseMessage phase)
+    private static string? CashOutNote(PhaseMessage phase)
     {
         var earns = new List<string>();
         if (phase.Doubled == false) earns.Add(Nope);
         if (phase.Doubled == true) earns.Add(Doubled140K);
-        bool overMillion = phase.Cash > MillionCash;
-        if (overMillion) earns.Add(Million1000K);
-        // Steam answers for all of them or none.
-        bool answered = earns.Any(id => phase.Has(id) != null);
-        var missing = answered ? earns.Where(id => phase.Has(id) == false).ToList() : earns;
-        var notes = new List<string>();
-        if (missing.Count > 0)
-        {
-            string names = string.Join(" and ", missing.Select(Name));
-            string what = missing.Count == 1 ? "achievement" : "achievements";
-            string ifNot = answered ? "" : missing.Count == 1 ? IfNotYet : ", if you don't have them yet";
-            notes.Add($"Note: cash out now for the {names} {what}{ifNot}.");
-        }
-        // Dying in double or nothing over 1,000,000 unlocks it: only pointed out once cashing out
-        // there is no longer worth an achievement.
-        if (overMillion && phase.Has(Million1000K) == true && phase.Has(KnowWhenToQuit) == false)
-            notes.Add($"Note: going again and losing unlocks the {Name(KnowWhenToQuit)} achievement.");
-        return notes;
+        if (phase.Cash > MillionCash) earns.Add(Million1000K);
+        // Each on its own: the ones Steam says they lack, and the ones it didn't answer for.
+        var missing = earns.Where(id => phase.Has(id) == false).ToList();
+        var unknown = earns.Where(id => phase.Has(id) == null).ToList();
+        var parts = new List<string>();
+        if (missing.Count > 0) parts.Add($"Cash out now for {string.Join(" and ", missing.Select(Name))}.");
+        if (unknown.Count > 0)
+            parts.Add($"Cash out now for {string.Join(" and ", unknown.Select(Name))}, if you don't have {(unknown.Count == 1 ? "it" : "them")} yet.");
+        return parts.Count == 0 ? null : string.Join("\n", parts);
     }
 }

@@ -629,8 +629,8 @@ public class LiveModeTests
     [InlineData(560_000L, null, null)]
     [InlineData(1_000_000L, null, null)] // the game wants more than 1,000,000
     [InlineData(1_120_000L, true, null)] // Steam says they have it
-    [InlineData(1_120_000L, false, "Note: cash out now for the \"1000K\" achievement.")]
-    [InlineData(1_120_000L, null, "Note: cash out now for the \"1000K\" achievement, if you don't have it yet.")]
+    [InlineData(1_120_000L, false, "Cash out now for \"1000K\".")]
+    [InlineData(1_120_000L, null, "Cash out now for \"1000K\", if you don't have it yet.")]
     public void PointsOutTheMillionCashOutAchievement(long cash, bool? has, string? note)
     {
         var achieved = has is { } h ? new Dictionary<string, bool> { [Achievements.Million1000K] = h } : null;
@@ -640,8 +640,41 @@ public class LiveModeTests
             new PhaseMessage("CashOut"));
 
         string ask = LiveMode.PhaseStatus("DoubleOrNothing")!;
-        Assert.Equal(note == null ? ask : ask + "\n" + note, sink.Status[^2]);
+        Assert.Equal(AdviceText.WithNote(ask, note), sink.Status[^2]);
         Assert.Equal(LiveMode.PhaseStatus("CashOut"), sink.Status[^1]); // gone with the next step
+    }
+
+    [Fact]
+    public void GoingAgainOverAMillionPutsKnowWhenToQuitOnTheLine()
+    {
+        var answers = new Dictionary<string, bool> { [Achievements.Million1000K] = true, [Achievements.KnowWhenToQuit] = false };
+        var (sink, _) = Play(
+            new HelloMessage(9, "singleplayer"),
+            new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true, Achieved: answers),
+            new PhaseMessage("Rounds"),
+            new PhaseMessage("Items"),
+            new PhaseMessage("RoundWon", 1),
+            new PhaseMessage("RoundWon", 2),
+            new PhaseMessage("Won"));
+
+        string quit = "\"Know When To Quit\".";
+        Assert.Equal(AdviceText.WithNote(LiveMode.PhaseStatus("Rounds")!, "Lose a round for " + quit), sink.Status[^5]);
+        Assert.Equal(LiveMode.PhaseStatus("Items"), sink.Status[^4]);
+        Assert.Equal(AdviceText.WithNote(LiveMode.PhaseStatus("RoundWon", 1)!, "Lose round 2 for " + quit), sink.Status[^3]);
+        Assert.Equal(AdviceText.WithNote(LiveMode.PhaseStatus("RoundWon", 2)!, "Lose round 3 for " + quit), sink.Status[^2]);
+        Assert.Equal(LiveMode.PhaseStatus("Won"), sink.Status[^1]);
+    }
+
+    [Fact]
+    public void CashingOutOverAMillionPutsNothingOnTheLine()
+    {
+        var answers = new Dictionary<string, bool> { [Achievements.Million1000K] = false, [Achievements.KnowWhenToQuit] = false };
+        var (sink, _) = Play(
+            new HelloMessage(9, "singleplayer"),
+            new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true, Achieved: answers),
+            new PhaseMessage("CashOut"),
+            new PhaseMessage("RoundWon", 1));
+        Assert.Equal(LiveMode.PhaseStatus("RoundWon", 1), sink.Status[^1]);
     }
 
     [Fact]
@@ -660,7 +693,7 @@ public class LiveModeTests
             new PhaseMessage("Hallway", Achieved: new Dictionary<string, bool> { [Achievements.SoakItIn] = true }));
 
         string hallway = LiveMode.PhaseStatus("Hallway")!;
-        Assert.Equal(hallway + "\nNote: stay here for a minute for the \"Soak It In\" achievement.", sink.Status[^2]);
+        Assert.Equal(AdviceText.WithNote(hallway, "Stay a minute for \"Soak It In\"."), sink.Status[^2]);
         Assert.Equal(hallway, sink.Status[^1]);
     }
 

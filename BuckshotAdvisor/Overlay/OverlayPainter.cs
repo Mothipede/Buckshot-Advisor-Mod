@@ -216,7 +216,16 @@ internal static class OverlayPainter
 
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(PanelWidth, t, scale);
-        status = AdviceText.ForDisplay(NormalizeEllipsis(status));
+        // Achievement notes: in the recap's small font at the bottom (under the waiver's name too),
+        // without the prompt, wrapping from the edge.
+        var (main, notes) = AdviceText.SplitNotes(status);
+        status = AdviceText.ForDisplay(NormalizeEllipsis(main));
+        void AddNotes(List<Row> rows)
+        {
+            if (notes.Count == 0) return;
+            rows.Add(Spacer(6 * scale));
+            foreach (string note in notes) rows.Add(Paragraph(AdviceText.ForDisplay(note), fonts.Small, t.Dim, inner));
+        }
         if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, PanelWidth, t, scale, titleBar: false); // only GOD: no name, version or buttons
 
         if (!HasWaitingDots(status))
@@ -243,6 +252,7 @@ internal static class OverlayPainter
                 }
             }
             if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale)); }
+            AddNotes(plain);
             AddStatsButtons(plain);
             return Compose(plain, view, PanelWidth, t, scale);
         }
@@ -258,6 +268,7 @@ internal static class OverlayPainter
             if (dots) rows.Add(HoppingDotsRow(wrapped[^1], font, t.Text, scale, fx));
         }
         if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale)); }
+        AddNotes(rows);
         AddStatsButtons(rows);
         return Compose(rows, view, PanelWidth, t, scale);
     }

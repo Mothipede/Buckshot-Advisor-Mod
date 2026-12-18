@@ -617,10 +617,23 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private static float EaseOut(float p) { p = Math.Clamp(p, 0, 1); return 1 - (1 - p) * (1 - p) * (1 - p); }
     private static float Lerp(float a, float b, float p) => a + (b - a) * p;
 
+    /// <summary>
+    /// For previews several at once: the panel's cell in a grid over the screen, left to right then
+    /// down a half screen, instead of its corner. Null: the corner.
+    /// </summary>
+    private int? _gridSlot;
+
+    internal void PlaceInGrid(int slot) => _gridSlot = slot;
+
     private Point CornerPosition(Size size)
     {
         var area = (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
         int m = (int)(CornerMargin96 * DpiScale);
+        if (_gridSlot is { } slot)
+        {
+            int columns = Math.Max(1, (area.Width - m) / (size.Width + m));
+            return new(area.Left + m + slot % columns * (size.Width + m), area.Top + m + slot / columns * (area.Height / 2));
+        }
         int left = area.Left + m, right = area.Right - m - size.Width;
         int top = area.Top + m, bottom = area.Bottom - m - size.Height;
         return _corner switch

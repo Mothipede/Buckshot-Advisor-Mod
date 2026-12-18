@@ -36,6 +36,8 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _cheat;            // cheat mode is on: advise from _cheatTracker
     private bool _oldBridge;        // the game's bridge is older than cheat mode (protocol < 4)
     private bool _sendsAchievements; // the game's bridge says which achievements the player has (protocol 9)
+    private bool _quitAtStake;      // went again over 1,000,000: dying this run unlocks Know When To Quit
+    private bool? _hasQuit;         // and whether Steam says they have it (null: it didn't answer)
     private string? _lastProblem;
     private UInt128? _lastAdvised;
     private EarlySolve? _early;     // the player's next position, searched ahead of their turn
@@ -188,6 +190,30 @@ public sealed class LiveMode(IAdviceSink sink)
         "Ending" => "You made it out with the cash. Well played.",
         _ => null,
     };
+
+    /// <summary>
+    /// The achievement note for this step (see <see cref="Achievements"/>). After going again from
+    /// double or nothing over 1,000,000: Know When To Quit at the run's first step and after each
+    /// round won but the last, until the run is over.
+    /// </summary>
+    private string? AchievementNote(PhaseMessage phase, string? before)
+    {
+        if (phase.Phase == "DoubleOrNothing")
+        {
+            _quitAtStake = Achievements.KnowWhenToQuitAtStake(phase);
+            _hasQuit = phase.Has(Achievements.KnowWhenToQuit);
+            return Achievements.Note(phase);
+        }
+        if (!_quitAtStake) return Achievements.Note(phase);
+        if (before == "DoubleOrNothing")
+        {
+            // Cashed out instead: nothing at stake.
+            if (phase.Phase is "CashOut" or "Savor" or "Ending" or "Menu") { _quitAtStake = false; return null; }
+            return Achievements.KnowWhenToQuitNote(_hasQuit);
+        }
+        if (phase.Phase is "Won" or "Lost" or "Died" or "Ending" or "Menu") _quitAtStake = false;
+        return phase.Phase == "RoundWon" ? Achievements.KnowWhenToQuitNote(_hasQuit, phase.Round) : null;
+    }
 
     /// <summary>Phases after which the game changes scene: their status stays up meanwhile.</summary>
     private static bool EndsTheMatch(string phase) => phase is "Died" or "Lost" or "Ending";
@@ -444,7 +470,7 @@ public sealed class LiveMode(IAdviceSink sink)
             else if (phase.Phase is "Died" or "Lost") _recap.OnRoundEnd(won: false);
             if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
             {
-                if (_sendsAchievements && Achievements.Note(phase) is { } note) status += "\n" + note;
+                if (_sendsAchievements) status = AdviceText.WithNote(status, AchievementNote(phase, before));
                 MatchStats? stats = null;
                 if (phase.Phase is "Lost" or "Ending")
                 {
