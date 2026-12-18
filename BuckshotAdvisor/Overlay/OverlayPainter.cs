@@ -1616,7 +1616,7 @@ internal static class OverlayPainter
             if (button == PanelButton.Mute) DrawSpeaker(g, r, ink, view.Muted, scale);
             else if (button == PanelButton.Blind) DrawEye(g, r, ink, on ? t.Text : off ? t.Screen : t.ChargeOff, shut: view.Blind, scale);
             else if (button == PanelButton.Info) g.DrawString(label, font, text, r with { Y = r.Y + 2 * scale }, center); // the i's dot sits high in VT323: down a touch, clear of the top edge
-            else if (button == PanelButton.Expand) g.DrawString(label, font, text, new RectangleF(r.X, r.Y + 1 * scale, r.Width, r.Height), center); // v and ^ alike: 1px down, to the button's middle
+            else if (button == PanelButton.Expand) g.DrawString(label, font, text, new RectangleF(r.X, r.Y + (on ? 2 : 1) * scale, r.Width, r.Height), center); // 1px down, to the button's middle; the ^ sits high: 1px more
             else g.DrawString(label, font, text, r, center);
         }
         return markTip;
