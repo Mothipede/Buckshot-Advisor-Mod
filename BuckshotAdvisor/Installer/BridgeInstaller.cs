@@ -19,11 +19,13 @@ namespace BuckshotAdvisor.Installer;
 /// </summary>
 public sealed class BridgeInstaller
 {
+    // File and autoload names in the game folder.
     public const string ExeName = "Buckshot Roulette.exe";
     public const string ScriptFileName = "advisor_bridge.gd";
     public const string AutoloadName = "AdvisorBridge";
     public const string LauncherFileName = "advisor_launcher.gd";
     public const string LauncherAutoloadName = "AdvisorLauncher";
+    // override.cfg, its backup, and a small record of what install did.
     private const string OverrideFileName = "override.cfg";
     private const string BackupFileName = "override.cfg.advisor-backup";
     private const string RecordFileName = "advisor_bridge_install.json";
@@ -38,6 +40,7 @@ public sealed class BridgeInstaller
         GameFolder = gameFolder;
     }
 
+    // Full paths to each of those files in this game folder.
     private string OverridePath => Path.Combine(GameFolder, OverrideFileName);
     private string BackupPath => Path.Combine(GameFolder, BackupFileName);
     private string RecordPath => Path.Combine(GameFolder, RecordFileName);
@@ -50,6 +53,7 @@ public sealed class BridgeInstaller
     /// <summary>The override.cfg line that makes Godot load the launcher.</summary>
     public string LauncherAutoloadLine => $"{LauncherAutoloadName}=\"*{LauncherPath.Replace('\\', '/')}\"";
 
+    // Installed means our install record is in the game folder.
     public bool IsInstalled => File.Exists(RecordPath);
 
     /// <summary>True when the game will start the advisor by itself (see <see cref="LauncherScript"/>).</summary>
@@ -70,20 +74,24 @@ public sealed class BridgeInstaller
         // Only the first install decides what "before" looked like; later ones just refresh.
         if (!IsInstalled)
         {
+            // Back up an existing override.cfg and note whether there was one.
             bool existed = File.Exists(OverridePath);
             if (existed) File.Copy(OverridePath, BackupPath, overwrite: true);
             File.WriteAllText(RecordPath, JsonSerializer.Serialize(new InstallRecord(existed)));
             changed = true;
         }
 
+        // Write the bridge script and its autoload line.
         changed |= WriteIfChanged(ScriptPath, scriptSource);
         string before = File.Exists(OverridePath) ? File.ReadAllText(OverridePath) : "";
         string cfg = OverrideCfg.SetAutoload(before, AutoloadName, AutoloadLine);
+        // Autostart: add the launcher script and its line too.
         if (advisorExe != null)
         {
             changed |= WriteIfChanged(LauncherPath, LauncherScript(advisorExe));
             cfg = OverrideCfg.SetAutoload(cfg, LauncherAutoloadName, LauncherAutoloadLine);
         }
+        // No autostart: take out any launcher an earlier install added.
         else
         {
             changed |= File.Exists(LauncherPath);
@@ -96,6 +104,7 @@ public sealed class BridgeInstaller
 
     private static bool WriteIfChanged(string path, string text)
     {
+        // Same text already there: leave the file (and its date) alone.
         if (File.Exists(path) && File.ReadAllText(path) == text) return false;
         File.WriteAllText(path, text);
         return true;
@@ -109,6 +118,7 @@ public sealed class BridgeInstaller
     /// </summary>
     public static string LauncherScript(string advisorExe)
     {
+        // Godot wants forward slashes, and quotes would break the string.
         string exe = advisorExe.Replace('\\', '/').Replace("\"", "");
         return $$"""
             # advisor_launcher.gd - starts Buckshot Advisor together with the game.
@@ -134,9 +144,11 @@ public sealed class BridgeInstaller
     /// </summary>
     public void Uninstall()
     {
+        // What install found before it changed anything.
         InstallRecord? record = IsInstalled ? JsonSerializer.Deserialize<InstallRecord>(File.ReadAllText(RecordPath)) : null;
         string? original = record is { OverrideExisted: true } && File.Exists(BackupPath) ? File.ReadAllText(BackupPath) : null;
 
+        // Take our lines out of override.cfg.
         if (File.Exists(OverridePath))
         {
             string cfg = File.ReadAllText(OverridePath);
@@ -152,6 +164,7 @@ public sealed class BridgeInstaller
             else if (cleaned != cfg)
                 File.WriteAllText(OverridePath, cleaned);
         }
+        // Remove every file install added.
         File.Delete(BackupPath);
         File.Delete(RecordPath);
         File.Delete(ScriptPath); // no error if it's already gone
@@ -166,10 +179,12 @@ public sealed class BridgeInstaller
     /// </summary>
     public static string? FindGameFolder(string? hint, string? steamRoot = null)
     {
+        // A folder was given: look only there.
         if (hint != null) return ExeFolderIn(hint);
 
         steamRoot ??= DefaultSteamRoot();
         if (steamRoot == null) return null;
+        // Otherwise look in every Steam library.
         foreach (string library in SteamLibraries(steamRoot))
         {
             string? found = ExeFolderIn(Path.Combine(library, "steamapps", "common", "Buckshot Roulette"));
@@ -180,6 +195,7 @@ public sealed class BridgeInstaller
 
     private static string? ExeFolderIn(string folder)
     {
+        // The exe is either right in the folder or in its "_windows" subfolder.
         foreach (string candidate in new[] { folder, Path.Combine(folder, "Buckshot Roulette_windows") })
             if (File.Exists(Path.Combine(candidate, ExeName))) return WithRealCasing(candidate);
         return null;
@@ -193,6 +209,7 @@ public sealed class BridgeInstaller
     {
         var dir = new DirectoryInfo(Path.GetFullPath(path));
         if (dir.Parent == null) return dir.FullName.ToUpperInvariant(); // drive root, e.g. "C:\"
+        // Fix the parent first, then look up this folder's real name.
         string parent = WithRealCasing(dir.Parent.FullName);
         string? name = Directory.EnumerateFileSystemEntries(parent, dir.Name).Select(Path.GetFileName).FirstOrDefault();
         return Path.Combine(parent, name ?? dir.Name);
@@ -204,10 +221,12 @@ public sealed class BridgeInstaller
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetFullPath(steamRoot) };
         yield return steamRoot;
 
+        // Read the extra library paths out of libraryfolders.vdf.
         string vdf = Path.Combine(steamRoot, "steamapps", "libraryfolders.vdf");
         if (!File.Exists(vdf)) yield break;
         foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"((?:[^\"\\\\]|\\\\.)*)\""))
         {
+            // The file escapes backslashes; undo that.
             string path = m.Groups[1].Value.Replace("\\\\", "\\");
             if (seen.Add(Path.GetFullPath(path))) yield return path;
         }
@@ -217,9 +236,11 @@ public sealed class BridgeInstaller
     {
         if (OperatingSystem.IsWindows())
         {
+            // Steam's own path from the registry.
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
             if (key?.GetValue("SteamPath") is string path && Directory.Exists(path)) return path;
         }
+        // Otherwise the usual install folder.
         string fallback = @"C:\Program Files (x86)\Steam";
         return Directory.Exists(fallback) ? fallback : null;
     }
@@ -234,10 +255,12 @@ public static class OverrideCfg
     /// </summary>
     public static string SetAutoload(string cfg, string key, string line)
     {
+        // Work line by line, ignoring the final empty line.
         var lines = cfg.Length == 0 ? new List<string>() : cfg.Replace("\r\n", "\n").Split('\n').ToList();
         if (lines.Count > 0 && lines[^1] == "") lines.RemoveAt(lines.Count - 1);
 
         var (section, end, existing) = FindAutoload(lines, key);
+        // No [autoload] section yet: add one at the end with our line.
         if (section < 0)
         {
             if (lines.Count > 0) lines.Add("");
@@ -247,6 +270,7 @@ public static class OverrideCfg
             return string.Join("\n", lines) + "\n";
         }
 
+        // Replace our old line, or add it to the section.
         if (existing >= 0) lines[existing] = line;
         else
         {
@@ -262,6 +286,7 @@ public static class OverrideCfg
     public static string RemoveAutoload(string cfg, string key)
     {
         if (cfg.Length == 0) return cfg;
+        // Find our line and take it out.
         var lines = cfg.Replace("\r\n", "\n").Split('\n').ToList();
         int existing = FindAutoload(lines, key).Existing;
         if (existing < 0) return cfg;
@@ -282,12 +307,15 @@ public static class OverrideCfg
         var lines = cfg.Replace("\r\n", "\n").Split('\n').ToList();
         int section = lines.FindIndex(l => l.Trim() == "[autoload]");
         if (section < 0) return cfg;
+        // Where the section ends (the next header, or the end of the file).
         int end = lines.FindIndex(section + 1, l => l.TrimStart().StartsWith('['));
         bool last = end < 0;
         if (last) end = lines.Count;
+        // Leave it alone if anything is still in it.
         for (int i = section + 1; i < end; i++)
             if (!string.IsNullOrWhiteSpace(lines[i])) return cfg;
 
+        // Remove the header (and the blank line before it, if it was last).
         int from = section;
         if (last && from > 0 && string.IsNullOrWhiteSpace(lines[from - 1])) from--;
         lines.RemoveRange(from, end - from);
@@ -305,6 +333,7 @@ public static class OverrideCfg
     /// </summary>
     private static (int Section, int End, int Existing) FindAutoload(List<string> lines, string key)
     {
+        // The section header, where the section ends, and our key's line.
         int section = lines.FindIndex(l => l.Trim() == "[autoload]");
         if (section < 0) return (-1, -1, -1);
         int end = lines.FindIndex(section + 1, l => l.TrimStart().StartsWith('['));
@@ -314,6 +343,7 @@ public static class OverrideCfg
 
     private static bool IsKey(string line, string key)
     {
+        // "key=value": compare the part before '='.
         int eq = line.IndexOf('=');
         return eq > 0 && line[..eq].Trim() == key;
     }

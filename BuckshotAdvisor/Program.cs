@@ -20,6 +20,7 @@ using BuckshotAdvisor.Core.Bridge;
 
 // After the command: "--port 123" / "--delay 50" options, "--no-overlay" style flags, and
 // everything else in order.
+// Options that take a value after them.
 string[] valueOptions = ["--port", "--delay", "--game-pid"];
 var options = new Dictionary<string, string>();
 var flags = new HashSet<string>();
@@ -30,12 +31,15 @@ for (int i = 1; i < args.Length; i++)
     else if (args[i].StartsWith("--")) flags.Add(args[i]);
     else positional.Add(args[i]);
 }
+// Reads an option's value, or null.
 string? Option(string name) => options.GetValueOrDefault(name);
+// The bridge port, or the default one.
 int port = int.TryParse(Option("--port"), out int p) ? p : BridgeListener.DefaultPort;
 
 // Double-clicked in Explorer: nobody can type a command, so run the setup instead of the example.
 if (args.Length == 0 && Native.OwnsConsoleAlone()) return SetupCommand.Run();
 
+// Commands: each runs and returns its exit code.
 switch (args.FirstOrDefault())
 {
     case "install": return InstallCommands.Install(positional.FirstOrDefault(), autostart: !flags.Contains("--no-autostart"));
@@ -53,9 +57,11 @@ switch (args.FirstOrDefault())
         return await SimulateCommand.RunAsync(script, port, delay);
 }
 
+// No command: rate the moves of a state file (or the example).
 bool worstCaseDealer = args.Contains("--worst-case-dealer");
 args = args.Where(a => a != "--worst-case-dealer").ToArray();
 
+// Where the state JSON comes from.
 string json = args.Length switch
 {
     0 => Example,
@@ -63,6 +69,7 @@ string json = args.Length switch
     _ => File.ReadAllText(args[0]),
 };
 
+// Turn the JSON into a game state.
 GameState state;
 try { state = StateDto.Parse(json); }
 catch (Exception e)
@@ -73,20 +80,24 @@ catch (Exception e)
 
 if (args.Length == 0) Console.WriteLine("No state file given, using the built-in example:\n" + Example);
 
+// Print what the player can see.
 Console.WriteLine($"Shells left: {state.Live} live, {state.Blank} blank. Chance the chambered shell is live: {state.ChanceCurrentLive():P0}");
 Console.WriteLine($"HP: you {state.PlayerHp}, dealer {state.DealerHp} (max {state.MaxHp}). Turn: {state.Turn}\n");
 
+// Solve with the chosen dealer model and time it.
 var solver = new Solver { Dealer = worstCaseDealer ? DealerModel.Perfect : DealerModel.Realistic };
 var sw = System.Diagnostics.Stopwatch.StartNew();
 var moves = solver.Analyze(state);
 sw.Stop();
 
+// Nothing to decide.
 if (moves.Count == 0)
 {
     Console.WriteLine(state.Remaining == 0 ? "The shotgun is empty: nothing to decide until the reload." : "The round is over: nothing to decide.");
     return 0;
 }
 
+// Print the moves, best first.
 Console.WriteLine(state.Turn == Side.Player ? "Your options, best first (chance you win):" : "Dealer's options, worst for you first (chance you win):");
 foreach (var mv in Recommender.Rank(state, moves))
     Console.WriteLine($"  {Percent(mv.WinChance),7}  {Recommender.Describe(mv.Move, state.Turn)}");

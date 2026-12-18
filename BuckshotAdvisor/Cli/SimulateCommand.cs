@@ -32,14 +32,17 @@ public static class SimulateCommand
         {
             number++;
             string line = raw.Trim();
+            // Skip blank lines and comments.
             if (line.Length == 0 || line.StartsWith('#')) continue;
 
+            // "wait 1500": a pause.
             if (line.StartsWith("wait ", StringComparison.OrdinalIgnoreCase))
             {
                 if (!int.TryParse(line[5..].Trim(), out int ms) || ms < 0)
                     throw new FormatException($"Line {number}: \"wait\" needs a number of milliseconds.");
                 steps.Add(new WaitStep(ms));
             }
+            // Anything else has to be a valid bridge message.
             else if (BridgeJson.TryParse(line, out _, out string? error))
                 steps.Add(new SendStep(line));
             else
@@ -52,10 +55,12 @@ public static class SimulateCommand
     public static async Task SendAsync(IReadOnlyList<Step> steps, int port, int delayMs, Action<string>? log = null,
         CancellationToken cancel = default)
     {
+        // Connect like the game's bridge would.
         using var client = new TcpClient();
         await client.ConnectAsync(IPAddress.Loopback, port, cancel);
         var stream = client.GetStream();
 
+        // Run the script in order.
         foreach (var step in steps)
         {
             switch (step)
@@ -65,6 +70,7 @@ public static class SimulateCommand
                     break;
                 case SendStep s:
                     log?.Invoke(s.Line);
+                    // One message per line, then a short pause.
                     await stream.WriteAsync(Encoding.UTF8.GetBytes(s.Line + "\n"), cancel);
                     await Task.Delay(delayMs, cancel);
                     break;
@@ -74,6 +80,7 @@ public static class SimulateCommand
 
     public static async Task<int> RunAsync(string path, int port, int delayMs)
     {
+        // Read the script; a bad file ends here with a message.
         List<Step> steps;
         try { steps = Parse(File.ReadLines(path)); }
         catch (Exception e) when (e is IOException or FormatException or UnauthorizedAccessException)
@@ -82,6 +89,7 @@ public static class SimulateCommand
             return 1;
         }
 
+        // Play it into the running advisor.
         try
         {
             await SendAsync(steps, port, delayMs, line => Console.WriteLine($"-> {line}"));

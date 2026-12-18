@@ -19,6 +19,7 @@ public static class BrainWarmUp
     /// <summary>Wait this long first: the panel's own first frames come before the brain.</summary>
     public const int DelayMs = 1000;
 
+    // Time limits for the warm-up searches.
     private const int SolveBudgetMs = 300, ExplainBudgetMs = 30;
 
     // A mid-sized load with most items on both sides, so every kind of move is searched.
@@ -53,6 +54,7 @@ public static class BrainWarmUp
     {
         try
         {
+            // Run the same steps a player's turn does: solve, word the advice, explain it.
             var state = StateDto.Parse(Position);
             state.Normalize();
             var solver = new Solver();

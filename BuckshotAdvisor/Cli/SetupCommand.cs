@@ -22,7 +22,9 @@ public static class SetupCommand
 
     private static int RunSteps()
     {
+        // Try the remembered folder first, then search the Steam libraries.
         string? folder = BridgeInstaller.FindGameFolder(GameFolderMemory.Load()) ?? BridgeInstaller.FindGameFolder(null);
+        // Not found: ask the player to drag the game folder in.
         while (folder == null)
         {
             Console.WriteLine("I couldn't find Buckshot Roulette in your Steam libraries.");
@@ -34,6 +36,7 @@ public static class SetupCommand
             if (folder == null) Console.WriteLine($"\"{BridgeInstaller.ExeName}\" isn't in {typed}.\n");
         }
 
+        // Already installed: offer to uninstall, otherwise update.
         if (new BridgeInstaller(folder).IsInstalled)
         {
             Console.WriteLine($"The advisor is already installed in {folder}.");
@@ -41,6 +44,7 @@ public static class SetupCommand
             if (Console.ReadLine()?.Trim().Equals("u", StringComparison.OrdinalIgnoreCase) == true)
                 return InstallCommands.Uninstall(folder);
         }
+        // Install (or update) the bridge.
         return InstallCommands.Install(folder);
     }
 }

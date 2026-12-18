@@ -11,9 +11,11 @@ public static class InstallCommands
 {
     public static int Install(string? gamePath, bool autostart = true)
     {
+        // Find the game folder; nothing to do without it.
         var installer = Locate(gamePath);
         if (installer == null) return 1;
 
+        // With autostart, copy the app to its fixed folder and point the game at it.
         string? exe = null;
         if (autostart && RunningAppFolder() is { } here)
         {
@@ -22,6 +24,7 @@ public static class InstallCommands
             exe = AdvisorExe(app);
         }
 
+        // Put the bridge into the game and remember where it went.
         bool wasInstalled = installer.IsInstalled, changed;
         try
         {
@@ -33,6 +36,7 @@ public static class InstallCommands
             Console.Error.WriteLine($"Couldn't install: {e.Message}");
             return 1;
         }
+        // Say what happened and what to do next.
         Console.WriteLine(!wasInstalled ? $"Installed the bridge into {installer.GameFolder}"
             : changed ? $"Updated the bridge in {installer.GameFolder}"
             : $"The bridge in {installer.GameFolder} is already up to date.");
@@ -56,9 +60,11 @@ public static class InstallCommands
     private static string? UpdateAppFolder(string here)
     {
         string target = AppFolder.DefaultPath;
+        // Already running from the app folder: nothing to copy.
         if (AppFolder.SameFolder(here, target)) return target;
 
         const string closeGame = "Close Buckshot Roulette (and the advisor's overlay), then run this again.";
+        // Can't overwrite files the running advisor is using.
         var running = AppFolder.RunningFrom(target);
         foreach (var p in running) p.Dispose();
         if (running.Count > 0)
@@ -69,6 +75,7 @@ public static class InstallCommands
         }
         try
         {
+            // Copy only the files that changed.
             var result = AppFolder.Sync(here, target);
             if (result.Locked.Count > 0)
             {
@@ -103,6 +110,7 @@ public static class InstallCommands
         }
         try
         {
+            // Take the bridge out of the game.
             installer.Uninstall();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -129,12 +137,15 @@ public static class InstallCommands
     private static void RemoveAppFolder()
     {
         string target = AppFolder.DefaultPath;
+        // Nothing there, or the Windows installer owns it.
         if (!Directory.Exists(target) || AppFolder.IsSetupManaged(target)) return;
+        // Can't delete the folder we're running from.
         if (RunningAppFolder() is { } here && AppFolder.SameFolder(here, target))
         {
             Console.WriteLine($"The app itself is in {target}; delete that folder once this window is closed.");
             return;
         }
+        // Or one the game's session is running from.
         var running = AppFolder.RunningFrom(target);
         foreach (var p in running) p.Dispose();
         if (running.Count > 0)
@@ -156,7 +167,9 @@ public static class InstallCommands
     private static string? RunningAppFolder()
     {
         string? exe = Environment.ProcessPath;
+        // Only a real exe on Windows can be started by the game.
         if (exe == null || !OperatingSystem.IsWindows()) return null;
+        // Running through "dotnet x.dll": no exe of ours.
         if (Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) return null;
         return Path.GetDirectoryName(exe);
     }
@@ -175,6 +188,7 @@ public static class InstallCommands
     {
         // A folder given earlier (e.g. picked in the setup wizard) beats searching Steam again.
         string? folder = BridgeInstaller.FindGameFolder(gamePath ?? GameFolderMemory.Load());
+        // Still nothing and no folder given: search the Steam libraries.
         if (folder == null && gamePath == null) folder = BridgeInstaller.FindGameFolder(null);
         if (folder == null)
         {
@@ -189,6 +203,7 @@ public static class InstallCommands
     /// <summary>The bridge script is embedded in this exe (see BuckshotAdvisor.csproj).</summary>
     public static string ReadBridgeScript()
     {
+        // Read the embedded advisor_bridge.gd.
         using var stream = typeof(InstallCommands).Assembly.GetManifestResourceStream(BridgeInstaller.ScriptFileName)
             ?? throw new InvalidOperationException("The bridge script is missing from this build.");
         using var reader = new StreamReader(stream);
