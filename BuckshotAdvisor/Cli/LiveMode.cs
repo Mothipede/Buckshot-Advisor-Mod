@@ -110,10 +110,29 @@ public sealed class LiveMode(IAdviceSink sink)
     /// <summary>True while cheat mode is on.</summary>
     public bool Cheat { get { lock (_gate) return _cheat; } }
 
-    /// <summary>Blind mode (the overlay's eye) went on or off: the recap notes it on each move after. Safe from any thread.</summary>
+    /// <summary>
+    /// Blind mode (the overlay's eye) went on or off: the recap notes it on each move after, and a
+    /// "New load" line still on the panel shows or hides its shell counts. Safe from any thread.
+    /// </summary>
     public void SetBlind(bool on)
     {
-        lock (_gate) _recap.OnBlind(on);
+        lock (_gate)
+        {
+            _recap.OnBlind(on);
+            _blind = on;
+            if (_loadShown is { } load && _statusCount == _loadStatus) ShowLoad(load);
+        }
+    }
+
+    private bool _blind;
+    private LoadMessage? _loadShown; // the load whose "New load" line was put on the panel ...
+    private int _loadStatus;         // ... as this status (see _statusCount)
+
+    /// <summary>"New load" with its shell counts, which blind mode leaves out.</summary>
+    private void ShowLoad(LoadMessage load)
+    {
+        ShowStatus(_blind ? "New load." : $"New load: {load.Live} live, {load.Blank} blank.");
+        (_loadShown, _loadStatus) = (load, _statusCount);
     }
 
     /// <summary>
@@ -609,7 +628,7 @@ public sealed class LiveMode(IAdviceSink sink)
                 _waitForLoad = false;
                 _matchEnded = false;
                 // The advice waits for the player's turn: the dealer loads these shells first.
-                if (show) ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
+                if (show) ShowLoad(load);
                 break;
             // The player's turn: show the advice.
             case TurnMessage { Side: Side.Player } when show:
