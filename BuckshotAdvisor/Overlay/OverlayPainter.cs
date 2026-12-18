@@ -512,7 +512,7 @@ internal static class OverlayPainter
             rows.Add(Spacer(2 * scale));
             foreach (var e in why)
             {
-                rows.Add(SplitRow(Caps(t, e.Move), e.WinPercent + " win", fonts.Small, t.Text, t.Text));
+                rows.Add(WrappedSplitRow(Caps(t, e.Move), e.WinPercent + " win", fonts.Small, t.Text, t.Text, inner)); // wraps: the exact % takes more room
                 foreach (var line in e.Lines) rows.Add(Paragraph(line, fonts.Small, t.Dim, inner));
                 rows.Add(Spacer(5 * scale));
             }
