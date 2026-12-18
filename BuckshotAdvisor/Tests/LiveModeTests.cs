@@ -633,7 +633,8 @@ public class LiveModeTests
     [InlineData(1_120_000L, null, "Cash out now for \"1000K\", if you don't have it.\n(Steam achievement)")]
     public void PointsOutTheMillionCashOutAchievement(long cash, bool? has, string? note)
     {
-        var achieved = has is { } h ? new Dictionary<string, bool> { [Achievements.Million1000K] = h } : null;
+        var achieved = new Dictionary<string, bool> { [Achievements.Cash70K] = true };
+        if (has is { } h) achieved[Achievements.Million1000K] = h;
         var (sink, _) = Play(
             new HelloMessage(9, "singleplayer"),
             new PhaseMessage("DoubleOrNothing", Cash: cash, Achieved: achieved),

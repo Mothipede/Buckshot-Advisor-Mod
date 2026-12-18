@@ -1075,6 +1075,7 @@ func _phase_line() -> String:
 #   ach3   IntroManager.SelectedPill: the double or nothing pills taken
 #   ach14  IntroManager.CountTimer: over 60 s between the bathroom door and the backroom door
 #   ach11  SignatureManager.Input_Enter: GOD typed on the waiver
+#   ach1   EndingManager.BeginEnding: cashed out, at the end of any run
 #   ach5   EndingManager.BeginEnding: cashed out of double or nothing without doubling
 #   ach6   the same, after doubling at least once
 #   ach7   the same, with RoundManager.endscore over 1,000,000
@@ -1083,7 +1084,7 @@ const ACHIEVEMENTS := {
 	"Pills": ["ach3"],
 	"Hallway": ["ach14"],
 	"Waiver": ["ach11"],
-	"DoubleOrNothing": ["ach5", "ach6", "ach7", "ach10"],
+	"DoubleOrNothing": ["ach1", "ach5", "ach6", "ach7", "ach10"],
 }
 
 # {"ach3": false, ...}: only the ones Steam answered for. The game's GodotSteam singleton has

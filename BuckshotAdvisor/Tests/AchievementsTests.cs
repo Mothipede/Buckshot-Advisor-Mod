@@ -9,11 +9,15 @@ public class AchievementsTests
     private static Dictionary<string, bool> Has(params (string Id, bool Has)[] answers) =>
         answers.ToDictionary(a => a.Id, a => a.Has);
 
+    /// <summary>Has 70K, which every cash out also earns, and the rest as given.</summary>
+    private static Dictionary<string, bool> Has70K(params (string Id, bool Has)[] answers) =>
+        Has([(Achievements.Cash70K, true), .. answers]);
+
     [Fact]
     public void UsesTheNamesSteamShows()
     {
         Assert.Equal(
-            ["Chasing Losses", "Nope!", "140K", "1000K", "Know When To Quit", "Name Taken", "Soak It In"],
+            ["70K", "Chasing Losses", "Nope!", "140K", "1000K", "Know When To Quit", "Name Taken", "Soak It In"],
             Achievements.SteamNames.Values);
     }
 
@@ -32,19 +36,19 @@ public class AchievementsTests
     public void CashingOutAtOnceIsNope()
     {
         Assert.Equal("Cash out now for \"Nope!\".\n(Steam achievement)",
-            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Has((Achievements.Nope, false)))));
+            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Has70K((Achievements.Nope, false)))));
         Assert.Equal("Cash out now for \"Nope!\", if you don't have it.\n(Steam achievement)",
-            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false)));
-        Assert.Null(Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Has((Achievements.Nope, true)))));
+            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Has70K())));
+        Assert.Null(Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false, Achieved: Has70K((Achievements.Nope, true)))));
     }
 
     [Fact]
     public void CashingOutAfterDoublingIs140K()
     {
         Assert.Equal("Cash out now for \"140K\".\n(Steam achievement)",
-            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 140_000, Doubled: true, Achieved: Has((Achievements.Doubled140K, false)))));
+            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 140_000, Doubled: true, Achieved: Has70K((Achievements.Doubled140K, false)))));
         Assert.Equal("Cash out now for \"140K\", if you don't have it.\n(Steam achievement)",
-            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 140_000, Doubled: true)));
+            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 140_000, Doubled: true, Achieved: Has70K())));
     }
 
     [Fact]
@@ -52,16 +56,43 @@ public class AchievementsTests
     {
         Assert.Equal("Cash out now for \"140K\" and \"1000K\".\n(Steam achievements)",
             Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true,
-                Achieved: Has((Achievements.Doubled140K, false), (Achievements.Million1000K, false)))));
+                Achieved: Has70K((Achievements.Doubled140K, false), (Achievements.Million1000K, false)))));
         Assert.Equal("Cash out now for \"140K\" and \"1000K\", if you don't have them.\n(Steam achievements)",
-            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true)));
+            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true, Achieved: Has70K())));
         Assert.Equal("Cash out now for \"1000K\".\n(Steam achievement)",
             Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true,
-                Achieved: Has((Achievements.Doubled140K, true), (Achievements.Million1000K, false)))));
+                Achieved: Has70K((Achievements.Doubled140K, true), (Achievements.Million1000K, false)))));
         // The game wants more than 1,000,000.
         Assert.Null(Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 1_000_000, Doubled: true,
-            Achieved: Has((Achievements.Doubled140K, true), (Achievements.Million1000K, false)))));
+            Achieved: Has70K((Achievements.Doubled140K, true), (Achievements.Million1000K, false)))));
     }
+
+    [Fact]
+    public void EveryCashOutIs70KAlongsideTheOthers()
+    {
+        Assert.Equal("Cash out now for \"70K\".\n(Steam achievement)",
+            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false,
+                Achieved: Has((Achievements.Cash70K, false), (Achievements.Nope, true)))));
+        Assert.Equal("Cash out now for \"70K\" and \"Nope!\".\n(Steam achievements)",
+            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 70_000, Doubled: false,
+                Achieved: Has((Achievements.Cash70K, false), (Achievements.Nope, false)))));
+        Assert.Equal("Cash out now for \"70K\" and \"140K\".\n(Steam achievements)",
+            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 140_000, Doubled: true,
+                Achieved: Has((Achievements.Cash70K, false), (Achievements.Doubled140K, false)))));
+        Assert.Equal("Cash out now for \"70K\" and \"1000K\".\n(Steam achievements)",
+            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true,
+                Achieved: Has((Achievements.Cash70K, false), (Achievements.Doubled140K, true), (Achievements.Million1000K, false)))));
+        Assert.Equal("Cash out now for \"70K\", \"140K\" and \"1000K\".\n(Steam achievements)",
+            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true,
+                Achieved: Has((Achievements.Cash70K, false), (Achievements.Doubled140K, false), (Achievements.Million1000K, false)))));
+        Assert.Equal("Cash out now for \"70K\", \"140K\" and \"1000K\", if you don't have them.\n(Steam achievements)",
+            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true)));
+    }
+
+    [Fact]
+    public void ThoseItLacksAndThoseItCantTellShareOneTag() =>
+        Assert.Equal("Cash out now for \"70K\".\nCash out now for \"140K\", if you don't have it.\n(Steam achievements)",
+            Achievements.Note(new PhaseMessage("DoubleOrNothing", Cash: 140_000, Doubled: true, Achieved: Has((Achievements.Cash70K, false)))));
 
     [Fact]
     public void KnowWhenToQuitIsOnTheLineAfterGoingAgainOverAMillion()

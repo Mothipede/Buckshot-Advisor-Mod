@@ -48,6 +48,9 @@ public sealed record AdviceCard
     public IReadOnlyList<AdviceAlternative> Alternatives { get; init; } = [];
     public string AlternativesHeading { get; init; } = "";
 
+    /// <summary>Achievement hint lines, the last one the Steam tag; empty when there are none.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+
     public static AdviceCard From(Advice a)
     {
         var best = a.Best;
@@ -73,6 +76,7 @@ public sealed record AdviceCard
             Alternatives = a.Options.Skip(1).Take(2)
                 .Select(o => new AdviceAlternative(o.Move, AdviceText.Percent(o.WinChance))).ToArray(),
             AlternativesHeading = a.Turn == Side.Dealer ? "If the dealer does this instead" : "If you do this instead",
+            Notes = a.Turn == Side.Player && !a.DealerPlaying && a.Note is { } note ? note.Split('\n') : [],
         };
     }
 }

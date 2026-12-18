@@ -174,9 +174,14 @@ internal static class OverlayPainter
         bool countShown = c.DealerPlaying || view.Blind;
         if (countShown) rows.Add(TextRow(c.CountLine, fonts.Body, t.Text));
         rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
-        if (!view.Expanded) return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
+        if (!view.Expanded)
+        {
+            rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner));
+            return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
+        }
 
         if (!countShown) rows.Add(TextRow(c.CountLine, fonts.Small, t.Dim)); // once is enough: the dealer's turn has it above
+        rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner)); // above the moves that aren't advice
         if (c.Alternatives.Count > 0)
         {
             rows.Add(Divider(t, scale));
@@ -220,15 +225,7 @@ internal static class OverlayPainter
         // without the prompt, wrapping from the edge.
         var (main, notes) = AdviceText.SplitNotes(status);
         status = AdviceText.ForDisplay(NormalizeEllipsis(main));
-        void AddNotes(List<Row> rows)
-        {
-            if (notes.Count == 0) return;
-            rows.Add(Spacer(6 * scale));
-            foreach (string note in notes)
-                rows.Add(AdviceText.IsSteamTag(note)
-                    ? TaggedRow(note, fonts.Tiny, t.Dim, scale)
-                    : PromptParagraph(AdviceText.ForDisplay(note), fonts.Tiny, t.Dim, inner - 12 * scale)); // wrapped by hand, with room to spare: small text can draw wider than it measures
-        }
+        void AddNotes(List<Row> rows) => rows.AddRange(NoteRows(notes, fonts, t, scale, inner));
         if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, PanelWidth, t, scale, titleBar: false); // only GOD: no name, version or buttons
 
         if (!HasWaitingDots(status))
@@ -589,6 +586,20 @@ internal static class OverlayPainter
     /// "(Steam achievement)" under an achievement note, after an arrow drawn by hand (the panel's
     /// font has no arrows) that comes down from the note and turns right, pointing at it.
     /// </summary>
+    /// <summary>
+    /// Achievement notes in the version label's size, without the prompt, wrapping from the edge,
+    /// the Steam tag after its arrow. Nothing when there are none.
+    /// </summary>
+    private static IEnumerable<Row> NoteRows(IReadOnlyList<string> notes, Fonts fonts, OverlayTheme t, float scale, float inner)
+    {
+        if (notes.Count == 0) yield break;
+        yield return Spacer(6 * scale);
+        foreach (string note in notes)
+            yield return AdviceText.IsSteamTag(note)
+                ? TaggedRow(note, fonts.Tiny, t.Dim, scale)
+                : PromptParagraph(AdviceText.ForDisplay(note), fonts.Tiny, t.Dim, inner - 12 * scale); // wrapped by hand, with room to spare: small text can draw wider than it measures
+    }
+
     private static Row TaggedRow(string text, Font font, Color color, float scale)
     {
         float h = font.GetHeight(96f);
