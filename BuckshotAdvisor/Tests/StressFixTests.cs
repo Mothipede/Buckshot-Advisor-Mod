@@ -14,6 +14,7 @@ public class StressFixTests
         return s;
     }
 
+    // In double or nothing the dealer shoots you with the shell it just inverted.
     [Fact]
     public void DoubleOrNothingDealerShootsYouWithTheShellItJustInverted()
     {
@@ -33,6 +34,7 @@ public class StressFixTests
         Assert.Equal(MoveKind.ShootOpponent, shot.M.Kind);
     }
 
+    // A blank the player saw, inverted by the dealer, is known live afterwards.
     [Fact]
     public void DealerInvertingABlankThePlayerMarkedKnowsItIsLiveAfterwards()
     {
@@ -46,6 +48,7 @@ public class StressFixTests
         Assert.Equal(MoveKind.ShootOpponent, Assert.Single(DealerPolicy.Choose(inverted)).M.Kind);
     }
 
+    // Smoking isn't forced when you could steal the dealer's cigarettes instead.
     [Fact]
     public void SmokingIsNotForcedWhenTheDealersCigarettesCanBeStolen()
     {
@@ -57,6 +60,7 @@ public class StressFixTests
         Assert.Contains(new Move(MoveKind.UseItem, Item.Adrenaline, Item.Cigarettes), Solver.LegalMoves(s));
     }
 
+    // Stealing the dealer's cigarettes at full HP is still searched.
     [Fact]
     public void StealingTheDealersCigarettesAtFullHealthIsSearched()
     {
@@ -67,6 +71,7 @@ public class StressFixTests
         Assert.Contains(new Move(MoveKind.UseItem, Item.Adrenaline, Item.Cigarettes), Solver.LegalMoves(s, forceObvious: false));
     }
 
+    // More HP never lowers the chance, even when items can be used to deny a steal.
     [Fact]
     public void MoreHealthNeverLowersTheWinChanceWhenDenialIsPossible()
     {
@@ -87,6 +92,7 @@ public class StressFixTests
         Assert.True(Win(4) >= Win(3) - 1e-9);
     }
 
+    // Spare cigarettes and saws may be used up so the dealer can't steal them.
     [Fact]
     public void SpareCigarettesAndSawsCanBeSpentSoTheDealerCantStealThem()
     {
@@ -110,6 +116,7 @@ public class StressFixTests
         Assert.DoesNotContain(Solver.LegalMoves(s), m => m.WithSmoke || m is { Kind: MoveKind.ShootSelf, WithSaw: true });
     }
 
+    // In the final round, 2 HP is cut to 1 and plays exactly like 1 HP.
     [Fact]
     public void FinalRoundTwoHealthCountsAsCut()
     {
@@ -124,6 +131,7 @@ public class StressFixTests
         Assert.Equal(b.Select(m => (m.Move, Math.Round(m.WinChance, 12))), a.Select(m => (m.Move, Math.Round(m.WinChance, 12))));
     }
 
+    // An empty gun or a finished round gives no moves instead of crashing.
     [Fact]
     public void AnEmptyGunOrAFinishedRoundHasNoMovesInsteadOfCrashing()
     {
@@ -131,6 +139,7 @@ public class StressFixTests
         Assert.Empty(new Solver().Analyze(State(2, 2, 0, 3, 4)));
     }
 
+    // An impossible state is refused.
     [Theory]
     [InlineData("""{"live":2,"blank":2,"playerHp":3,"dealerHp":3,"playerItems":{"99":1}}""")]
     [InlineData("""{"live":2,"blank":2,"playerHp":5,"dealerHp":3,"maxHp":4}""")]

@@ -16,9 +16,11 @@ public class CornerMemoryTests : IDisposable
         if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
     }
 
+    // No saved corner: the panel starts in the first one.
     [Fact]
     public void NothingSavedStartsInTheFirstCorner() => Assert.Equal(0, CornerMemory.Load());
 
+    // Every corner reads back as it was saved.
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -30,6 +32,7 @@ public class CornerMemoryTests : IDisposable
         Assert.Equal(corner, CornerMemory.Load());
     }
 
+    // A file that doesn't hold a corner falls back to the first.
     [Theory]
     [InlineData("")]
     [InlineData("4")]
@@ -42,6 +45,7 @@ public class CornerMemoryTests : IDisposable
         Assert.Equal(0, CornerMemory.Load());
     }
 
+    // A corner number that doesn't exist isn't written.
     [Fact]
     public void ACornerOutOfRangeIsNotSaved()
     {

@@ -5,6 +5,7 @@ namespace BuckshotAdvisor.Tests;
 /// <summary>Chance of a live shell from the counts and what is known (<see cref="Core.Odds"/>).</summary>
 public class OddsTests
 {
+    // Only a sure thing reads as 100% or 0%; nearly sure shows as 99.9% or 0.1%.
     [Theory]
     [InlineData(1.0, "100%")]
     [InlineData(0.0, "0%")]
@@ -13,9 +14,11 @@ public class OddsTests
     [InlineData(0.7404, "74%")]
     public void OnlyACertaintyReadsAsOne(double p, string shown) => Assert.Equal(shown, Odds.Percent(p));
 
+    // Decimals are kept when asked for.
     [Fact]
     public void KeepsDecimalsWhenAsked() => Assert.Equal("74.0%", Odds.Percent(0.7404, 1));
 
+    // A sure win comes with the reason it's sure.
     [Fact]
     public void SaysWhyASureWinIsSure()
     {

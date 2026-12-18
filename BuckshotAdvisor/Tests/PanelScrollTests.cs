@@ -5,6 +5,7 @@ namespace BuckshotAdvisor.Tests;
 /// <summary>A panel taller than the screen is cut to fit and scrolls; one that fits never does.</summary>
 public class PanelScrollTests
 {
+    // A panel that fits on screen keeps its height and doesn't scroll.
     [Fact]
     public void APanelThatFitsKeepsItsHeightAndDoesNotScroll()
     {
@@ -14,6 +15,7 @@ public class PanelScrollTests
         Assert.Equal(0, PanelScroll.Wheel(0, -PanelScroll.WheelNotch, 48, 0));
     }
 
+    // A panel taller than the screen is cut to fit and the rest scrolls.
     [Fact]
     public void ATallPanelIsCutToTheRoomAndScrollsTheRest()
     {
@@ -22,6 +24,7 @@ public class PanelScrollTests
         Assert.Equal(500, PanelScroll.Max(1500, visible));
     }
 
+    // A cut panel never gets shorter than the minimum height.
     [Fact]
     public void NeverSmallerThanTheMinimum()
     {
@@ -29,6 +32,7 @@ public class PanelScrollTests
         Assert.Equal(60, PanelScroll.VisibleHeight(60, room: 20, minimum: 100)); // but never taller than the panel
     }
 
+    // The mouse wheel scrolls but never past the top or bottom.
     [Theory]
     [InlineData(0, -120, 48)]     // a notch towards the player scrolls down
     [InlineData(96, 120, 48)]     // a notch away scrolls back up
@@ -38,6 +42,7 @@ public class PanelScrollTests
     public void TheWheelScrollsWithinTheContent(int scroll, int delta, int expected) =>
         Assert.Equal(expected, PanelScroll.Wheel(scroll, delta, 48, max: 500));
 
+    // Each wheel step scales with the screen's DPI.
     [Fact]
     public void TheStepFollowsTheDpiScale() =>
         Assert.Equal(72, PanelScroll.Wheel(0, -PanelScroll.WheelNotch, 48 * 1.5f, max: 500));

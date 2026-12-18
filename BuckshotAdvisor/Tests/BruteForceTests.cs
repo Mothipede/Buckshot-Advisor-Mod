@@ -62,6 +62,7 @@ public class BruteForceTests
         """{ "live": 2, "blank": 1, "playerHp": 1, "dealerHp": 2, "maxHp": 3, "playerItems": { "Adrenaline": 1, "BurnerPhone": 1 }, "dealerItems": { "Handsaw": 1, "Inverter": 1, "Cigarettes": 1 } }""",
     };
 
+    // The optimised solver gives the same values as a plain, slow search.
     [Theory]
     [MemberData(nameof(Positions))]
     public void SolverMatchesNaiveSearch(string json)

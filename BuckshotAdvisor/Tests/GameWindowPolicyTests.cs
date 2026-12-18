@@ -5,6 +5,7 @@ namespace BuckshotAdvisor.Tests;
 /// <summary>When the overlay shows or hides with the game window (<see cref="Core.Overlay.GameWindowPolicy"/>).</summary>
 public class GameWindowPolicyTests
 {
+    // Present, hidden, what's in front, and whether the overlay should show.
     [Theory]
     // No game window yet: keep showing ("Waiting for the game to start...").
     [InlineData(false, false, ForegroundKind.None, true)]

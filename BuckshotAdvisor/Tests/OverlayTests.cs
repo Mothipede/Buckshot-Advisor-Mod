@@ -7,6 +7,7 @@ namespace BuckshotAdvisor.Tests;
 /// <summary>The overlay's data and texts: advice cards, info view, statuses (<see cref="Core.Overlay.AdviceText"/>).</summary>
 public class OverlayTests
 {
+    // Luck flashes use the stats window's luck colours; only your own lucky shot glows.
     [Fact]
     public void LuckFlashesTakeTheStatsLuckColoursWithOnlyYourLuckyGlowing()
     {
@@ -20,6 +21,7 @@ public class OverlayTests
         Assert.Equal((false, false), AdviceText.LuckFlash(AdviceText.ForDisplay(LiveMode.DealerLuckyStatus)));
     }
 
+    // Hovering a shell on the panel names it.
     [Theory]
     [InlineData(ShellKnowledge.Live, "Round is live")]
     [InlineData(ShellKnowledge.Blank, "Round is blank")]
@@ -27,6 +29,7 @@ public class OverlayTests
     public void EachShellOnThePanelIsNamedInItsHoverBox(ShellKnowledge kind, string tip) =>
         Assert.Equal(tip, AdviceText.ShellTip(kind));
 
+    // The chambered shell's hover box calls it the current round.
     [Fact]
     public void TheShellInTheChamberIsCalledTheCurrentRound()
     {
@@ -35,6 +38,7 @@ public class OverlayTests
         Assert.Equal("Current round unknown", AdviceText.ShellTip(ShellKnowledge.Unknown, current: true));
     }
 
+    // The health and win meters' hover boxes give the exact numbers.
     [Fact]
     public void HealthAndWinMeterHoverBoxesGiveTheExactValues()
     {
@@ -67,6 +71,7 @@ public class OverlayTests
           "dealerItems": { "Cigarettes": 1, "Handcuffs": 1 } }
         """;
 
+    // The advice message holds the best moves and what's known about the shells.
     [Fact]
     public void AdviceCarriesBestMovesAndShellKnowledge()
     {
@@ -85,6 +90,7 @@ public class OverlayTests
         Assert.Equal(solver.DepthReached, a.Depth);
     }
 
+    // Overlay messages write and read back the same.
     [Fact]
     public void MessagesSurviveTheWire()
     {
@@ -102,6 +108,7 @@ public class OverlayTests
         Assert.Equal(OverlayMessage.QuitType, OverlayMessage.TryParse(OverlayMessage.Quit().ToLine())!.Type);
     }
 
+    // A NaN value doesn't break the message.
     [Fact]
     public void NotANumberStillGoesOverTheWire()
     {
@@ -112,10 +119,12 @@ public class OverlayTests
         Assert.Equal(double.PositiveInfinity, back.Volume);
     }
 
+    // The "game updated" message writes and reads back the same.
     [Fact]
     public void TheGameUpdatedLineRoundTrips() =>
         Assert.Equal(OverlayMessage.GameUpdatedType, OverlayMessage.TryParse(OverlayMessage.GameUpdated().ToLine())!.Type);
 
+    // The version label is short and in lower case.
     [Theory]
     [InlineData(1, 2, 1, "v1.2.1")]
     [InlineData(1, 3, 0, "v1.3.0")]
@@ -124,14 +133,17 @@ public class OverlayTests
     public void TheVersionIsShortAndLowerCase(int major, int minor, int patch, string? label) =>
         Assert.Equal(label, AdviceText.VersionLabel(patch < 0 ? new Version(major, minor) : new Version(major, minor, patch, 0)));
 
+    // The test build has a version for the label.
     [Fact]
     public void ThisBuildHasAVersionToShow() =>
         // From BuckshotAdvisor/Directory.Build.props, shared by the advisor and the overlay.
         Assert.Matches(@"^v\d+\.\d+\.\d+$", AdviceText.VersionLabel(typeof(AdviceText).Assembly.GetName().Version));
 
+    // Without a version there is no label.
     [Fact]
     public void NoVersionNoLabel() => Assert.Null(AdviceText.VersionLabel(null));
 
+    // Lines that don't parse are ignored.
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -139,6 +151,7 @@ public class OverlayTests
     [InlineData("{\"type\": ")]
     public void BadLinesAreIgnored(string line) => Assert.Null(OverlayMessage.TryParse(line));
 
+    // Advice text reads like a sentence a player would say.
     [Fact]
     public void TextReadsNaturally()
     {
@@ -162,6 +175,7 @@ public class OverlayTests
         Assert.Equal("exact", AdviceText.Certainty(dealer));
     }
 
+    // The hotkeys get their own lines in the info view.
     [Fact]
     public void TheHotkeysAreListedOnTheirOwn()
     {
@@ -172,6 +186,7 @@ public class OverlayTests
         Assert.DoesNotContain(AdviceText.HowItWorks, p => p.Contains("worst case"));
     }
 
+    // Advice with no moves doesn't throw.
     [Fact]
     public void EmptyAdviceIsSafe()
     {
@@ -180,6 +195,7 @@ public class OverlayTests
         Assert.Equal("Gun empty", AdviceText.ShellLine(a));
     }
 
+    // Without an overlay exe, sending advice quietly does nothing.
     [Fact]
     public void SinkDoesNothingWhenOverlayIsMissing()
     {
@@ -190,6 +206,7 @@ public class OverlayTests
         sink.ShowAdvice(new Advice());
     }
 
+    // The advice card holds everything the panel draws.
     [Fact]
     public void CardHoldsEverythingADisplayDraws()
     {
@@ -214,6 +231,7 @@ public class OverlayTests
         Assert.Equal(a.Shells, c.Shells);
     }
 
+    // While the dealer plays, the card has no label above the headline.
     [Fact]
     public void DealerPlayingCardHasNoLabelOverItsHeadline()
     {
@@ -227,6 +245,7 @@ public class OverlayTests
         Assert.Equal("62%", c.WinPercent);
     }
 
+    // A card with no move shows no win chance.
     [Fact]
     public void CardForNoMoveHasNoWinChance()
     {
@@ -239,6 +258,7 @@ public class OverlayTests
     private static GameState Load(int live, int blank, string known = "[]", bool inverted = false) =>
         StateDto.Parse($$"""{ "live": {{live}}, "blank": {{blank}}, "known": {{known}}, "currentInverted": {{(inverted ? "true" : "false")}}, "playerHp": 2, "dealerHp": 2, "maxHp": 4 }""");
 
+    // Shells the counts already decide are shown as known.
     [Fact]
     public void ShellsTheCountsSettleAreShownKnown()
     {
@@ -254,6 +274,7 @@ public class OverlayTests
         Assert.Equal([U, U], Advice.ShellsAsShown(Load(1, 1, inverted: true)));
     }
 
+    // On a known blank where both shots tie, the advice is to shoot yourself.
     [Fact]
     public void KnownBlankTieRecommendsShootingYourself()
     {
@@ -270,6 +291,7 @@ public class OverlayTests
         Assert.Equal(MoveKind.ShootOpponent, Recommender.Rank(s, clear)[0].Move.Kind);
     }
 
+    // The reasons reach the overlay intact.
     [Fact]
     public void ExplanationsTravelToTheOverlay()
     {
@@ -302,6 +324,7 @@ public class OverlayTests
         public void ShowStatus(string message) { }
     }
 
+    // An advice sink that ignores the reasons still works.
     [Fact]
     public void SinksWithoutExplanationsStillWork()
     {
@@ -311,6 +334,7 @@ public class OverlayTests
         Assert.Equal(1, recorder.Explained);
     }
 
+    // A status of several sentences puts each on its own line.
     [Fact]
     public void EachSentenceOfAStatusGetsItsOwnLine()
     {

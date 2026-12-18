@@ -8,6 +8,7 @@ namespace BuckshotAdvisor.Tests;
 /// <summary>The end-of-match recap: advice followed and luck counts (<see cref="Cli.MatchRecap"/>).</summary>
 public class MatchRecapTests
 {
+    // The recap counts advice followed and luck, then resets for the next match.
     [Fact]
     public void CountsFollowedAdviceAndLuckThenStartsOver()
     {
@@ -25,6 +26,7 @@ public class MatchRecapTests
         Assert.Null(recap.Take());
     }
 
+    // "Either shot" advice counts as followed by a shot at either side.
     [Fact]
     public void EitherShotAdviceIsFollowedByEitherShotOnly()
     {
@@ -39,6 +41,7 @@ public class MatchRecapTests
         Assert.StartsWith("Recap: you followed the advice on 2 of 3 moves.", recap.Take());
     }
 
+    // Advice to steal an item counts as followed only if that item was taken.
     [Fact]
     public void AnAdrenalineStealIsFollowedOnlyByTakingTheAdvisedItem()
     {
@@ -55,6 +58,7 @@ public class MatchRecapTests
         Assert.StartsWith("Recap: you followed the advice on 2 of 4 moves.", recap.Take());
     }
 
+    // Each move is kept for the stats window, then cleared with the match.
     [Fact]
     public void KeepsEachMoveForTheStatsWindowThenForgetsThem()
     {
@@ -83,6 +87,7 @@ public class MatchRecapTests
         Assert.Null(none);
     }
 
+    // Moves played in blind mode are marked.
     [Fact]
     public void NotesBlindModeOnEachMovePlayedWithIt()
     {
@@ -101,6 +106,7 @@ public class MatchRecapTests
         Assert.Equal([false, true, false], stats!.Moves.Select(m => m.Blind));
     }
 
+    // Blind mode still on at the next match marks its moves from the first.
     [Fact]
     public void BlindModeLeftOnCarriesIntoTheNextMatchFromItsFirstMove()
     {
@@ -121,6 +127,7 @@ public class MatchRecapTests
         Assert.Equal([true, true], stats!.Moves.Select(m => m.Blind));
     }
 
+    // The same luck twice on one move is counted, not listed twice.
     [Fact]
     public void CountsRepeatedLuckOnAMoveInsteadOfRepeatingIt()
     {
@@ -138,6 +145,7 @@ public class MatchRecapTests
         Assert.Equal("Unlucky, Dealer lucky x3, Dealer unlucky", stats!.Moves[0].Luck);
     }
 
+    // The win-chance trace connects moves and drops straight where a round ended.
     [Fact]
     public void TheTraceJoinsMovesAndDropsWhereARoundEnds()
     {
@@ -149,6 +157,7 @@ public class MatchRecapTests
         Assert.Equal([(0, 0.6), (1, 0.4), (2, 1.0), (2, 0.5), (3, 0.0)], stats.Trace());
     }
 
+    // Changes in win chance show their sign; a tiny change reads as 0%.
     [Theory]
     [InlineData(0.08, "+8%")]
     [InlineData(-0.124, "-12%")]
@@ -156,6 +165,7 @@ public class MatchRecapTests
     [InlineData(-1, "-100%")]
     public void ChangesAreSigned(double change, string shown) => Assert.Equal(shown, AdviceText.Change(change));
 
+    // The match stats survive being sent to the overlay.
     [Fact]
     public void TheStatsTravelToTheOverlay()
     {

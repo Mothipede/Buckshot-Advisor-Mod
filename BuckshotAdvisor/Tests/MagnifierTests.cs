@@ -14,6 +14,7 @@ public class MagnifierTests
     private static GameState Position(int playerHp, int dealerHp) => StateDto.Parse(
         $$"""{ "live": 1, "blank": 2, "playerHp": {{playerHp}}, "dealerHp": {{dealerHp}}, "maxHp": 4, "playerItems": { "MagnifyingGlass": 1 } }""");
 
+    // Using the magnifier first is never worse than shooting without looking.
     [Theory]
     [MemberData(nameof(Healths))]
     public void LookingFirstIsNeverWorseThanShootingBlind(int playerHp, int dealerHp)
@@ -24,6 +25,7 @@ public class MagnifierTests
         Assert.Equal(moves[0].WinChance, look, 9);
     }
 
+    // On the last shell of a load, the magnifier and phone gain nothing.
     [Fact]
     public void InformationItemsEarnNothingAtTheEndOfALoad()
     {
@@ -33,6 +35,7 @@ public class MagnifierTests
         Assert.Equal(Solver.Heuristic(bare), Solver.Heuristic(holding), 12);
     }
 
+    // Other items keep a little value at the end of a load, for the next one.
     [Fact]
     public void OtherItemsStillCarryALittleValue()
     {

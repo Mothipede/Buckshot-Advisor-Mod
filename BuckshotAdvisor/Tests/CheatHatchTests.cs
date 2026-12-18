@@ -15,6 +15,7 @@ public class CheatHatchTests
         return last;
     }
 
+    // Each click turns a screw a bit more until it comes out.
     [Fact]
     public void EachClickTurnsTheScrewUntilItComesOut()
     {
@@ -28,6 +29,7 @@ public class CheatHatchTests
         Assert.Equal(HatchPhase.Closed, h.Phase);
     }
 
+    // With three screws out the plate hangs on the last one; the fourth drops it.
     [Fact]
     public void ThreeOutLeavesThePanelHangingOnTheLastAndFourDropsIt()
     {
@@ -44,6 +46,7 @@ public class CheatHatchTests
         Assert.Equal(HatchPhase.Open, h.Phase);
     }
 
+    // Flipping the switch puts the screws and plate back after the fade.
     [Fact]
     public void TheSwitchPutsItAllBackAfterTheFade()
     {
@@ -61,6 +64,7 @@ public class CheatHatchTests
         Assert.False(h.Touched);
     }
 
+    // A hanging plate swings and comes to rest under its screw.
     [Fact]
     public void ThePanelSwingsDownAndSettlesUnderItsScrew()
     {
@@ -74,6 +78,7 @@ public class CheatHatchTests
         Assert.True(plate.Centre.Y > plate.Pivot.Y);
     }
 
+    // With no screws left the plate falls out of view.
     [Fact]
     public void WithTheLastScrewOutItFallsOffTheScreen()
     {
@@ -85,6 +90,7 @@ public class CheatHatchTests
         Assert.True(plate.Gone(1080));
     }
 
+    // Dragging the panel carries the hanging plate along, still swinging.
     [Fact]
     public void AHangingPlateMovesWithThePanelAndKeepsSwinging()
     {

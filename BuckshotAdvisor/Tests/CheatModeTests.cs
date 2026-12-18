@@ -27,6 +27,7 @@ public class CheatModeTests
         return t;
     }
 
+    // With the real order, every shell in the gun counts as known.
     [Fact]
     public void TheRealOrderMakesEveryShellKnown()
     {
@@ -37,6 +38,7 @@ public class CheatModeTests
         Assert.Equal(0.0, t.State.ChanceCurrentLive());
     }
 
+    // The fair tracker never uses the real order.
     [Fact]
     public void TheFairTrackerIgnoresTheRealOrder()
     {
@@ -76,6 +78,7 @@ public class CheatModeTests
         }
     }
 
+    // A shot that doesn't match the real order stops the advice instead of guessing.
     [Fact]
     public void AShotThatContradictsTheRealOrderStopsTheAdvice()
     {
@@ -83,6 +86,7 @@ public class CheatModeTests
         Assert.False(t.IsReady);
     }
 
+    // What the dealer saw with his magnifier holds until that shell is gone.
     [Fact]
     public void TheDealersLookLastsUntilTheShellLeaves()
     {
@@ -98,6 +102,7 @@ public class CheatModeTests
         Assert.False(fair.State.DealerKnowsCurrent);
     }
 
+    // A new load throws away the old order.
     [Fact]
     public void ANewLoadForgetsTheLastOrder()
     {
@@ -105,6 +110,7 @@ public class CheatModeTests
         Assert.All(t.State.Known, k => Assert.Equal(ShellKnowledge.Unknown, k));
     }
 
+    // The cheat switch and shells messages write and read back the same.
     [Fact]
     public void TheSwitchAndTheOrderSurviveTheWire()
     {
@@ -142,6 +148,7 @@ public class CheatModeTests
         return (live, sink, toGame);
     }
 
+    // Turning cheat mode on redoes the advice from the real shells at once.
     [Fact]
     public void SwitchingOnAdvisesAgainFromTheRealShells()
     {
@@ -273,6 +280,7 @@ public class CheatModeTests
         Assert.Equal("""{"type":"cheat","on":true}""", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
+    // After a reconnect the bridge is told again that cheat mode is on.
     [Fact]
     public void ANewConnectionIsToldAgainThatCheatModeIsOn()
     {
@@ -283,6 +291,7 @@ public class CheatModeTests
         Assert.Equal([new CheatMessage(true)], toGame);
     }
 
+    // A bridge too old for cheat mode is reported when it's switched on.
     [Fact]
     public void AnOldBridgeIsReportedWhenCheatModeIsSwitchedOn()
     {
@@ -292,6 +301,7 @@ public class CheatModeTests
         Assert.Equal(LiveMode.OldBridgeStatus, sink.Status[^1]);
     }
 
+    // The recap mentions that cheat mode was used.
     [Fact]
     public void TheRecapSaysCheatModeWasOn()
     {

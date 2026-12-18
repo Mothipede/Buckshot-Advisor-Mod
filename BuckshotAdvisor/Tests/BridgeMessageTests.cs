@@ -7,6 +7,7 @@ namespace BuckshotAdvisor.Tests;
 /// <summary>Parsing the bridge's newline JSON messages (<see cref="Core.Bridge.BridgeMessage"/>).</summary>
 public class BridgeMessageTests
 {
+    // A load line exactly as the bridge writes it parses.
     [Fact]
     public void ParsesLoadAsSentByTheBridge()
     {
@@ -23,6 +24,7 @@ public class BridgeMessageTests
         Assert.Equal(1, load.DealerItems[Item.Cigarettes]);
     }
 
+    // "type" can be anywhere in the object.
     [Fact]
     public void TypeFieldDoesNotHaveToComeFirst()
     {
@@ -30,6 +32,7 @@ public class BridgeMessageTests
         Assert.Equal(new TurnMessage(Side.Dealer), msg);
     }
 
+    // Each simple message type writes and reads back the same.
     [Theory]
     [MemberData(nameof(SimpleMessages))]
     public void SimpleMessagesRoundTrip(BridgeMessage original)
@@ -54,6 +57,7 @@ public class BridgeMessageTests
         new PhaseMessage("RoundWon", 2),
     };
 
+    // A phase line exactly as the bridge writes it parses.
     [Fact]
     public void ParsesPhaseAsSentByTheBridge()
     {
@@ -63,6 +67,7 @@ public class BridgeMessageTests
         Assert.Equal("""{"type":"phase","phase":"Loading"}""", BridgeJson.Serialize(new PhaseMessage("Loading")));
     }
 
+    // The round field is written only when there is a round.
     [Fact]
     public void PhaseCarriesItsRoundOnlyWhenItHasOne()
     {
@@ -71,6 +76,7 @@ public class BridgeMessageTests
         Assert.Equal("""{"type":"phase","phase":"Revived","round":3}""", BridgeJson.Serialize(new PhaseMessage("Revived", 3)));
     }
 
+    // The DoubleOrNothing phase brings the cash, whether it was doubled, and the achievements.
     [Fact]
     public void DoubleOrNothingCarriesTheCashAndTheAchievements()
     {
@@ -86,6 +92,7 @@ public class BridgeMessageTests
             BridgeJson.Parse("""{"type":"phase","phase":"DoubleOrNothing","cash":70000}"""));
     }
 
+    // The compat message's list of missing scripts and fields parses.
     [Fact]
     public void ParsesWhatTheGameLacks()
     {
@@ -94,10 +101,12 @@ public class BridgeMessageTests
         Assert.Equal(["BurnerPhone.gd", "RoundManager.endless"], Assert.IsType<CompatMessage>(msg).Missing);
     }
 
+    // A phase name from a newer bridge still parses.
     [Fact]
     public void UnknownPhaseNamesStillParse() =>
         Assert.Equal(new PhaseMessage("Bathtub"), BridgeJson.Parse("""{"phase":"Bathtub","type":"phase"}"""));
 
+    // A state message writes and reads back the same.
     [Fact]
     public void StateRoundTrips()
     {
@@ -114,6 +123,7 @@ public class BridgeMessageTests
         Assert.True(back.SawActive);
     }
 
+    // Written messages carry "type" and camelCase field names, as the bridge uses.
     [Fact]
     public void WritesTheTypeAndCamelCaseNames()
     {
@@ -121,6 +131,7 @@ public class BridgeMessageTests
         Assert.Equal("""{"type":"shot","shooter":"Dealer","target":"Player","result":"Blank","damage":0}""", line);
     }
 
+    // TryParse says no to bad lines instead of throwing.
     [Theory]
     [InlineData("")]
     [InlineData("not json")]
@@ -134,6 +145,7 @@ public class BridgeMessageTests
         Assert.False(string.IsNullOrEmpty(error));
     }
 
+    // Parse throws a JsonException for bad input.
     [Fact]
     public void ParseThrowsJsonExceptionForBadInput() =>
         Assert.ThrowsAny<JsonException>(() => BridgeJson.Parse("""{"type":"turn","side":7.5}"""));

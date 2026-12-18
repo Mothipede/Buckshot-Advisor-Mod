@@ -6,6 +6,7 @@ namespace BuckshotAdvisor.Tests;
 /// <summary>The final round of a normal match: at 2 HP or less a side's wire is cut, it drops to 1 and can't heal.</summary>
 public class SuddenDeathTests
 {
+    // A hit to 2 HP or less cuts the wire: one HP left that nothing heals.
     [Fact]
     public void AHitToTwoOrLessLeavesOnePointThatNothingHeals()
     {
@@ -22,6 +23,7 @@ public class SuddenDeathTests
         Assert.False(Rules.IsUseful(s, Item.Cigarettes));
     }
 
+    // Outside the final round, HP works as usual.
     [Fact]
     public void OutsideTheFinalRoundHealthCountsAsUsual()
     {
@@ -32,6 +34,7 @@ public class SuddenDeathTests
         Assert.Equal(3, s.DealerHp);
     }
 
+    // With a known live, cuffs go on before the shot.
     [Fact]
     public void AKnownLiveIsCuffedBeforeItIsShot()
     {
@@ -51,6 +54,7 @@ public class SuddenDeathTests
         Assert.True(ranked[0].Move.WithCuffs || ranked[0].Move.Item == Item.Handcuffs, ranked[0].Move.ToString());
     }
 
+    // The advice tells the panel whose wire is cut.
     [Fact]
     public void TheAdviceTellsThePanelWhoseWireIsCut()
     {

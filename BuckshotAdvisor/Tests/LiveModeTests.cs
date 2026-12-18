@@ -32,6 +32,7 @@ public class LiveModeTests
 
     // --- The game is newer than the mod --------------------------------------------------------
 
+    // When the game lacks scripts or fields the bridge reads, the "game updated" pop-up shows.
     [Fact]
     public void AGameMissingWhatTheBridgeReadsGetsThePopUp()
     {
@@ -40,6 +41,7 @@ public class LiveModeTests
         Assert.Equal([["BurnerPhone.gd"]], sink.GameUpdated);
     }
 
+    // The pop-up shows once, however often the bridge repeats it.
     [Fact]
     public void ThePopUpComesOncePerSession()
     {
@@ -49,6 +51,7 @@ public class LiveModeTests
         Assert.Single(sink.GameUpdated);
     }
 
+    // An empty missing list shows no pop-up.
     [Fact]
     public void NothingMissingNoPopUp()
     {
@@ -56,6 +59,7 @@ public class LiveModeTests
         Assert.Empty(sink.GameUpdated);
     }
 
+    // The pop-up doesn't stop or replace the advice.
     [Fact]
     public void ThePopUpDoesNotTouchTheAdvice()
     {
@@ -64,6 +68,7 @@ public class LiveModeTests
         Assert.Single(sink.Advice);
     }
 
+    // The panel shows the name on the waiver as the player types it.
     [Fact]
     public void TheWaiverShowsTheNameAsItIsTyped()
     {
@@ -95,6 +100,7 @@ public class LiveModeTests
         Assert.Equal(LiveMode.PhaseStatus("Rounds"), sink.Status[^1]);
     }
 
+    // The name message survives the trip from the bridge to the overlay.
     [Fact]
     public void TheNameSurvivesTheWire()
     {
@@ -105,6 +111,7 @@ public class LiveModeTests
         Assert.Null(OverlayMessage.TryParse(OverlayMessage.ForStatus("Waiting...").ToLine())!.Name);
     }
 
+    // The waiver line has room for six letters.
     [Theory]
     [InlineData("", "      ")]
     [InlineData("ab", "AB    ")]
@@ -121,6 +128,7 @@ public class LiveModeTests
             Schedule = flashEnds != null ? (_, work) => flashEnds.Add(work) : (_, work) => work(),
         };
 
+    // Playing the demo game gives advice on every player turn.
     [Fact]
     public void AdvisesOnEveryPlayerTurnOfTheDemoGame()
     {
@@ -147,6 +155,7 @@ public class LiveModeTests
 
     private static readonly TurnMessage PlayerTurn = new(Side.Player);
 
+    // Joining mid-load (no load seen yet), it waits instead of advising.
     [Fact]
     public void WaitsQuietlyWhenTheGameIsAlreadyMidLoad()
     {
@@ -159,6 +168,7 @@ public class LiveModeTests
         Assert.Empty(sink.Status);
     }
 
+    // The first advice of a load comes once the shotgun is back on the table.
     [Fact]
     public void AdvisesTheFirstTurnOnceTheShotgunIsBackOnTheTable()
     {
@@ -189,6 +199,7 @@ public class LiveModeTests
         new() { [Item.MagnifyingGlass] = 2, [Item.Handsaw] = 2, [Item.Beer] = 2, [Item.Handcuffs] = 1, [Item.Cigarettes] = 1 },
         new() { [Item.MagnifyingGlass] = 2, [Item.Handsaw] = 2, [Item.Beer] = 2, [Item.Handcuffs] = 1, [Item.Cigarettes] = 1 });
 
+    // The search starts at the load, so the advice is ready when the turn comes.
     [Fact]
     public void TheSearchStartsBeforeTheShotgunIsBackSoTheAdviceIsNotLate()
     {
@@ -208,6 +219,7 @@ public class LiveModeTests
             $"the advice took {clock.ElapsedMilliseconds} ms after the turn began");
     }
 
+    // An early search for a position that has since changed is thrown away.
     [Fact]
     public void AnEarlySearchForAnOlderPositionIsNotUsed()
     {
@@ -221,6 +233,7 @@ public class LiveModeTests
         Assert.Equal((1, 1), (Assert.Single(sink.Advice).Live, sink.Advice[0].Blank));
     }
 
+    // After you act and keep the turn, new advice follows.
     [Fact]
     public void AdvisesAgainAfterYouActAndKeepTheTurn()
     {
@@ -235,6 +248,7 @@ public class LiveModeTests
         Assert.Equal((1, 1), (sink.Advice[1].Live, sink.Advice[1].Blank));
     }
 
+    // Back at the menu, the old match replayed on reconnect is ignored.
     [Fact]
     public void BackAtTheMenuItWaitsAndIgnoresTheReplayedOldMatch()
     {
@@ -261,6 +275,7 @@ public class LiveModeTests
         Assert.Equal((2, 2), (sink.Advice[1].Live, sink.Advice[1].Blank));
     }
 
+    // Each intro phase shows its status line, up to the first turn.
     [Fact]
     public void WalksThePlayerThroughTheIntroUntilTheFirstTurn()
     {
@@ -310,6 +325,7 @@ public class LiveModeTests
         Assert.Single(sink.Advice);
     }
 
+    // Phases with no status line leave the panel as it is.
     [Theory]
     [InlineData("Table")]
     [InlineData("Bathtub")]
@@ -327,6 +343,7 @@ public class LiveModeTests
         Assert.Null(LiveMode.PhaseStatus(phase));
     }
 
+    // Phase messages don't change the tracked game.
     [Fact]
     public void PhasesDoNotDisturbTheGame()
     {
@@ -344,6 +361,7 @@ public class LiveModeTests
         Assert.DoesNotContain(sink.Status, s => s.StartsWith("Error") || s.StartsWith("Shells don't add up"));
     }
 
+    // Status lines are worded like the game talks, not like a program.
     [Fact]
     public void StatusLinesSoundLikeTheGameNotABot()
     {
@@ -384,6 +402,7 @@ public class LiveModeTests
         return (sink, live);
     }
 
+    // Winning a round never shows "dealer's turn".
     [Fact]
     public void WinningARoundNeverSaysItIsTheDealersTurn()
     {
@@ -423,6 +442,7 @@ public class LiveModeTests
         Assert.Equal((1, 2), (sink.Advice[^1].Live, sink.Advice[^1].Blank));
     }
 
+    // With a side at 0 HP, no advice or "dealer's turn" shows, even from a bridge without phases.
     [Fact]
     public void NoAdviceOrDealersTurnOnceSomeoneIsAtZeroEvenWithoutAPhase()
     {
@@ -437,6 +457,7 @@ public class LiveModeTests
         Assert.DoesNotContain(sink.Status, s => s.StartsWith("Dealer's turn"));
     }
 
+    // Dying in round 1 or 2 and being revived shows the right lines.
     [Fact]
     public void DyingInARoundAndComingBack()
     {
@@ -472,6 +493,7 @@ public class LiveModeTests
         Assert.Equal(3, sink.Advice.Count);
     }
 
+    // A lost match stays on screen until the menu.
     [Fact]
     public void LosingTheMatchStaysOnScreenUntilTheMenu()
     {
@@ -486,6 +508,7 @@ public class LiveModeTests
         Assert.DoesNotContain(LiveMode.WaitingForGame, sink.Status);
     }
 
+    // The first item box of a round says to take your items.
     [Fact]
     public void TheFirstBoxOfARoundIsTakeYourItems()
     {
@@ -512,6 +535,7 @@ public class LiveModeTests
         }, sink.Status);
     }
 
+    // With every slot full, the panel says so until the box is done.
     [Fact]
     public void AFullTableSaysOutOfSpaceUntilTheBoxIsDone()
     {
@@ -588,6 +612,7 @@ public class LiveModeTests
         }, sink.Status);
     }
 
+    // The lines from the final round through the cash and back to the menu.
     [Fact]
     public void FromTheFinalRoundToTheCashAndBackToTheMenu()
     {
@@ -625,6 +650,7 @@ public class LiveModeTests
         Assert.Single(sink.Advice);
     }
 
+    // Over a million, cashing out points out the 1000K achievement unless the player has it.
     [Theory]
     [InlineData(560_000L, null, null)]
     [InlineData(1_000_000L, null, null)] // the game wants more than 1,000,000
@@ -644,6 +670,7 @@ public class LiveModeTests
         Assert.Equal(LiveMode.PhaseStatus("CashOut"), sink.Status[^1]); // gone with the next step
     }
 
+    // Going again over a million warns that "Know When To Quit" is at stake.
     [Fact]
     public void GoingAgainOverAMillionPutsKnowWhenToQuitOnTheLine()
     {
@@ -665,6 +692,7 @@ public class LiveModeTests
         Assert.Equal(LiveMode.PhaseStatus("Won"), sink.Status[^1]);
     }
 
+    // Cashing out over a million puts no achievement at risk.
     [Fact]
     public void CashingOutOverAMillionPutsNothingOnTheLine()
     {
@@ -677,6 +705,7 @@ public class LiveModeTests
         Assert.Equal(LiveMode.PhaseStatus("RoundWon", 1), sink.Status[^1]);
     }
 
+    // A bridge too old to read achievements gives no notes.
     [Fact]
     public void NoAchievementNotesFromABridgeThatCantTell()
     {
@@ -684,6 +713,7 @@ public class LiveModeTests
         Assert.Equal(LiveMode.PhaseStatus("Hallway"), sink.Status[^1]);
     }
 
+    // An achievement unlocked during the phase removes its note.
     [Fact]
     public void AnUnlockWhileThereTakesTheNoteAway()
     {
@@ -697,6 +727,7 @@ public class LiveModeTests
         Assert.Equal(hallway, sink.Status[^1]);
     }
 
+    // Reasons that arrive after a phase replaced their advice are dropped.
     [Fact]
     public void ReasonsForAdviceThatAPhaseReplacedAreDropped()
     {
@@ -712,6 +743,7 @@ public class LiveModeTests
         Assert.Empty(sink.Explained);
     }
 
+    // Phase statuses with and without a round number.
     [Theory]
     [InlineData("RoundWon", null, "Round won. On to the next one.")]
     [InlineData("RoundWon", 2, "Round 2 won. On to round 3.")]
@@ -721,6 +753,7 @@ public class LiveModeTests
     public void RoundNumbersAreOptional(string phase, int? round, string status) =>
         Assert.Equal(status, LiveMode.PhaseStatus(phase, round));
 
+    // Every phase's line reads like a friend talking, not a program.
     [Fact]
     public void EveryPhaseSoundsLikeAFriendNotABot()
     {
@@ -736,6 +769,7 @@ public class LiveModeTests
         }
     }
 
+    // The reasons follow the advice, but only while that advice is still current.
     [Fact]
     public void ExplainsTheShownMovesAfterTheAdviceButOnlyWhileCurrent()
     {
@@ -762,6 +796,7 @@ public class LiveModeTests
 
     // --- Lucky / Unlucky ---------------------------------------------------------------------
 
+    // A player's shot is lucky or unlucky only when its result was unlikely.
     [Theory]
     [InlineData(Side.Player, Shell.Live, 0.3, "Unlucky.")]  // shot themselves at 30% live: live
     [InlineData(Side.Player, Shell.Blank, 0.8, "Lucky.")]   // at 80% live: blank
@@ -774,6 +809,7 @@ public class LiveModeTests
     public void LuckIsAnUnlikelyResultOfThePlayersShot(Side target, Shell result, double chanceLive, string? word) =>
         Assert.Equal(word, LiveMode.LuckFor(new ShotMessage(Side.Player, target, result, 0), chanceLive));
 
+    // The dealer's unlikely shots flash too.
     [Fact]
     public void TheDealersUnlikelyShotsFlashToo()
     {
@@ -782,6 +818,7 @@ public class LiveModeTests
         Assert.Null(LiveMode.LuckFor(new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1), 0.5));
     }
 
+    // Luck flashes don't lock the panel; only GOD does.
     [Fact]
     public void OnlyGodLocksThePanel()
     {
@@ -789,6 +826,7 @@ public class LiveModeTests
         Assert.DoesNotContain(LiveMode.DealerUnluckyStatus, PanelViewLock.FlashStatuses);
     }
 
+    // An unlucky shot flashes, then the next advice shows.
     [Fact]
     public void AnUnluckyShotFlashesThenTheNextAdviceShows()
     {
@@ -813,6 +851,7 @@ public class LiveModeTests
         Assert.Equal((0, 4), (dealer.Live, dealer.Blank));
     }
 
+    // Advice ready during a flash waits until the flash ends.
     [Fact]
     public void AdviceDuringAFlashWaitsForIt()
     {
@@ -838,6 +877,7 @@ public class LiveModeTests
         Assert.Single(sink.Explained);
     }
 
+    // Shots that went the likely way don't flash.
     [Fact]
     public void LikelyShotsDoNotFlash()
     {
@@ -866,40 +906,48 @@ public class LiveModeTests
         return sink.Status.Contains(LiveMode.DealerLuckyStatus);
     }
 
+    // A dealer who hits on long odds without looking got lucky.
     [Fact]
     public void ADealerShootingBlindAtLowOddsGotLucky() =>
         Assert.True(DealerGotLucky(Load(1, 4, 4, 4)));
 
+    // A dealer who looked first wasn't lucky.
     [Fact]
     public void ADealerThatLookedWithHisMagnifierDidNotGetLucky() =>
         Assert.False(DealerGotLucky(Load(1, 4, 4, 4), new ItemMessage(Side.Dealer, Item.MagnifyingGlass)));
 
+    // Nor was one who stole a magnifier and looked.
     [Fact]
     public void ADealerThatStoleAMagnifierAndLookedDidNotGetLuckyEither() =>
         Assert.False(DealerGotLucky(Load(1, 4, 4, 4),
             new ItemMessage(Side.Dealer, Item.Adrenaline, Stolen: Item.MagnifyingGlass)));
 
+    // A dealer who inverted the shell knew what he was doing.
     [Fact]
     public void ADealerThatInvertedTheShellDidNotGetLucky() =>
         // The game's dealer only inverts a blank he knows. Counts: 1 live 4 blank, inverted unknown.
         Assert.False(DealerGotLucky(Load(1, 4, 4, 4), new ItemMessage(Side.Dealer, Item.Inverter), new InvertMessage(Side.Dealer)));
 
+    // What the dealer saw only covers that shell, not the next one.
     [Fact]
     public void WhatTheDealerSawLeavesWithTheShell() =>
         // He looked at the first shell and racked it (a blank); the next one he didn't see: 1 live in 4.
         Assert.True(DealerGotLucky(Load(1, 5, 4, 4), new ItemMessage(Side.Dealer, Item.MagnifyingGlass),
             new ItemMessage(Side.Dealer, Item.Beer), new EjectMessage(Side.Dealer, Shell.Blank)));
 
+    // A new load forgets what the dealer saw.
     [Fact]
     public void ANewLoadForgetsWhatTheDealerSaw() =>
         Assert.True(DealerGotLucky(Load(1, 4, 4, 4), new ItemMessage(Side.Dealer, Item.MagnifyingGlass), Load(1, 4, 4, 4)));
 
+    // In a normal match the dealer's phone doesn't count as knowing.
     [Fact]
     public void ADealersPhoneDoesNotCountInANormalMatch() =>
         // The normal dealer never uses what his phone told him (DealerIntelligence.FigureOutShell is
         // double or nothing only), so his shot was still a gamble.
         Assert.True(DealerGotLucky(Load(1, 4, 4, 4), new ItemMessage(Side.Dealer, Item.BurnerPhone)));
 
+    // In double or nothing it does.
     [Fact]
     public void ADealersPhoneCountsInDoubleOrNothing()
     {
@@ -907,6 +955,7 @@ public class LiveModeTests
         Assert.False(DealerGotLucky(doubleOrNothing: true, Load(1, 4, 4, 4), new ItemMessage(Side.Dealer, Item.BurnerPhone)));
     }
 
+    // The dealer looking doesn't change the luck of the player's own shot.
     [Fact]
     public void ThePlayersOwnLuckIsUnchangedByTheDealersMagnifier()
     {
@@ -916,6 +965,7 @@ public class LiveModeTests
         Assert.Contains(LiveMode.UnluckyStatus, sink.Status);
     }
 
+    // The recap doesn't count dealer luck that wasn't luck.
     [Fact]
     public void TheRecapSkipsTheLuckTheDealerDidNotHave()
     {
@@ -925,6 +975,7 @@ public class LiveModeTests
         Assert.DoesNotContain(sink.Status, s => s.Contains("Dealer\nLucky 1"));
     }
 
+    // The box line counts the items taken ("1 of 4").
     [Fact]
     public void TheBoxCountsTheItemsTaken()
     {
@@ -932,6 +983,7 @@ public class LiveModeTests
         Assert.Equal("New items. Take your items from the box.\n1 of 4 picked.", sink.Status[^1]);
     }
 
+    // Once the box is put away, it says to hold on.
     [Fact]
     public void OnceTheBoxIsPutAwayItSaysHoldOn()
     {
@@ -941,6 +993,7 @@ public class LiveModeTests
         Assert.Equal(LiveMode.HoldOnStatus, sink.Status[^1]);
     }
 
+    // Quitting to the menu mid-match shows no recap.
     [Fact]
     public void QuittingToTheMenuMidMatchDropsItsRecap()
     {
@@ -955,6 +1008,7 @@ public class LiveModeTests
         Assert.Equal("The dealer got you this time.", sink.Status[^1]); // nothing from the old match
     }
 
+    // A match the player was revived in keeps its recap.
     [Fact]
     public void ARevivedMatchKeepsItsRecap()
     {
@@ -970,6 +1024,7 @@ public class LiveModeTests
         Assert.StartsWith("The dealer got you this time. Recap: you followed the advice on", sink.Status[^1]);
     }
 
+    // The stats window comes with the recap, not before.
     [Fact]
     public void TheMatchStatsComeWithTheRecapOnly()
     {
@@ -997,6 +1052,7 @@ public class LiveModeTests
         Assert.Equal(0, move.After); // the round ended with the player down
     }
 
+    // Quitting during the death scene drops the recap.
     [Fact]
     public void QuittingToTheMenuDuringTheDeathSceneDropsItsRecap()
     {
@@ -1015,6 +1071,7 @@ public class LiveModeTests
         Assert.Empty(sink.Stats);
     }
 
+    // A reconnect at the end screen keeps the recap showing.
     [Fact]
     public void AReconnectAtTheEndScreenKeepsTheRecap()
     {
@@ -1035,6 +1092,7 @@ public class LiveModeTests
         Assert.Same(sink.Stats[0], sink.Stats[1]);
     }
 
+    // A shell event arriving after the end doesn't replace the recap.
     [Fact]
     public void ALateShellEventDoesNotReplaceTheRecap()
     {
@@ -1048,6 +1106,7 @@ public class LiveModeTests
         Assert.StartsWith("The dealer got you this time. Recap:", sink.Status[^1]);
     }
 
+    // Shells that don't add up mid-round say so instead of advising.
     [Fact]
     public void ShellsThatDoNotAddUpMidRoundSaySo()
     {
@@ -1060,6 +1119,7 @@ public class LiveModeTests
         Assert.StartsWith("Shells don't add up", sink.Status[^1]);
     }
 
+    // A picks message with no value shows no count.
     [Fact]
     public void MissingPicksAreNoPicks()
     {
@@ -1071,6 +1131,7 @@ public class LiveModeTests
         Assert.Equal("New items. Take your items from the box.", sink.Status[^1]);
     }
 
+    // The reasons use the same move words as the advice, so the overlay can match them.
     [Fact]
     public void TheReasonsCarryTheSameWordsAsTheAdvice()
     {
@@ -1089,6 +1150,7 @@ public class LiveModeTests
         Assert.Single(sink.Explained[^1]); // both shots read the same: shown once
     }
 
+    // An adrenaline steal's reasons include what comes after it.
     [Fact]
     public void AnAdrenalineStealsReasonsCarryItsFollowUp()
     {
@@ -1106,6 +1168,7 @@ public class LiveModeTests
         Assert.Equal(best, sink.Explained[^1][0].Move);
     }
 
+    // GOD typed on the waiver hums once; the one from the item box hums every time.
     [Fact]
     public void TypedGodHumsOnceButTheFormFromTheBoxAlwaysDoes()
     {

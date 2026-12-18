@@ -13,6 +13,7 @@ public class RestockTests
         return tray;
     }
 
+    // New items only go into free slots.
     [Fact]
     public void OnlyFreeSlotsTakeNewItems()
     {
@@ -22,6 +23,7 @@ public class RestockTests
         Assert.Equal(0, ReloadModel.Fits(Tray(), 0)); // no box (round 1), or an older bridge
     }
 
+    // With all 8 slots taken, the box gives nothing.
     [Fact]
     public void AFullTrayGetsNothingFromTheBox()
     {
@@ -48,6 +50,7 @@ public class RestockTests
         Assert.True(ReloadModel.Evaluate(roomMade) < ReloadModel.Evaluate(full));
     }
 
+    // The load message carries the box's item count.
     [Fact]
     public void TheLoadSaysHowManyItemsTheBoxGives()
     {

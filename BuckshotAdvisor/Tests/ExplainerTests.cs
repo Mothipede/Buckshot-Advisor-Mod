@@ -16,6 +16,7 @@ public class ExplainerTests
         """{ "live": 2, "blank": 1, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "turn": "Dealer", "dealerItems": { "Handsaw": 1 } }""",
     };
 
+    // The explained outcomes add up to the move's win chance.
     [Theory]
     [MemberData(nameof(SmallPositions))]
     public void BranchesAddUpToTheMovesValue(string json)
@@ -35,6 +36,7 @@ public class ExplainerTests
         }
     }
 
+    // A shot is explained as its live and blank outcomes.
     [Fact]
     public void ShotSplitsIntoLiveAndBlank()
     {
@@ -48,6 +50,7 @@ public class ExplainerTests
         Assert.Single(e.Lines);
     }
 
+    // The explanation names the saw, the cuffs and keeping the turn where they matter.
     [Fact]
     public void MentionsSawCuffsAndKeepingTheTurn()
     {
@@ -62,6 +65,7 @@ public class ExplainerTests
         Assert.Contains("you keep the turn", self.Branches.Single(b => b.Description.StartsWith("Blank")).Description);
     }
 
+    // The burner phone's outcomes are grouped by what it shows.
     [Fact]
     public void BurnerPhoneGroupsByWhatItShows()
     {
@@ -73,6 +77,7 @@ public class ExplainerTests
         Assert.StartsWith("Use Burner Phone, then decide:", e.Lines[0]);
     }
 
+    // A shot that wins the round says so.
     [Fact]
     public void WinningShotSaysSo()
     {
@@ -84,6 +89,7 @@ public class ExplainerTests
         Assert.Contains("you win", b.Description);
     }
 
+    // Items taken from the opponent are named.
     [Fact]
     public void NamesTheOpponentsItems()
     {
@@ -93,6 +99,7 @@ public class ExplainerTests
         Assert.Equal("Dealer holds Handsaw, Handcuffs: the odds assume he uses them at his best.", e.Lines[1]);
     }
 
+    // The explained moves come in the same order as the ranking.
     [Fact]
     public void ExplainTopFollowsTheRanking()
     {
