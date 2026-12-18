@@ -729,6 +729,7 @@ public class LiveModeTests
         Assert.Equal("Shoot yourself now for \"Why?\".\n(Steam achievement)", mine[^1].Note);
     }
 
+    // Items used count toward the hints until the turn is over.
     [Fact]
     public void ItemsUsedCountUntilTheTurnIsOver()
     {
@@ -751,6 +752,44 @@ public class LiveModeTests
         Assert.DoesNotContain("Going Out With Style!", mine[^1].Note ?? ""); // a new turn, no saw
     }
 
+    // From a bridge that sends the game's count, the items used last only as long as the game says:
+    // a turn kept after shooting a cuffed dealer keeps them, a count of 0 starts over.
+    [Fact]
+    public void TheGamesOwnCountSaysWhenTheTurnStartsOver()
+    {
+        var answers = new Dictionary<string, bool> { [Achievements.GoingOutWithStyle] = false };
+        var (sink, live) = Play(
+            new HelloMessage(LiveMode.UsedCountBridgeVersion, "singleplayer"),
+            new PhaseMessage("Table", Achieved: answers),
+            new LoadMessage(3, 3, 3, 3, 4, new() { [Item.Handcuffs] = 1, [Item.Handsaw] = 1 }, new()),
+            new TurnMessage(Side.Player, UsedThisTurn: 0),
+            new ItemMessage(Side.Player, Item.Handcuffs),
+            new ItemMessage(Side.Player, Item.Handsaw),
+            new StateMessage(3, 3, 4, new(), new(), false, true, true),
+            new TurnMessage(Side.Player, UsedThisTurn: 2),
+            new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0), // the dealer is cuffed: the player goes again
+            new StateMessage(3, 3, 4, new(), new(), false, false, false),
+            new TurnMessage(Side.Player, UsedThisTurn: 2));
+        var mine = sink.Advice.Where(a => a.Turn == Side.Player && !a.DealerPlaying).ToList();
+        Assert.Contains("Going Out With Style!", mine[^1].Note ?? ""); // the game still counts the saw
+
+        live.OnMessage(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0));
+        live.OnMessage(new ShotMessage(Side.Dealer, Side.Player, Shell.Blank, 0));
+        live.OnMessage(new ShotMessage(Side.Dealer, Side.Dealer, Shell.Blank, 0));
+        live.OnMessage(new TurnMessage(Side.Player, UsedThisTurn: 0));
+        Assert.DoesNotContain("Going Out With Style!", sink.Advice[^1].Note ?? ""); // the game started over
+    }
+
+    // The game's count travels in the turn message, and an older bridge's turn has none.
+    [Fact]
+    public void TheTurnCarriesTheGamesCountOfItemsUsed()
+    {
+        Assert.Equal(new TurnMessage(Side.Player, 2), BridgeJson.Parse("""{"type":"turn","side":"Player","usedThisTurn":2}"""));
+        Assert.Equal(new TurnMessage(Side.Player), BridgeJson.Parse("""{"type":"turn","side":"Player"}"""));
+        Assert.Equal("""{"type":"turn","side":"Player"}""", BridgeJson.Serialize(new TurnMessage(Side.Player)));
+    }
+
+    // A bridge too old for the shotgun's achievements gives no turn hints.
     [Fact]
     public void NoTurnNotesFromABridgeThatDoesntSendThem()
     {
@@ -762,6 +801,7 @@ public class LiveModeTests
         Assert.Null(sink.Advice[^1].Note);
     }
 
+    // A bridge too old to read achievements gives no notes.
     [Fact]
     public void NoAchievementNotesFromABridgeThatCantTell()
     {

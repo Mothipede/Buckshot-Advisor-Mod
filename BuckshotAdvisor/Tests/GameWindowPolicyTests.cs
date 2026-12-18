@@ -27,6 +27,7 @@ public class GameWindowPolicyTests
         Assert.Equal(expected, GameWindowPolicy.ShouldShow(new(present, hidden, fg)));
     }
 
+    // With no foreground window for a moment, the overlay stays as it is.
     [Fact]
     public void NoForegroundWindowLeavesItAsItIs()
     {

@@ -45,7 +45,7 @@ const QUICK_RETRY_FOR := 30.0   # seconds after the game starts; after that (or 
 # A connect to a closed port on this PC can hang for about 2 s on Windows before it is refused. While
 # retrying quickly, an attempt still pending after this long is dropped and a fresh one made.
 const QUICK_CONNECT_WAIT := 0.5
-const PROTOCOL_VERSION := 10    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table
+const PROTOCOL_VERSION := 11    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table; 11: "usedThisTurn" on turn
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -796,7 +796,13 @@ func _watch_turn() -> void:
 	var visible: bool = is_instance_valid(desk) and desk is CanvasItem and desk.is_visible_in_tree()
 	# A turn starts when the button appears.
 	if visible and not _desk_visible:
-		_send({"type": "turn", "side": "Player"})
+		var turn := {"type": "turn", "side": "Player"}
+		# How many items the game counts as used this turn (it starts over at 0 with a new turn),
+		# for the achievements earned with the shotgun. Left out if the game has no such list.
+		var used = _rm.get("playerCurrentTurnItemArray")
+		if used is Array:
+			turn["usedThisTurn"] = used.size()
+		_send(turn)
 	_desk_visible = visible
 	if visible:
 		_desk_since_load = true

@@ -102,18 +102,23 @@ public static class Achievements
     /// </summary>
     public static string? TurnNote(GameState state, IReadOnlySet<Item> used, Answers has)
     {
+        // What the player knows about the chambered shell.
         double live = state.Remaining == 0 ? 0 : state.ChanceCurrentLive();
         bool knownLive = live >= 1, knownBlank = live <= 0;
         bool Holds(Item item) => state.PlayerItems[(int)item] > 0;
 
+        // Bronze Gates: dying in the last round of a normal match (no heaven in double or nothing).
         Hint? bronze = state.SuddenDeath && !state.DoubleOrNothing
             ? HintFor(has(BronzeGates), $"Die this round for {Names(BronzeGates)}") : null;
 
+        // Coin Flip: a blank at yourself at even odds, without having peeked this turn.
         Hint? coin = state.Live == state.Blank && state.Live > 0 && !knownLive
                 && !used.Contains(Item.MagnifyingGlass) && !used.Contains(Item.BurnerPhone)
             ? HintFor(has(CoinFlip), knownBlank ? $"Shoot yourself now for {Names(CoinFlip)}" : $"Shoot yourself and get a blank for {Names(CoinFlip)}")
             : null;
 
+        // Why? and Going Out With Style!: a live at yourself after using the item this turn. Used:
+        // shoot yourself (unless it's known blank). Held: use it first, then shoot yourself.
         Hint? ShootLive(Item item, string id, string first) =>
             used.Contains(item)
                 ? knownBlank ? null
@@ -123,6 +128,7 @@ public static class Achievements
         Hint? why = ShootLive(Item.MagnifyingGlass, Why, "Use the magnifying glass");
         Hint? style = ShootLive(Item.Handsaw, GoingOutWithStyle, "Saw off the barrel");
 
+        // Full House: how many of the 9 kinds the player has used this turn or still holds.
         var kinds = Enum.GetValues<Item>().Count(k => used.Contains(k) || Holds(k));
         int short_ = GameState.ItemKinds - kinds;
         Hint? full = short_ switch
@@ -131,12 +137,14 @@ public static class Achievements
             1 or 2 => HintFor(has(FullHouse), $"Get {short_} more kind{(short_ == 1 ? "" : "s")} of item, then use all 9 in one turn, for {Names(FullHouse)}"),
             _ => null,
         };
+        // All in one note, in this order.
         return Compose(bronze, coin, why, style, full);
     }
 
     /// <summary>"Nope!"; "140K" and "1000K"; "70K", "140K" and "1000K".</summary>
     private static string Names(params IEnumerable<string> ids)
     {
+        // Quoted, joined with commas and a final "and".
         var names = ids.Select(id => $"\"{SteamNames[id]}\"").ToList();
         return names.Count == 1 ? names[0] : string.Join(", ", names[..^1]) + " and " + names[^1];
     }
@@ -158,8 +166,10 @@ public static class Achievements
     /// </summary>
     public static string? Compose(params IEnumerable<Hint?> hints)
     {
+        // Drop the ones the player has; nothing left, no note.
         var all = hints.OfType<Hint>().ToList();
         if (all.Count == 0) return null;
+        // One sentence a line, then the tag (plural when it covers more than one achievement).
         return string.Join("\n", all) + "\n" + (all.Sum(h => h.Count) == 1 ? AdviceText.SteamTag : AdviceText.SteamTags);
     }
 

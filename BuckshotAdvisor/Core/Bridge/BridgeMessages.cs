@@ -125,8 +125,12 @@ public sealed record InvertMessage(Side By) : BridgeMessage;
 /// </summary>
 public sealed record ItemMessage(Side By, Item Item, Item? Stolen = null, MedicineResult? Medicine = null) : BridgeMessage;
 
-/// <summary>It is now this side's turn to act.</summary>
-public sealed record TurnMessage(Side Side) : BridgeMessage;
+/// <summary>
+/// It is now this side's turn to act. <paramref name="UsedThisTurn"/>: how many items the game has
+/// counted as used by the player this turn (RoundManager.playerCurrentTurnItemArray), 0 once it
+/// has started a new turn; null from a bridge before protocol 11, or when the game has no such count.
+/// </summary>
+public sealed record TurnMessage(Side Side, int? UsedThisTurn = null) : BridgeMessage;
 
 /// <summary>
 /// Snapshot of the public table state (sent whenever it changes). PlayerCuffed / DealerCuffed mean

@@ -42,6 +42,7 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _sendsTurnAchievements; // and those earned with the shotgun, at the table (protocol 10)
     private readonly Dictionary<string, bool> _achieved = []; // every answer Steam gave, by id
     private readonly HashSet<Item> _usedThisTurn = []; // as the game counts them for its achievements
+    private bool _sendsUsedCount;   // the bridge says when the game starts the player's count over (protocol 11)
     // The last "shells don't add up" reason shown, so it's shown once.
     private string? _lastProblem;
     // Key of the position whose advice is on screen (null when a status is up).
@@ -80,6 +81,8 @@ public sealed class LiveMode(IAdviceSink sink)
     public const int AchievementBridgeVersion = 9;
     /// <summary>The bridge also says which of the shotgun's achievements the player has, at the table (protocol 10).</summary>
     public const int TurnAchievementBridgeVersion = 10;
+    /// <summary>The bridge's turn message also says how many items the game counts as used this turn (protocol 11).</summary>
+    public const int UsedCountBridgeVersion = 11;
 
     /// <summary>Shown when cheat mode is on but the game still has a bridge from before it.</summary>
     public const string OldBridgeStatus = "Cheat mode needs the newer game bridge. Run the advisor's setup again, then restart the game.";
@@ -458,6 +461,7 @@ public sealed class LiveMode(IAdviceSink sink)
             _oldBridge = hello.Version < CheatBridgeVersion;
             _sendsAchievements = hello.Version >= AchievementBridgeVersion;
             _sendsTurnAchievements = hello.Version >= TurnAchievementBridgeVersion;
+            _sendsUsedCount = hello.Version >= UsedCountBridgeVersion;
             if (_cheat) SendToGame(new CheatMessage(true));
             if (!atTable && _atTable)
             {
@@ -613,7 +617,10 @@ public sealed class LiveMode(IAdviceSink sink)
     /// <summary>
     /// The kinds of item the player used this turn, as the game counts them for its achievements
     /// (RoundManager.playerCurrentTurnItemArray: what adrenaline steals counts too). It starts over
-    /// with each load and each shot that ends the player's turn; a blank at themselves keeps it.
+    /// with each load. From a bridge that sends the game's own count (protocol 11), it starts over
+    /// when that count is back to 0, so a turn kept after shooting a cuffed dealer goes by what the
+    /// game does. From an older bridge: with each shot that ends the player's turn, as a guess; a
+    /// blank at themselves keeps it.
     /// </summary>
     private void TrackItemsThisTurn(BridgeMessage message)
     {
@@ -626,7 +633,12 @@ public sealed class LiveMode(IAdviceSink sink)
                 _usedThisTurn.Add(item.Item);
                 if (item.Stolen is { } stolen) _usedThisTurn.Add(stolen);
                 break;
-            case ShotMessage shot when !(shot.Shooter == Side.Player && shot.Target == Side.Player && shot.Result == Shell.Blank):
+            // The game's own count: nothing used yet this turn.
+            case TurnMessage { Side: Side.Player, UsedThisTurn: 0 }:
+                _usedThisTurn.Clear();
+                break;
+            // An older bridge: guess from the shot.
+            case ShotMessage shot when !_sendsUsedCount && !(shot.Shooter == Side.Player && shot.Target == Side.Player && shot.Result == Shell.Blank):
                 _usedThisTurn.Clear();
                 break;
         }
