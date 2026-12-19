@@ -209,6 +209,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         bool typing = sameStatus && waiverName != null && _waiverName != null;
         if (!sameStatus) DropStats(); // a new status: the recap's stats are gone with it
         if (LiveMode.IsOutOfMatch(message)) _inMatch = false; // back at the menu, or the game is gone: no match on
+        if (LiveMode.EndsPlay(message)) _inMatch = false; // shot down, or the dealer beaten: blind mode dulls until the next advice
         // Unlock the GOD view, if it was locked, then show the status.
         _view = _viewLock.OnMessage(_view, message);
         _shownKey = null;

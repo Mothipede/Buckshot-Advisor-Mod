@@ -11,13 +11,17 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
 //   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
-//                                          ("--stats-demo mixed": a long match with blind and cheat mode switched on and off at random)
+//                                          ("--stats-demo mixed": a long match with blind and cheat mode switched on and off at random;
+//                                          "--stats-demo repeats": highs and lows reached again, with cheat mode only, "repeats-blind" with blind mode only and no luck;
+//                                          "layout-baseline", "layout-normal", "layout-max": the cheat-only one at the table's
+//                                          baseline (no luck, a three-part move), with a little luck, and with the longest advice and luck)
 //   BuckshotAdvisor.Overlay --popups-demo  the mod update pop-up, then the game update one once it's closed
 //   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 41), placed in cell N of a
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
 //   BuckshotAdvisor.Overlay --alternatives-demo N  the expanded card with runner-up moves on 4, 2 and 1
-//                                          lines (1-3), and the same with achievement notes (4-6)
+//                                          lines (1-3), and the same with achievement notes (4-6);
+//                                          7: the card and a status in turn, the expand button on then off
 //   add --theme plain to any of these for the original flat look
 //   add --rigged to any of these to open with cheat mode on (the red look)
 //   add --cell N OF to put the panel in cell N of a grid of OF, to see several side by side;
@@ -72,9 +76,25 @@ internal static class Program
         {
             case "--stdin": form.Shown += (_, _) => StartStdin(form); break;
             case "--demo": form.Shown += (_, _) => StartDemo(form); break;
-            case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form, mixed: args.Length > 1 && args[1] == "mixed"); break;
+            case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form, args.Length > 1 ? args[1] : ""); break;
             case "--popups-demo": form.Shown += (_, _) => { form.ShowModOutdated(new Version(9, 9, 9)); form.Post(OverlayMessage.GameUpdated()); }; break;
             case "--waiver-demo": form.Shown += (_, _) => StartWaiverDemo(form); break;
+            case "--alternatives-demo" when args.Length > 1 && args[1] == "7":
+                // The expanded card, then a status with the view still expanded (the button is off), in turn.
+                form.Shown += (_, _) =>
+                {
+                    form.Expand();
+                    StartBackground("expand button demo", () =>
+                    {
+                        for (int i = 0; ; i++)
+                        {
+                            if (i % 2 == 0) form.ShowAdvice(AlternativesDemo(1, notes: false));
+                            else form.ShowStatus("Walking to the table...");
+                            Thread.Sleep(3000);
+                        }
+                    });
+                };
+                break;
             case "--alternatives-demo" when args.Length > 1 && int.TryParse(args[1], out int a) && a >= 1 && a <= 6:
                 // 1-3: runner-up moves on several lines, two lines and one line; 4-6: the same with
                 // achievement notes over them.
@@ -256,7 +276,11 @@ internal static class Program
         return new Advice
         {
             Turn = Side.Player,
-            Options = [new("Shoot the dealer", 0.87), new(first[which], 0.79), new("Use the beer", 0.62)],
+            Options =
+            [
+                new("Shoot the dealer", 0.87), new(first[which], 0.79), new("Use the beer", 0.62),
+                new("Use the magnifying glass", 0.58), new("Use the cigarettes", 0.51), new("Shoot yourself", 0.34),
+            ],
             ChanceLive = 2 / 3.0, Live = 2, Blank = 1,
             Shells = [ShellKnowledge.Unknown, ShellKnowledge.Unknown, ShellKnowledge.Unknown],
             PlayerHp = 3, DealerHp = 3, MaxHp = 4, Depth = 3, Exact = true,
@@ -283,10 +307,28 @@ internal static class Program
     /// blind and some with cheat mode on. <paramref name="mixed"/>: a long match with both switched on
     /// and off all the way through, overlapping every way they can.
     /// </summary>
-    private static void ShowStatsDemo(OverlayForm form, bool mixed = false)
+    private static void ShowStatsDemo(OverlayForm form, string variant)
     {
-        MoveStat[] moves = mixed ? MixedStatsDemo() :
-        [
+        MoveStat[] moves = variant switch
+        {
+            "mixed" => MixedStatsDemo(),
+            "repeats" => RepeatsStatsDemo(blind: false),
+            "repeats-blind" => RepeatsStatsDemo(blind: true, luck: StatsDemoLuck.None),
+            "layout-baseline" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Baseline),
+            "layout-normal" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Normal),
+            "layout-max" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Max),
+            _ => DefaultStatsDemo,
+        };
+        int followed = moves.Count(m => m.Followed), cheated = moves.Count(m => m.Cheat);
+        form.ShowStatus("The dealer got you this time. " + AdviceText.RecapLine(followed, moves.Length)
+            + (cheated > 0 ? "\n" + AdviceText.CheatCountMark + AdviceText.CheatCount(cheated) : "")
+            + "\n\nYou\nLucky 1\nUnlucky 1\n\nDealer\nLucky 2\nUnlucky 0");
+        form.ShowMatchStats(new MatchStats(moves));
+    }
+
+    /// <summary>The stats demo's usual match: blind mode, then both, then cheat mode alone.</summary>
+    private static readonly MoveStat[] DefaultStatsDemo =
+    [
             new("Use the magnifying glass", true, 0.58, 0.64),
             new("Shoot the dealer", true, 0.64, 0.71, "Lucky"),
             new("Shoot yourself", true, 0.71, 0.55, "Unlucky", Blind: true),
@@ -298,13 +340,56 @@ internal static class Program
             new("Use the handcuffs", true, 0.88, 0.94, Cheat: true),
             new("Shoot the dealer", false, 0.94, 0.79, Cheat: true),
             new("Shoot the dealer", true, 0.79, 0, "Dealer lucky", Cheat: true),
+    ];
+
+    /// <summary>
+    /// A match whose trace gets back to its high and its low: 85% three times (once held for two moves,
+    /// marked once), 20% twice (once held), with one mode on for a stretch and the other never used.
+    /// <paramref name="luck"/>: the usual short luck, or none at all (an empty Luck column); or the
+    /// table's sizes: its baseline (no luck, a three-part move), the same with one Lucky and one
+    /// Unlucky, and the longest advice and luck a match gets (the dealer's luck both ways, several
+    /// times over).
+    /// </summary>
+    private static MoveStat[] RepeatsStatsDemo(bool blind, StatsDemoLuck luck = StatsDemoLuck.Short)
+    {
+        (string Advice, double Before, double After, string? Luck)[] steps =
+        [
+            ("Use the magnifying glass", 0.55, 0.85, null),
+            ("Shoot the dealer", 0.85, 0.85, null),
+            ("Shoot the dealer", 0.85, 0.85, null),
+            ("Use the beer", 0.85, 0.6, null),
+            ("Shoot yourself", 0.6, 0.2, "Unlucky"),
+            ("Use the cigarettes", 0.2, 0.2, null),
+            ("Shoot the dealer", 0.2, 0.5, "Lucky"),
+            ("Use the handcuffs", 0.5, 0.85, null),
+            ("Shoot the dealer", 0.85, 0.4, "Dealer lucky"),
+            ("Shoot yourself", 0.4, 0.2, "Unlucky"),
+            ("Use the handsaw, then shoot the dealer", 0.2, 0.7, null),
+            ("Shoot the dealer", 0.7, 0.85, null),
+            ("Shoot the dealer", 0.85, 0, "Dealer lucky"),
         ];
-        int followed = moves.Count(m => m.Followed), cheated = moves.Count(m => m.Cheat);
-        form.ShowStatus("The dealer got you this time. " + AdviceText.RecapLine(followed, moves.Length)
-            + (cheated > 0 ? "\n" + AdviceText.CheatCountMark + AdviceText.CheatCount(cheated) : "")
-            + "\n\nYou\nLucky 1\nUnlucky 1\n\nDealer\nLucky 2\nUnlucky 0");
-        form.ShowMatchStats(new MatchStats(moves));
+        return [.. steps.Select((s, i) =>
+        {
+            bool on = i >= 3 && i <= 9; // the mode's stretch
+            string? luckHere = luck switch
+            {
+                StatsDemoLuck.None or StatsDemoLuck.Baseline => null,
+                StatsDemoLuck.Normal => i is 4 or 6 ? s.Luck : null,
+                StatsDemoLuck.Max when i == 8 => "Dealer unlucky x3, Dealer lucky x2",
+                _ => s.Luck,
+            };
+            string advice = (luck, i) switch
+            {
+                (StatsDemoLuck.Baseline or StatsDemoLuck.Normal, 7) => "Use Handcuffs, then use Handsaw, then shoot the dealer",
+                (StatsDemoLuck.Max, 7) => "Adrenaline: steal Cigarettes, then use Handcuffs, then use Handsaw, then shoot the dealer",
+                (StatsDemoLuck.Max, 10) => "Use Cigarettes, then use Handcuffs, then use Handsaw, then shoot the dealer",
+                _ => s.Advice,
+            };
+            return new MoveStat(advice, i != 3, s.Before, s.After, luckHere, Blind: blind && on, Cheat: !blind && on);
+        })];
     }
+
+    private enum StatsDemoLuck { Short, None, Baseline, Normal, Max }
 
     /// <summary>
     /// A long match, 45 moves over five rounds, with blind and cheat mode flipped on and off at random

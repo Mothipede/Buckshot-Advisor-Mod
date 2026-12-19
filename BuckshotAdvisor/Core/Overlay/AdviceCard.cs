@@ -76,8 +76,8 @@ public sealed record AdviceCard
             PlayerWireCut = a.PlayerWireCut,
             DealerWireCut = a.DealerWireCut,
             HeadlineLabel = a.DealerPlaying ? "" : a.Turn == Side.Dealer ? "Dealer's turn" : "Best move",
-            // The next two moves become the "instead" rows.
-            Alternatives = a.Options.Skip(1).Take(2)
+            // Every move after the best becomes an "instead" row.
+            Alternatives = a.Options.Skip(1)
                 .Select(o => new AdviceAlternative(o.Move, AdviceText.Percent(o.WinChance))).ToArray(),
             AlternativesHeading = a.Turn == Side.Dealer ? "If the dealer does this instead" : "If you do this instead",
             Notes = a.Turn == Side.Player && !a.DealerPlaying && a.Note is { } note ? note.Split('\n') : [],

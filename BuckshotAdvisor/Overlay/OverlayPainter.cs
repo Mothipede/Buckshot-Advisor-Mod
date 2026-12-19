@@ -188,7 +188,8 @@ internal static class OverlayPainter
         // The shells, the counts, and the live chance.
         // The count rides right after the last shell: "- 2 live, 1 blank".
         // Blind: just the shells themselves, no count and no live chance (the win chance is enough).
-        if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, view.Blind || c.CountLine.Length == 0 ? null : $"- {c.CountLine}", t, fonts, scale, tips));
+        // Blind without cheat mode: no colours either, every shell a "?". Cheat mode keeps them.
+        if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, view.Blind && !t.IsRigged, view.Blind || c.CountLine.Length == 0 ? null : $"- {c.CountLine}", t, fonts, scale, tips));
         if (!view.Blind) rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
         // Compact view: the notes, then stop here.
         if (!view.Expanded)
@@ -1239,8 +1240,9 @@ internal static class OverlayPainter
     /// One shotgun shell per round left, chambered first: red = live, blue = blank, dark with "?" =
     /// unknown. The chambered shell has a marker under it. <paramref name="count"/> (null: none) sits a
     /// fixed gap after the last shell, so it follows the row as shells are fired; left out if it won't fit.
+    /// <paramref name="hidden"/> (blind mode without cheat mode): every shell is drawn unknown, and a known one's tip says "hidden".
     /// </summary>
-    private static Row ShellRow(IReadOnlyList<ShellKnowledge> shells, string? count, OverlayTheme t, Fonts f, float scale, List<HoverSpot> spots)
+    private static Row ShellRow(IReadOnlyList<ShellKnowledge> shells, bool hidden, string? count, OverlayTheme t, Fonts f, float scale, List<HoverSpot> spots)
     {
         // Shell size, gap between shells, and the marker under the chambered one.
         float w = 13 * scale, h = 30 * scale, gap = 7 * scale, marker = 7 * scale;
@@ -1260,10 +1262,10 @@ internal static class OverlayPainter
                 float x = r.X + 1 * scale + i * (w + gap), y = r.Y + 2 * scale;
                 var hull = new RectangleF(x, y, w, h - baseH);
                 var head = new RectangleF(x - 1 * scale, y + h - baseH, w + 2 * scale, baseH);
-                var kind = shells[i];
+                var kind = hidden ? ShellKnowledge.Unknown : shells[i];
                 // The dot colour in its hover box, then the hover spot itself.
                 var dot = kind switch { ShellKnowledge.Live => t.LiveShell, ShellKnowledge.Blank => t.BlankShell, _ => t.Dim };
-                spots.Add(new HoverSpot(RectangleF.FromLTRB(head.Left, hull.Top, head.Right, head.Bottom), AdviceText.ShellTip(kind, i + 1), dot));
+                spots.Add(new HoverSpot(RectangleF.FromLTRB(head.Left, hull.Top, head.Right, head.Bottom), AdviceText.ShellTip(shells[i], i + 1, hidden), dot));
 
                 using (var hullPath = Rounded(hull, 3 * scale, topOnly: true))
                 {
@@ -1403,7 +1405,10 @@ internal static class OverlayPainter
     // ---- the detailed stats window (see OverlayForm.OpenStatsWindow) ----
 
     private const int StatsShortRows = 8;
-    private const float StatsWidth = 820, TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10;
+    private const float StatsColumnGap = 10;
+    /// <summary>The advice the stats table always has room for, a three-part move: longer advice widens the window.</summary>
+    private const string StatsAdviceBaseline = "Use Handcuffs, then use Handsaw, then shoot the dealer";
+    private const float TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10;
 
     /// <summary>
     /// The match's moves, for the window the recap's button opens: on top, an ECG-style trace of the
@@ -1450,26 +1455,30 @@ internal static class OverlayPainter
         int hovered = hover >= 0 && hover < 2 * n ? hover % n : -1; // on the trace or its table line: the same move
         RectangleF? tipNear = null; // the hovered move's point on the trace, where its box goes either way
 
-        // The columns: the luck as wide as this match's longest, the advice gets the rest, at least
-        // its longest. The window widens past StatsWidth for them, up to the screen's width.
+        // The columns: the luck as wide as this match's longest (just its heading when there is none),
+        // the advice as wide as its longest, and never narrower than a three-part move
+        // (StatsAdviceBaseline). The window is as wide as they make it, up to the screen's width;
+        // only past that does Advice give up room, and its longest are cut short.
         string adviceHead = Caps(t, "Advice"), luckHead = Caps(t, "Luck");
-        float adviceW, luckW, youW, blindW, cheatW;
+        float adviceW, luckW, youW, blindW, cheatW, changeW;
+        bool blindUsed = moves.Any(m => m.Blind), cheatUsed = moves.Any(m => m.Cheat); // a mode never used: its column is dulled
+        bool luckUsed = moves.Any(m => !string.IsNullOrEmpty(m.Luck)); // no luck either way all match: its heading is dulled
         using (var measure = Measurer())
         {
             // You: just its longest word (Followed, Ignored); Blind and Cheat: just their headings, the box centred under each.
             youW = new[] { Caps(t, "You"), Caps(t, AdviceText.FollowedLabel(true)), Caps(t, AdviceText.FollowedLabel(false)) }.Max(w => measure.MeasureString(w, fonts.Small).Width);
             blindW = measure.MeasureString(Caps(t, "Blind"), fonts.Small).Width;
             cheatW = measure.MeasureString(Caps(t, "Cheat"), fonts.Small).Width;
-            adviceW = moves.Select(m => m.Advice).Append(adviceHead).Max(a => measure.MeasureString(a, fonts.Small).Width);
-            luckW = moves.Select(m => m.Luck ?? "").Append(luckHead).Max(l => measure.MeasureString(l, fonts.Small).Width);
+            adviceW = moves.Select(m => m.Advice).Append(adviceHead).Append(StatsAdviceBaseline).Max(a => measure.MeasureString(a, fonts.Small).Width);
+            luckW = moves.Select(m => LuckWidth(measure, m.Luck ?? "", fonts.Small)).Append(measure.MeasureString(luckHead, fonts.Small).Width).Max();
+            changeW = measure.MeasureString(AdviceText.Change(-1), fonts.Small).Width; // the widest a change can read
         }
-        var columns = new StatsColumns(Number: 22 * scale, You: youW + 2 * scale, Blind: blindW + 6 * scale, Cheat: cheatW + 6 * scale, Luck: luckW + 14 * scale, Change: 50 * scale);
-        // Make the window wide enough for the columns, within the screen.
+        // Each column after the number has StatsColumnGap of room around its divider: half before it, half after.
+        float gap = StatsColumnGap * scale;
+        var columns = new StatsColumns(Number: 22 * scale, You: youW + 2 * scale + gap, Blind: blindW + 6 * scale + gap, Cheat: cheatW + 6 * scale + gap, Luck: luckW + gap, Change: changeW + gap / 2, Gap: gap);
+        // The window as wide as the columns, Advice with its divider's room, within the screen.
         float frame = 2 * (inset + pad);
-        float needed = columns.Fixed + adviceW + 10 * scale + StatsScrollRoom * scale;
-        // The Cheat column came after the rest: the window is wider by it, so it takes nothing from Advice or Luck.
-        float least = StatsWidth * scale + columns.Cheat;
-        float innerW = Math.Clamp(needed, least, Math.Max(least, room.Width - frame));
+        float innerW = Math.Min(columns.Fixed + adviceW + gap + 4 * scale + StatsScrollRoom * scale, Math.Max(0, room.Width - frame)); // 4px: a hair to spare past the longest advice
 
         // Everything but the table's lines, then as many lines as the window has room for.
         float above = frame + TitleHeight * scale / zoom + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
@@ -1501,7 +1510,7 @@ internal static class OverlayPainter
             new(rowH + 4 * scale, (g, r) =>
             {
                 DrawStatsLine(g, new RectangleF(r.X, r.Y, r.Width - StatsScrollRoom * scale, rowH), columns, "#", adviceHead, Caps(t, "You"), null, null, luckHead, "+/-",
-                    fonts.Small, t.Dim, t.Dim, t.Dim, t.Dim);
+                    fonts.Small, t.Dim, t.Dim, luckUsed ? t.Dim : Color.FromArgb(UnusedHeadAlpha, t.Dim), t.Dim, blindUsed, cheatUsed);
                 using var line = new Pen(t.ChargeOff, 1 * scale);
                 g.DrawLine(line, r.X, r.Bottom - 2 * scale, r.Right, r.Bottom - 2 * scale);
             }),
@@ -1522,7 +1531,7 @@ internal static class OverlayPainter
                     double change = m.Change;
                     var changeColor = change > 0.005 ? t.Good : change < -0.005 ? t.Bad : t.Dim;
                     DrawStatsLine(g, at, columns, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Blind, m.Cheat, m.Luck ?? "", AdviceText.Change(change),
-                        fonts.Small, t.Text, m.Followed ? t.Good : t.Even, t.Even, changeColor);
+                        fonts.Small, t.Text, m.Followed ? t.Good : t.Even, t.Even, changeColor, blindUsed, cheatUsed);
                 }
                 // Lines out of sight above or below: the same fade as a scrolled panel, at that end of the table,
                 // its line fainter (the stats window is drawn bigger, so the same line stands out more).
@@ -1573,7 +1582,7 @@ internal static class OverlayPainter
     }
 
     /// <summary>The stats table's fixed columns, in pixels; the advice takes what is left of the line.</summary>
-    private readonly record struct StatsColumns(float Number, float You, float Blind, float Cheat, float Luck, float Change)
+    private readonly record struct StatsColumns(float Number, float You, float Blind, float Cheat, float Luck, float Change, float Gap)
     {
         // All the fixed columns together.
         public float Fixed => Number + You + Blind + Cheat + Luck + Change;
@@ -1793,10 +1802,11 @@ internal static class OverlayPainter
     /// <summary>
     /// One line of the stats table, in <paramref name="c"/>'s columns: the move's number, advice,
     /// followed or not, blind mode and cheat mode (a box each, ticked when on; null for the heading,
-    /// which names the columns), luck and change.
+    /// which names the columns, with a short bar where each column ends), luck and change. A mode no
+    /// move in the match was played in has its heading and boxes dulled.
     /// </summary>
     private static void DrawStatsLine(Graphics g, RectangleF r, StatsColumns c, string number, string advice, string you, bool? blind, bool? cheat, string luck, string change,
-        Font font, Color text, Color youColor, Color luckColor, Color changeColor)
+        Font font, Color text, Color youColor, Color luckColor, Color changeColor, bool blindUsed = true, bool cheatUsed = true)
     {
         // Each column's left edge, worked out from the right.
         float changeX = r.Right - c.Change, luckX = changeX - c.Luck, cheatX = luckX - c.Cheat, blindX = cheatX - c.Blind, youX = blindX - c.You, adviceX = r.X + c.Number;
@@ -1805,36 +1815,52 @@ internal static class OverlayPainter
         using var youInk = new SolidBrush(youColor);
         using var luckInk = new SolidBrush(luckColor);
         using var changeInk = new SolidBrush(changeColor);
+        float half = c.Gap / 2; // each column's content keeps this far from the dividers either side of it
         Text(g, number, font, dim, new RectangleF(r.X, r.Y, adviceX - r.X - 2, r.Height), OneLine);
-        Text(g, advice, font, ink, new RectangleF(adviceX, r.Y, youX - adviceX, r.Height), OneLine);
-        Text(g, you, font, youInk, new RectangleF(youX, r.Y, c.You, r.Height), OneLine);
+        Text(g, advice, font, ink, new RectangleF(adviceX + half, r.Y, youX - adviceX - c.Gap, r.Height), OneLine);
+        using (var youCentred = new StringFormat(OneLine) { Alignment = StringAlignment.Center }) // the heading centred between its bars, Followed and Ignored from the left
+            Text(g, you, font, youInk, new RectangleF(youX + half, r.Y, c.You - c.Gap, r.Height), blind == null ? youCentred : OneLine);
         // The heading row names the Blind and Cheat columns; a move row shows a tick box in each.
         if (blind is not { } blindOn)
         {
             using var centred = new StringFormat(OneLine) { Alignment = StringAlignment.Center };
-            using var red = new SolidBrush(OverlayTheme.CheatRed);
-            Text(g, Caps(Theme, "Blind"), font, dim, new RectangleF(blindX, r.Y, c.Blind, r.Height), centred);
-            Text(g, Caps(Theme, "Cheat"), font, red, new RectangleF(cheatX, r.Y, c.Cheat, r.Height), centred);
+            using var blindInk = new SolidBrush(blindUsed ? Theme.Dim : Color.FromArgb(UnusedHeadAlpha, Theme.Dim));
+            using var red = new SolidBrush(cheatUsed ? OverlayTheme.CheatRed : Color.FromArgb(UnusedHeadAlpha, OverlayTheme.CheatRed));
+            Text(g, Caps(Theme, "Blind"), font, blindInk, new RectangleF(blindX + half, r.Y, c.Blind - c.Gap, r.Height), centred);
+            Text(g, Caps(Theme, "Cheat"), font, red, new RectangleF(cheatX + half, r.Y, c.Cheat - c.Gap, r.Height), centred);
+            // A short faint bar where each heading's column ends, like a | between them, none after the last.
+            float barW = Math.Max(1, MathF.Round(r.Height / StatsRowHeight)); // 1px at the window's usual size, wider as it scales
+            using var bar = new Pen(Color.FromArgb(110, Theme.Dim), barW);
+            float top = r.Y + r.Height * 0.2f, bottom = r.Bottom - r.Height * 0.2f;
+            foreach (float x in new[] { adviceX, youX, blindX, cheatX, luckX, changeX })
+            {
+                float bx = MathF.Round(x) + barW % 2 / 2; // on whole pixels: crisp
+                g.DrawLine(bar, bx, top, bx, bottom);
+            }
         }
         else
         {
-            DrawTickBox(g, r, blindX, c.Blind, blindOn, text, text);
-            DrawTickBox(g, r, cheatX, c.Cheat, cheat == true, OverlayTheme.CheatRed, Color.FromArgb(255, 90, 80));
+            DrawTickBox(g, r, blindX + half, c.Blind - c.Gap, blindOn, text, text, blindUsed ? 1 : UnusedBoxFade);
+            DrawTickBox(g, r, cheatX + half, c.Cheat - c.Gap, cheat == true, OverlayTheme.CheatRed, Color.FromArgb(255, 90, 80), cheatUsed ? 1 : UnusedBoxFade);
         }
-        if (blind == null) Text(g, luck, font, luckInk, new RectangleF(luckX, r.Y, c.Luck, r.Height), OneLine); // the heading
-        else DrawLuck(g, luck, font, luckX, r.Y, luckX + c.Luck, r.Height);
+        if (blind == null) Text(g, luck, font, luckInk, new RectangleF(luckX + half, r.Y, c.Luck - c.Gap, r.Height), OneLine); // the heading
+        else DrawLuck(g, luck, font, luckX + half, r.Y, luckX + c.Luck, r.Height); // its box runs on to the bar: cut to the pixel, GDI+ would trim the last letter
         Text(g, change, font, changeInk, new RectangleF(changeX, r.Y, c.Change, r.Height), RightLine);
     }
+
+    /// <summary>How much of the Blind or Cheat heading, and of its boxes, shows when the match never used that mode.</summary>
+    private const int UnusedHeadAlpha = 90;
+    private const float UnusedBoxFade = 0.5f;
 
     /// <summary>
     /// A small square centred in a column of the stats table. Ticked: its edge in
     /// <paramref name="edge"/> with a soft glow around it, and a check mark in <paramref name="tick"/>;
-    /// unticked: a faint edge only.
+    /// unticked: a faint edge only, fainter still by <paramref name="fade"/>.
     /// </summary>
-    private static void DrawTickBox(Graphics g, RectangleF line, float x, float width, bool on, Color edge, Color tick)
+    private static void DrawTickBox(Graphics g, RectangleF line, float x, float width, bool on, Color edge, Color tick, float fade = 1)
     {
         float box = Math.Min(line.Height - 6, width * 0.3f), bx = x + (width - box) / 2, by = line.Y + (line.Height - box) / 2;
-        using (var pen = new Pen(on ? edge : Color.FromArgb(110, Theme.Dim), Math.Max(1, box / 9)))
+        using (var pen = new Pen(on ? edge : Color.FromArgb((int)(110 * fade), Theme.Dim), Math.Max(1, box / 9)))
             g.DrawRectangle(pen, bx, by, box, box);
         if (!on) return;
         PointF[] check = [new PointF(bx + box * 0.2f, by + box * 0.55f), new PointF(bx + box * 0.42f, by + box * 0.78f), new PointF(bx + box * 0.82f, by + box * 0.22f)];
@@ -1857,6 +1883,7 @@ internal static class OverlayPainter
     /// </summary>
     private static void DrawLuck(Graphics g, string luck, Font font, float x, float y, float right, float height)
     {
+        // Keep the stepping in line with LuckWidth, which sizes the column for it.
         var t = Theme;
         var parts = luck.Split(", ");
         using var bad = new SolidBrush(t.Bad);
@@ -1882,10 +1909,26 @@ internal static class OverlayPainter
         }
     }
 
+    /// <summary>How wide <see cref="DrawLuck"/> draws <paramref name="luck"/>: part by part, with its commas, stepped as it steps.</summary>
+    private static float LuckWidth(Graphics g, string luck, Font font)
+    {
+        if (luck.Length == 0) return 0;
+        using var tight = new StringFormat(OneLine) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
+        var parts = luck.Split(", ");
+        float x = 0;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (i > 0) x += g.MeasureString(", ", font, PointF.Empty, tight).Width - 3;
+            // The last part is drawn whole, its own slack included; the ones before step on past theirs less 3.
+            x += g.MeasureString(parts[i], font, PointF.Empty, tight).Width - (i < parts.Length - 1 ? 3 : 0);
+        }
+        return x;
+    }
+
     /// <summary>
     /// The win chance as a heart-monitor trace: a faint grid like ECG paper, the line in phosphor
     /// green with a soft glow, sharp corners at each move and straight drops where a round ended, and
-    /// the highest and lowest points marked with their percentage. Sets each move's slice of the trace
+    /// the highest and lowest points marked with their percentage each time the trace gets back to them. Sets each move's slice of the trace
     /// in <paramref name="zones"/>, and with a move <paramref name="hovered"/> puts a cursor on it and
     /// returns the spot of its point (for the box beside it).
     /// </summary>
@@ -2003,12 +2046,14 @@ internal static class OverlayPainter
             spot = new RectangleF(from.X, from.Y, 0, 0);
         }
 
-        // The highest high and the lowest low (the first time each was reached), with their percentage.
+        // The highest high and the lowest low, with their percentage: each time the trace gets back to
+        // either, but once per stretch it stays there (only where it first reaches it). A level is its
+        // percentage as shown, so points that read the same count as the same high or low.
         // Every point counts, round ends in the middle of the match included, except the very last:
         // the match's finish at the trace's right edge (won or lost) isn't a move anyone played.
         bool IsMove(int i) => points.Count == 1 || i < points.Count - 1;
         int high = -1, low = -1;
-        // Find the first highest and lowest points.
+        // Find the highest and lowest points.
         for (int i = 0; i < points.Count; i++)
         {
             if (!IsMove(i)) continue;
@@ -2016,8 +2061,16 @@ internal static class OverlayPainter
             if (low < 0 || points[i].Chance < points[low].Chance) low = i;
         }
         if (high < 0) return spot;
-        Mark(high, above: true);
-        if (points[low].Chance < points[high].Chance) Mark(low, above: false);
+        string highest = AdviceText.Percent(points[high].Chance), lowest = AdviceText.Percent(points[low].Chance);
+        bool AtTop(int i) => IsMove(i) && AdviceText.Percent(points[i].Chance) == highest;
+        // A flat trace reads the same high and low: marked once, as the high.
+        bool AtBottom(int i) => lowest != highest && IsMove(i) && AdviceText.Percent(points[i].Chance) == lowest;
+        var labels = new List<RectangleF>(); // the percentages drawn so far: a mark that would cover one gets its arrow alone
+        for (int i = 0; i < points.Count; i++)
+        {
+            if (AtTop(i) && !(i > 0 && AtTop(i - 1))) Mark(i, above: true);
+            else if (AtBottom(i) && !(i > 0 && AtBottom(i - 1))) Mark(i, above: false);
+        }
         return spot;
 
         void Mark(int i, bool above)
@@ -2034,16 +2087,22 @@ internal static class OverlayPainter
             // under it, like the low mark, so it stays with its point.
             if (above && new RectangleF(x, p.Y - off - 1 * scale - m - size.Height, size.Width, size.Height + off + 1 * scale + m).IntersectsWith(keys))
                 above = false;
+            RectangleF at;
             if (above)
             {
                 g.FillPolygon(ink, [new PointF(p.X, p.Y - off), new PointF(p.X - m, p.Y - off - m), new PointF(p.X + m, p.Y - off - m)]);
-                DrawBloomed(g, label, fonts.Small, t.Text, new RectangleF(x, p.Y - off - 1 * scale - m - size.Height, size.Width, size.Height), null, scale);
+                at = new RectangleF(x, p.Y - off - 1 * scale - m - size.Height, size.Width, size.Height);
             }
             else
             {
                 g.FillPolygon(ink, [new PointF(p.X, p.Y + off), new PointF(p.X - m, p.Y + off + m), new PointF(p.X + m, p.Y + off + m)]);
-                DrawBloomed(g, label, fonts.Small, t.Text, new RectangleF(x, p.Y + off + 1 * scale + m, size.Width, size.Height), null, scale);
+                at = new RectangleF(x, p.Y + off + 1 * scale + m, size.Width, size.Height);
             }
+            // Its percentage, unless a mark just before is so close that the two would overlap: the
+            // arrow alone then, under the same reading.
+            if (labels.Any(l => l.IntersectsWith(at))) return;
+            labels.Add(at);
+            DrawBloomed(g, label, fonts.Small, t.Text, at, null, scale);
         }
     }
 
@@ -2230,7 +2289,7 @@ internal static class OverlayPainter
             using var path = Rounded(r, 3 * scale);
             using var fill = new SolidBrush(on ? t.Text : t.ChargeOff);
             using var edge = new Pen(off ? Color.FromArgb(70, t.Dim) : t.Dim, 1 * scale);
-            var ink = on ? t.Screen : off ? Color.FromArgb(70, t.Text) : t.Text;
+            var ink = off ? Color.FromArgb(70, t.Text) : on ? t.Screen : t.Text; // off wins: an off button has no fill, so the on ink would vanish into the screen
             using var text = new SolidBrush(ink);
             if (!off) g.FillPath(fill, path);
             g.DrawPath(edge, path);

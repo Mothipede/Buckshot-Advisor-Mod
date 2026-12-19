@@ -36,6 +36,10 @@ public class OverlayTests
         Assert.Equal("Current round is live", AdviceText.ShellTip(ShellKnowledge.Live, 1));
         Assert.Equal("Current round is blank", AdviceText.ShellTip(ShellKnowledge.Blank, 1));
         Assert.Equal("Current round unknown", AdviceText.ShellTip(ShellKnowledge.Unknown, 1));
+        // Blind mode without cheat mode: a known shell is "hidden", an unknown one stays "unknown".
+        Assert.Equal("Round 4 hidden", AdviceText.ShellTip(ShellKnowledge.Live, 4, hidden: true));
+        Assert.Equal("Current round hidden", AdviceText.ShellTip(ShellKnowledge.Blank, 1, hidden: true));
+        Assert.Equal("Round 4 unknown", AdviceText.ShellTip(ShellKnowledge.Unknown, 4, hidden: true));
     }
 
     // The health and win meters' hover boxes give the exact numbers.
@@ -226,7 +230,7 @@ public class OverlayTests
         Assert.Equal("Next shell: 50% live", c.ShellLine);
         Assert.Equal("1 live, 1 blank", c.CountLine); // shown in brackets after the shell line
         Assert.Equal((2, 3, 4), (c.PlayerHp, c.DealerHp, c.MaxHp));
-        Assert.Equal([new AdviceAlternative("Shoot yourself", "41%"), new AdviceAlternative("Use Beer", "30%")], c.Alternatives);
+        Assert.Equal([new AdviceAlternative("Shoot yourself", "41%"), new AdviceAlternative("Use Beer", "30%"), new AdviceAlternative("x", "10%")], c.Alternatives); // every runner-up
         Assert.Equal("If you do this instead", c.AlternativesHeading);
         Assert.Equal("Best move", c.HeadlineLabel);
         Assert.Equal(a.Shells, c.Shells);
