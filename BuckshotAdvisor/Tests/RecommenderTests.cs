@@ -30,6 +30,33 @@ public class RecommenderTests
         Assert.Equal(new Move(MoveKind.ShootOpponent, WithSaw: true), next[0].Move);
     }
 
+    // Dealer on 1 HP, a known blank then a known live, and inverters in hand. Shooting yourself and then
+    // the dealer wins too, but inverting and shooting him wins in as many moves with one shot fewer (the gun is picked up once).
+    [Fact]
+    public void ACertainWinPrefersTheLineWithFewerShots()
+    {
+        var state = State("""{ "live": 1, "blank": 1, "playerHp": 2, "dealerHp": 1, "maxHp": 2, "known": [2, 1], "playerItems": { "Inverter": 3, "MagnifyingGlass": 1 } }""");
+        var ranked = Recommender.Rank(state, new Solver().Analyze(state.Clone(), 2000));
+        Assert.Equal(new Move(MoveKind.UseItem, Item.Inverter), ranked[0].Move);
+
+        var inverted = Rules.Apply(state, ranked[0].Move).Single().S.Clone();
+        var next = Recommender.Rank(inverted, new Solver().Analyze(inverted.Clone(), 2000));
+        Assert.Equal(ShootDealer, next[0].Move);
+    }
+
+    // Known live, blank, blank, live, blank; dealer on 2 HP with cuffs and two inverters. Shooting him now
+    // is 100% against the game's dealer, but a perfect one could cuff you and invert both blanks. Taking
+    // his cuffs first wins whatever he does, so that goes first.
+    [Fact]
+    public void ASureWinPrefersTheLineThatSurvivesAPerfectDealer()
+    {
+        var state = State("""{ "live": 2, "blank": 3, "playerHp": 4, "dealerHp": 2, "maxHp": 4, "known": [1, 2, 2, 1, 2], "itemsPerBox": 2, "playerItems": { "Cigarettes": 1, "Adrenaline": 1, "BurnerPhone": 1, "ExpiredMedicine": 1, "Beer": 2, "MagnifyingGlass": 1 }, "dealerItems": { "MagnifyingGlass": 1, "Handcuffs": 1, "ExpiredMedicine": 1, "Inverter": 2 } }""");
+        var moves = new Solver().Analyze(state.Clone(), 5000);
+        Assert.Equal(1.0, moves.Single(m => m.Move == ShootDealer).WinChance, 9);
+        var ranked = Recommender.Rank(state, moves);
+        Assert.Equal(new Move(MoveKind.UseItem, Item.Adrenaline, Item.Handcuffs), ranked[0].Move);
+    }
+
     // In a position from a real game, the advice is to look first.
     [Fact]
     public void TheRealGamePositionSaysLookFirst()

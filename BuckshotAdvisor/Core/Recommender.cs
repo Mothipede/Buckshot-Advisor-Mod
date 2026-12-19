@@ -39,16 +39,22 @@ public static partial class Recommender
         // line that only wins on paper. On a known blank the sure line is to shoot yourself.
         if (best >= 1 - 1e-9)
         {
+            // Sure wins that stay sure even if the dealer plays perfectly go ahead of ones that only
+            // win against the dealer we expect; the rules below then choose among them.
+            var sturdy = SturdySureWins(normal, ranked);
+            if (sturdy != null)
+                ranked = ranked.OrderBy(m => sturdy.Contains(m.Move) ? 0 : 1).ToList();
+            bool Sturdy(Move m) => sturdy == null || sturdy.Contains(m);
             // Look for a magnifier or phone move that still wins for sure and would teach something.
             int look = ranked.FindIndex(m => m.WinChance >= 1 - 1e-9 && m.Move.Item is Item.MagnifyingGlass or Item.BurnerPhone
-                                             && IsLook(m.Move, m.Move.Item.Value) && LookHelps(state, m.Move.Item.Value));
+                                             && IsLook(m.Move, m.Move.Item.Value) && LookHelps(state, m.Move.Item.Value) && Sturdy(m.Move));
             if (look >= 0) MoveTo(ranked, look, 0);
             else if (FastestSureKill(normal, ranked) is int kill and >= 0) MoveTo(ranked, kill, 0);
             // Known blank: shoot yourself rather than the dealer.
             if (chance == 0 && ranked[0].Move.Kind == MoveKind.ShootOpponent)
             {
                 int self = ranked.FindIndex(m => m.Move.Kind == MoveKind.ShootSelf && !m.Move.WithCuffs && !m.Move.WithSaw && !m.Move.WithSmoke);
-                if (self > 0 && ranked[self].WinChance >= 1 - 1e-9) MoveTo(ranked, self, 0);
+                if (self > 0 && ranked[self].WinChance >= 1 - 1e-9 && Sturdy(ranked[self].Move)) MoveTo(ranked, self, 0);
             }
             return WithBestShotShown(SmokeFirst(normal, ranked, best));
         }
@@ -122,13 +128,38 @@ public static partial class Recommender
         return ranked;
     }
 
+    /// <summary>Time for the worst-case check of tied sure wins (<see cref="SturdySureWins"/>), in milliseconds.</summary>
+    private const int SturdyBudgetMs = 300;
+
+    /// <summary>
+    /// Of the moves that win for sure against the expected dealer (<see cref="DealerModel.Realistic"/>), the
+    /// ones that still win for sure against a dealer who plays perfectly (<see cref="DealerModel.Perfect"/>).
+    /// "Shoot him and let him play" can be 100% because the game's dealer wouldn't find his best combo,
+    /// while "take his cuffs, then shoot" wins whatever he does. Null when fewer than two moves are sure,
+    /// when every sure move is sturdy or none is (nothing to choose), or when the worst-case search can't
+    /// finish the load in time.
+    /// </summary>
+    private static HashSet<Move>? SturdySureWins(GameState s, List<MoveValue> ranked)
+    {
+        var sure = ranked.Where(m => m.WinChance >= 1 - 1e-9).Select(m => m.Move).ToHashSet();
+        if (sure.Count < 2) return null;
+        var solver = new Solver { Dealer = DealerModel.Perfect };
+        var worst = solver.Analyze(s.Clone(), SturdyBudgetMs);
+        // Only trust a worst case searched to the end of the load.
+        if (!solver.Exact) return null;
+        var sturdy = worst.Where(m => m.WinChance >= 1 - 1e-9 && sure.Contains(m.Move)).Select(m => m.Move).ToHashSet();
+        return sturdy.Count > 0 && sturdy.Count < sure.Count ? sturdy : null;
+    }
+
     /// <summary>Most of the player's own moves in a row searched for a sure kill.</summary>
     private const int MaxKillSteps = 4;
 
     /// <summary>
     /// Index of the certain-win move that kills the dealer in the fewest of the player's own moves,
-    /// without handing over the turn, whatever the shells turn out to be; -1 if none does. Ties keep
-    /// the ranked order.
+    /// without handing over the turn, whatever the shells turn out to be; -1 if none does. Among kills
+    /// of that length, the one with the fewest slow moves goes first: a shot means picking the gun up
+    /// and setting it down, so "invert, shoot him" beats "shoot yourself on the blank, shoot him". An
+    /// adrenaline steal (two items in a row) counts as slow too. Further ties keep the ranked order.
     /// </summary>
     private static int FastestSureKill(GameState s, List<MoveValue> ranked)
     {
@@ -136,15 +167,39 @@ public static partial class Recommender
         // Try 1 move, then 2, ... so the shortest kill wins.
         for (int steps = 1; steps <= MaxKillSteps; steps++)
             for (int i = 0; i < ranked.Count && ranked[i].WinChance >= 1 - 1e-9; i++)
-                if (KillsWithin(s, ranked[i].Move, steps, ref budget)) return i;
+                if (KillsWithin(s, ranked[i].Move, steps, steps, ref budget))
+                    return FewestSlowMoves(s, ranked, steps, i);
         return -1;
     }
 
-    /// <summary>True when <paramref name="move"/> and at most steps - 1 more of the player's moves surely kill the dealer.</summary>
-    private static bool KillsWithin(GameState s, Move move, int steps, ref int budget)
+    /// <summary>
+    /// Among the sure kills in <paramref name="steps"/> moves, the first (in ranked order) that needs the
+    /// fewest slow moves (see <see cref="IsSlow"/>). <paramref name="found"/> is a kill already known to
+    /// take that many moves; it stands when nothing needs fewer slow ones (or the search runs out of budget).
+    /// </summary>
+    private static int FewestSlowMoves(GameState s, List<MoveValue> ranked, int steps, int found)
+    {
+        int budget = 20_000;
+        // The kill already found has at most `steps` slow moves; try every lower count first.
+        for (int slow = 1; slow < steps; slow++)
+            for (int i = 0; i < ranked.Count && ranked[i].WinChance >= 1 - 1e-9; i++)
+                if (KillsWithin(s, ranked[i].Move, steps, slow, ref budget)) return i;
+        return found;
+    }
+
+    /// <summary>A move that takes long to play: any shot (the gun is picked up and set down), or an adrenaline steal.</summary>
+    private static bool IsSlow(Move m) => m.Kind != MoveKind.UseItem || m.Item == Item.Adrenaline;
+
+    /// <summary>
+    /// True when <paramref name="move"/> and at most steps - 1 more of the player's moves surely kill the
+    /// dealer, with at most <paramref name="slow"/> slow moves (see <see cref="IsSlow"/>) on the way.
+    /// </summary>
+    private static bool KillsWithin(GameState s, Move move, int steps, int slow, ref int budget)
     {
         // Stop searching once the budget is spent.
         if (--budget < 0) return false;
+        // Out of slow moves for this line.
+        if (IsSlow(move) && --slow < 0) return false;
         foreach (var (p, n) in Rules.Apply(s, move))
         {
             // Outcomes where the dealer is already dead are fine.
@@ -154,7 +209,7 @@ public static partial class Recommender
             // Every outcome needs some follow-up move that still kills.
             bool found = false;
             foreach (var next in Solver.LegalMoves(n))
-                if (KillsWithin(n, next, steps - 1, ref budget)) { found = true; break; }
+                if (KillsWithin(n, next, steps - 1, slow, ref budget)) { found = true; break; }
             if (!found) return false;
         }
         return true;
