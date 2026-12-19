@@ -173,6 +173,33 @@ public static partial class Recommender
     }
 
     /// <summary>
+    /// True when the top move is beer or an inverter on a known blank and the other of the two is a sure
+    /// kill just as quick (same number of moves, same number of shots): racking the blank out and turning
+    /// it live then come to the same, so the advice names both.
+    /// </summary>
+    public static bool BeerOrInverterTie(GameState state, IReadOnlyList<MoveValue> ranked)
+    {
+        var s = state.Clone();
+        s.Normalize();
+        if (s.Turn != Side.Player || s.ChanceCurrentLive() != 0 || ranked.Count < 2 || ranked[0].WinChance < 1 - 1e-9) return false;
+        var beer = new Move(MoveKind.UseItem, Item.Beer);
+        var inverter = new Move(MoveKind.UseItem, Item.Inverter);
+        var top = ranked[0].Move;
+        if (top != beer && top != inverter) return false;
+        // The solver leaves beer out on a known blank (shooting yourself does the same), so check the
+        // player can use the other item rather than looking for it in the list.
+        var other = top == beer ? inverter : beer;
+        if (!Rules.CanUse(s, other.Item!.Value)) return false;
+        int budget = 20_000;
+        // The quickest kill the top move starts, then whether the other one matches it.
+        for (int steps = 1; steps <= MaxKillSteps; steps++)
+            for (int slow = 0; slow <= steps; slow++)
+                if (KillsWithin(s, top, steps, slow, ref budget))
+                    return KillsWithin(s, other, steps, slow, ref budget);
+        return false;
+    }
+
+    /// <summary>
     /// Among the sure kills in <paramref name="steps"/> moves, the first (in ranked order) that needs the
     /// fewest slow moves (see <see cref="IsSlow"/>). <paramref name="found"/> is a kill already known to
     /// take that many moves; it stands when nothing needs fewer slow ones (or the search runs out of budget).

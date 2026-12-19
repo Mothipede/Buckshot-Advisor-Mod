@@ -59,6 +59,9 @@ public sealed record Advice
     /// <summary>The advice for a known blank where who you shoot makes no difference.</summary>
     public const string EitherShot = "Shoot yourself / the dealer";
 
+    /// <summary>The advice for a known blank where beer and an inverter win just as quickly.</summary>
+    public const string EitherEject = "Use Beer / Inverter";
+
     /// <summary>
     /// Achievement hints for this turn, one sentence a line with the Steam tag last (see
     /// <see cref="Bridge.Achievements.Compose"/>), or null. Only on the player's turn.
@@ -106,6 +109,7 @@ public sealed record Advice
         foreach (var m in ranked.Take(MaxOptions))
             labels[m.Move] = IsEitherShot(state, ranked, m.Move) ? EitherShot
                 : Recommender.Describe(m.Move, state.Turn) + Recommender.FollowUp(state, m.Move);
+        if (Recommender.BeerOrInverterTie(state, ranked)) labels[ranked[0].Move] = EitherEject;
         return new Advice
         {
             Turn = state.Turn,

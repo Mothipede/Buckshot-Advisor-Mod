@@ -41,6 +41,21 @@ public class MatchRecapTests
         Assert.StartsWith("Recap: you followed the advice on\u20282 of 3 moves.", recap.Take());
     }
 
+    // "Beer / Inverter" advice counts as followed by either item.
+    [Fact]
+    public void BeerOrInverterAdviceIsFollowedByEitherItem()
+    {
+        var recap = new MatchRecap();
+        recap.OnAdvice(new Move(MoveKind.UseItem, Item.Inverter), eitherEject: true);
+        recap.OnAction(new ItemMessage(Side.Player, Item.Beer));     // followed
+        recap.OnAdvice(new Move(MoveKind.UseItem, Item.Inverter), eitherEject: true);
+        recap.OnAction(new ItemMessage(Side.Player, Item.Inverter)); // followed
+        recap.OnAdvice(new Move(MoveKind.UseItem, Item.Inverter));
+        recap.OnAction(new ItemMessage(Side.Player, Item.Beer));     // not followed
+
+        Assert.StartsWith("Recap: you followed the advice on\u20282 of 3 moves.", recap.Take());
+    }
+
     // Advice to steal an item counts as followed only if that item was taken.
     [Fact]
     public void AnAdrenalineStealIsFollowedOnlyByTakingTheAdvisedItem()
