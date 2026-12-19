@@ -32,9 +32,12 @@ internal sealed class RefreshJitter
     // card they stay well after the sections land, on a small box they go almost as soon as they land.
     public const float RefHeight96 = 300, LinesGrowth = 1.5f, MaxLinesScale = 4;
     public const int RefLinesSweepMs = 50, RefLinesFadeMs = 80;
-    // How a line clears through its fade: it keeps 1 - k^LinesDropOff of its darkness k of the way in
-    // (about 90%, 75%, 55%, 30% and 0 at each fifth), so it fades slowly at first and drops off at the end.
-    public const float LinesDropOff = 1.5f;
+    // How a line clears through its fade: the share of its darkness it keeps at the start, a quarter, half
+    // and three quarters of the way in, and at the end, straight between them.
+    public static readonly float[] LinesFadeSteps = [0.9f, 0.7f, 0.45f, 0.1f, 0f];
+    // However small the box, the sweep and each line's fade take at least this long (a few frames), so
+    // the fade is seen through to the end rather than cut off.
+    public const int MinLinesSweepMs = 30, MinLinesFadeMs = 60;
     // The glow: up to this strength, swelling and fading over this long.
     public const float GlowPeak = 0.5f;
     public const int GlowMs = 700;
@@ -85,10 +88,10 @@ internal sealed class RefreshJitter
     public int EndMs => Math.Max(SettledMs + LinesSweepMs + LinesFadeMs, GlowMs);
 
     /// <summary>How long the dull lines take to start brightening from the top to the bottom.</summary>
-    public int LinesSweepMs => (int)MathF.Round(RefLinesSweepMs * LinesScale);
+    public int LinesSweepMs => Math.Max(MinLinesSweepMs, (int)MathF.Round(RefLinesSweepMs * LinesScale));
 
     /// <summary>How long each dull line takes to brighten back.</summary>
-    public int LinesFadeMs => Math.Max(1, (int)MathF.Round(RefLinesFadeMs * LinesScale));
+    public int LinesFadeMs => Math.Max(MinLinesFadeMs, (int)MathF.Round(RefLinesFadeMs * LinesScale));
 
     /// <summary>How much longer (above 1) or shorter (below 1) than on the usual panel the lines last, by the box's height.</summary>
     public float LinesScale => Math.Min(MaxLinesScale, MathF.Pow(_height96 / RefHeight96, LinesGrowth));
@@ -118,12 +121,17 @@ internal sealed class RefreshJitter
     /// <summary>
     /// How much darker a dull scanline <paramref name="y"/> pixels down a screen <paramref name="height"/>
     /// tall is at <paramref name="t"/>: <see cref="LinesDim"/> until the sections settle, then from the top
-    /// down each fades slowly at first and drops off faster and faster (see <see cref="LinesDropOff"/>).
+    /// down each fades through <see cref="LinesFadeSteps"/>.
     /// </summary>
     public float LinesDimAt(float y, float height, long t)
     {
         float k = Math.Clamp((t - SettledMs - y / Math.Max(1, height) * LinesSweepMs) / (float)LinesFadeMs, 0, 1);
-        return LinesDim * (1 - MathF.Pow(k, LinesDropOff));
+        if (t < SettledMs) return LinesDim; // full until the sections settle
+        // Between the two steps either side of k.
+        float at = k * (LinesFadeSteps.Length - 1);
+        int step = Math.Min((int)at, LinesFadeSteps.Length - 2);
+        float share = LinesFadeSteps[step] + (LinesFadeSteps[step + 1] - LinesFadeSteps[step]) * (at - step);
+        return LinesDim * share;
     }
 
     /// <summary>The glow's strength at <paramref name="t"/>: a smooth swell up to <see cref="GlowPeak"/> and back to 0.</summary>

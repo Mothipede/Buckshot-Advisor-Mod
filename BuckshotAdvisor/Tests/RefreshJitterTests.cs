@@ -60,7 +60,7 @@ public class RefreshJitterTests
         var jitter = RefreshJitter.Plan(Height, Line, 1, new Random(1));
         int settled = jitter.SettledMs;
 
-        Assert.Equal(RefreshJitter.LinesDim, jitter.LinesDimAt(0, Height, settled), 3);
+        Assert.Equal(RefreshJitter.LinesDim, jitter.LinesDimAt(0, Height, settled - 1), 3);
         Assert.True(jitter.LinesDimAt(0, Height, settled + 100) < jitter.LinesDimAt(Height, Height, settled + 100));
         Assert.Equal(0, jitter.LinesDimAt(Height, Height, jitter.EndMs), 3);
         Assert.True(jitter.Done(jitter.EndMs));
@@ -84,14 +84,28 @@ public class RefreshJitterTests
         Assert.Equal(0, small.LinesDimAt(100, 100, small.SettledMs + small.LinesSweepMs + small.LinesFadeMs), 3);
     }
 
-    // A dull line is still clearly there two thirds of the way through its fade.
+    // A dull line fades through its steps: 90% as it starts, then 70, 45 and 10% at each quarter, then gone.
     [Fact]
-    public void ALineStaysVisibleMostOfItsFade()
+    public void ALineFadesThroughItsSteps()
     {
         var jitter = RefreshJitter.Plan(Height, Line, 1, new Random(1));
-        long twoThirds = jitter.SettledMs + 2 * jitter.LinesFadeMs / 3;
+        int fade = jitter.LinesFadeMs;
+        float At(long t) => jitter.LinesDimAt(0, Height, jitter.SettledMs + t) / RefreshJitter.LinesDim;
 
-        Assert.True(jitter.LinesDimAt(0, Height, twoThirds) > RefreshJitter.LinesDim * 0.4f);
+        Assert.Equal(0.9f, At(0), 2);
+        Assert.InRange(At(fade / 4), 0.65f, 0.75f);
+        Assert.InRange(At(fade / 2), 0.4f, 0.5f);
+        Assert.InRange(At(3 * fade / 4), 0.05f, 0.15f);
+        Assert.Equal(0f, At(fade), 3);
+    }
+
+    // On a small box the lines still take a few frames to fade, so the fade isn't cut off.
+    [Fact]
+    public void ASmallBoxStillFadesForAFewFrames()
+    {
+        var small = RefreshJitter.Plan(60, Line, 1, new Random(1));
+        Assert.Equal(RefreshJitter.MinLinesFadeMs, small.LinesFadeMs);
+        Assert.Equal(RefreshJitter.MinLinesSweepMs, small.LinesSweepMs);
     }
 
     // The glow swells smoothly to its peak halfway and is gone before and after.
