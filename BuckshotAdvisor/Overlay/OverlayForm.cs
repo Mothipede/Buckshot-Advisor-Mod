@@ -302,7 +302,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (pressed) grab = ScrollThumb.Grab(p.Y, ScrollThumb.Rect(place.ScrollArea, place.ScrollTop, place.From, place.To, scale));
             float from = ScrollThumb.FromAt(p.Y, grab, place.ScrollArea, place.ScrollTop, place.To - place.From, scale);
             view.FirstRow = Math.Max(0, (int)Math.Round(from * stats.Moves.Count)); // the painter keeps it within the table
-        }) { HomeArea = GameWorkArea };
+        }) { HomeArea = StatsHomeArea };
         // A tiny tap each time the hover lands on another move, on the trace or in the table. Only on
         // a change of move, and never closer together than HoverTickMs, so a quick sweep stays a patter.
         // Its Taller/Shorter and minimize buttons tap the same way, like every button.
@@ -786,6 +786,24 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private (int Slot, int Count)? _grid;
 
     internal void PlaceInGrid(int slot, int count) => _grid = (slot, count);
+
+    private (int Slot, int Count)? _statsGrid; // a preview's stats window: its cell of a two-column grid
+
+    /// <summary>For previews: the stats window opens in the middle of cell <paramref name="slot"/> of <paramref name="count"/>, two to a row.</summary>
+    internal void PlaceStatsInGrid(int slot, int count) => _statsGrid = (slot, count);
+
+    /// <summary>For previews: opens the stats window, as its button on the panel does.</summary>
+    internal void OpenStats() => OnUi(() => { OpenStatsWindow(); Render(Animate.Change); });
+
+    /// <summary>Where the stats window centres itself: the game's screen, or its preview cell.</summary>
+    private Rectangle StatsHomeArea()
+    {
+        var area = GameWorkArea();
+        if (_statsGrid is not var (slot, count)) return area;
+        int columns = Math.Min(2, count), rows = (count + columns - 1) / columns;
+        int w = area.Width / columns, h = area.Height / rows;
+        return new Rectangle(area.Left + slot % columns * w, area.Top + slot / columns * h, w, h);
+    }
 
     private Rectangle _gameArea; // the game's screen when last seen (it can't be read while minimized)
 

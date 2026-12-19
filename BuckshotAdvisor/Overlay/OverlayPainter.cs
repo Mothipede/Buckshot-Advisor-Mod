@@ -1855,7 +1855,8 @@ internal static class OverlayPainter
         using var dim = new SolidBrush(t.Dim);
         float after = g.MeasureString(Caps(t, "Buckshot advisor"), font).Width + 4 * scale;
         // The name on a faint band, like blind mode's stretch of the stats graph, only quieter. 1px up, centred on the letters.
-        using (var band = new SolidBrush(Color.FromArgb(16, t.Text)))
+        // A little stronger on cheat mode's darker red, so it shows as much there.
+        using (var band = new SolidBrush(Color.FromArgb(t.IsRigged ? 26 : 16, t.Text)))
             g.FillRectangle(band, x - 2 * scale, y - 1 * scale, after - 2 * scale, font.GetHeight(96f) - 1 * scale);
         // Halfway from the dim labels to the main text: it stands out as the name, in the theme's own hue.
         using (var name = new SolidBrush(Blend(t.Dim, t.Text, 0.5f)))

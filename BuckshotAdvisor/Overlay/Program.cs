@@ -20,6 +20,8 @@ namespace BuckshotAdvisor.Overlay;
 //                                          lines (1-3), and the same with achievement notes (4-6)
 //   add --theme plain to any of these for the original flat look
 //   add --rigged to any of these to open with cheat mode on (the red look)
+//   add --cell N OF to put the panel in cell N of a grid of OF, to see several side by side;
+//   with --stats-demo, --stats-cell N OF opens the stats window too, in cell N of a two-column grid
 //   add --splash to open on the splash line ("by Møth. Loading...") rather than "Waiting..."
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
 internal static class Program
@@ -43,6 +45,17 @@ internal static class Program
         // "--rigged" (anywhere): open with cheat mode on, to see the red look.
         bool rigged = args.Contains("--rigged");
         args = args.Where(a => a != "--rigged").ToArray();
+
+        // "--cell N OF" and "--stats-cell N OF" (anywhere): where a preview's panel and stats window go.
+        (int, int)? Cell(string flag)
+        {
+            int at = Array.IndexOf(args, flag);
+            if (at < 0 || at + 2 >= args.Length || !int.TryParse(args[at + 1], out int n) || !int.TryParse(args[at + 2], out int of) || n < 1 || n > of) return null;
+            args = args.Where((_, i) => i < at || i > at + 2).ToArray();
+            return (n - 1, of);
+        }
+        var panelCell = Cell("--cell");
+        var statsCell = Cell("--stats-cell");
 
         // "--splash" (the advisor adds it when the game started it): open on the splash line instead
         // of the usual "waiting" one, so the first frame is already the one the game is at.
@@ -82,6 +95,12 @@ internal static class Program
                 return 1;
         }
         if (rigged) form.Shown += (_, _) => form.Post(OverlayMessage.ForCheat(true));
+        if (panelCell is var (slot, of)) form.PlaceInGrid(slot, of);
+        if (statsCell is var (statsSlot, statsOf) && mode == "--stats-demo")
+        {
+            form.PlaceStatsInGrid(statsSlot, statsOf);
+            form.Shown += (_, _) => form.OpenStats(); // after the demo's own Shown: its stats are in
+        }
         // Run the window until it closes.
         using (source) Application.Run(form);
         // Tells the advisor the player asked to quit, so it stops too instead of reopening the window.
