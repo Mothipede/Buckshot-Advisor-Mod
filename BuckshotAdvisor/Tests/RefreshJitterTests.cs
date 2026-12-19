@@ -73,10 +73,10 @@ public class RefreshJitterTests
     public void TheLinesLastLongerOnATallBox()
     {
         var usual = RefreshJitter.Plan(RefreshJitter.RefHeight96, Line, 1, new Random(1));
-        Assert.Equal(RefreshJitter.RefLinesFadeMs, usual.LinesFadeMs);
+        Assert.Equal(RefreshJitter.RefLinesFadeMs + 50, usual.LinesFadeMs); // plus 300 / 6 ms
         var info = RefreshJitter.Plan(2 * RefreshJitter.RefHeight96, Line, 1, new Random(1));
         Assert.True(info.LinesFadeMs > 2.5 * usual.LinesFadeMs); // twice as tall: almost three times as long
-        Assert.Equal(RefreshJitter.RefLinesFadeMs * RefreshJitter.MaxLinesScale, RefreshJitter.Plan(3000, Line, 1, new Random(1)).LinesFadeMs, 1);
+        Assert.Equal(RefreshJitter.RefLinesFadeMs * RefreshJitter.MaxLinesScale + RefreshJitter.MaxLinesExtraMs, RefreshJitter.Plan(3000, Line, 1, new Random(1)).LinesFadeMs, 1);
     }
 
     // A dull line fades through its steps: 90% as it starts, lower at each step, gone at the end.
@@ -98,7 +98,7 @@ public class RefreshJitterTests
     public void ASmallBoxStillFadesForAFewFrames()
     {
         var small = RefreshJitter.Plan(60, Line, 1, new Random(1));
-        Assert.Equal(RefreshJitter.MinLinesFadeMs, small.LinesFadeMs);
+        Assert.Equal(RefreshJitter.MinLinesFadeMs + RefreshJitter.MinLinesExtraMs, small.LinesFadeMs);
     }
 
     // The glow swells smoothly to its peak halfway and is gone before and after.

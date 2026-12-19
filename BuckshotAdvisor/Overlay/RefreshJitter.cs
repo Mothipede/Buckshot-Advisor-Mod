@@ -38,6 +38,10 @@ internal sealed class RefreshJitter
     // However small the box, a line's fade takes at least this long (a few frames), so it is seen
     // through to the end rather than cut off.
     public const int MinLinesFadeMs = 120;
+    // On top of that, every fade gets a little longer, by one ms per LinesExtraPer96 pixels of the box's
+    // height, between MinLinesExtraMs (the small boxes) and MaxLinesExtraMs (the info view and taller).
+    public const float LinesExtraPer96 = 6;
+    public const int MinLinesExtraMs = 20, MaxLinesExtraMs = 100;
     // The glow: up to this strength, swelling and fading over this long.
     public const float GlowPeak = 0.5f;
     public const int GlowMs = 700;
@@ -87,7 +91,8 @@ internal sealed class RefreshJitter
     public int EndMs => Math.Max(SettledMs + LinesFadeMs, GlowMs);
 
     /// <summary>How long each dull line takes to brighten back.</summary>
-    public int LinesFadeMs => Math.Max(MinLinesFadeMs, (int)MathF.Round(RefLinesFadeMs * LinesScale));
+    public int LinesFadeMs => Math.Max(MinLinesFadeMs, (int)MathF.Round(RefLinesFadeMs * LinesScale))
+        + Math.Clamp((int)MathF.Round(_height96 / LinesExtraPer96), MinLinesExtraMs, MaxLinesExtraMs);
 
     /// <summary>How much longer (above 1) or shorter (below 1) than on the usual panel the lines last, by the box's height.</summary>
     public float LinesScale => Math.Min(MaxLinesScale, MathF.Pow(_height96 / RefHeight96, LinesGrowth));
