@@ -160,7 +160,7 @@ public static partial class Recommender
         return true;
     }
 
-    /// <summary>How many runner-up moves a display shows under the advice.</summary>
+    /// <summary>The lowest runner-up slot the best plain shot is pulled up to, so it is among the first alternatives listed.</summary>
     public const int ShownAlternatives = 2;
 
     /// <summary>Moves the best move matching <paramref name="wanted"/> to the front if it is within <see cref="NearTie"/> of <paramref name="best"/>.</summary>

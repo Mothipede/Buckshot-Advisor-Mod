@@ -226,7 +226,7 @@ public class OverlayTests
         Assert.Equal("Next shell: 50% live", c.ShellLine);
         Assert.Equal("1 live, 1 blank", c.CountLine); // shown in brackets after the shell line
         Assert.Equal((2, 3, 4), (c.PlayerHp, c.DealerHp, c.MaxHp));
-        Assert.Equal([new AdviceAlternative("Shoot yourself", "41%"), new AdviceAlternative("Use Beer", "30%")], c.Alternatives);
+        Assert.Equal([new AdviceAlternative("Shoot yourself", "41%"), new AdviceAlternative("Use Beer", "30%"), new AdviceAlternative("x", "10%")], c.Alternatives); // every runner-up
         Assert.Equal("If you do this instead", c.AlternativesHeading);
         Assert.Equal("Best move", c.HeadlineLabel);
         Assert.Equal(a.Shells, c.Shells);

@@ -2267,7 +2267,7 @@ internal static class OverlayPainter
             using var path = Rounded(r, 3 * scale);
             using var fill = new SolidBrush(on ? t.Text : t.ChargeOff);
             using var edge = new Pen(off ? Color.FromArgb(70, t.Dim) : t.Dim, 1 * scale);
-            var ink = on ? t.Screen : off ? Color.FromArgb(70, t.Text) : t.Text;
+            var ink = off ? Color.FromArgb(70, t.Text) : on ? t.Screen : t.Text; // off wins: an off button has no fill, so the on ink would vanish into the screen
             using var text = new SolidBrush(ink);
             if (!off) g.FillPath(fill, path);
             g.DrawPath(edge, path);
