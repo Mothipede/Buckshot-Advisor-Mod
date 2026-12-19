@@ -1542,11 +1542,12 @@ internal static class OverlayPainter
             var dotInk = Ink("·", fonts.Small);
             float dotLeft = lx + labelInk.Right + gap;
             Text(g, "·", fonts.Small, red, dotLeft - dotInk.Left, middle - dotInk.Top - dotInk.Height / 2, Typographic);
-            // The count, one size smaller, its capitals on the same middle.
+            // The count, one size smaller, its capitals on the same middle, then 1px down: centred
+            // exactly, they read a pixel high beside the label.
             string text = Caps(t, AdviceText.CheatMoves(cheated, moves.Count));
             var countInk = Ink(text, count);
             float countLeft = dotLeft + dotInk.Width + gap;
-            Text(g, text, count, red, countLeft - countInk.Left, middle - CapMiddle(count), Typographic);
+            Text(g, text, count, red, countLeft - countInk.Left, middle - CapMiddle(count) + MathF.Round(1 * scale), Typographic);
         });
 
     /// <summary>
