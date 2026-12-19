@@ -254,7 +254,7 @@ internal static class OverlayPainter
         status = AdviceText.ForDisplay(NormalizeEllipsis(main));
         void AddNotes(List<Row> rows)
         {
-            if (thanks != null) { rows.Add(Spacer(6 * scale)); rows.Add(Paragraph(thanks, fonts.Tiny, t.Dim, inner)); }
+            if (thanks != null) { rows.Add(Spacer(6 * scale)); rows.Add(ThanksRow(thanks, fonts.Tiny, t, fx)); }
             rows.AddRange(NoteRows(notes, fonts, t, scale, inner));
         }
         if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, CompactWidth(t), t, scale, titleBar: false); // only GOD: no name, version or buttons
@@ -370,6 +370,28 @@ internal static class OverlayPainter
                 float hop = phase is > 0 and < 0.3 ? (float)Math.Sin(phase / 0.3 * Math.PI) * 4 * scale : 0;
                 Text(g, ".", font, brush, x + i * step, r.Y - hop);
             }
+        });
+
+    // The thanks line under the splash: how long one brighten-and-dim takes, and how far toward the
+    // text colour it brightens from the dim colour it rests at. No bloom: only Møth blooms.
+    private const double ThanksPulseSeconds = 1.2;
+    private const float ThanksPeak = 0.75f;
+
+    /// <summary>
+    /// The thanks line under the splash, in the version label's size and without the prompt. It
+    /// brightens and dims over and over, never dimmer than <see cref="OverlayTheme.Dim"/>.
+    /// </summary>
+    private static Row ThanksRow(string text, Font font, OverlayTheme t, Effects fx) =>
+        new(font.GetHeight(96f), (g, r) =>
+        {
+            // 0 at the dim colour, 1 at the peak, back again each pulse.
+            float k = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * fx.Time / ThanksPulseSeconds)) * ThanksPeak;
+            var c = Color.FromArgb(
+                (int)(t.Dim.R + (t.Text.R - t.Dim.R) * k),
+                (int)(t.Dim.G + (t.Text.G - t.Dim.G) * k),
+                (int)(t.Dim.B + (t.Text.B - t.Dim.B) * k));
+            using var brush = new SolidBrush(c);
+            Text(g, text, font, brush, r, OneLine);
         });
 
     /// <summary>One wrapped line of a status with waiting dots, like <see cref="TextRow"/>, with <see cref="BloomSignature"/> under it.</summary>

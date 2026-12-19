@@ -69,25 +69,20 @@ public sealed class LiveMode(IAdviceSink sink)
     private string? _endStatus;      // the "Lost"/"Ending" status with its recap, shown again if a reconnect re-sends the phase
     private MatchStats? _endStats;   // and its detailed stats, if any
     private bool _replaySeenBefore;  // that replay is of a load this session already counted in the recap
-    private bool _thankOnSplash;     // a run just ended (cashed out or lost): the splash after it says thanks (see ThanksStatus)
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
     /// <summary>The main menu's status.</summary>
     public const string MenuStatus = "Waiting for a singleplayer game...";
 
-    /// <summary>The splash line, the maker's name on its own prompt line and "Loading..." on the next.</summary>
-    public const string SplashStatus = "Buckshot Advisor by Møth.\nLoading...";
-
-    /// <summary>The small line under <see cref="SplashStatus"/> after a finished run.</summary>
+    /// <summary>The small line under the splash, thanking the player (see <see cref="SplashStatus"/>).</summary>
     public const string ThanksLine = "Thanks for using Buckshot Advisor.";
 
     /// <summary>
-    /// The splash the game reloads to after a run ended (cashed out or lost): <see cref="SplashStatus"/>
-    /// as it always is, with <see cref="ThanksLine"/> marked to go small and dim under it. The
-    /// game's first boot gets the plain splash.
+    /// The splash: the maker's name on its own prompt line, "Loading..." on the next, and
+    /// <see cref="ThanksLine"/> marked to go small and pulsing under them.
     /// </summary>
-    public const string ThanksStatus = SplashStatus + "\n" + AdviceText.ThanksMark + ThanksLine;
+    public const string SplashStatus = "Buckshot Advisor by Møth.\nLoading...\n" + AdviceText.ThanksMark + ThanksLine;
 
     /// <summary>
     /// Whether <paramref name="status"/> means no match is on: the main menu, or no game at the
@@ -559,12 +554,7 @@ public sealed class LiveMode(IAdviceSink sink)
             if (phase.Phase is "RoundWon" or "Won") _recap.OnRoundEnd(won: true);
             else if (phase.Phase is "Died" or "Lost") _recap.OnRoundEnd(won: false);
             // Show the phase's status (the first box of a round gets its own words).
-            // A finished run thanks the player on the splash the game reloads to (and on a reconnect
-            // there), until a new run starts.
-            if (phase.Phase is "Lost" or "Ending") _thankOnSplash = true;
-            else if (phase.Phase is not ("Splash" or "Menu")) _thankOnSplash = false;
-            string? phaseStatus = phase.Phase == "Splash" && _thankOnSplash ? ThanksStatus : PhaseStatus(phase.Phase, phase.Round);
-            if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : phaseStatus) is { } status)
+            if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
             {
                 // Add any achievement note under it.
                 if (_sendsAchievements) status = AdviceText.WithNote(status, AchievementNote(phase, before));

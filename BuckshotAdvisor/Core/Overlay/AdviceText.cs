@@ -26,8 +26,8 @@ public static class AdviceText
     public static bool IsSteamTag(string line) => line is SteamTag or SteamTags;
 
     /// <summary>
-    /// Starts the thanks line under the splash after a finished run (see LiveMode.ThanksStatus): the
-    /// overlay draws it small and dim under the rest, without the prompt. Invisible elsewhere.
+    /// Starts the thanks line under the splash (see LiveMode.SplashStatus): the overlay draws it
+    /// small under the rest, without the prompt, slowly brightening and dimming. Invisible elsewhere.
     /// </summary>
     public const string ThanksMark = "\u2061";
 

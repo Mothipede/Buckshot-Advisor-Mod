@@ -297,39 +297,18 @@ public class LiveModeTests
         Assert.Equal((2, 2), (sink.Advice[1].Live, sink.Advice[1].Blank));
     }
 
-    // After a run ends, the splash the game reloads to says thanks under the maker's name.
-    [Theory]
-    [InlineData("Lost")]
-    [InlineData("Ending")]
-    public void TheSplashAfterAFinishedRunSaysThanks(string end)
+    // The splash: the maker's name and "Loading..." on their own lines, the thanks line under them.
+    [Fact]
+    public void TheSplashThanksThePlayerUnderTheMakersName()
     {
         var sink = new RecordingSink();
         var live = NewLive(sink);
-
-        // The game's first boot: the plain splash.
         live.OnMessage(new HelloMessage(2, "unsupported"));
         live.OnMessage(new PhaseMessage("Splash"));
         Assert.Equal(LiveMode.SplashStatus, sink.Status[^1]);
-        live.OnMessage(new PhaseMessage("Menu"));
-
-        // The run ends, the game reloads: the splash thanks the player, the menu after it is as ever.
-        live.OnMessage(new HelloMessage(2, "singleplayer"));
-        live.OnMessage(new PhaseMessage("Seat"));
-        live.OnMessage(new PhaseMessage(end));
-        live.OnMessage(new HelloMessage(2, "unsupported"));
-        live.OnMessage(new PhaseMessage("Splash"));
-        Assert.Equal(LiveMode.ThanksStatus, sink.Status[^1]);
-        Assert.StartsWith(LiveMode.SplashStatus, sink.Status[^1]);
-        Assert.Equal((LiveMode.SplashStatus, LiveMode.ThanksLine), AdviceText.SplitThanks(sink.Status[^1]));
+        Assert.Equal(("Buckshot Advisor by Møth.\nLoading...", LiveMode.ThanksLine), AdviceText.SplitThanks(sink.Status[^1]));
         live.OnMessage(new PhaseMessage("Menu"));
         Assert.Equal(LiveMode.MenuStatus, sink.Status[^1]);
-
-        // A run left before its end: the plain splash again.
-        live.OnMessage(new HelloMessage(2, "singleplayer"));
-        live.OnMessage(new PhaseMessage("Seat"));
-        live.OnMessage(new HelloMessage(2, "unsupported"));
-        live.OnMessage(new PhaseMessage("Splash"));
-        Assert.Equal(LiveMode.SplashStatus, sink.Status[^1]);
     }
 
     // Each intro phase shows its status line, up to the first turn.
@@ -342,7 +321,7 @@ public class LiveModeTests
         // The main menu says hello "unsupported"; its phase must still get through.
         live.OnMessage(new HelloMessage(2, "unsupported"));
         live.OnMessage(new PhaseMessage("Splash"));
-        Assert.Equal("Buckshot Advisor by Møth.\nLoading...", sink.Status[^1]);
+        Assert.Equal(LiveMode.SplashStatus, sink.Status[^1]);
         live.OnMessage(new PhaseMessage("Menu"));
         Assert.Equal("Waiting for a singleplayer game...", sink.Status[^1]);
 
