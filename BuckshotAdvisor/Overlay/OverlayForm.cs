@@ -609,11 +609,18 @@ internal sealed class OverlayForm : Form, IAdviceSink
         g.Clear(Color.Transparent);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.DrawImageUnscaled(Chrome(size, _panel!.Tab), 0, 0);
-        // Minimized tab: just the content and its pulsing hint.
+        // Minimized tab: just the content and its pulsing hint, and the refresh's glow as it appears
+        // (too small for the jitter and the lines).
         if (_panel.Tab)
         {
             g.DrawImageUnscaled(_panel.Content, 0, 0);
             if (_panel.Hint is { } hint) OverlayPainter.DrawTabHint(g, hint, TabPulse(), DpiScale);
+            float tabGlow = _refresh != null ? RefreshJitter.Glow(t) : 0;
+            if (tabGlow > 0)
+            {
+                var tabScreen = OverlayPainter.ScreenRect(size, true, DpiScale);
+                RefreshEffect.DrawBloom(frame, g, Rectangle.Round(tabScreen), Rectangle.Round(tabScreen), OverlayPainter.ScreenRadius(tabScreen, DpiScale), tabGlow);
+            }
             return frame;
         }
 
@@ -634,6 +641,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
                 g.DrawImage(_panel.Content, new Rectangle(0, 0, width, header), 0, 0, width, header, GraphicsUnit.Pixel, fade);
                 g.SetClip(RectangleF.FromLTRB(screen.Left, header, screen.Right, screen.Bottom));
                 g.DrawImage(_panel.Content, new Rectangle(0, header, width, height - header - scroll), 0, header + scroll, width, height - header - scroll, GraphicsUnit.Pixel, fade);
+                // Rows hidden above: a fade under the title bar says so.
+                OverlayPainter.DrawScrollFade(g, screen, header, DpiScale);
             }
             // A scroll thumb when the panel doesn't fit.
             if (MaxScroll() > 0)
