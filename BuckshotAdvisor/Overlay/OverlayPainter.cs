@@ -254,7 +254,7 @@ internal static class OverlayPainter
         status = AdviceText.ForDisplay(NormalizeEllipsis(main));
         void AddNotes(List<Row> rows)
         {
-            if (thanks != null) { rows.Add(Spacer(6 * scale)); rows.Add(ThanksRow(thanks, fonts.Tiny, t, fx)); }
+            if (thanks != null) { rows.Add(Spacer(12 * scale)); rows.Add(ThanksRow(thanks, fonts.Tiny, t, fx)); }
             rows.AddRange(NoteRows(notes, fonts, t, scale, inner));
         }
         if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, CompactWidth(t), t, scale, titleBar: false); // only GOD: no name, version or buttons
@@ -352,6 +352,7 @@ internal static class OverlayPainter
     private static Row HoppingDotsRow(string text, Font font, Color color, float scale, Effects fx, OverlayTheme? glow = null) =>
         new(font.GetHeight(96f) + (glow != null ? 2 * scale : 0), (g, r) =>
         {
+            r.X += HangNudge(text, font); // a line wrapped from a prompt sits a little further in
             // The text, with or without the headline glow.
             using var brush = new SolidBrush(color);
             if (glow != null) GlowText(g, text, font, color, r, OneLine, glow, scale, bold: true);
@@ -398,6 +399,7 @@ internal static class OverlayPainter
     private static Row StatusLineRow(string text, Font font, Color color, float scale) =>
         new(font.GetHeight(96f), (g, r) =>
         {
+            r.X += HangNudge(text, font); // a line wrapped from a prompt sits a little further in
             BloomSignature(g, text, font, color, r, OneLine, scale);
             using var brush = new SolidBrush(color);
             Text(g, text, font, brush, r, OneLine);
@@ -515,15 +517,15 @@ internal static class OverlayPainter
 
     /// <summary>
     /// Greedy word wrap: as many words per line as fit in <paramref name="width"/>. A line that
-    /// starts with the "> " prompt hangs: what wraps from it starts one letter in from its first
-    /// letter, so it reads as the same line carried on (VT323 is monospaced, so three spaces do it).
+    /// starts with the "> " prompt hangs: what wraps from it starts under its first letter (VT323 is
+    /// monospaced, so two spaces stand in for the prompt), and is drawn <see cref="HangNudge"/> further in.
     /// </summary>
     private static List<string> WrapLines(string text, Font font, float width)
     {
         var lines = new List<string>();
         foreach (string paragraph in text.Split('\n')) // a status may set its own line breaks
         {
-            string hang = paragraph.StartsWith("> ", StringComparison.Ordinal) ? "   " : "";
+            string hang = paragraph.StartsWith("> ", StringComparison.Ordinal) ? "  " : "";
             string line = "";
             // Add words while they fit; start a new line when the next doesn't.
             foreach (string word in paragraph.Split(' '))
@@ -536,6 +538,14 @@ internal static class OverlayPainter
         }
         return lines;
     }
+
+    /// <summary>
+    /// How much further in than the text above it a line wrapped from a prompt is drawn (see
+    /// <see cref="WrapLines"/>): half a letter, on a whole pixel, so it reads as the same line carried
+    /// on. Nothing for any other line.
+    /// </summary>
+    private static float HangNudge(string line, Font font) =>
+        line.StartsWith("  ", StringComparison.Ordinal) ? MathF.Round(MeasureWidth("X", font) / 2) : 0;
 
     private static string Shout(OverlayTheme t, string text) =>
         t.Capitals ? string.Join("\n", text.Split('\n').Select(line => "> " + line.ToUpperInvariant())) : text; // each line gets its prompt
@@ -960,7 +970,10 @@ internal static class OverlayPainter
         {
             using var brush = new SolidBrush(color);
             for (int i = 0; i < lines.Count; i++)
-                Text(g, lines[i], font, brush, new RectangleF(r.X, r.Y + MathF.Round(i * line), r.Width, line), OneLine); // each on a whole pixel
+            {
+                float nudge = HangNudge(lines[i], font); // a line wrapped from the prompt sits a little further in
+                Text(g, lines[i], font, brush, new RectangleF(r.X + nudge, r.Y + MathF.Round(i * line), r.Width - nudge, line), OneLine); // each on a whole pixel
+            }
         });
     }
 
