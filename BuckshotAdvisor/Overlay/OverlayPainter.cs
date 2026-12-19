@@ -100,7 +100,7 @@ internal static class OverlayPainter
     /// version and the buttons beside the RIGGED tag. It grows away from its corner.
     /// </summary>
     private static float CompactWidth(OverlayTheme t) => PanelWidth + (t.IsRigged ? RiggedExtra : 0);
-    private const float RiggedExtra = 2;
+    private const float RiggedExtra = 2; // cheat mode's extra width, for the RIGGED tag
     private const float PanelWidth = 350, InfoWidth = 400, FrameInset = 10, TabInset = 5, Padding = 12, TitleHeight = 20, ButtonSize = 16;
 
     /// <summary>The theme used when none is passed. Set once at start-up.</summary>
@@ -249,7 +249,7 @@ internal static class OverlayPainter
         // Achievement notes: in the version label's size at the bottom (under the waiver's name too),
         // without the prompt, wrapping from the edge.
         var (main, notes) = AdviceText.SplitNotes(status);
-        // The thanks line under the splash after a finished run: small and dim, without the prompt.
+        // The thanks line under the splash: small and dim, without the prompt.
         (main, string? thanks) = AdviceText.SplitThanks(main);
         status = AdviceText.ForDisplay(NormalizeEllipsis(main));
         void AddNotes(List<Row> rows)
@@ -701,7 +701,7 @@ internal static class OverlayPainter
     /// <summary>
     /// One line of text in the middle of its row, both ways, by its ink: <paramref name="gap"/> clear
     /// above and below the letters. With <paramref name="bloom"/> (the screen scale), a soft glow around it, like the
-    /// version's check mark (for text already at full brightness).
+    /// version's check mark (for text already at full brightness), at <paramref name="bloomStrength"/> of its usual strength.
     /// </summary>
     private static Row CenteredRow(string text, Font font, Color color, float gap, float bloom = 0, float bloomStrength = 1)
     {
@@ -817,15 +817,13 @@ internal static class OverlayPainter
         return (half ? MathF.Floor(at) + 0.5f : MathF.Round(at)) - offset;
     }
 
+    // Draws a line of text on the pixel grid (see CrispY), with VT323's tilde drawn by hand where it's needed.
     private static void Text(Graphics g, string s, Font font, Brush brush, float x, float y, StringFormat? format = null)
     {
         y = CrispY(g, y);
         if (HasTilde(s, format)) { g.DrawString(s.Replace('~', ' '), font, brush, x, y, format); DrawTildes(g, s, font, brush, x, y, format); }
         else g.DrawString(s, font, brush, x, y, format);
     }
-
-    private static void Text(Graphics g, string s, Font font, Brush brush, PointF at, StringFormat? format = null) =>
-        Text(g, s, font, brush, at.X, at.Y, format);
 
     // VT323's "~" is a small squiggle up high that doesn't read as a tilde. In left-aligned text it is
     // drawn by hand instead, in its own slot: the font is monospaced, so a space in its place keeps
@@ -1577,6 +1575,7 @@ internal static class OverlayPainter
     /// <summary>The stats table's fixed columns, in pixels; the advice takes what is left of the line.</summary>
     private readonly record struct StatsColumns(float Number, float You, float Blind, float Cheat, float Luck, float Change)
     {
+        // All the fixed columns together.
         public float Fixed => Number + You + Blind + Cheat + Luck + Change;
     }
 
@@ -2270,6 +2269,7 @@ internal static class OverlayPainter
         return g.MeasureString("RIGGED", tagFont).Width + 2 * scale;
     }
 
+    // The RIGGED tag's font, a size under the title bar's.
     private static Font RiggedTagFont(OverlayTheme t, float scale) =>
         new(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
 
@@ -2434,7 +2434,9 @@ internal static class OverlayPainter
     private static float Ascent(Font font) =>
         font.Size * font.FontFamily.GetCellAscent(font.Style) / font.FontFamily.GetEmHeight(font.Style);
 
+    // Each measured text's ink box, by text, font and size, so each is measured once.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, string, float), RectangleF> InkCache = new();
+    // Exact measuring: no padding around the text, no wrapping, and trailing spaces count.
     private static readonly StringFormat Typographic = new(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
 
     /// <summary>

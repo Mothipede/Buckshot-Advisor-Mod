@@ -1,4 +1,4 @@
-using System.Drawing;
+using System.Drawing; // for the tests, which compile this file without the overlay's global usings
 
 namespace BuckshotAdvisor.Overlay;
 

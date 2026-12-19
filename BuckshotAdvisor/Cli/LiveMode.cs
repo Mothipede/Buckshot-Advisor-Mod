@@ -133,7 +133,7 @@ public sealed class LiveMode(IAdviceSink sink)
         }
     }
 
-    private bool _blind;
+    private bool _blind;             // blind mode is on: "New load" leaves out the shell counts
     private LoadMessage? _loadShown; // the load whose "New load" line was put on the panel ...
     private int _loadStatus;         // ... as this status (see _statusCount)
 

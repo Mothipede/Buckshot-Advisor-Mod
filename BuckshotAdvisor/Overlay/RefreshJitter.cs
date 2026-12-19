@@ -5,8 +5,9 @@ namespace BuckshotAdvisor.Overlay;
 /// back on when it shows something new. Instead of one clean sweep, it comes on in uneven sections, top
 /// to bottom and a little apart, like an old monitor catching the picture. Each section lands shoved a
 /// few pixels sideways and glides back into place while it fades up; some dim softly once after landing.
-/// Over it all, every other scanline starts dull (bright line, dull line), and once the sections have
-/// settled the dull lines brighten back, top to bottom. A soft glow swells and fades over the whole
+/// Over it all, every other scanline starts dull (bright line, dull line), and each dull line brightens
+/// back once its own section is in place, so they clear top to bottom along with the sections, slower
+/// on a taller box. A soft glow swells and fades over the whole
 /// refresh. <see cref="RefreshEffect"/> draws it; this only says how far along each part is, in ms
 /// from the start of the refresh.
 /// </summary>

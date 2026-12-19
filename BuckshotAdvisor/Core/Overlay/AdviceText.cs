@@ -116,7 +116,7 @@ public static class AdviceText
     public static string ShellStrip(Advice a) =>
         new(a.Shells.Select(k => k switch { ShellKnowledge.Live => 'L', ShellKnowledge.Blank => 'B', _ => '?' }).ToArray());
 
-    /// <summary>What the numbers mean, for an info screen. One paragraph per entry.</summary>
+    /// <summary>What the numbers mean, for an info screen: one labelled point per entry, its term and the explanation.</summary>
     public static IReadOnlyList<(string Term, string Text)> HowItWorks { get; } =
     [
         ("Next shell %", "Only the chance the shell in the chamber is live. It comes from the shells loaded, the shots fired and anything you have seen (magnifier, phone)."),

@@ -192,7 +192,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         // The info view now holds this move's reasons, beyond its usual help: point at the button.
         // Keyed on what the reasons say, so it blooms again whenever they change, even for the same move.
         string reasons = string.Join("\n", explanations.Select(e => $"{e.Move}|{e.WinPercent}|{string.Join("|", e.Lines)}"));
-        if (!_advice.DealerPlaying) _infoBloom.OnReasons(AdviceText.Headline(_advice), _clock.ElapsedMilliseconds, quiet: _view.Info, reasons: reasons);
+        if (!_advice.DealerPlaying) _infoBloom.OnReasons(AdviceText.Headline(_advice), quiet: _view.Info, reasons: reasons);
         if (_view.Info) Render(Animate.Change);
     });
 

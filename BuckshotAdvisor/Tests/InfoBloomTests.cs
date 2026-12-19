@@ -13,7 +13,7 @@ public class InfoBloomTests
     public void ANewMovePulsesTwiceThenEases()
     {
         var bloom = new InfoBloom();
-        bloom.OnReasons("Shoot the dealer", now: 0);
+        bloom.OnReasons("Shoot the dealer");
 
         Assert.Equal(0, bloom.Amount(0));                         // the advice prints in first
         Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(Peak), 3);                  // first pulse
@@ -39,7 +39,7 @@ public class InfoBloomTests
     public void BackInSightItStartsOverWithTheFullPair()
     {
         var bloom = new InfoBloom();
-        bloom.OnReasons("Shoot the dealer", now: 0);
+        bloom.OnReasons("Shoot the dealer");
         bloom.Amount(0);
         bloom.Amount(10_000);                     // well into the gentler pulses
         Assert.Equal(0, bloom.Amount(10_100, shown: false)); // blind mode on
@@ -53,11 +53,11 @@ public class InfoBloomTests
     public void TheSameMoveAgainDoesNotStartOver()
     {
         var bloom = new InfoBloom();
-        bloom.OnReasons("Shoot the dealer", now: 0, quiet: true);
-        bloom.OnReasons("Shoot the dealer", now: End);
+        bloom.OnReasons("Shoot the dealer", quiet: true);
+        bloom.OnReasons("Shoot the dealer");
         Assert.False(bloom.Active);
 
-        bloom.OnReasons("Use Beer", now: End);
+        bloom.OnReasons("Use Beer");
         Assert.True(bloom.Active);
     }
 
@@ -66,11 +66,11 @@ public class InfoBloomTests
     public void NewReasonsForTheSameMoveBloomAgain()
     {
         var bloom = new InfoBloom();
-        bloom.OnReasons("Shoot the dealer", now: 0, reasons: "73%");
+        bloom.OnReasons("Shoot the dealer", reasons: "73%");
         bloom.Stop();
-        bloom.OnReasons("Shoot the dealer", now: End, reasons: "73%"); // the same reasons: nothing new
+        bloom.OnReasons("Shoot the dealer", reasons: "73%"); // the same reasons: nothing new
         Assert.False(bloom.Active);
-        bloom.OnReasons("Shoot the dealer", now: End, reasons: "81%"); // they changed
+        bloom.OnReasons("Shoot the dealer", reasons: "81%"); // they changed
         Assert.True(bloom.Active);
         bloom.Amount(End);
         Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(End + Peak), 3);
@@ -101,7 +101,7 @@ public class InfoBloomTests
         buttons.OnAdvice();
         buttons.Amount(PanelButton.Blind, 0, off: false);
         buttons.Amount(PanelButton.Expand, 0, off: false);
-        info.OnReasons("Shoot the dealer", now: 7_777);
+        info.OnReasons("Shoot the dealer");
         info.Amount(7_777); // the info bloom comes into view later and restarts the rhythm
         for (long t = 7_777; t < 7_777 + 3 * BloomPulse.FirstCycleMs; t += 37)
         {
@@ -116,7 +116,7 @@ public class InfoBloomTests
     public void ClickingTheButtonStopsIt()
     {
         var bloom = new InfoBloom();
-        bloom.OnReasons("Shoot yourself", now: 0);
+        bloom.OnReasons("Shoot yourself");
         bloom.Stop();
         Assert.False(bloom.Active);
         Assert.Equal(0, bloom.Amount(Peak));
@@ -127,10 +127,10 @@ public class InfoBloomTests
     public void WithTheInfoViewOpenItOnlyNotesTheMove()
     {
         var bloom = new InfoBloom();
-        bloom.OnReasons("Shoot yourself", now: 0, quiet: true);
+        bloom.OnReasons("Shoot yourself", quiet: true);
         Assert.False(bloom.Active);
 
-        bloom.OnReasons("Shoot yourself", now: End); // back on the advice, same move: nothing new
+        bloom.OnReasons("Shoot yourself"); // back on the advice, same move: nothing new
         Assert.False(bloom.Active);
     }
 
@@ -141,7 +141,7 @@ public class InfoBloomTests
         var bloom = new InfoBloom();
         bloom.OnNewAdvice("Shoot yourself");
         Assert.False(bloom.Active);          // the info view still holds only its usual help
-        bloom.OnReasons("Shoot yourself", now: 0); // the reasons arrived
+        bloom.OnReasons("Shoot yourself"); // the reasons arrived
         Assert.True(bloom.Active);
 
         bloom.OnNewAdvice("Shoot yourself");  // the same move again: still pointing at its reasons
