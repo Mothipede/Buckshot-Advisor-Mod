@@ -653,6 +653,31 @@ public class LiveModeTests
         }, sink.Status);
     }
 
+    // Out of space with an item still in the box: the count gives way to the out-of-space line and
+    // doesn't come back, not even for the refused grab, and there's no "Hold on..." after it.
+    [Fact]
+    public void OutOfSpaceReplacesTheCountUntilTheHealthCounter()
+    {
+        var (sink, _) = Play(
+            new HelloMessage(2, "singleplayer"),
+            new PhaseMessage("Items"), new PicksMessage("0/3"), new PicksMessage("1/3"), new PicksMessage("2/3"),
+            new PhaseMessage("ItemsFull"),
+            new PicksMessage("3/3"), // the refused grab
+            new PicksMessage(""),    // the box is put away
+            new PhaseMessage("Charges"));
+
+        Assert.Equal(
+        new string[]
+        {
+            "New items. Take your items from the box.",
+            "New items. Take your items from the box.\n0 of 3 picked.",
+            "New items. Take your items from the box.\n1 of 3 picked.",
+            "New items. Take your items from the box.\n2 of 3 picked.",
+            "Out of space. The rest stays in the box.",
+            "Checking the health...",
+        }, sink.Status);
+    }
+
     // What the bridge sends across round wins: the win holds until the next round's health
     // counter or box (the shells left in the gun don't count as a "Table"), the gun running dry
     // mid-round is a "Reload", and the last round warns before its box.

@@ -193,6 +193,7 @@ var _round := 0               # PlayerData.currentBatchIndex of the round being 
 var _spent_shells = null
 # This load's box was out: the health counter now boots up for the charges, not the round.
 var _after_box := false
+var _box_full := false        # this box ran out of space with items still in it (see _items_phase)
 var _saw_cash_lid := false    # the cash briefcase's lid could be opened
 var _desk_since_load := false # the player has had a turn with the shells of the last load
 var _picks := ""              # "picked/of" last sent while the item box is out (see _watch_picks)
@@ -414,6 +415,7 @@ func _update_game_nodes(delta: float) -> void:
 	_desk_since_load = false
 	_past_intro = false
 	_spent_shells = null
+	_box_full = false
 	_since_load.clear()  # the last table's load is not this table's: don't replay it on a reconnect
 	_phase = ""          # a new table: the walkthrough starts again (sent by _watch_phase)
 	_phase_round = 0
@@ -961,6 +963,7 @@ func _setup_phase() -> String:
 	if _briefcase_out():
 		_after_box = true
 		return _items_phase()
+	_box_full = false  # the next box starts with nothing refused
 	if _past_intro and _phase in ["Table", "Reload"]:
 		return "Reload"  # first, as a last live shot also shows on the health counter
 	var counter: bool = _camera_socket() == "health counter"
@@ -976,6 +979,7 @@ func _setup_phase() -> String:
 # (ShellLoader ends in RoundManager.SetupDeskUI), "" while they are still on show.
 func _shells_phase() -> String:
 	_after_box = false
+	_box_full = false
 	if _desk_since_load:
 		return "Table"
 	var anim = _spawner.get("anim_compartment") if is_instance_valid(_spawner) else null
@@ -1000,14 +1004,38 @@ func _congrats_shown() -> bool:
 
 # "Items", or "God" while the rare form from the item box is in the player's hands
 # (ItemManager.GrabSpook plays speaker_god for those few seconds), or "ItemsFull" once all the
-# player's slots are taken (ItemManager.numberOfOccupiedGrids == 8: GrabItem puts the next item
-# back, says "NO SPACE" and ends the handout).
+# player's slots are taken while the box still has items for them (ItemManager.numberOfOccupiedGrids
+# == 8: GrabItem puts the next item back, says "NO SPACE" and ends the handout). A last pick that
+# fills the eighth slot leaves nothing in the box, so that box stays "Items". Once full, a box stays
+# full until it is put away, even if the refused grab is counted as a pick.
 func _items_phase() -> String:
 	var god = _items.get("speaker_god") if is_instance_valid(_items) else null
 	if god is AudioStreamPlayer2D and god.playing:
 		return "God"
 	var used = _items.get("numberOfOccupiedGrids") if is_instance_valid(_items) else null
-	return "ItemsFull" if used is int and used >= PLAYER_SLOTS else "Items"
+	if used is int and used >= PLAYER_SLOTS and (_box_full or _picks_left()):
+		_box_full = true
+		return "ItemsFull"
+	return "Items"
+
+
+# The box still has items for the player: fewer taken (ItemManager.numberOfItemsGrabbed) than the
+# round hands out (RoundClass.numberOfItemsToGrab). True when the game doesn't say.
+func _picks_left() -> bool:
+	var allowed := _box_allowance()
+	var picked = _items.get("numberOfItemsGrabbed") if is_instance_valid(_items) else null
+	return allowed <= 0 or not (picked is int) or picked < allowed
+
+
+# How many items the round hands out from the box (RoundClass.numberOfItemsToGrab), or 0 if unknown.
+func _box_allowance() -> int:
+	var rounds = _rm.get("roundArray")
+	var current = _rm.get("currentRound")
+	if rounds is Array and current is int and current >= 0 and current < rounds.size() and rounds[current] != null:
+		var allowed = rounds[current].get("numberOfItemsToGrab")
+		if allowed is int:
+			return allowed
+	return 0
 
 
 # The cash briefcase's lid can be opened.
@@ -1112,14 +1140,10 @@ func _watch_picks() -> void:
 	var picks := ""
 	# Only while the box is out, and only once the game says how many items it hands out.
 	if _briefcase_out():
-		var rounds = _rm.get("roundArray")
-		var current = _rm.get("currentRound")
+		var allowed := _box_allowance()
 		var picked = _items.get("numberOfItemsGrabbed")
-		if rounds is Array and current is int and current >= 0 and current < rounds.size() \
-				and rounds[current] != null and picked is int:
-			var allowed = rounds[current].get("numberOfItemsToGrab")
-			if allowed is int and allowed > 0:
-				picks = "%d/%d" % [mini(picked, allowed), allowed]
+		if allowed > 0 and picked is int:
+			picks = "%d/%d" % [mini(picked, allowed), allowed]
 	if picks == _picks:
 		return
 	_picks = picks
