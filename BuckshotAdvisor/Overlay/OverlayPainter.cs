@@ -249,7 +249,7 @@ internal static class OverlayPainter
         // Achievement notes: in the version label's size at the bottom (under the waiver's name too),
         // without the prompt, wrapping from the edge.
         var (main, notes) = AdviceText.SplitNotes(status);
-        // The thanks line under the splash after a finished run: small and dim, without the prompt.
+        // The thanks line under the splash: small and dim, without the prompt.
         (main, string? thanks) = AdviceText.SplitThanks(main);
         status = AdviceText.ForDisplay(NormalizeEllipsis(main));
         void AddNotes(List<Row> rows)
@@ -701,7 +701,7 @@ internal static class OverlayPainter
     /// <summary>
     /// One line of text in the middle of its row, both ways, by its ink: <paramref name="gap"/> clear
     /// above and below the letters. With <paramref name="bloom"/> (the screen scale), a soft glow around it, like the
-    /// version's check mark (for text already at full brightness).
+    /// version's check mark (for text already at full brightness), at <paramref name="bloomStrength"/> of its usual strength.
     /// </summary>
     private static Row CenteredRow(string text, Font font, Color color, float gap, float bloom = 0, float bloomStrength = 1)
     {
