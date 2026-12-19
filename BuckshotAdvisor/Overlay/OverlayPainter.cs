@@ -95,6 +95,12 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
 internal static class OverlayPainter
 {
     // Panel sizes in 96-dpi pixels: widths, the frame's inset, padding, title bar and button sizes.
+    /// <summary>
+    /// The panel's width outside the info view: a touch wider in cheat mode, for room between the
+    /// version and the buttons beside the RIGGED tag. It grows away from its corner.
+    /// </summary>
+    private static float CompactWidth(OverlayTheme t) => PanelWidth + (t.IsRigged ? RiggedExtra : 0);
+    private const float RiggedExtra = 2;
     private const float PanelWidth = 350, InfoWidth = 400, FrameInset = 10, TabInset = 5, Padding = 12, TitleHeight = 20, ButtonSize = 16;
 
     /// <summary>The theme used when none is passed. Set once at start-up.</summary>
@@ -149,7 +155,7 @@ internal static class OverlayPainter
     {
         // Fonts at this scale, and the panel's inner width.
         using var fonts = new Fonts(t, scale);
-        float inner = InnerWidth(PanelWidth, t, scale);
+        float inner = InnerWidth(CompactWidth(t), t, scale);
         // The rows to stack, plus the bolts and hover spots they report.
         var rows = new List<Row>();
         var bolts = new List<BoltSpot>();
@@ -188,7 +194,7 @@ internal static class OverlayPainter
         if (!view.Expanded)
         {
             rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner));
-            return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
+            return WithTips(Compose(rows, view, CompactWidth(t), t, scale, bolts), tips);
         }
 
         rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner)); // above the moves that aren't advice
@@ -205,7 +211,7 @@ internal static class OverlayPainter
                 rows.Add(WrappedSplitRow(c.Alternatives[i].Move, c.Alternatives[i].WinPercent + " win", fonts.Body, t.Dim, t.Text, inner));
             }
         }
-        return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
+        return WithTips(Compose(rows, view, CompactWidth(t), t, scale, bolts), tips);
     }
 
     private static PanelImage WithTips(PanelImage image, List<HoverSpot> tips) =>
@@ -239,13 +245,13 @@ internal static class OverlayPainter
 
         // Fonts at this scale, and the panel's inner width.
         using var fonts = new Fonts(t, scale);
-        float inner = InnerWidth(PanelWidth, t, scale);
+        float inner = InnerWidth(CompactWidth(t), t, scale);
         // Achievement notes: in the version label's size at the bottom (under the waiver's name too),
         // without the prompt, wrapping from the edge.
         var (main, notes) = AdviceText.SplitNotes(status);
         status = AdviceText.ForDisplay(NormalizeEllipsis(main));
         void AddNotes(List<Row> rows) => rows.AddRange(NoteRows(notes, fonts, t, scale, inner));
-        if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, PanelWidth, t, scale, titleBar: false); // only GOD: no name, version or buttons
+        if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, CompactWidth(t), t, scale, titleBar: false); // only GOD: no name, version or buttons
 
         // No hopping dots: plain paragraphs, with any small tables after blank lines.
         if (!HasWaitingDots(status))
@@ -275,7 +281,7 @@ internal static class OverlayPainter
             if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale, fx)); }
             AddNotes(plain);
             AddStatsButtons(plain);
-            return Compose(plain, view, PanelWidth, t, scale);
+            return Compose(plain, view, CompactWidth(t), t, scale);
         }
 
         // Wrapped by hand, line by line, so the dots can hop at the end of each line that has them.
@@ -292,7 +298,7 @@ internal static class OverlayPainter
         if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale, fx)); }
         AddNotes(rows);
         AddStatsButtons(rows);
-        return Compose(rows, view, PanelWidth, t, scale);
+        return Compose(rows, view, CompactWidth(t), t, scale);
     }
 
     /// <summary>
