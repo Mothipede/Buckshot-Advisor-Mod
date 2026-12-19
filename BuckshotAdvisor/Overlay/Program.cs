@@ -22,7 +22,7 @@ namespace BuckshotAdvisor.Overlay;
 //   add --rigged to any of these to open with cheat mode on (the red look)
 //   add --cell N OF to put the panel in cell N of a grid of OF, to see several side by side;
 //   with --stats-demo, --stats-cell N OF opens the stats window too, in cell N of a two-column grid
-//   add --splash to open on the splash line ("by Møth. Loading...") rather than "Waiting..."
+//   add --splash to open on the splash line ("by Møth." then "Loading...") rather than "Waiting..."
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
 internal static class Program
 {

@@ -69,29 +69,32 @@ public sealed class LiveMode(IAdviceSink sink)
     private string? _endStatus;      // the "Lost"/"Ending" status with its recap, shown again if a reconnect re-sends the phase
     private MatchStats? _endStats;   // and its detailed stats, if any
     private bool _replaySeenBefore;  // that replay is of a load this session already counted in the recap
-    private bool _thankOnMenu;       // a run just ended (cashed out or lost): the menu after it says thanks (see ThanksStatus)
+    private bool _thankOnSplash;     // a run just ended (cashed out or lost): the splash after it says thanks (see ThanksStatus)
 
     public const string WaitingForGame = "Waiting for the game to start...";
 
     /// <summary>The main menu's status.</summary>
     public const string MenuStatus = "Waiting for a singleplayer game...";
 
-    /// <summary>The thanks line put above <see cref="MenuStatus"/> on the menu the game reloads to after a finished run.</summary>
-    public const string ThanksLine = "Thanks for installing Buckshot Advisor.";
+    /// <summary>The splash line, the maker's name on its own prompt line and "Loading..." on the next.</summary>
+    public const string SplashStatus = "Buckshot Advisor by Møth.\nLoading...";
+
+    /// <summary>The small line under <see cref="SplashStatus"/> after a finished run.</summary>
+    public const string ThanksLine = "Thanks for using Buckshot Advisor.";
 
     /// <summary>
-    /// The main menu's status after a run ended (cashed out or lost): <see cref="ThanksLine"/>, then
-    /// the usual <see cref="MenuStatus"/>. Never on the splash, which keeps the maker's name to itself.
+    /// The splash the game reloads to after a run ended (cashed out or lost): <see cref="SplashStatus"/>
+    /// as it always is, with <see cref="ThanksLine"/> marked to go small and dim under it. The
+    /// game's first boot gets the plain splash.
     /// </summary>
-    public const string ThanksStatus = ThanksLine + "\n" + MenuStatus;
+    public const string ThanksStatus = SplashStatus + "\n" + AdviceText.ThanksMark + ThanksLine;
 
     /// <summary>
     /// Whether <paramref name="status"/> means no match is on: the main menu, or no game at the
     /// table (left mid-match, or the game is gone). An achievement note may follow on its own lines.
     /// </summary>
     public static bool IsOutOfMatch(string status) =>
-        status.StartsWith(MenuStatus, StringComparison.Ordinal) || status.StartsWith(ThanksStatus, StringComparison.Ordinal)
-        || status.StartsWith(WaitingForGame, StringComparison.Ordinal);
+        status.StartsWith(MenuStatus, StringComparison.Ordinal) || status.StartsWith(WaitingForGame, StringComparison.Ordinal);
 
     /// <summary>The first bridge protocol that can send the real shell order (see <see cref="ShellsMessage"/>).</summary>
     public const int CheatBridgeVersion = 4;
@@ -224,7 +227,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public static string? PhaseStatus(string? phase, int? round = null) => phase switch
     {
-        "Splash" => "Buckshot Advisor by Møth. Loading...",
+        "Splash" => SplashStatus,
         "Menu" => MenuStatus,
         "Door" => "Get yourself ready, then go through the door.",
         "Pills" => "Take the pills or not, get yourself ready, then go through the door.",
@@ -556,11 +559,11 @@ public sealed class LiveMode(IAdviceSink sink)
             if (phase.Phase is "RoundWon" or "Won") _recap.OnRoundEnd(won: true);
             else if (phase.Phase is "Died" or "Lost") _recap.OnRoundEnd(won: false);
             // Show the phase's status (the first box of a round gets its own words).
-            // A finished run thanks the player on the menu the game reloads to (and on a reconnect
+            // A finished run thanks the player on the splash the game reloads to (and on a reconnect
             // there), until a new run starts.
-            if (phase.Phase is "Lost" or "Ending") _thankOnMenu = true;
-            else if (phase.Phase is not ("Splash" or "Menu")) _thankOnMenu = false;
-            string? phaseStatus = phase.Phase == "Menu" && _thankOnMenu ? ThanksStatus : PhaseStatus(phase.Phase, phase.Round);
+            if (phase.Phase is "Lost" or "Ending") _thankOnSplash = true;
+            else if (phase.Phase is not ("Splash" or "Menu")) _thankOnSplash = false;
+            string? phaseStatus = phase.Phase == "Splash" && _thankOnSplash ? ThanksStatus : PhaseStatus(phase.Phase, phase.Round);
             if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : phaseStatus) is { } status)
             {
                 // Add any achievement note under it.

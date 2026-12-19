@@ -25,6 +25,22 @@ public static class AdviceText
     /// <summary>True for a note line that is <see cref="SteamTag"/> or <see cref="SteamTags"/>.</summary>
     public static bool IsSteamTag(string line) => line is SteamTag or SteamTags;
 
+    /// <summary>
+    /// Starts the thanks line under the splash after a finished run (see LiveMode.ThanksStatus): the
+    /// overlay draws it small and dim under the rest, without the prompt. Invisible elsewhere.
+    /// </summary>
+    public const string ThanksMark = "\u2061";
+
+    /// <summary>A status split into its own lines and its thanks line (without its mark), if any.</summary>
+    public static (string Status, string? Thanks) SplitThanks(string status)
+    {
+        int at = status.IndexOf("\n" + ThanksMark, StringComparison.Ordinal);
+        if (at < 0) return (status, null);
+        int end = status.IndexOf('\n', at + 2);
+        string thanks = end < 0 ? status[(at + 2)..] : status[(at + 2)..end];
+        return (end < 0 ? status[..at] : status[..at] + status[end..], thanks);
+    }
+
     /// <summary>The status with each line of <paramref name="note"/> under it as a note line.</summary>
     public static string WithNote(string status, string? note) =>
         note == null ? status : status + string.Concat(note.Split('\n').Select(line => "\n" + NoteMark + line));

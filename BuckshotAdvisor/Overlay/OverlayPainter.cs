@@ -249,8 +249,14 @@ internal static class OverlayPainter
         // Achievement notes: in the version label's size at the bottom (under the waiver's name too),
         // without the prompt, wrapping from the edge.
         var (main, notes) = AdviceText.SplitNotes(status);
+        // The thanks line under the splash after a finished run: small and dim, without the prompt.
+        (main, string? thanks) = AdviceText.SplitThanks(main);
         status = AdviceText.ForDisplay(NormalizeEllipsis(main));
-        void AddNotes(List<Row> rows) => rows.AddRange(NoteRows(notes, fonts, t, scale, inner));
+        void AddNotes(List<Row> rows)
+        {
+            if (thanks != null) { rows.Add(Spacer(6 * scale)); rows.Add(Paragraph(thanks, fonts.Tiny, t.Dim, inner)); }
+            rows.AddRange(NoteRows(notes, fonts, t, scale, inner));
+        }
         if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, CompactWidth(t), t, scale, titleBar: false); // only GOD: no name, version or buttons
 
         // No hopping dots: plain paragraphs, with any small tables after blank lines.
@@ -375,7 +381,7 @@ internal static class OverlayPainter
             Text(g, text, font, brush, r, OneLine);
         });
 
-    // The maker's name in the splash line ("Buckshot Advisor by Møth. Loading..."), and how strong
+    // The maker's name in the splash ("Buckshot Advisor by Møth.", over "Loading..."), and how strong
     // its bloom is: the version check's soft rings, a little fainter, so the name catches the eye
     // without competing with the headline's glow. Same size as the rest of the line.
     private const string Signature = "Møth";
@@ -487,15 +493,15 @@ internal static class OverlayPainter
 
     /// <summary>
     /// Greedy word wrap: as many words per line as fit in <paramref name="width"/>. A line that
-    /// starts with the "> " prompt hangs: what wraps from it starts under its first letter, not the
-    /// prompt (VT323 is monospaced, so two spaces stand in for it).
+    /// starts with the "> " prompt hangs: what wraps from it starts one letter in from its first
+    /// letter, so it reads as the same line carried on (VT323 is monospaced, so three spaces do it).
     /// </summary>
     private static List<string> WrapLines(string text, Font font, float width)
     {
         var lines = new List<string>();
         foreach (string paragraph in text.Split('\n')) // a status may set its own line breaks
         {
-            string hang = paragraph.StartsWith("> ", StringComparison.Ordinal) ? "  " : "";
+            string hang = paragraph.StartsWith("> ", StringComparison.Ordinal) ? "   " : "";
             string line = "";
             // Add words while they fit; start a new line when the next doesn't.
             foreach (string word in paragraph.Split(' '))
