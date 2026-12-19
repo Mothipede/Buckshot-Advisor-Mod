@@ -606,9 +606,11 @@ internal static class OverlayPainter
         rows.Add(TextRow(Caps(t, "Hotkeys"), fonts.Body, t.Text));
         rows.Add(Spacer(2 * scale));
         foreach (var (keys, what) in AdviceText.Hotkeys)
-            rows.Add(SplitRow(keys, what, fonts.Small, t.Text, t.Dim));
+            rows.Add(SplitRow(keys, what, fonts.Body, t.Text, t.Dim));
         rows.Add(Spacer(5 * scale));
-        rows.Add(TextRow(Caps(t, "Press i again to go back"), fonts.Small, t.Text));
+        rows.Add(Divider(t, scale));
+        // The i stays lower case, the same letter as on the [i] button.
+        rows.Add(TextRow(Caps(t, "Press ") + "i" + Caps(t, " again to go back"), fonts.Small, t.Text));
         if (t.HasFrame)
         {
             // The easter egg's only clue, set apart at the very bottom.
@@ -621,31 +623,41 @@ internal static class OverlayPainter
 
     /// <summary>
     /// The minimized panel: a small tab that opens it again when clicked (all of it is the button).
-    /// <paramref name="name"/> names what it opens: the advisor, or the stats window.
+    /// <paramref name="name"/> names what it opens: the advisor, or the stats window. In cheat mode
+    /// the name has the title bar's red RIGGED stamp after it. <paramref name="hintUp"/> lifts
+    /// "click to open" by that many pixels.
     /// </summary>
-    public static PanelImage PaintTab(OverlayTheme t, float scale, string name = "Advisor")
+    public static PanelImage PaintTab(OverlayTheme t, float scale, string name = "Advisor", float hintUp = 0)
     {
         // Small padding inside the frame.
         float inset = t.HasFrame ? TabInset * scale : 0, pad = 6 * scale;
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-        string prefix = Caps(t, t.IsRigged ? $"{name} (rigged): " : $"{name}: "), hint = Caps(t, "click to open");
-        string text = prefix + hint;
+        string label = Caps(t, name), colon = ": ", hint = Caps(t, "click to open");
         using var measure = Measurer();
-        var size = measure.MeasureString(text, font);
         using var typographic = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
-        // GenericTypographic for both parts, so "click to open" lands right after the name with no padding in between.
+        // GenericTypographic for every part, so each lands right after the one before with no padding in between.
         float lead = measure.MeasureString("x", font).Width - measure.MeasureString("x", font, PointF.Empty, typographic).Width;
-        float prefixW = measure.MeasureString(prefix, font, PointF.Empty, typographic).Width;
+        float labelW = measure.MeasureString(label, font, PointF.Empty, typographic).Width;
+        // Cheat mode: the stamp a small gap after the name, the colon right after the stamp.
+        float tagAt = labelW + lead / 2 + 4 * scale; // the same gap as on the title bar
+        float colonAt = t.IsRigged ? tagAt + RiggedTagWidth(measure, t, scale) + 2 * scale : labelW;
+        float hintAt = colonAt + measure.MeasureString(colon, font, PointF.Empty, typographic).Width;
+        var hintSize = measure.MeasureString(hint, font);
         // Size the tab to fit its text.
-        int width = (int)Math.Ceiling(size.Width + 2 * (inset + pad));
-        int height = (int)Math.Ceiling(size.Height + 2 * (inset + pad));
+        int width = (int)Math.Ceiling(lead / 2 + hintAt + hintSize.Width + 2 * (inset + pad));
+        int height = (int)Math.Ceiling(hintSize.Height + 2 * (inset + pad));
 
-        // Draw only the prefix here; "click to open" pulses on top each frame.
+        // Draw the name (and stamp) here; "click to open" pulses on top each frame.
+        float x = inset + pad + lead / 2, y = inset + pad;
         var bmp = NewCanvas(width, height, out var g);
         using (g)
         using (var brush = new SolidBrush(t.Text))
-            Text(g, prefix, font, brush, inset + pad + lead / 2, inset + pad, typographic);
-        return new PanelImage(bmp, tab: true) { Hint = new TabHint(hint, new PointF(inset + pad + lead / 2 + prefixW, inset + pad), font.Size) };
+        {
+            Text(g, label, font, brush, x, y, typographic);
+            if (t.IsRigged) DrawRiggedTag(g, t, x + tagAt, y, scale);
+            Text(g, colon, font, brush, x + colonAt, y, typographic);
+        }
+        return new PanelImage(bmp, tab: true) { Hint = new TabHint(hint, new PointF(x + hintAt, y - hintUp * scale), font.Size) };
     }
 
     /// <summary>
@@ -1404,7 +1416,7 @@ internal static class OverlayPainter
         // Minimized: just the tab, which opens it again.
         if (view.Minimized)
         {
-            var tab = PaintTab(t, scale, AdviceText.StatsTitle);
+            var tab = PaintTab(t, scale, AdviceText.StatsTitle, hintUp: 1);
             hits[minimize] = new RectangleF(PointF.Empty, tab.Size); // all of it opens the window again
             layout = new StatsLayout(hits, button, minimize, scroll);
             return tab;
@@ -2139,16 +2151,7 @@ internal static class OverlayPainter
         if (t.IsRigged)
         {
             // Cheat mode: a red tag right after the name, boxed like a stamp, before the version.
-            using var tagFont = new Font(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-            var size = g.MeasureString("RIGGED", tagFont);
-            var box = new RectangleF(x + after, y - 1 * scale, size.Width + 2 * scale, size.Height - 1 * scale); // 1px off the bottom: the gap under the text matched the one above
-            using var red = new SolidBrush(t.Bad);
-            using var edge = new Pen(t.Bad, 1 * scale);
-            g.DrawRectangle(edge, box.X, box.Y, box.Width, box.Height);
-            // Heavier than the title, like a stamp: drawn twice, half a pixel apart (VT323 has no bold).
-            Text(g, "RIGGED", tagFont, red, box.X + 2 * scale, box.Y + 1 * scale);
-            Text(g, "RIGGED", tagFont, red, box.X + 2.5f * scale, box.Y + 1 * scale);
-            after += box.Width + 4 * scale;
+            after += DrawRiggedTag(g, t, x + after, y, scale) + 4 * scale;
         }
         if (VersionLabel != null)
         {
@@ -2187,6 +2190,35 @@ internal static class OverlayPainter
         }
         return markTip;
     }
+
+    /// <summary>
+    /// Cheat mode's red RIGGED stamp, its box's left edge at <paramref name="x"/>, beside text drawn at
+    /// <paramref name="y"/> in the 12px name font (the title bar and the minimized tab).
+    /// </summary>
+    /// <returns>The box's width.</returns>
+    private static float DrawRiggedTag(Graphics g, OverlayTheme t, float x, float y, float scale)
+    {
+        using var tagFont = RiggedTagFont(t, scale);
+        var size = g.MeasureString("RIGGED", tagFont);
+        var box = new RectangleF(x, y - 1 * scale, size.Width + 2 * scale, size.Height - 1 * scale); // 1px off the bottom: the gap under the text matched the one above
+        using var red = new SolidBrush(t.Bad);
+        using var edge = new Pen(t.Bad, 1 * scale);
+        g.DrawRectangle(edge, box.X, box.Y, box.Width, box.Height);
+        // Heavier than the name, like a stamp: drawn twice, half a pixel apart (VT323 has no bold).
+        Text(g, "RIGGED", tagFont, red, box.X + 2 * scale, box.Y + 1 * scale);
+        Text(g, "RIGGED", tagFont, red, box.X + 2.5f * scale, box.Y + 1 * scale);
+        return box.Width;
+    }
+
+    /// <summary>How wide <see cref="DrawRiggedTag"/>'s box is.</summary>
+    private static float RiggedTagWidth(Graphics g, OverlayTheme t, float scale)
+    {
+        using var tagFont = RiggedTagFont(t, scale);
+        return g.MeasureString("RIGGED", tagFont).Width + 2 * scale;
+    }
+
+    private static Font RiggedTagFont(OverlayTheme t, float scale) =>
+        new(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
 
     /// <summary>
     /// The mute button's speaker: a small box and cone, with two sound waves beside it, or a cross

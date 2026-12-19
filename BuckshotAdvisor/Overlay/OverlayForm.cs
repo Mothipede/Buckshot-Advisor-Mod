@@ -609,11 +609,18 @@ internal sealed class OverlayForm : Form, IAdviceSink
         g.Clear(Color.Transparent);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.DrawImageUnscaled(Chrome(size, _panel!.Tab), 0, 0);
-        // Minimized tab: just the content and its pulsing hint.
+        // Minimized tab: just the content and its pulsing hint, and the refresh's glow as it appears
+        // (too small for the jitter and the lines).
         if (_panel.Tab)
         {
             g.DrawImageUnscaled(_panel.Content, 0, 0);
             if (_panel.Hint is { } hint) OverlayPainter.DrawTabHint(g, hint, TabPulse(), DpiScale);
+            float tabGlow = _refresh != null ? RefreshJitter.Glow(t) : 0;
+            if (tabGlow > 0)
+            {
+                var tabScreen = OverlayPainter.ScreenRect(size, true, DpiScale);
+                RefreshEffect.DrawBloom(frame, g, Rectangle.Round(tabScreen), Rectangle.Round(tabScreen), OverlayPainter.ScreenRadius(tabScreen, DpiScale), tabGlow);
+            }
             return frame;
         }
 
