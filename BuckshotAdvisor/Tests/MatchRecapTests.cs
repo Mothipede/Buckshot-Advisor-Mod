@@ -21,7 +21,7 @@ public class MatchRecapTests
         recap.OnLuck(LiveMode.UnluckyStatus);
         recap.OnLuck(LiveMode.DealerLuckyStatus);
 
-        Assert.Equal("Recap: you followed the advice on:\u20281 of 2 moves.\n\nYou\nLucky 0\nUnlucky 1\n\nDealer\nLucky 1\nUnlucky 0",
+        Assert.Equal("Recap: you followed the advice on\u20281 of 2 moves.\n\nYou\nLucky 0\nUnlucky 1\n\nDealer\nLucky 1\nUnlucky 0",
             recap.Take());
         Assert.Null(recap.Take());
     }
@@ -38,7 +38,7 @@ public class MatchRecapTests
         recap.OnAdvice(new Move(MoveKind.ShootSelf));
         recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0)); // not followed
 
-        Assert.StartsWith("Recap: you followed the advice on:\u20282 of 3 moves.", recap.Take());
+        Assert.StartsWith("Recap: you followed the advice on\u20282 of 3 moves.", recap.Take());
     }
 
     // Advice to steal an item counts as followed only if that item was taken.
@@ -55,7 +55,7 @@ public class MatchRecapTests
         recap.OnAdvice(new Move(MoveKind.UseItem, Item.Beer));
         recap.OnAction(new ItemMessage(Side.Player, Item.Beer));                     // other items as before
 
-        Assert.StartsWith("Recap: you followed the advice on:\u20282 of 4 moves.", recap.Take());
+        Assert.StartsWith("Recap: you followed the advice on\u20282 of 4 moves.", recap.Take());
     }
 
     // Each move is kept for the stats window, then cleared with the match.

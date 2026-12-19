@@ -244,9 +244,9 @@ public static class AdviceText
     /// </summary>
     public const char WrapHere = '\u2028';
 
-    /// <summary>The recap line: the count always on a line of its own, under "advice on:".</summary>
+    /// <summary>The recap line: the count always on a line of its own, under "advice on".</summary>
     public static string RecapLine(int followed, int advised) =>
-        $"{RecapLead}you followed the advice on:{WrapHere}{followed} of {advised} moves.";
+        $"{RecapLead}you followed the advice on{WrapHere}{followed} of {advised} moves.";
 
     /// <summary>
     /// Marks the recap's cheat mode line (see <see cref="CheatCount"/>): the panel draws it one size

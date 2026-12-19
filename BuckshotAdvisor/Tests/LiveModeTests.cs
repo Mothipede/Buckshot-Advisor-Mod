@@ -744,7 +744,7 @@ public class LiveModeTests
             "Double or nothing? Your call.",
             "Open the briefcase to take the cash.",
             "Savor it.",
-            "You made it out with the cash. Well played. Recap: you followed the advice on:\u20281 of 1 moves."
+            "You made it out with the cash. Well played. Recap: you followed the advice on\u20281 of 1 moves."
                 + "\n\nYou\nLucky 0\nUnlucky 0\n\nDealer\nLucky 0\nUnlucky 0",
             LiveMode.MenuStatus,
         }, sink.Status);
