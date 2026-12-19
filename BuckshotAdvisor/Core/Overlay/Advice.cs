@@ -75,8 +75,11 @@ public sealed record Advice
     [JsonIgnore] public IReadOnlyDictionary<Move, string> Labels { get; init; } = new Dictionary<Move, string>();
 
     /// <summary>
-    /// A known blank where who the player shoots makes no difference: the last shell, or shooting
-    /// yourself and the dealer score the same (the turn doesn't matter, e.g. he is cuffed).
+    /// A known blank where who the player shoots makes no difference: the last shell, or a cuffed
+    /// dealer (he skips the turn a blank at him hands over) when both shots score the same.
+    /// An equal score alone isn't enough: a blank at an uncuffed dealer hands him a turn, and the
+    /// score only says he is expected to play it badly. Shooting yourself keeps the turn and
+    /// doesn't depend on that, so a tie there reads "Shoot yourself".
     /// </summary>
     private static bool IsEitherShot(GameState s, IReadOnlyList<MoveValue> ranked, Move m)
     {
@@ -85,6 +88,8 @@ public sealed record Advice
             || m is not { Kind: MoveKind.ShootSelf or MoveKind.ShootOpponent, WithSaw: false, WithCuffs: false, WithSmoke: false }) return false;
         // The last shell: nobody moves after it, so the target doesn't matter.
         if (s.Remaining == 1) return true;
+        // Otherwise only a cuffed dealer makes the turn not matter.
+        if (!s.DealerCuffed) return false;
         // Win chance of a plain shot of this kind, or null if it isn't in the list.
         double? Plain(MoveKind k) => ranked.Where(v => v.Move == new Move(k)).Select(v => (double?)v.WinChance).FirstOrDefault();
         return Plain(MoveKind.ShootSelf) is double self && Plain(MoveKind.ShootOpponent) is double dealer && Math.Abs(self - dealer) < 1e-9;
