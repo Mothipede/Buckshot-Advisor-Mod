@@ -61,7 +61,7 @@ that patch the game's exe.
 | Key / button | Does |
 |---|---|
 | `Ctrl+Alt+P` | Move it to the next corner |
-| `Ctrl+Alt+O` | Hide or show the overlay |
+| `Ctrl+Alt+O` | Hide or show the overlay (while it's hidden, the other hotkeys do nothing) |
 | `Ctrl+Alt+E` | Switch between original and optimized mode |
 | `Ctrl+Alt+Q` | Close it until the game's next start |
 | **Speaker** | Mute the mod's sounds |
