@@ -24,9 +24,12 @@ internal sealed class RefreshJitter
     public const int DipFromMs = 50, DipMs = 60;
     public const float DipDepth = 0.3f;
     // The dull lines start this much darker; once the sections settle, they brighten back from the
-    // top to the bottom over SweepMs, each taking FadeMs.
-    public const float LinesDim = 0.45f;
-    public const int LinesSweepMs = 120, LinesFadeMs = 200;
+    // top to the bottom over LinesSweepMs, each taking LinesFadeMs.
+    public const float LinesDim = 0.25f;
+    // The sweep and each line's fade last these shares of the time the sections took to settle: the more
+    // there was to jitter (the tall info view), the longer the lines stay; on a small box they go almost
+    // as soon as the sections are in place.
+    public const float LinesSweepShare = 0.35f, LinesFadeShare = 0.5f;
     // The glow: up to this strength, swelling and fading over this long.
     public const float GlowPeak = 0.5f;
     public const int GlowMs = 700;
@@ -67,6 +70,12 @@ internal sealed class RefreshJitter
     /// <summary>When all of it is over: the dull lines are bright again and the glow is gone.</summary>
     public int EndMs => Math.Max(SettledMs + LinesSweepMs + LinesFadeMs, GlowMs);
 
+    /// <summary>How long the dull lines take to start brightening from the top to the bottom.</summary>
+    public int LinesSweepMs => (int)MathF.Round(SettledMs * LinesSweepShare);
+
+    /// <summary>How long each dull line takes to brighten back.</summary>
+    public int LinesFadeMs => Math.Max(1, (int)MathF.Round(SettledMs * LinesFadeShare));
+
     /// <summary>Whether the sections have all settled at <paramref name="t"/>.</summary>
     public bool Settled(long t) => t >= SettledMs;
 
@@ -96,7 +105,7 @@ internal sealed class RefreshJitter
     /// </summary>
     public float LinesDimAt(float y, float height, long t)
     {
-        float k = Math.Clamp((t - SettledMs - y / Math.Max(1, height) * LinesSweepMs) / LinesFadeMs, 0, 1);
+        float k = Math.Clamp((t - SettledMs - y / Math.Max(1, height) * LinesSweepMs) / (float)LinesFadeMs, 0, 1);
         return LinesDim * (1 - k) * (1 - k);
     }
 

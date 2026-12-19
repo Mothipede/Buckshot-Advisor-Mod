@@ -67,6 +67,18 @@ public class RefreshJitterTests
         Assert.False(jitter.Done(jitter.EndMs - 1));
     }
 
+    // The lines stay longer after a tall box's longer jitter, and go sooner after a small one's.
+    [Fact]
+    public void TheLinesLastAsLongAsTheJitter()
+    {
+        var small = RefreshJitter.Plan(100, Line, 1, new Random(1));
+        var tall = RefreshJitter.Plan(3000, Line, 1, new Random(1));
+
+        Assert.True(tall.SettledMs > small.SettledMs);
+        Assert.True(tall.LinesSweepMs + tall.LinesFadeMs > small.LinesSweepMs + small.LinesFadeMs);
+        Assert.Equal(0, small.LinesDimAt(100, 100, small.SettledMs + small.LinesSweepMs + small.LinesFadeMs), 3);
+    }
+
     // The glow swells smoothly to its peak halfway and is gone before and after.
     [Fact]
     public void TheGlowSwellsOnceSmoothly()
