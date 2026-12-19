@@ -104,14 +104,19 @@ public static class Explainer
     /// then every outcome valued from it. The outcomes then add up to the win chance the advice
     /// shows, instead of each getting a short search of its own that can disagree with it.
     /// </summary>
-    public static IReadOnlyList<Explanation> ExplainTop(GameState state, IReadOnlyList<MoveValue> ranked, int count, int depth)
+    public static IReadOnlyList<Explanation> ExplainTop(GameState state, IReadOnlyList<MoveValue> ranked, int count, int depth, CancellationToken cancel = default)
     {
         // Search the position once to the given depth, then value every outcome from that search.
+        // Cancelling stops the search where it is: the game has moved on and the reasons are stale.
         var solver = new Solver();
+        using var stop = cancel.Register(solver.Stop);
         var s = state.Clone();
         s.Normalize();
         solver.Analyze(s.Clone(), depth: Math.Max(1, depth));
-        return ranked.Take(count).Select(m => ExplainAtDepth(s, solver, m.Move, solver.DepthReached)).ToList();
+        cancel.ThrowIfCancellationRequested();
+        var why = ranked.Take(count).Select(m => ExplainAtDepth(s, solver, m.Move, solver.DepthReached)).ToList();
+        cancel.ThrowIfCancellationRequested();
+        return why;
     }
 
     /// <summary>The win chance of a position that needs no search: someone is out of HP, or the gun is empty.</summary>

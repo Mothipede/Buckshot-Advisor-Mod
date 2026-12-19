@@ -184,6 +184,7 @@ public sealed class LiveMode(IAdviceSink sink)
     private void RedoPosition()
     {
         _lastAdvised = null;
+        CancelWhy();
         if (DealersTurnInPlay()) ShowDealerTurn();
         else ShowAdvice();
     }
@@ -516,6 +517,7 @@ public sealed class LiveMode(IAdviceSink sink)
                 _tracker = new KnowledgeTracker();
                 _cheatTracker = new KnowledgeTracker(cheat: true);
                 _lastAdvised = null;
+                CancelWhy();
                 _lastProblem = null;
                 // Left mid-match (quit to the menu): that match's recap is dropped, so it doesn't
                 // add to the next one. After a death the match goes on after the revive: keep it.
@@ -738,8 +740,9 @@ public sealed class LiveMode(IAdviceSink sink)
         // Already advised, or already being searched.
         if (key == _lastAdvised || _early?.Key == key) return;
 
-        // Stop the older search; this position replaces it.
+        // Stop the older search, and the older position's reasons; this position replaces them.
         _early?.Solver.Stop();
+        CancelWhy();
         // Not RunInBackground: the advice waits for this one, so it must always run. Its own thread,
         // not the thread pool, so it starts at once even while pool threads are busy or blocked.
         var solver = new Solver();
@@ -780,6 +783,7 @@ public sealed class LiveMode(IAdviceSink sink)
         // A status replaces the advice, the waiver and the box.
         _statusCount++;
         _lastAdvised = null;
+        CancelWhy();
         _waiverStatus = null;
         _boxStatus = null;
         Show(() => sink.ShowStatus(status));
@@ -827,6 +831,7 @@ public sealed class LiveMode(IAdviceSink sink)
     private void ShowWaiver(string status)
     {
         _lastAdvised = null;
+        CancelWhy();
         _waiverStatus = status;
         string name = _waiverName;
         Show(() => sink.ShowWaiver(status, name));
@@ -860,6 +865,7 @@ public sealed class LiveMode(IAdviceSink sink)
         _flash = flash;
         _held.Clear();
         _lastAdvised = null;
+        CancelWhy();
         sink.ShowStatus(word);
         // The cue is for the player: the dealer's bad luck is good news, so it gets the lucky buzz.
         sink.PlayCue(word is LuckyStatus or DealerUnluckyStatus ? SoundCue.Lucky : SoundCue.Unlucky);
@@ -889,6 +895,8 @@ public sealed class LiveMode(IAdviceSink sink)
         // Already shown for this position.
         if (key == _lastAdvised) return;
 
+        // The player's reasons are stale now.
+        CancelWhy();
         // Quick search, then show his card with the player's win chance.
         var solver = new Solver();
         solver.Analyze(state, DealerTurnBudgetMs);
@@ -925,13 +933,31 @@ public sealed class LiveMode(IAdviceSink sink)
     }
 
     /// <summary>Works out why each shown move scores what it does, and shows it if still current.</summary>
-    private void ExplainLater(GameState state, IReadOnlyList<MoveValue> shown, IReadOnlyDictionary<Move, string> labels, UInt128 key, int depth) => RunInBackground(() =>
+    private void ExplainLater(GameState state, IReadOnlyList<MoveValue> shown, IReadOnlyDictionary<Move, string> labels, UInt128 key, int depth)
+    {
+        // A newer position's reasons replace any still being worked out for an older one.
+        CancelWhy();
+        var cancel = new CancellationTokenSource();
+        _whyCancel = cancel;
+        RunInBackground(() => Explain(state, shown, labels, key, depth, cancel.Token));
+    }
+
+    /// <summary>Stops the reasons still being worked out: the position they were for is gone.</summary>
+    private void CancelWhy()
+    {
+        _whyCancel?.Cancel();
+        _whyCancel = null;
+    }
+
+    private CancellationTokenSource? _whyCancel; // the reasons being worked out now, if any
+
+    private void Explain(GameState state, IReadOnlyList<MoveValue> shown, IReadOnlyDictionary<Move, string> labels, UInt128 key, int depth, CancellationToken cancel)
     {
         try
         {
             // Its own search (the advice's solver isn't safe to share across threads), to the same
             // depth as the advice's, so the reasons add up to the win chances on the panel.
-            var why = MoveExplanation.From(Explainer.ExplainTop(state, shown, shown.Count, depth), state.Turn, labels);
+            var why = MoveExplanation.From(Explainer.ExplainTop(state, shown, shown.Count, depth, cancel), state.Turn, labels);
             lock (_gate)
             {
                 if (_lastAdvised == key) Show(() => sink.ShowExplanations(why), adds: true); // otherwise the game has moved on
@@ -939,7 +965,7 @@ public sealed class LiveMode(IAdviceSink sink)
         }
         catch (Exception)
         {
-            // The reasons are extra: never let them replace the advice already on screen.
+            // The reasons are extra (or were cancelled): never let them replace the advice already on screen.
         }
-    });
+    }
 }
