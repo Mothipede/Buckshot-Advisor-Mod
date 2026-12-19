@@ -1037,6 +1037,27 @@ public class LiveModeTests
         Assert.Single(sink.Explained);
     }
 
+    // A newer position cancels the older position's reasons; its own reasons still show.
+    [Fact]
+    public void ANewPositionCancelsTheOlderReasons()
+    {
+        var sink = new RecordingSink();
+        var later = new List<Action>();
+        var live = NewLive(sink, later);
+        live.OnMessage(new HelloMessage(1, "singleplayer"));
+        live.OnMessage(Load(2, 2));
+        live.OnMessage(PlayerTurn);
+        live.OnMessage(Load(1, 3));
+        live.OnMessage(PlayerTurn);
+
+        Assert.Equal(2, sink.Advice.Count);
+        later[0](); // cancelled: shows nothing
+        Assert.Empty(sink.Explained);
+        later[1]();
+        var why = Assert.Single(sink.Explained);
+        Assert.Equal(sink.Advice[^1].Options.Select(o => o.Move), why.Select(e => e.Move));
+    }
+
     // --- Lucky / Unlucky ---------------------------------------------------------------------
 
     // A player's shot is lucky or unlucky only when its result was unlikely.

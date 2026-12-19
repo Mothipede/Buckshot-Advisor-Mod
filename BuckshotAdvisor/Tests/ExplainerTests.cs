@@ -134,6 +134,17 @@ public class ExplainerTests
     /// to the advice's own depth, add up to the win chance each move shows, short searches or not.
     /// (Each outcome searched on its own used to read 82% under a move the panel rated 59%.)
     /// </summary>
+    // A cancelled explanation stops instead of returning reasons for a position that has gone.
+    [Fact]
+    public void ACancelledExplanationStops()
+    {
+        var state = new GameState { Live = 2, Blank = 2, PlayerHp = 2, DealerHp = 2, MaxHp = 4 };
+        var solver = new Solver();
+        var ranked = Recommender.Rank(state, solver.Analyze(state.Clone(), 300));
+        Assert.Throws<OperationCanceledException>(() => Explainer.ExplainTop(state, ranked, 3, solver.DepthReached, new CancellationToken(true)));
+        Assert.Equal(Math.Min(3, ranked.Count), Explainer.ExplainTop(state, ranked, 3, solver.DepthReached, CancellationToken.None).Count);
+    }
+
     [Theory]
     [InlineData(50)]
     [InlineData(300)]
