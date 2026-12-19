@@ -39,7 +39,7 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 internal sealed class OverlayForm : Form, IAdviceSink
 {
     // Ids for the three global hotkeys.
-    private const int HotkeyToggle = 1, HotkeyCorner = 2, HotkeyQuit = 3;
+    private const int HotkeyToggle = 1, HotkeyCorner = 2, HotkeyQuit = 3, HotkeyPerformance = 4;
     // Gap from the screen edge, in 96-dpi pixels.
     private const float Margin96 = 16;
     /// <summary>The panel's gap to the screen's corner, every corner alike: tucked in close, as the panel has grown wider.</summary>
@@ -61,6 +61,25 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private const int GlideMs = 170, BloomStartMs = 120, BloomMs = 650;
     /// <summary>Frame times: smooth during a transition, slow for the steady glow and flicker.</summary>
     private const int FastFrameMs = 15, IdleFrameMs = 70;
+    /// <summary>
+    /// Performance mode's frame times: half as many during a transition, and at rest only a check now and
+    /// then that the panel is still where it should be (nothing moves, so nothing is drawn).
+    /// </summary>
+    private const int LiteFastFrameMs = 33, LiteRestMs = 250;
+
+    /// <summary>
+    /// Performance mode (Ctrl+Alt+E): the same panel with the effects that cost frames left out. A change
+    /// only flashes (no sections, no lines) at half the frame rate; nothing flickers, breathes or rolls at
+    /// rest, so nothing is drawn then; the buttons swell slowly without their first quick pair, and a tab's
+    /// "click to open" stays lit. Everything still works the same. Remembered between runs (see PerformanceMemory).
+    /// </summary>
+    internal static bool Performance { get; private set; }
+
+    /// <summary>The frame time during a transition, for the panel and the pop-ups.</summary>
+    internal static int TransitionFrameMs => Performance ? LiteFastFrameMs : FastFrameMs;
+
+    /// <summary>The frame time at rest, for the panel and the pop-ups.</summary>
+    internal static int RestFrameMs => Performance ? LiteRestMs : IdleFrameMs;
     // How long the charges take to breathe once, and the scan bar to roll down.
     private const double PulseSeconds = 2.6, ScanBarSeconds = 7;
     private Bitmap? _chrome; // frame and screen for the current size, drawn once per size
@@ -79,6 +98,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private long _animStart = -1_000_000;
     private SizeF _fromSize, _shownSize;
     private RefreshJitter? _refresh; // how the screen switches back on for the current transition (none: no refresh)
+    private bool _refreshLite; // the current refresh started in performance mode: the flash only, to its end
+    private bool _wasAnimating; // the last frame moved: the next one is drawn too, so it ends where it should
+    private (Point At, Size Size) _presented; // where the last frame went and how big it was
     private bool _bloom;
     private static readonly PulseRhythm BloomRhythm = new(); // one rhythm, so every bloom swells in step
     private readonly InfoBloom _infoBloom = new(BloomRhythm); // the i button, whenever new reasons arrive
@@ -139,7 +161,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
         AutoScaleMode = AutoScaleMode.None; // we scale by hand from DeviceDpi
         Text = "Buckshot Advisor";
         // Every timer tick draws the next frame.
-        _timer.Tick += (_, _) => Tick();
+        _timer.Tick += (_, _) => Tick(fromTimer: true);
+        Performance = PerformanceMemory.Load();
+        BloomRhythm.SkipFirstPair = Performance;
     }
 
     protected override CreateParams CreateParams
@@ -515,6 +539,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             // (the advice panel to the waiver), nothing waits on sections below the small box. While the
             // box is still shrinking, the last section reaches down to its bottom (see RefreshEffect).
             _refresh = RefreshJitter.Plan(WindowSize().Height, 3 * DpiScale, DpiScale, Random.Shared);
+            _refreshLite = Performance;
         }
         Tick();
     }
@@ -535,8 +560,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// One animation frame; also schedules the next one. While the panel is shown (its tab
     /// too) it keeps running at a low frame rate for the glow and flicker; only the frame is
     /// recomposed then, the text is not repainted. Hidden, the timer stops; minimized, it keeps the tab's "click to open" pulsing.
+    /// In performance mode nothing moves at rest, so a <paramref name="fromTimer"/> frame then is only drawn if the panel
+    /// has to move (the game went to another screen).
     /// </summary>
-    private void Tick()
+    private void Tick(bool fromTimer = false)
     {
         // Nothing to draw, or hidden: stop the frames.
         if (_panel == null || !Visible) { _timer.Stop(); return; }
@@ -550,14 +577,14 @@ internal sealed class OverlayForm : Form, IAdviceSink
         bool settled = _refresh?.Settled(t) ?? true;
         if (dots && settled) Repaint();
 
-        // Charges: a slow breathe all the time, plus a flare right after expanding.
-        float breathe = 0.35f * (float)(0.5 + 0.5 * Math.Sin(2 * Math.PI * seconds / PulseSeconds));
+        // Charges: a slow breathe all the time (in performance mode, held halfway), plus a flare right after expanding.
+        float breathe = 0.35f * (Performance ? 0.5f : (float)(0.5 + 0.5 * Math.Sin(2 * Math.PI * seconds / PulseSeconds)));
         float flare = _bloom && t >= BloomStartMs && t < BloomStartMs + BloomMs ? (float)Math.Sin(Math.PI * (t - BloomStartMs) / BloomMs) : 0;
         if (_bloom && t >= BloomStartMs + BloomMs) _bloom = false;
         float bloom = Math.Max(breathe, flare);
 
-        // A last charge stutters like a failing bulb: mostly on, dropping out now and then.
-        _lastChargeOn = Random.Shared.NextDouble() > (_lastChargeOn ? 0.18 : 0.55);
+        // A last charge stutters like a failing bulb: mostly on, dropping out now and then (steady in performance mode).
+        _lastChargeOn = Performance || Random.Shared.NextDouble() > (_lastChargeOn ? 0.18 : 0.55);
         // Old-screen flicker: the text brightness wavers a little, with the odd dip.
         _flicker = NextFlicker();
 
@@ -577,7 +604,18 @@ internal sealed class OverlayForm : Form, IAdviceSink
         var shown = ShownView;
         var newButtons = NewButtonsBloom.Buttons.Select(b => (b, _newButtons.Amount(b, now, off: !buttonsShown || shown.IsOff(b)))).ToArray();
         bool newButtonsBloom = buttonsShown && NewButtonsBloom.Buttons.Any(b => _newButtons.Waiting(b) && !shown.IsOff(b));
-        using (var frame = ComposeFrame(Size.Round(_shownSize), t, bloom, scanBar, infoAmount, newButtons))
+
+        // Performance mode: the buttons' slow swells and the dots move at the rest rate, and the panel is
+        // drawn again at rest only when it has to go somewhere else.
+        bool moving = t < Math.Max(GlideMs, _refresh?.EndMs ?? 0) || _bloom || _hatch.Phase == HatchPhase.FadingIn
+            || (!Performance && (infoBloom || newButtonsBloom));
+        bool animating = moving || dots || infoBloom || newButtonsBloom;
+        var frameSize = Size.Round(_shownSize);
+        bool idle = Performance && fromTimer && !animating && !_wasAnimating && _presented == (CornerPosition(frameSize), frameSize);
+        _wasAnimating = animating;
+        if (idle) { _timer.Interval = LiteRestMs; _timer.Start(); return; }
+
+        using (var frame = ComposeFrame(frameSize, t, bloom, scanBar, infoAmount, newButtons))
         {
             // Back from the cheat switch: the panel fades in out of the dark.
             float light = _hatch.Phase == HatchPhase.FadingIn ? EaseOut((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs) : 1;
@@ -587,12 +625,12 @@ internal sealed class OverlayForm : Form, IAdviceSink
                 Present(dark, CornerPosition(frame.Size));
             }
             else Present(frame, CornerPosition(frame.Size));
+            _presented = (CornerPosition(frame.Size), frame.Size);
             if (_hatch.Phase == HatchPhase.FadingIn && light >= 1) _hatch.Settle();
         }
 
-        bool moving = t < Math.Max(GlideMs, _refresh?.EndMs ?? 0) || _bloom || infoBloom || newButtonsBloom || _hatch.Phase == HatchPhase.FadingIn;
         // Always on while shown: the panel flickers, and the tab's "click to open" pulses.
-        _timer.Interval = moving ? FastFrameMs : IdleFrameMs;
+        _timer.Interval = moving ? TransitionFrameMs : animating || !Performance ? IdleFrameMs : LiteRestMs;
         _timer.Start();
     }
 
@@ -668,9 +706,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (!spot.Header) box.Offset(0, -Math.Clamp(_scroll, 0, MaxScroll())); // the rows scroll under the title bar
             OverlayPainter.DrawHoverTip(g, box, spot, screen, DpiScale);
         }
-        OverlayPainter.DrawScanBar(g, screen, scanBar, DpiScale);
-        // The screen switching back on, over everything on it.
-        if (refresh != null && !refresh.Done(t)) RefreshEffect.Apply(frame, g, screen, refresh, t, DpiScale);
+        if (!Performance) OverlayPainter.DrawScanBar(g, screen, scanBar, DpiScale);
+        // The screen switching back on, over everything on it (in performance mode, the glow alone).
+        if (refresh != null && !refresh.Done(t) && !_refreshLite) RefreshEffect.Apply(frame, g, screen, refresh, t, DpiScale);
         return frame;
     }
 
@@ -801,9 +839,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     private void Present(Bitmap bmp, Point position) => LayeredWindow.Present(Handle, bmp, position);
 
-    /// <summary>A tab's "click to open": 0..1, swelling and fading at the charges' pace.</summary>
+    /// <summary>A tab's "click to open": 0..1, swelling and fading at the charges' pace (in performance mode, lit).</summary>
     internal static float TabPulse()
     {
+        if (Performance) return 1f;
         // A sine wave over the charges' breathing period.
         double s = Environment.TickCount64 / 1000.0;
         return (float)(0.5 + 0.5 * Math.Sin(2 * Math.PI * s / PulseSeconds));
@@ -1301,7 +1340,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// Old-screen flicker for one frame, as a brightness: it wavers a little, with the odd dip. The
     /// plain theme stays steady. The pop-ups flicker the same way.
     /// </summary>
-    internal static float NextFlicker() => OverlayPainter.Theme.ScanlineAlpha <= 0 ? 1f
+    internal static float NextFlicker() => OverlayPainter.Theme.ScanlineAlpha <= 0 || Performance ? 1f
         : Random.Shared.NextDouble() < 0.03 ? 0.78f : 0.94f + 0.06f * Random.Shared.NextSingle();
 
     /// <summary>
@@ -1378,6 +1417,26 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     // ---- hotkeys and window messages ----
 
+    /// <summary>
+    /// Ctrl+Alt+E: performance mode on or off, remembered. The panel and any pop-up switch at once and
+    /// carry on from where they are: everything that moves is worked out from the clock each frame, so
+    /// nothing has to be put back. The panel refreshes in the new mode, so the switch shows; a refresh
+    /// already playing on a pop-up finishes as it started.
+    /// </summary>
+    private void TogglePerformance()
+    {
+        Performance = !Performance;
+        PerformanceMemory.Save(Performance);
+        BloomRhythm.SkipFirstPair = Performance;
+        foreach (var window in new[] { _notice, _statsWindow })
+            if (window is { IsDisposed: false }) window.ModeChanged();
+        if (_hatch.BoardShown || !IsHandleCreated || !Visible) { Tick(); return; } // the board has its own frames; hidden, it shows in the new mode
+        // The same picture, where it is scrolled to, switching on again in the new mode.
+        _keepScroll = true;
+        Render(Animate.Change);
+        _keepScroll = false;
+    }
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
@@ -1386,6 +1445,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         RegisterHotKey(Handle, HotkeyToggle, mods, (uint)Keys.O);
         RegisterHotKey(Handle, HotkeyCorner, mods, (uint)Keys.P);
         RegisterHotKey(Handle, HotkeyQuit, mods, (uint)Keys.Q);
+        RegisterHotKey(Handle, HotkeyPerformance, mods, (uint)Keys.E);
     }
 
     protected override void OnHandleDestroyed(EventArgs e)
@@ -1397,6 +1457,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         UnregisterHotKey(Handle, HotkeyToggle);
         UnregisterHotKey(Handle, HotkeyCorner);
         UnregisterHotKey(Handle, HotkeyQuit);
+        UnregisterHotKey(Handle, HotkeyPerformance);
         base.OnHandleDestroyed(e);
     }
 
@@ -1411,6 +1472,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
                     case HotkeyToggle: if (_followShow) { _userHidden = !_userHidden; ApplyVisibility(); } break; // nothing to toggle while the game is away
                     case HotkeyCorner: NextCorner(); break;
                     case HotkeyQuit: QuitByUser = true; Close(); break;
+                    case HotkeyPerformance: TogglePerformance(); break;
                 }
                 return;
             case WM_MOUSEACTIVATE:

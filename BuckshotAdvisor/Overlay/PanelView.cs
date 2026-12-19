@@ -183,8 +183,16 @@ internal sealed class PulseRhythm
     /// <summary>A bloom came into view: everyone starts over from the first pair.</summary>
     public void Restart(long now) => _from = now + DelayMs;
 
+    /// <summary>Performance mode: straight to the slow swells, without the quick first pair.</summary>
+    public bool SkipFirstPair { get; set; }
+
     /// <summary>How strongly a bloom that is showing swells now.</summary>
-    public float Amount(long now) => BloomPulse.Amount(now - _from);
+    public float Amount(long now)
+    {
+        long t = now - _from;
+        if (SkipFirstPair && t >= 0) t += BloomPulse.FirstCycleMs; // still after the delay, so the advice prints in first
+        return BloomPulse.Amount(t);
+    }
 }
 
 /// <summary>
