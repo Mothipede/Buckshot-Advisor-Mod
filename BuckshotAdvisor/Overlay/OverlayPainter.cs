@@ -606,7 +606,7 @@ internal static class OverlayPainter
         rows.Add(TextRow(Caps(t, "Hotkeys"), fonts.Body, t.Text));
         rows.Add(Spacer(2 * scale));
         foreach (var (keys, what) in AdviceText.Hotkeys)
-            rows.Add(SplitRow(keys, what, fonts.Body, t.Text, t.Dim));
+            rows.Add(SplitRow("- " + keys, what, fonts.Body, Color.FromArgb(204, t.Text), t.Dim)); // a dash and 20% dimmer, apart from the heading
         rows.Add(Spacer(5 * scale));
         rows.Add(Divider(t, scale));
         // Centred between the two lines (or the line and the bottom), with the gap a heading has under
