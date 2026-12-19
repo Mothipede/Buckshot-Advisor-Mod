@@ -269,15 +269,15 @@ internal static class OverlayPainter
                 ? LuckFlashRow(Shout(t, status), fonts.Body, luck.YourWay ? t.Good : t.Bad, luck.Glow, scale)
                 : PromptParagraph(Shout(t, blocks[0]), fonts.Body, t.Text, inner);
             var plain = new List<Row> { first };
-            // Part of the recap line above, not a sentence of its own: no prompt, one size smaller,
-            // in red, lined up with the text after the prompt.
+            // Part of the recap line above, not a sentence of its own: no prompt, smaller (10.5px to the
+            // body's 14), in red, lined up with the text after the prompt.
             if (cheatLine != null)
             {
                 float indent = t.Capitals ? MeasureWidth("> X", fonts.Body) - MeasureWidth("X", fonts.Body) : 0; // where the text after "> " starts
-                plain.Add(new(fonts.Small.GetHeight(96f), (g, r) =>
+                plain.Add(new(fonts.Count.GetHeight(96f), (g, r) =>
                 {
                     using var red = new SolidBrush(OverlayTheme.CheatRed);
-                    g.DrawString(Caps(t, cheatLine[1..]), fonts.Small, red, new RectangleF(r.X + indent, r.Y, r.Width - indent, r.Height), OneLine);
+                    g.DrawString(Caps(t, cheatLine[1..]), fonts.Count, red, new RectangleF(r.X + indent, r.Y, r.Width - indent, r.Height), OneLine);
                 }));
             }
             foreach (var block in blocks.Skip(1))
@@ -1378,19 +1378,27 @@ internal static class OverlayPainter
         new(fonts.Small.GetHeight(96f), (g, r) =>
         {
             string label = Caps(t, AdviceText.StatsTraceLabel);
-            using (var dim = new SolidBrush(t.Dim)) g.DrawString(label, fonts.Small, dim, r, OneLine);
+            // Everything here is drawn without GDI+'s side padding and placed by its ink (see Ink), the
+            // label starting where a padded line would, so it stays in line with the title above.
+            float pad = (g.MeasureString("I", fonts.Small, PointF.Empty, OneLine).Width - g.MeasureString("I", fonts.Small, PointF.Empty, Typographic).Width) / 2;
+            float lx = r.X + pad;
+            using (var dim = new SolidBrush(t.Dim)) g.DrawString(label, fonts.Small, dim, lx, r.Y, Typographic);
             int cheated = moves.Count(m => m.Cheat);
             if (cheated == 0) return;
-            using var typographic = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap };
-            using var count = new Font(t.Font, 10.5f * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+            var count = fonts.Count;
             using var red = new SolidBrush(OverlayTheme.CheatRed);
             float gap = 5 * scale;
-            float x = r.X + g.MeasureString(label, fonts.Small, PointF.Empty, typographic).Width + gap;
-            g.DrawString("·", fonts.Small, red, x, r.Y, typographic);
-            x += g.MeasureString("·", fonts.Small, PointF.Empty, typographic).Width + gap;
-            // The same middle as the label's capitals: the smaller ones drop by half the difference in ascent.
-            float drop = (Ascent(fonts.Small) - Ascent(count)) / 2;
-            g.DrawString(Caps(t, AdviceText.CheatMoves(cheated, moves.Count)), count, red, x, r.Y + drop + 1 * scale, typographic);
+            var labelInk = Ink(label, fonts.Small);
+            float middle = r.Y + CapMiddle(fonts.Small); // the middle of the label's capitals (its comma dips below them)
+            // The dot: the same gap from the label's last letter as from the count's first, on that middle.
+            var dotInk = Ink("·", fonts.Small);
+            float dotLeft = lx + labelInk.Right + gap;
+            g.DrawString("·", fonts.Small, red, dotLeft - dotInk.Left, middle - dotInk.Top - dotInk.Height / 2, Typographic);
+            // The count, one size smaller, its capitals on the same middle.
+            string text = Caps(t, AdviceText.CheatMoves(cheated, moves.Count));
+            var countInk = Ink(text, count);
+            float countLeft = dotLeft + dotInk.Width + gap;
+            g.DrawString(text, count, red, countLeft - countInk.Left, middle - CapMiddle(count), Typographic);
         });
 
     /// <summary>A title-bar button drawn like the panel's (see DrawTitleBar): filled with the text colour while <paramref name="lit"/>.</summary>
@@ -1614,7 +1622,7 @@ internal static class OverlayPainter
         if (anyBlind || anyCheat)
         {
             using var band = new SolidBrush(Color.FromArgb(26, t.Text));
-            using var bar = new SolidBrush(Color.FromArgb(230, t.Dim)); // as strong as cheat's red bar
+            using var bar = new SolidBrush(Color.FromArgb(200, t.Text)); // the bright text colour, about as strong as cheat's red bar
             using var redBand = new SolidBrush(Color.FromArgb(46, OverlayTheme.CheatRed));
             using var redBar = new SolidBrush(Color.FromArgb(230, OverlayTheme.CheatRed));
             using var blindGrid = new Pen(Color.FromArgb(34, t.Text), 1);
@@ -1627,7 +1635,7 @@ internal static class OverlayPainter
                 {
                     float bottom = m.Cheat ? mid : plot.Bottom;
                     g.FillRectangle(band, x0, plot.Top, x1 - x0, bottom - plot.Top);
-                    g.FillRectangle(bar, x0, plot.Top - 3 * scale, x1 - x0, 2 * scale);
+                    g.FillRectangle(bar, x0, MathF.Round(plot.Top - 3 * scale), x1 - x0, MathF.Round(2 * scale)); // whole pixels, like cheat's: no half-lit row
                     for (int q = 0; q <= 4; q++)
                     {
                         float y = plot.Bottom - plot.Height * q / 4;
@@ -1640,22 +1648,24 @@ internal static class OverlayPainter
                 {
                     float top = m.Blind ? mid : plot.Top;
                     g.FillRectangle(redBand, x0, top, x1 - x0, plot.Bottom - top);
-                    g.FillRectangle(redBar, x0, plot.Bottom + 1 * scale, x1 - x0, 2 * scale);
+                    g.FillRectangle(redBar, x0, MathF.Round(plot.Bottom + 1 * scale), x1 - x0, MathF.Round(2 * scale));
                 }
             }
-            // The keys, right to left, 6px above the trace's top line. Each swatch is its tint with its
-            // bar: blind's on top, cheat's underneath (that swatch 3px higher, so the pair sits level).
-            float sw = 10 * scale, kx = r.Right, ky = r.Y - 6 * scale;
+            // The keys, right to left, at the top of the trace's area. Each swatch is its tint with its
+            // bar, 1px off it: blind's above, cheat's below. Both boxes are centred on their key's
+            // capitals (see CapMiddle), so they sit level with each other and with the text.
+            float sw = 10 * scale, kx = r.Right, ky = MathF.Round(r.Y); // whole pixels, so the text lands where Ink measured it
+            float sy = MathF.Round(ky + CapMiddle(fonts.Small) - sw / 2); // on whole pixels: crisp edges, clean 1px gaps
             if (anyCheat)
             {
                 string key = Caps(t, AdviceText.CheatLabel);
                 var size = g.MeasureString(key, fonts.Small);
                 kx -= size.Width;
                 using (var keyInk = new SolidBrush(OverlayTheme.CheatRed)) g.DrawString(key, fonts.Small, keyInk, kx, ky);
-                float sy = ky + size.Height / 2 - sw / 2 - 3 * scale;
                 using var keyBand = new SolidBrush(Color.FromArgb(60, OverlayTheme.CheatRed));
-                g.FillRectangle(keyBand, kx - sw - 4 * scale, sy, sw, sw);
-                g.FillRectangle(redBar, kx - sw - 4 * scale, sy + sw + 1 * scale, sw, 2 * scale);
+                float bx = MathF.Round(kx - sw - 4 * scale);
+                g.FillRectangle(keyBand, bx, sy, sw, sw);
+                g.FillRectangle(redBar, bx, sy + sw + MathF.Round(scale), sw, MathF.Round(2 * scale));
                 kx -= sw + 4 * scale + 14 * scale;
             }
             if (anyBlind)
@@ -1664,9 +1674,9 @@ internal static class OverlayPainter
                 var size = g.MeasureString(key, fonts.Small);
                 kx -= size.Width;
                 using (var keyInk = new SolidBrush(t.Dim)) g.DrawString(key, fonts.Small, keyInk, kx, ky);
-                float sy = ky + size.Height / 2 - sw / 2;
-                g.FillRectangle(band, kx - sw - 4 * scale, sy, sw, sw);
-                g.FillRectangle(bar, kx - sw - 4 * scale, sy - 3 * scale, sw, 2 * scale);
+                float bx = MathF.Round(kx - sw - 4 * scale);
+                g.FillRectangle(band, bx, sy, sw, sw);
+                g.FillRectangle(bar, bx, sy - MathF.Round(scale) - MathF.Round(2 * scale), sw, MathF.Round(2 * scale));
             }
         }
 
@@ -2089,6 +2099,42 @@ internal static class OverlayPainter
     private static float Ascent(Font font) =>
         font.Size * font.FontFamily.GetCellAscent(font.Style) / font.FontFamily.GetEmHeight(font.Style);
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, string, float), RectangleF> InkCache = new();
+    private static readonly StringFormat Typographic = new(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
+
+    /// <summary>
+    /// Where <paramref name="text"/>'s ink lands, drawn with <see cref="Typographic"/> at (0, 0): font
+    /// metrics only give the cell, and a pixel font's capitals (or a dot) sit well inside it, so lining
+    /// things up by eye needs the ink itself. Drawn once per text, font and size, then remembered.
+    /// </summary>
+    private static RectangleF Ink(string text, Font font) => InkCache.GetOrAdd((text, font.FontFamily.Name, font.Size), _ =>
+    {
+        using var measure = new Bitmap(1, 1);
+        SizeF size;
+        using (var mg = Graphics.FromImage(measure)) size = mg.MeasureString(text, font, PointF.Empty, Typographic);
+        int w = (int)Math.Ceiling(size.Width) + 8, h = (int)Math.Ceiling(size.Height) + 8;
+        using var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        using (var bg = Graphics.FromImage(bmp))
+        {
+            bg.Clear(Color.Transparent);
+            bg.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            using var ink = new SolidBrush(Color.White);
+            bg.DrawString(text, font, ink, 4, 4, Typographic);
+        }
+        int left = w, right = -1, top = h, bottom = -1;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (bmp.GetPixel(x, y).A > 96)
+                {
+                    left = Math.Min(left, x); right = Math.Max(right, x);
+                    top = Math.Min(top, y); bottom = Math.Max(bottom, y);
+                }
+        return right < 0 ? RectangleF.Empty : RectangleF.FromLTRB(left - 4, top - 4, right + 1 - 4, bottom + 1 - 4);
+    });
+
+    /// <summary>How far below the drawing point the middle of a capital's ink is (see <see cref="Ink"/>), the same with or without padding.</summary>
+    private static float CapMiddle(Font font) { var h = Ink("H", font); return h.Top + h.Height / 2; }
+
     /// <summary>A scuffed gun-metal box with a flathead screw in each corner, slots turned every which way.</summary>
     private static void DrawFrame(Graphics g, RectangleF r, OverlayTheme t, float scale, bool screws = true, float[]? screwAngles = null)
     {
@@ -2316,6 +2362,8 @@ internal static class OverlayPainter
         public Font Big { get; }
         public Font Body { get; }
         public Font Small { get; }
+        /// <summary>The cheat mode counts: the recap's line and the one beside the stats trace's label.</summary>
+        public Font Count { get; }
         /// <summary>The size of the version label: the achievement notes.</summary>
         public Font Tiny { get; }
 
@@ -2327,9 +2375,10 @@ internal static class OverlayPainter
             Big = Make(30);
             Body = Make(14);
             Small = Make(12);
+            Count = Make(10.5f);
             Tiny = Make(9);
         }
 
-        public void Dispose() { Head.Dispose(); Big.Dispose(); Body.Dispose(); Small.Dispose(); Tiny.Dispose(); }
+        public void Dispose() { Head.Dispose(); Big.Dispose(); Body.Dispose(); Small.Dispose(); Count.Dispose(); Tiny.Dispose(); }
     }
 }
