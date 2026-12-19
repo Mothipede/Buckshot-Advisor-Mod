@@ -1454,6 +1454,7 @@ internal static class OverlayPainter
         // its longest. The window widens past StatsWidth for them, up to the screen's width.
         string adviceHead = Caps(t, "Advice"), luckHead = Caps(t, "Luck");
         float adviceW, luckW, youW, blindW, cheatW;
+        bool blindUsed = moves.Any(m => m.Blind), cheatUsed = moves.Any(m => m.Cheat); // a mode never used: its column is dulled
         using (var measure = Measurer())
         {
             // You: just its longest word (Followed, Ignored); Blind and Cheat: just their headings, the box centred under each.
@@ -1501,7 +1502,7 @@ internal static class OverlayPainter
             new(rowH + 4 * scale, (g, r) =>
             {
                 DrawStatsLine(g, new RectangleF(r.X, r.Y, r.Width - StatsScrollRoom * scale, rowH), columns, "#", adviceHead, Caps(t, "You"), null, null, luckHead, "+/-",
-                    fonts.Small, t.Dim, t.Dim, t.Dim, t.Dim, blindUsed: moves.Any(m => m.Blind), cheatUsed: moves.Any(m => m.Cheat));
+                    fonts.Small, t.Dim, t.Dim, t.Dim, t.Dim, blindUsed, cheatUsed);
                 using var line = new Pen(t.ChargeOff, 1 * scale);
                 g.DrawLine(line, r.X, r.Bottom - 2 * scale, r.Right, r.Bottom - 2 * scale);
             }),
@@ -1522,7 +1523,7 @@ internal static class OverlayPainter
                     double change = m.Change;
                     var changeColor = change > 0.005 ? t.Good : change < -0.005 ? t.Bad : t.Dim;
                     DrawStatsLine(g, at, columns, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Blind, m.Cheat, m.Luck ?? "", AdviceText.Change(change),
-                        fonts.Small, t.Text, m.Followed ? t.Good : t.Even, t.Even, changeColor);
+                        fonts.Small, t.Text, m.Followed ? t.Good : t.Even, t.Even, changeColor, blindUsed, cheatUsed);
                 }
                 // Lines out of sight above or below: the same fade as a scrolled panel, at that end of the table,
                 // its line fainter (the stats window is drawn bigger, so the same line stands out more).
@@ -1793,8 +1794,8 @@ internal static class OverlayPainter
     /// <summary>
     /// One line of the stats table, in <paramref name="c"/>'s columns: the move's number, advice,
     /// followed or not, blind mode and cheat mode (a box each, ticked when on; null for the heading,
-    /// which names the columns, each dulled when no move in the match was played in that mode), luck
-    /// and change.
+    /// which names the columns), luck and change. A mode no move in the match was played in has its
+    /// heading and boxes dulled.
     /// </summary>
     private static void DrawStatsLine(Graphics g, RectangleF r, StatsColumns c, string number, string advice, string you, bool? blind, bool? cheat, string luck, string change,
         Font font, Color text, Color youColor, Color luckColor, Color changeColor, bool blindUsed = true, bool cheatUsed = true)
@@ -1820,26 +1821,27 @@ internal static class OverlayPainter
         }
         else
         {
-            DrawTickBox(g, r, blindX, c.Blind, blindOn, text, text);
-            DrawTickBox(g, r, cheatX, c.Cheat, cheat == true, OverlayTheme.CheatRed, Color.FromArgb(255, 90, 80));
+            DrawTickBox(g, r, blindX, c.Blind, blindOn, text, text, blindUsed ? 1 : UnusedBoxFade);
+            DrawTickBox(g, r, cheatX, c.Cheat, cheat == true, OverlayTheme.CheatRed, Color.FromArgb(255, 90, 80), cheatUsed ? 1 : UnusedBoxFade);
         }
         if (blind == null) Text(g, luck, font, luckInk, new RectangleF(luckX, r.Y, c.Luck, r.Height), OneLine); // the heading
         else DrawLuck(g, luck, font, luckX, r.Y, luckX + c.Luck, r.Height);
         Text(g, change, font, changeInk, new RectangleF(changeX, r.Y, c.Change, r.Height), RightLine);
     }
 
-    /// <summary>How much of the Blind or Cheat heading shows when the match never used that mode.</summary>
-    private const int UnusedHeadAlpha = 120;
+    /// <summary>How much of the Blind or Cheat heading, and of its boxes, shows when the match never used that mode.</summary>
+    private const int UnusedHeadAlpha = 90;
+    private const float UnusedBoxFade = 0.5f;
 
     /// <summary>
     /// A small square centred in a column of the stats table. Ticked: its edge in
     /// <paramref name="edge"/> with a soft glow around it, and a check mark in <paramref name="tick"/>;
-    /// unticked: a faint edge only.
+    /// unticked: a faint edge only, fainter still by <paramref name="fade"/>.
     /// </summary>
-    private static void DrawTickBox(Graphics g, RectangleF line, float x, float width, bool on, Color edge, Color tick)
+    private static void DrawTickBox(Graphics g, RectangleF line, float x, float width, bool on, Color edge, Color tick, float fade = 1)
     {
         float box = Math.Min(line.Height - 6, width * 0.3f), bx = x + (width - box) / 2, by = line.Y + (line.Height - box) / 2;
-        using (var pen = new Pen(on ? edge : Color.FromArgb(110, Theme.Dim), Math.Max(1, box / 9)))
+        using (var pen = new Pen(on ? edge : Color.FromArgb((int)(110 * fade), Theme.Dim), Math.Max(1, box / 9)))
             g.DrawRectangle(pen, bx, by, box, box);
         if (!on) return;
         PointF[] check = [new PointF(bx + box * 0.2f, by + box * 0.55f), new PointF(bx + box * 0.42f, by + box * 0.78f), new PointF(bx + box * 0.82f, by + box * 0.22f)];
