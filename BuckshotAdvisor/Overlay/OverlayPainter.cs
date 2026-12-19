@@ -1455,6 +1455,7 @@ internal static class OverlayPainter
         string adviceHead = Caps(t, "Advice"), luckHead = Caps(t, "Luck");
         float adviceW, luckW, youW, blindW, cheatW;
         bool blindUsed = moves.Any(m => m.Blind), cheatUsed = moves.Any(m => m.Cheat); // a mode never used: its column is dulled
+        bool luckUsed = moves.Any(m => !string.IsNullOrEmpty(m.Luck)); // no luck either way all match: its heading is dulled
         using (var measure = Measurer())
         {
             // You: just its longest word (Followed, Ignored); Blind and Cheat: just their headings, the box centred under each.
@@ -1502,7 +1503,7 @@ internal static class OverlayPainter
             new(rowH + 4 * scale, (g, r) =>
             {
                 DrawStatsLine(g, new RectangleF(r.X, r.Y, r.Width - StatsScrollRoom * scale, rowH), columns, "#", adviceHead, Caps(t, "You"), null, null, luckHead, "+/-",
-                    fonts.Small, t.Dim, t.Dim, t.Dim, t.Dim, blindUsed, cheatUsed);
+                    fonts.Small, t.Dim, t.Dim, luckUsed ? t.Dim : Color.FromArgb(UnusedHeadAlpha, t.Dim), t.Dim, blindUsed, cheatUsed);
                 using var line = new Pen(t.ChargeOff, 1 * scale);
                 g.DrawLine(line, r.X, r.Bottom - 2 * scale, r.Right, r.Bottom - 2 * scale);
             }),
