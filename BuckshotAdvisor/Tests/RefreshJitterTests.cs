@@ -91,7 +91,7 @@ public class RefreshJitterTests
         var jitter = RefreshJitter.Plan(Height, Line, 1, new Random(1));
         long twoThirds = jitter.SettledMs + 2 * jitter.LinesFadeMs / 3;
 
-        Assert.True(jitter.LinesDimAt(0, Height, twoThirds) > RefreshJitter.LinesDim / 2);
+        Assert.True(jitter.LinesDimAt(0, Height, twoThirds) > RefreshJitter.LinesDim * 0.4f);
     }
 
     // The glow swells smoothly to its peak halfway and is gone before and after.

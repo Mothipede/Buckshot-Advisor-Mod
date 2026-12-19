@@ -30,8 +30,11 @@ internal sealed class RefreshJitter
     // LinesSweepMs and each line's fade LinesFadeMs. Other heights scale both by (height / RefHeight96)
     // to the power LinesGrowth, so the difference is plain to see: on the tall info view or the expanded
     // card they stay well after the sections land, on a small box they go almost as soon as they land.
-    public const float RefHeight96 = 300, LinesGrowth = 1.5f, MaxLinesScale = 6;
-    public const int RefLinesSweepMs = 120, RefLinesFadeMs = 200;
+    public const float RefHeight96 = 300, LinesGrowth = 1.5f, MaxLinesScale = 4;
+    public const int RefLinesSweepMs = 80, RefLinesFadeMs = 130;
+    // How a line clears through its fade: it keeps 1 - k^LinesDropOff of its darkness k of the way in
+    // (about 90%, 75%, 55%, 30% and 0 at each fifth), so it fades slowly at first and drops off at the end.
+    public const float LinesDropOff = 1.5f;
     // The glow: up to this strength, swelling and fading over this long.
     public const float GlowPeak = 0.5f;
     public const int GlowMs = 700;
@@ -115,12 +118,12 @@ internal sealed class RefreshJitter
     /// <summary>
     /// How much darker a dull scanline <paramref name="y"/> pixels down a screen <paramref name="height"/>
     /// tall is at <paramref name="t"/>: <see cref="LinesDim"/> until the sections settle, then from the top
-    /// down each holds most of its darkness through its fade and clears at the end.
+    /// down each fades slowly at first and drops off faster and faster (see <see cref="LinesDropOff"/>).
     /// </summary>
     public float LinesDimAt(float y, float height, long t)
     {
         float k = Math.Clamp((t - SettledMs - y / Math.Max(1, height) * LinesSweepMs) / (float)LinesFadeMs, 0, 1);
-        return LinesDim * (1 - k * k); // stays visible most of the way, then clears
+        return LinesDim * (1 - MathF.Pow(k, LinesDropOff));
     }
 
     /// <summary>The glow's strength at <paramref name="t"/>: a smooth swell up to <see cref="GlowPeak"/> and back to 0.</summary>
