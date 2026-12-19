@@ -1526,6 +1526,10 @@ internal static class OverlayPainter
                     DrawStatsLine(g, at, columns, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Blind, m.Cheat, m.Luck ?? "", AdviceText.Change(change),
                         fonts.Small, t.Text, m.Followed ? t.Good : t.Even, t.Even, changeColor);
                 }
+                // Lines out of sight above or below: the same fade as a scrolled panel, at that end of the table.
+                float fadeRight = r.Right - StatsScrollRoom * scale;
+                if (first > 0) DrawScrollFade(g, r.X, fadeRight, r.Y, below: true, rowH * 0.7f, 0, scale);
+                if (first + shown < n) DrawScrollFade(g, r.X, fadeRight, r.Y + shown * rowH, below: false, rowH * 0.7f, 0, scale);
                 if (maxFirst > 0) // the thumb: which part of the table is in sight; it can be dragged
                 {
                     scrollArea = new RectangleF(r.X, r.Y - 2 * scale, r.Width, r.Height + 4 * scale);
@@ -2126,15 +2130,24 @@ internal static class OverlayPainter
     /// Scrolled down: a soft fade and a faint line under the title bar at <paramref name="top"/>, so
     /// the rows read as going on above it rather than starting there.
     /// </summary>
-    public static void DrawScrollFade(Graphics g, RectangleF screen, float top, float scale)
+    public static void DrawScrollFade(Graphics g, RectangleF screen, float top, float scale) =>
+        DrawScrollFade(g, screen.Left, screen.Right, top, below: true, 12 * scale, Padding * scale, scale);
+
+    /// <summary>
+    /// A soft fade from the screen's colour at <paramref name="edge"/> into the rows beside it (below or
+    /// above it), with a faint dashed line along the edge <paramref name="inset"/> in from each side:
+    /// more rows go on past that edge.
+    /// </summary>
+    private static void DrawScrollFade(Graphics g, float left, float right, float edge, bool below, float depth, float inset, float scale)
     {
         var t = Theme;
-        var fade = new RectangleF(screen.Left, top, screen.Width, 12 * scale);
-        using (var brush = new LinearGradientBrush(new RectangleF(fade.X, fade.Y - 1, fade.Width, fade.Height + 2), Color.FromArgb(235, t.Screen), Color.FromArgb(0, t.Screen), LinearGradientMode.Vertical))
+        var fade = new RectangleF(left, below ? edge : edge - depth, right - left, depth);
+        Color solid = Color.FromArgb(235, t.Screen), clear = Color.FromArgb(0, t.Screen);
+        using (var brush = new LinearGradientBrush(new RectangleF(fade.X, fade.Y - 1, fade.Width, fade.Height + 2), below ? solid : clear, below ? clear : solid, LinearGradientMode.Vertical))
             g.FillRectangle(brush, fade);
         using var pen = new Pen(Color.FromArgb(110, t.Dim), 1 * scale) { DashPattern = [3, 2] };
-        float y = top + 0.5f * scale;
-        g.DrawLine(pen, screen.Left + Padding * scale, y, screen.Right - Padding * scale, y);
+        float y = edge + (below ? 0.5f : -0.5f) * scale;
+        g.DrawLine(pen, left + inset, y, right - inset, y);
     }
 
     /// <summary>Where the screen sits inside a panel of <paramref name="size"/>; content outside it is hidden.</summary>
