@@ -131,9 +131,8 @@ internal sealed class NoticeWindow : Form
         _content?.Dispose();
         _content = _paint(_hover, DpiScale, out _buttons);
         if (_chrome?.Size != _content.Size) DropFrames();
-        // The screen switches on at the first show and out of its tab; a tab has no screen to switch on.
-        if (_content.Tab) StopRefresh();
-        else if (!_shownBefore || wasTab) StartRefresh();
+        // The screen switches on at the first show and into or out of its tab (the tab only glows).
+        if (!_shownBefore || wasTab != _content.Tab) StartRefresh();
         _shownBefore = true;
         Present();
     }
@@ -202,6 +201,13 @@ internal sealed class NoticeWindow : Form
             {
                 g.DrawImageUnscaled(_content.Content, 0, 0);
                 if (_content.Hint is { } hint) OverlayPainter.DrawTabHint(g, hint, OverlayForm.TabPulse(), DpiScale);
+                // As it appears, the refresh's glow only: the tab is too small for the jitter and the lines.
+                long t = _clock.ElapsedMilliseconds - _refreshStart;
+                var refresh = _refresh;
+                float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
+                var screen = Rectangle.Round(OverlayPainter.ScreenRect(size, true, DpiScale));
+                if (glow > 0) RefreshEffect.DrawBloom(_frame, g, screen, screen, OverlayPainter.ScreenRadius(screen, DpiScale), glow);
+                if (refresh != null && refresh.Done(t)) StopRefresh();
             }
             else
             {

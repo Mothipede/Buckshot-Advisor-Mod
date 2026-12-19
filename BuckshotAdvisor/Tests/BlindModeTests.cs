@@ -81,8 +81,8 @@ public class BlindModeTests
     [Fact]
     public void TheInfoNoteSaysWhatPressingTheEyeDoesNow()
     {
-        Assert.EndsWith("Press it to turn it on.", AdviceText.BlindMode(on: false)[0]);
-        Assert.EndsWith("Press it again to turn it off.", AdviceText.BlindMode(on: true)[0]);
+        Assert.EndsWith("Press it to turn it on.", AdviceText.BlindMode(on: false)[0].Text);
+        Assert.EndsWith("Press it again to turn it off.", AdviceText.BlindMode(on: true)[0].Text);
         Assert.Equal(AdviceText.BlindMode(false).Skip(1), AdviceText.BlindMode(true).Skip(1));
     }
 }
