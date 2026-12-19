@@ -127,8 +127,10 @@ public static partial class Recommender
 
     /// <summary>
     /// Index of the certain-win move that kills the dealer in the fewest of the player's own moves,
-    /// without handing over the turn, whatever the shells turn out to be; -1 if none does. Ties keep
-    /// the ranked order.
+    /// without handing over the turn, whatever the shells turn out to be; -1 if none does. Among kills
+    /// of that length, the one with the fewest slow moves goes first: a shot means picking the gun up
+    /// and setting it down, so "invert, shoot him" beats "shoot yourself on the blank, shoot him". An
+    /// adrenaline steal (two items in a row) counts as slow too. Further ties keep the ranked order.
     /// </summary>
     private static int FastestSureKill(GameState s, List<MoveValue> ranked)
     {
@@ -136,15 +138,39 @@ public static partial class Recommender
         // Try 1 move, then 2, ... so the shortest kill wins.
         for (int steps = 1; steps <= MaxKillSteps; steps++)
             for (int i = 0; i < ranked.Count && ranked[i].WinChance >= 1 - 1e-9; i++)
-                if (KillsWithin(s, ranked[i].Move, steps, ref budget)) return i;
+                if (KillsWithin(s, ranked[i].Move, steps, steps, ref budget))
+                    return FewestSlowMoves(s, ranked, steps, i);
         return -1;
     }
 
-    /// <summary>True when <paramref name="move"/> and at most steps - 1 more of the player's moves surely kill the dealer.</summary>
-    private static bool KillsWithin(GameState s, Move move, int steps, ref int budget)
+    /// <summary>
+    /// Among the sure kills in <paramref name="steps"/> moves, the first (in ranked order) that needs the
+    /// fewest slow moves (see <see cref="IsSlow"/>). <paramref name="found"/> is a kill already known to
+    /// take that many moves; it stands when nothing needs fewer slow ones (or the search runs out of budget).
+    /// </summary>
+    private static int FewestSlowMoves(GameState s, List<MoveValue> ranked, int steps, int found)
+    {
+        int budget = 20_000;
+        // The kill already found has at most `steps` slow moves; try every lower count first.
+        for (int slow = 1; slow < steps; slow++)
+            for (int i = 0; i < ranked.Count && ranked[i].WinChance >= 1 - 1e-9; i++)
+                if (KillsWithin(s, ranked[i].Move, steps, slow, ref budget)) return i;
+        return found;
+    }
+
+    /// <summary>A move that takes long to play: any shot (the gun is picked up and set down), or an adrenaline steal.</summary>
+    private static bool IsSlow(Move m) => m.Kind != MoveKind.UseItem || m.Item == Item.Adrenaline;
+
+    /// <summary>
+    /// True when <paramref name="move"/> and at most steps - 1 more of the player's moves surely kill the
+    /// dealer, with at most <paramref name="slow"/> slow moves (see <see cref="IsSlow"/>) on the way.
+    /// </summary>
+    private static bool KillsWithin(GameState s, Move move, int steps, int slow, ref int budget)
     {
         // Stop searching once the budget is spent.
         if (--budget < 0) return false;
+        // Out of slow moves for this line.
+        if (IsSlow(move) && --slow < 0) return false;
         foreach (var (p, n) in Rules.Apply(s, move))
         {
             // Outcomes where the dealer is already dead are fine.
@@ -154,7 +180,7 @@ public static partial class Recommender
             // Every outcome needs some follow-up move that still kills.
             bool found = false;
             foreach (var next in Solver.LegalMoves(n))
-                if (KillsWithin(n, next, steps - 1, ref budget)) { found = true; break; }
+                if (KillsWithin(n, next, steps - 1, slow, ref budget)) { found = true; break; }
             if (!found) return false;
         }
         return true;
