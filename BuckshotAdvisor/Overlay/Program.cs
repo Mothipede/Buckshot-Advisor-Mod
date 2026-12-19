@@ -17,7 +17,8 @@ namespace BuckshotAdvisor.Overlay;
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
 //   BuckshotAdvisor.Overlay --alternatives-demo N  the expanded card with runner-up moves on 4, 2 and 1
-//                                          lines (1-3), and the same with achievement notes (4-6)
+//                                          lines (1-3), and the same with achievement notes (4-6);
+//                                          7: the card and a status in turn, the expand button on then off
 //   add --theme plain to any of these for the original flat look
 //   add --rigged to any of these to open with cheat mode on (the red look)
 //   add --cell N OF to put the panel in cell N of a grid of OF, to see several side by side;
@@ -75,6 +76,22 @@ internal static class Program
             case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form, mixed: args.Length > 1 && args[1] == "mixed"); break;
             case "--popups-demo": form.Shown += (_, _) => { form.ShowModOutdated(new Version(9, 9, 9)); form.Post(OverlayMessage.GameUpdated()); }; break;
             case "--waiver-demo": form.Shown += (_, _) => StartWaiverDemo(form); break;
+            case "--alternatives-demo" when args.Length > 1 && args[1] == "7":
+                // The expanded card, then a status with the view still expanded (the button is off), in turn.
+                form.Shown += (_, _) =>
+                {
+                    form.Expand();
+                    StartBackground("expand button demo", () =>
+                    {
+                        for (int i = 0; ; i++)
+                        {
+                            if (i % 2 == 0) form.ShowAdvice(AlternativesDemo(1, notes: false));
+                            else form.ShowStatus("Walking to the table...");
+                            Thread.Sleep(3000);
+                        }
+                    });
+                };
+                break;
             case "--alternatives-demo" when args.Length > 1 && int.TryParse(args[1], out int a) && a >= 1 && a <= 6:
                 // 1-3: runner-up moves on several lines, two lines and one line; 4-6: the same with
                 // achievement notes over them.
@@ -256,7 +273,11 @@ internal static class Program
         return new Advice
         {
             Turn = Side.Player,
-            Options = [new("Shoot the dealer", 0.87), new(first[which], 0.79), new("Use the beer", 0.62)],
+            Options =
+            [
+                new("Shoot the dealer", 0.87), new(first[which], 0.79), new("Use the beer", 0.62),
+                new("Use the magnifying glass", 0.58), new("Use the cigarettes", 0.51), new("Shoot yourself", 0.34),
+            ],
             ChanceLive = 2 / 3.0, Live = 2, Blank = 1,
             Shells = [ShellKnowledge.Unknown, ShellKnowledge.Unknown, ShellKnowledge.Unknown],
             PlayerHp = 3, DealerHp = 3, MaxHp = 4, Depth = 3, Exact = true,

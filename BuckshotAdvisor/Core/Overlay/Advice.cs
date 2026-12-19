@@ -53,8 +53,8 @@ public sealed record Advice
     /// <summary>The headline while the dealer plays; the dots hop on the overlay.</summary>
     public const string DealerPlayingHeadline = "Dealer's turn...";
 
-    // How many moves the card lists (the best one plus two alternatives).
-    public const int MaxOptions = 3;
+    // How many moves the card lists: the best one, plus up to five alternatives for the expanded view.
+    public const int MaxOptions = 6;
 
     /// <summary>The advice for a known blank where who you shoot makes no difference.</summary>
     public const string EitherShot = "Shoot yourself / the dealer";
