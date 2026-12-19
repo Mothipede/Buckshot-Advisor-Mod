@@ -135,7 +135,7 @@ real dealer.
 
 | Mode | Matches | Won | 95 % range |
 |---|---|---|---|
-| Normal | 20,000 | **97.2 %** | 97.0-97.5 % |
+| Normal | 5,000 | **97.4 %** | 96.9-97.8 % |
 | Double or nothing | 5,000 | **80.5 %** | 79.4-81.6 % |
 | Normal, no advisor | 4,000 | 20.1 % | |
 | Double or nothing, no advisor | 4,000 | 0.8 % | |
@@ -143,7 +143,7 @@ real dealer.
 "No advisor" is a player who uses no items and shoots whoever the odds favour.
 
 - **Normal.** Rounds 1 and 2 are replayed if lost, so round 3 decides it. Won at the first try:
-  round 1 77.4 % (no items, mostly luck), round 2 94.2 %, round 3 97.2 %.
+  round 1 77.4 % (no items, mostly luck), round 2 94.2 %, round 3 97.4 %.
 - **Double or nothing.** All three rounds in a row: 92.7 %, 93.5 % and 92.9 % each.
 
 ### Accuracy
