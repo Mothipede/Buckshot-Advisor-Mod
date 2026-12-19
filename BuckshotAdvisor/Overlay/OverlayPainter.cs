@@ -1529,8 +1529,8 @@ internal static class OverlayPainter
                 // Lines out of sight above or below: the same fade as a scrolled panel, at that end of the table,
                 // its line fainter (the stats window is drawn bigger, so the same line stands out more).
                 float fadeRight = r.Right - StatsScrollRoom * scale;
-                if (first > 0) DrawScrollFade(g, r.X, fadeRight, r.Y, below: true, rowH * 0.7f, 0, scale, lineAlpha: 55);
-                if (first + shown < n) DrawScrollFade(g, r.X, fadeRight, r.Y + shown * rowH, below: false, rowH * 0.7f, 0, scale, lineAlpha: 55);
+                if (first > 0) DrawScrollFade(g, r.X, fadeRight, r.Y, below: true, rowH * 0.7f, 0, scale, lineAlpha: 55, fadeAlpha: 248);
+                if (first + shown < n) DrawScrollFade(g, r.X, fadeRight, r.Y + shown * rowH, below: false, rowH * 0.7f, 0, scale, lineAlpha: 55, fadeAlpha: 248);
                 if (maxFirst > 0) // the thumb: which part of the table is in sight; it can be dragged
                 {
                     scrollArea = new RectangleF(r.X, r.Y - 2 * scale, r.Width, r.Height + 4 * scale);
@@ -2139,11 +2139,11 @@ internal static class OverlayPainter
     /// above it), with a faint dashed line along the edge <paramref name="inset"/> in from each side:
     /// more rows go on past that edge.
     /// </summary>
-    private static void DrawScrollFade(Graphics g, float left, float right, float edge, bool below, float depth, float inset, float scale, int lineAlpha = 110)
+    private static void DrawScrollFade(Graphics g, float left, float right, float edge, bool below, float depth, float inset, float scale, int lineAlpha = 110, int fadeAlpha = 235)
     {
         var t = Theme;
         var fade = new RectangleF(left, below ? edge : edge - depth, right - left, depth);
-        Color solid = Color.FromArgb(235, t.Screen), clear = Color.FromArgb(0, t.Screen);
+        Color solid = Color.FromArgb(fadeAlpha, t.Screen), clear = Color.FromArgb(0, t.Screen);
         using (var brush = new LinearGradientBrush(new RectangleF(fade.X, fade.Y - 1, fade.Width, fade.Height + 2), below ? solid : clear, below ? clear : solid, LinearGradientMode.Vertical))
             g.FillRectangle(brush, fade);
         using var pen = new Pen(Color.FromArgb(lineAlpha, t.Dim), 1 * scale) { DashPattern = [3, 2] };
