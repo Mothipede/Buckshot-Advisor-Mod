@@ -336,7 +336,7 @@ internal static class OverlayPainter
             using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
             g.FillPath(fill, path);
             g.DrawPath(edge, path);
-            g.DrawString(shown, font, ink, hits[index], center);
+            g.DrawString(shown, font, ink, hits[index] with { Y = hits[index].Y + 1 * scale }, center); // 1px down: VT323 sits high in its line
         });
 
     /// <summary>
@@ -1148,7 +1148,7 @@ internal static class OverlayPainter
     /// buttons side by side, centred, the one under the mouse (<paramref name="hover"/>, -1 for none)
     /// lit. <paramref name="buttons"/> is where each button is on the bitmap, for the window's clicks.
     /// </summary>
-    public static PanelImage PaintNotice(string title, Color titleColor, string text, IReadOnlyList<string> labels, int hover, float scale, out RectangleF[] buttons)
+    public static PanelImage PaintNotice(string title, Color titleColor, string text, IReadOnlyList<string> labels, int hover, float scale, out RectangleF[] buttons, float zoom = 1)
     {
         var t = Theme;
         // Fonts at this scale, the button labels, and where each button lands.
@@ -1180,23 +1180,23 @@ internal static class OverlayPainter
                     using var ink = new SolidBrush(hover == i ? t.Screen : t.Text);
                     g.FillPath(fill, path);
                     g.DrawPath(edge, path);
-                    g.DrawString(shown[i], fonts.Body, ink, hits[i], center);
+                    g.DrawString(shown[i], fonts.Body, ink, hits[i] with { Y = hits[i].Y + 1 * scale }, center); // 1px down: VT323 sits high in its line
                 }
             }),
         };
-        var image = Compose(rows, new PanelView(Locked: true), PopupWidth, t, scale); // draws the rows, so hits are set
+        var image = Compose(rows, new PanelView(Locked: true), PopupWidth, t, scale, titleScale: scale / zoom); // draws the rows, so hits are set; the title bar at the panel's size
         buttons = hits;
         return image;
     }
 
     /// <summary>The pop-up after a game update: a red "GAME UPDATED", what that means for the advice, and Acknowledge.</summary>
-    public static PanelImage PaintGameUpdated(int hover, float scale, out RectangleF[] buttons) =>
-        PaintNotice(AdviceText.GameUpdatedTitle, Theme.Bad, AdviceText.GameUpdatedText, [AdviceText.AcknowledgeLabel], hover, scale, out buttons);
+    public static PanelImage PaintGameUpdated(int hover, float scale, out RectangleF[] buttons, float zoom = 1) =>
+        PaintNotice(AdviceText.GameUpdatedTitle, Theme.Bad, AdviceText.GameUpdatedText, [AdviceText.AcknowledgeLabel], hover, scale, out buttons, zoom);
 
     /// <summary>The pop-up when a newer release of the mod is out: an amber "UPDATE AVAILABLE", the versions, Get it and Later.</summary>
-    public static PanelImage PaintModOutdated(Version latest, int hover, float scale, out RectangleF[] buttons) =>
+    public static PanelImage PaintModOutdated(Version latest, int hover, float scale, out RectangleF[] buttons, float zoom = 1) =>
         PaintNotice(AdviceText.ModOutdatedTitle, Theme.Even, AdviceText.ModOutdatedText(latest, BuildVersion),
-            [AdviceText.GetUpdateLabel, AdviceText.LaterLabel], hover, scale, out buttons);
+            [AdviceText.GetUpdateLabel, AdviceText.LaterLabel], hover, scale, out buttons, zoom);
 
     // ---- the detailed stats window (see OverlayForm.OpenStatsWindow) ----
 
@@ -1224,7 +1224,7 @@ internal static class OverlayPainter
     /// move, its table line is lit, and a box beside it gives the whole advice (the table cuts long
     /// ones), the win chance at that move and the next, followed or not, and any luck.
     /// </summary>
-    public static PanelImage PaintMatchStats(MatchStats stats, StatsView view, float scale, Size room, int hover, out StatsLayout layout)
+    public static PanelImage PaintMatchStats(MatchStats stats, StatsView view, float scale, Size room, int hover, out StatsLayout layout, float zoom = 1)
     {
         var t = Theme;
         var moves = stats.Moves;
@@ -1270,7 +1270,7 @@ internal static class OverlayPainter
         float innerW = Math.Clamp(needed, least, Math.Max(least, room.Width - frame));
 
         // Everything but the table's lines, then as many lines as the window has room for.
-        float above = frame + TitleHeight * scale + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
+        float above = frame + TitleHeight * scale / zoom + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
             + 6 * scale + TraceHeight * scale + 14 * scale + rowH + 4 * scale;
         float footer = 10 * scale + PopupButtonHeight * scale;
         int Fit(float height) => Math.Max(3, (int)((height - above - footer) / rowH));
@@ -1343,7 +1343,7 @@ internal static class OverlayPainter
             rows.Add(PanelButtonRow(view.Tall ? AdviceText.StatsShorterLabel : AdviceText.StatsTallerLabel, hover == button, hits, button, t, scale));
         }
         float width = (innerW + frame) / scale;
-        var image = Compose(rows, new PanelView(Locked: true), width, t, scale); // draws the rows, so hits are set
+        var image = Compose(rows, new PanelView(Locked: true), width, t, scale, titleScale: scale / zoom); // draws the rows, so hits are set; the title bar at the panel's size
 
         // Draw the minimize button and the hover box over the finished image.
         using (var g = Graphics.FromImage(image.Content))
@@ -1351,8 +1351,10 @@ internal static class OverlayPainter
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             // The title bar's minimize button, like the panel's: down to a tab, which opens it again.
-            hits[minimize] = ButtonRect(PanelButton.Minimize, image.Size.Width, t, scale);
-            DrawTitleButton(g, hits[minimize], "_", false, t, scale); // unlit under the mouse, like the panel's [_]
+            // At the panel's size, like the rest of the title bar, in the same corner of the zoomed frame.
+            float ts = scale / zoom, edge = (t.HasFrame ? FrameInset : 0) + Padding, size = ButtonSize * ts;
+            hits[minimize] = new RectangleF(image.Size.Width - edge * scale - size, edge * scale, size, size);
+            DrawTitleButton(g, hits[minimize], "_", false, t, ts); // unlit under the mouse, like the panel's [_]
             if (hovered >= 0 && tipNear is { } near)
             {
                 var bounds = RectangleF.Inflate(new RectangleF(PointF.Empty, image.Size), -(inset + pad), -(inset + pad));
@@ -1596,24 +1598,20 @@ internal static class OverlayPainter
     private static void DrawTickBox(Graphics g, RectangleF line, float x, float width, bool on, Color edge, Color tick)
     {
         float box = Math.Min(line.Height - 6, width * 0.3f), bx = x + (width - box) / 2, by = line.Y + (line.Height - box) / 2;
-        if (on)
-        {
-            // The glow: soft strokes along the edge, widest and faintest first: enough to show past the
-            // edge as a gentle halo, not so much that the box turns into a blob.
-            foreach (var (spread, alpha) in new[] { (box * 0.75f, 18), (box * 0.5f, 30), (box * 0.3f, 46) })
-            {
-                using var glow = new Pen(Color.FromArgb(alpha, edge), spread) { LineJoin = LineJoin.Round };
-                g.DrawRectangle(glow, bx, by, box, box);
-            }
-            // And a faint light inside, behind the check mark.
-            using var lit = new SolidBrush(Color.FromArgb(18, edge));
-            g.FillRectangle(lit, bx, by, box, box);
-        }
         using (var pen = new Pen(on ? edge : Color.FromArgb(110, Theme.Dim), Math.Max(1, box / 9)))
             g.DrawRectangle(pen, bx, by, box, box);
         if (!on) return;
-        using var mark = new Pen(tick, Math.Max(1.2f, box / 6)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-        g.DrawLines(mark, [new PointF(bx + box * 0.2f, by + box * 0.55f), new PointF(bx + box * 0.42f, by + box * 0.78f), new PointF(bx + box * 0.82f, by + box * 0.22f)]);
+        PointF[] check = [new PointF(bx + box * 0.2f, by + box * 0.55f), new PointF(bx + box * 0.42f, by + box * 0.78f), new PointF(bx + box * 0.82f, by + box * 0.22f)];
+        float stroke = Math.Max(1.2f, box / 6);
+        // A soft glow behind the check mark only, in the box's colour: wider, fainter strokes of the
+        // same path under it, widest first. The box itself has none.
+        foreach (var (spread, alpha) in new[] { (3.2f, 22), (2.2f, 40) })
+        {
+            using var glow = new Pen(Color.FromArgb(alpha, edge), stroke * spread) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            g.DrawLines(glow, check);
+        }
+        using var mark = new Pen(tick, stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        g.DrawLines(mark, check);
     }
 
     /// <summary>
@@ -1792,21 +1790,23 @@ internal static class OverlayPainter
             var p = line[i];
             string label = AdviceText.Percent(points[i].Chance);
             var size = g.MeasureString(label, fonts.Small);
-            float m = 4 * scale, x = Math.Clamp(p.X - size.Width / 2, r.X + labelW, r.Right - size.Width);
+            // m: the arrow's size; off: the gap between the line and the arrow's tip, enough that the
+            // line, coming in or going out steeply, doesn't run through the arrow or its percentage.
+            float m = 4 * scale, off = 5 * scale, x = Math.Clamp(p.X - size.Width / 2, r.X + labelW, r.Right - size.Width);
             using var ink = new SolidBrush(t.Text);
             // Over the point, unless that would run into the trace's keys in the top right corner: then
             // under it, like the low mark, so it stays with its point.
-            if (above && new RectangleF(x, p.Y - 3 * scale - m - size.Height, size.Width, size.Height + 3 * scale + m).IntersectsWith(keys))
+            if (above && new RectangleF(x, p.Y - off - 1 * scale - m - size.Height, size.Width, size.Height + off + 1 * scale + m).IntersectsWith(keys))
                 above = false;
             if (above)
             {
-                g.FillPolygon(ink, [new PointF(p.X, p.Y - 2 * scale), new PointF(p.X - m, p.Y - 2 * scale - m), new PointF(p.X + m, p.Y - 2 * scale - m)]);
-                DrawBloomed(g, label, fonts.Small, t.Text, new RectangleF(x, p.Y - 3 * scale - m - size.Height, size.Width, size.Height), null, scale);
+                g.FillPolygon(ink, [new PointF(p.X, p.Y - off), new PointF(p.X - m, p.Y - off - m), new PointF(p.X + m, p.Y - off - m)]);
+                DrawBloomed(g, label, fonts.Small, t.Text, new RectangleF(x, p.Y - off - 1 * scale - m - size.Height, size.Width, size.Height), null, scale);
             }
             else
             {
-                g.FillPolygon(ink, [new PointF(p.X, p.Y + 2 * scale), new PointF(p.X - m, p.Y + 2 * scale + m), new PointF(p.X + m, p.Y + 2 * scale + m)]);
-                DrawBloomed(g, label, fonts.Small, t.Text, new RectangleF(x, p.Y + 3 * scale + m, size.Width, size.Height), null, scale);
+                g.FillPolygon(ink, [new PointF(p.X, p.Y + off), new PointF(p.X - m, p.Y + off + m), new PointF(p.X + m, p.Y + off + m)]);
+                DrawBloomed(g, label, fonts.Small, t.Text, new RectangleF(x, p.Y + off + 1 * scale + m, size.Width, size.Height), null, scale);
             }
         }
     }
@@ -1814,10 +1814,12 @@ internal static class OverlayPainter
     // ---- panel ----
 
     /// <summary>Lays out the title bar and rows on a transparent bitmap the size of the whole panel.</summary>
-    private static PanelImage Compose(IReadOnlyList<Row> rows, PanelView view, float panelWidth, OverlayTheme t, float scale, List<BoltSpot>? bolts = null, bool titleBar = true)
+    private static PanelImage Compose(IReadOnlyList<Row> rows, PanelView view, float panelWidth, OverlayTheme t, float scale, List<BoltSpot>? bolts = null, bool titleBar = true, float titleScale = 0)
     {
-        // The frame and padding around the content, and the title bar's height.
-        float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale, title = titleBar ? TitleHeight * scale : 0;
+        // The frame and padding around the content, and the title bar's height. The title bar can be
+        // drawn at a scale of its own (titleScale): a zoomed window's stays the size of the panel's.
+        float ts = titleScale > 0 ? titleScale : scale;
+        float inset = t.HasFrame ? FrameInset * scale : 0, pad = Padding * scale, title = titleBar ? TitleHeight * ts : 0;
         int width = (int)Math.Ceiling(panelWidth * scale);
         int height = (int)Math.Ceiling(2 * (inset + pad) + title + rows.Sum(r => r.Height));
 
@@ -1826,7 +1828,7 @@ internal static class OverlayPainter
         HoverSpot? mark = null;
         using (g)
         {
-            if (titleBar) mark = DrawTitleBar(g, view, width, inset + pad, inset + pad, t, scale);
+            if (titleBar) mark = DrawTitleBar(g, view, width, MathF.Round(inset + pad), MathF.Round(inset + pad), t, ts); // whole pixels: a zoomed frame can put it on a half, which blurs the version and check mark
             float y = inset + pad + title;
             // Stack the rows down the panel under the title bar.
             foreach (var row in rows)
@@ -1925,13 +1927,19 @@ internal static class OverlayPainter
         using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         using var dim = new SolidBrush(t.Dim);
         float after = g.MeasureString(Caps(t, "Buckshot advisor"), font).Width + 4 * scale;
-        // The name on a faint band, like blind mode's stretch of the stats graph, only quieter. 1px up, centred on the letters.
-        // A little stronger on cheat mode's darker red, so it shows as much there.
+        // The name on a faint band, like blind mode's stretch of the stats graph, only quieter: the
+        // same small margin over and under the letters' ink at any scale, in whole pixels, so it stays
+        // centred on them however big the window is drawn. A little stronger on cheat mode's darker red.
+        var nameInk = Ink(Caps(t, "Buckshot advisor"), font);
+        float margin = Math.Max(2, MathF.Round(2 * scale));
+        float ny = MathF.Round(y); // whole pixels, so the letters land where Ink measured them
+        // On screen the letters have a faint row over what Ink finds (and one under it, which it does find).
+        float bandTop = ny + nameInk.Top - 1 - margin, bandBottom = ny + nameInk.Bottom + margin;
         using (var band = new SolidBrush(Color.FromArgb(t.IsRigged ? 26 : 16, t.Text)))
-            g.FillRectangle(band, x - 2 * scale, y - 1 * scale, after - 2 * scale, font.GetHeight(96f) - 1 * scale);
+            g.FillRectangle(band, x - 2 * scale, bandTop, after - 2 * scale, bandBottom - bandTop);
         // Halfway from the dim labels to the main text: it stands out as the name, in the theme's own hue.
         using (var name = new SolidBrush(Blend(t.Dim, t.Text, 0.5f)))
-            g.DrawString(Caps(t, "Buckshot advisor"), font, name, x, y);
+            g.DrawString(Caps(t, "Buckshot advisor"), font, name, x + (g.MeasureString("I", font, PointF.Empty, OneLine).Width - g.MeasureString("I", font, PointF.Empty, Typographic).Width) / 2, ny, Typographic); // drawn as Ink measures it, where a padded line would start
         if (t.IsRigged)
         {
             // Cheat mode: a red tag right after the name, boxed like a stamp, before the version.
