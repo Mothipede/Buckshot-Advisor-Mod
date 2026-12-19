@@ -83,9 +83,10 @@ procedure StopAdvisor();
 var
   Code: Integer;
 begin
-  // A session left running (game open) would keep the files locked.
-  Exec('taskkill.exe', '/F /IM BuckshotAdvisor.Overlay.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  Exec('taskkill.exe', '/F /IM BuckshotAdvisor.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  // A session left running (game open) would keep the files locked. Windows' own taskkill, by its
+  // full path, never a taskkill.exe that happens to sit beside the setup (say in Downloads).
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM BuckshotAdvisor.Overlay.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM BuckshotAdvisor.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 // Before copying the files: stop a running advisor.

@@ -59,6 +59,39 @@ public class BridgeListenerTests : IAsyncLifetime
         Assert.Equal(BridgeJson.Serialize(new InvertMessage(Side.Dealer)), Next());
     }
 
+    // One endless line (not the game) ends the connection instead of filling memory; the next
+    // connection works as usual.
+    [Fact]
+    public async Task AnEndlessLineEndsTheConnection()
+    {
+        using (var flood = await ConnectAsync())
+        {
+            Assert.Equal("connected", Next());
+            var chunk = new string('x', 64 * 1024);
+            for (int sent = 0; sent <= BridgeListener.MaxLineChars; sent += chunk.Length)
+                await SendAsync(flood, chunk);
+            Assert.Equal("disconnected", Next());
+        }
+
+        using var game = await ConnectAsync();
+        Assert.Equal("connected", Next());
+        await SendAsync(game, "{\"type\":\"turn\",\"side\":\"Dealer\"}\n");
+        Assert.Contains("Dealer", Next());
+    }
+
+    // A last line without a newline still arrives when the game closes the connection.
+    [Fact]
+    public async Task LastLineWithoutNewlineArrives()
+    {
+        using (var client = await ConnectAsync())
+        {
+            Assert.Equal("connected", Next());
+            await SendAsync(client, "{\"type\":\"turn\",\"side\":\"Player\"}");
+        }
+        Assert.Equal(BridgeJson.Serialize(new TurnMessage(Side.Player)), Next());
+        Assert.Equal("disconnected", Next());
+    }
+
     // After the game disconnects, a new connection is picked up.
     [Fact]
     public async Task SurvivesDisconnectAndReconnect()

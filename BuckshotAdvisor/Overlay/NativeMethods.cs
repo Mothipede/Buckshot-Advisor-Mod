@@ -1,5 +1,9 @@
 using System.Runtime.InteropServices;
 
+// Windows DLLs that P/Invoke loads come from System32 only, never from the app's own folder first,
+// so a stray DLL of the same name next to the exe (say winmm.dll or dwmapi.dll) is never loaded.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace BuckshotAdvisor.Overlay;
 
 /// <summary>The Win32 calls WinForms doesn't wrap: per-pixel-alpha layered windows, global hotkeys, following the game's window and playing sounds.</summary>

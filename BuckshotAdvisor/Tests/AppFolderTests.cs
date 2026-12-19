@@ -20,6 +20,7 @@ public sealed class AppFolderTests : IDisposable
         Write(_build, "BuckshotAdvisor.Launcher.exe", "launcher");
         Write(_build, "notes.md", "not part of the app");
         Write(Path.Combine(_build, "obj"), "junk.dll", "not part of the app");
+        Write(Path.Combine(_root, "BuckshotAdvisor", "Overlay"), "BuckshotAdvisor.Overlay.csproj", "<Project />");
         Write(_overlayBuild, "BuckshotAdvisor.Overlay.exe", "overlay exe");
         Write(_overlayBuild, "BuckshotAdvisor.dll", "older advisor dll copied with the overlay");
         Write(Path.Combine(_overlayBuild, "Fonts"), "VT323-OFL.txt", "licence");
@@ -94,6 +95,59 @@ public sealed class AppFolderTests : IDisposable
         Write(_build, "BuckshotAdvisor.Overlay.exe", "published overlay");
         Assert.Null(AppFolder.DevOverlayFolder(_build));
         Assert.DoesNotContain(AppFolder.AppFiles(_build).Values, f => f.StartsWith(_overlayBuild));
+    }
+
+    // An exe outside the source tree (no overlay project beside its bin folder) never looks for the
+    // overlay in a folder made from its path, like C:\Overlay\bin\<user>\Downloads-windows.
+    [Fact]
+    public void NoDevOverlayOutsideTheSourceTree()
+    {
+        File.Delete(Path.Combine(_root, "BuckshotAdvisor", "Overlay", "BuckshotAdvisor.Overlay.csproj"));
+        Assert.Null(AppFolder.DevOverlayFolder(_build));
+    }
+
+    // In a .NET build (it has .deps.json files), only the build's own files are copied: other
+    // files that happen to be in the folder, say a stray DLL in Downloads, stay behind.
+    [Fact]
+    public void OnlyTheBuildsOwnFilesAreCopied()
+    {
+        string downloads = Path.Combine(_root, "Downloads");
+        Write(downloads, "BuckshotAdvisor.exe", "advisor exe");
+        Write(downloads, "BuckshotAdvisor.dll", "advisor dll");
+        Write(downloads, "BuckshotAdvisor.pdb", "advisor symbols");
+        Write(downloads, "BuckshotAdvisor.runtimeconfig.json", "advisor runtimeconfig");
+        Write(downloads, "BuckshotAdvisor.deps.json", """
+            {"targets": {".NETCoreApp,Version=v10.0/win-x64": {
+              "BuckshotAdvisor/1.0.0": {"runtime": {"BuckshotAdvisor.dll": {}}},
+              "runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.0": {
+                "runtime": {"System.Text.Json.dll": {}},
+                "native": {"coreclr.dll": {}, "createdump.exe": {}}},
+              "Some.Package/1.0.0": {"resources": {"de/Some.Package.resources.dll": {"locale": "de"}}}
+            }}}
+            """);
+        Write(downloads, "BuckshotAdvisor.Overlay.exe", "overlay exe");
+        Write(downloads, "BuckshotAdvisor.Overlay.deps.json", """{"targets": {}}""");
+        Write(downloads, "System.Text.Json.dll", "runtime");
+        Write(downloads, "coreclr.dll", "native runtime");
+        Write(downloads, "createdump.exe", "native runtime tool");
+        Write(downloads, "LICENSE.txt", "GPL");
+        Write(downloads, "winmm.dll", "planted");
+        Write(downloads, "setup.exe", "someone else's download");
+        Write(downloads, "notes.txt", "the player's own file");
+        Write(downloads, "settings.json", "the player's own file");
+        Write(downloads, "BuckshotAdvisor.runtimeconfig.dev.json", "planted");
+        Write(downloads, "Evil.deps.json", """{"targets": {"x": {"Evil/1.0.0": {"runtime": {"Evil.dll": {}}}}}}""");
+        Write(downloads, "Evil.dll", "planted with its own deps file");
+
+        var files = AppFolder.AppFiles(downloads).Keys.Order(StringComparer.OrdinalIgnoreCase).ToList();
+
+        Assert.Equal(new[]
+        {
+            "BuckshotAdvisor.deps.json", "BuckshotAdvisor.dll", "BuckshotAdvisor.exe",
+            "BuckshotAdvisor.Overlay.deps.json", "BuckshotAdvisor.Overlay.exe", "BuckshotAdvisor.pdb",
+            "BuckshotAdvisor.runtimeconfig.json", "coreclr.dll", "createdump.exe", "LICENSE.txt",
+            "System.Text.Json.dll",
+        }, files);
     }
 
     // Remove leaves a folder the installer owns (its uninstaller is there) in place, and deletes our own copy.

@@ -207,9 +207,51 @@ public static class BridgeJson
         JsonSerializer.Serialize(message, Options);
 
     /// <summary>Parses one line. Throws <see cref="JsonException"/> if it isn't a valid message.</summary>
-    public static BridgeMessage Parse(string line) =>
-        JsonSerializer.Deserialize<BridgeMessage>(line, Options)
-        ?? throw new JsonException("Empty message.");
+    public static BridgeMessage Parse(string line)
+    {
+        var message = JsonSerializer.Deserialize<BridgeMessage>(line, Options)
+            ?? throw new JsonException("Empty message.");
+        CheckRanges(message);
+        return message;
+    }
+
+    // Far above anything the game has (8 shells, a few HP, 8 item slots), so only a line that
+    // didn't come from the game is turned away, before it can make the solver work on a huge table.
+    private const int MaxCount = 64;
+
+    /// <summary>
+    /// Throws <see cref="JsonException"/> for shell, HP or item counts no game could have. Only their
+    /// size is checked: anything else odd (a negative count) is left to the tracker, as before.
+    /// </summary>
+    private static void CheckRanges(BridgeMessage message)
+    {
+        switch (message)
+        {
+            case LoadMessage m:
+                Check(m.Live, m.Blank, m.PlayerHp, m.DealerHp, m.MaxHp, m.ItemsPerBox ?? 0);
+                Check(m.Live + m.Blank);
+                CheckItems(m.PlayerItems, m.DealerItems);
+                break;
+            case StateMessage m:
+                Check(m.PlayerHp, m.DealerHp, m.MaxHp);
+                CheckItems(m.PlayerItems, m.DealerItems);
+                break;
+            case ShellsMessage m: if (m.Order == null || m.Order.Count > MaxCount) throw new JsonException("Too many shells."); break;
+        }
+    }
+
+    private static void Check(params int[] values)
+    {
+        foreach (int v in values)
+            if (v is < -MaxCount or > MaxCount) throw new JsonException($"A count out of range: {v}.");
+    }
+
+    private static void CheckItems(params Dictionary<Item, int>?[] sides)
+    {
+        foreach (var side in sides)
+            if (side != null)
+                foreach (int count in side.Values) Check(count);
+    }
 
     /// <summary>Like <see cref="Parse"/>, but returns false (with the reason) instead of throwing.</summary>
     public static bool TryParse(string line, out BridgeMessage? message, out string? error)
