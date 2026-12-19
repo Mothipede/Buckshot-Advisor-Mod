@@ -62,7 +62,7 @@ internal sealed record OverlayTheme
         FontScale = EmbeddedFonts.Vt323 != null ? 1.3f : 1f,
         Capitals = true,
         HasFrame = true,
-        Frame = Color.FromArgb(230, 38, 36, 33),
+        Frame = Color.FromArgb(217, 38, 36, 33),
         FrameEdge = Color.FromArgb(255, 78, 74, 66),
         Screen = Color.FromArgb(230, 6, 14, 8),
         ScreenTop = Color.FromArgb(230, 14, 30, 17),
