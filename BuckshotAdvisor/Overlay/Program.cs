@@ -11,7 +11,7 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
 //   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
-//                                          ("--stats-demo mixed": blind and cheat mode switched on and off all match)
+//                                          ("--stats-demo mixed": a long match with blind and cheat mode switched on and off at random)
 //   BuckshotAdvisor.Overlay --popups-demo  the mod update pop-up, then the game update one once it's closed
 //   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 41), placed in cell N of a
 //                                          grid so all of them can be open side by side
@@ -307,24 +307,29 @@ internal static class Program
     }
 
     /// <summary>
-    /// 31 moves with blind and cheat mode flipped on and off: blind alone, cheat alone, blind inside a
-    /// stretch of cheat, cheat inside a stretch of blind, both starting or ending together, and single moves.
+    /// A long match, 45 moves over five rounds, with blind and cheat mode flipped on and off at random
+    /// (the same every time): blind alone, cheat alone, either inside a stretch of the other, both
+    /// starting or ending together, single moves, and every switch in between.
     /// </summary>
     private static MoveStat[] MixedStatsDemo()
     {
-        // B: blind, C: cheat, X: both, .: neither.
-        const string modes = "BBB.XXCCCXXB..CXCXBB.XXX.CC.BXB";
+        var rng = new Random(20261219);
+        string[] advice = ["Shoot the dealer", "Shoot yourself", "Use the magnifying glass", "Use the beer", "Use the handsaw, then shoot the dealer", "Use the handcuffs", "Use the cigarettes"];
         var moves = new List<MoveStat>();
+        bool blind = true, cheat = false;
         double chance = 0.55;
-        string[] advice = ["Shoot the dealer", "Shoot yourself", "Use the magnifying glass", "Use the beer", "Use the handsaw, then shoot the dealer", "Use the handcuffs"];
-        for (int i = 0; i < modes.Length; i++)
+        for (int i = 0; i < 45; i++)
         {
-            char mode = modes[i];
-            // A wandering chance, higher while cheating, as it is in the game.
-            double next = Math.Clamp(chance + Math.Sin(i * 1.7) * 0.18 + (mode is 'C' or 'X' ? 0.08 : -0.04), 0.05, 1);
-            moves.Add(new MoveStat(advice[i % advice.Length], i % 4 != 3, chance, next, i % 5 == 2 ? "Lucky" : i % 7 == 4 ? "Dealer lucky" : null,
-                Blind: mode is 'B' or 'X', Cheat: mode is 'C' or 'X'));
-            chance = next;
+            // Each switch flips now and then: often enough for stretches of one, two or several moves.
+            if (i > 0 && rng.NextDouble() < 0.35) blind = !blind;
+            if (i > 0 && rng.NextDouble() < 0.3) cheat = !cheat;
+            // Every ninth move ends its round, won or lost; the next round starts near even.
+            bool roundEnds = i % 9 == 8;
+            double next = roundEnds ? (i % 2 == 0 ? 1 : 0)
+                : Math.Clamp(chance + (rng.NextDouble() - 0.5) * 0.4 + (cheat ? 0.06 : -0.03), 0.04, 0.98);
+            string? luck = rng.NextDouble() switch { < 0.12 => "Lucky", < 0.22 => "Unlucky", < 0.28 => "Dealer lucky", _ => null };
+            moves.Add(new MoveStat(advice[rng.Next(advice.Length)], rng.NextDouble() < 0.8, chance, next, luck, blind, cheat));
+            chance = roundEnds ? 0.35 + rng.NextDouble() * 0.3 : next;
         }
         return [.. moves];
     }

@@ -1605,7 +1605,7 @@ internal static class OverlayPainter
         if (anyBlind || anyCheat)
         {
             using var band = new SolidBrush(Color.FromArgb(26, t.Text));
-            using var bar = new SolidBrush(Color.FromArgb(110, t.Dim));
+            using var bar = new SolidBrush(Color.FromArgb(230, t.Dim)); // as strong as cheat's red bar
             using var redBand = new SolidBrush(Color.FromArgb(46, OverlayTheme.CheatRed));
             using var redBar = new SolidBrush(Color.FromArgb(230, OverlayTheme.CheatRed));
             using var blindGrid = new Pen(Color.FromArgb(34, t.Text), 1);
@@ -1708,13 +1708,19 @@ internal static class OverlayPainter
         }
 
         // The highest high and the lowest low (the first time each was reached), with their percentage.
-        int high = 0, low = 0;
+        // Only the moves' own points count: not where a round ended, won or lost (0% or 100%), which
+        // isn't a position anyone played from. That point is the one just before the next move's,
+        // at the same step, or the very last.
+        bool IsMove(int i) => points[i].Move < count && (i + 1 == points.Count || points[i + 1].Move != points[i].Move);
+        int high = -1, low = -1;
         // Find the first highest and lowest points.
-        for (int i = 1; i < points.Count; i++)
+        for (int i = 0; i < points.Count; i++)
         {
-            if (points[i].Chance > points[high].Chance) high = i;
-            if (points[i].Chance < points[low].Chance) low = i;
+            if (!IsMove(i)) continue;
+            if (high < 0 || points[i].Chance > points[high].Chance) high = i;
+            if (low < 0 || points[i].Chance < points[low].Chance) low = i;
         }
+        if (high < 0) return spot;
         Mark(high, above: true);
         if (points[low].Chance < points[high].Chance) Mark(low, above: false);
         return spot;
