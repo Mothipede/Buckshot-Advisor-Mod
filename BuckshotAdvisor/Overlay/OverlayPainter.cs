@@ -1464,7 +1464,7 @@ internal static class OverlayPainter
             blindW = measure.MeasureString(Caps(t, "Blind"), fonts.Small).Width;
             cheatW = measure.MeasureString(Caps(t, "Cheat"), fonts.Small).Width;
             adviceW = moves.Select(m => m.Advice).Append(adviceHead).Max(a => measure.MeasureString(a, fonts.Small).Width);
-            luckW = moves.Select(m => m.Luck ?? "").Append(luckHead).Max(l => measure.MeasureString(l, fonts.Small).Width);
+            luckW = moves.Select(m => LuckWidth(measure, m.Luck ?? "", fonts.Small)).Append(measure.MeasureString(luckHead, fonts.Small).Width).Max();
             changeW = measure.MeasureString(AdviceText.Change(-1), fonts.Small).Width; // the widest a change can read
         }
         // Each column after the number has StatsColumnGap of room around its divider: half before it, half after.
@@ -1880,6 +1880,7 @@ internal static class OverlayPainter
     /// </summary>
     private static void DrawLuck(Graphics g, string luck, Font font, float x, float y, float right, float height)
     {
+        // Keep the stepping in line with LuckWidth, which sizes the column for it.
         var t = Theme;
         var parts = luck.Split(", ");
         using var bad = new SolidBrush(t.Bad);
@@ -1903,6 +1904,22 @@ internal static class OverlayPainter
             Text(g, ",", font, dim, new RectangleF(x, y, right - x, height), tight);
             x += g.MeasureString(", ", font, PointF.Empty, tight).Width - 3;
         }
+    }
+
+    /// <summary>How wide <see cref="DrawLuck"/> draws <paramref name="luck"/>: part by part, with its commas, stepped as it steps.</summary>
+    private static float LuckWidth(Graphics g, string luck, Font font)
+    {
+        if (luck.Length == 0) return 0;
+        using var tight = new StringFormat(OneLine) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
+        var parts = luck.Split(", ");
+        float x = 0;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (i > 0) x += g.MeasureString(", ", font, PointF.Empty, tight).Width - 3;
+            // The last part is drawn whole, its own slack included; the ones before step on past theirs less 3.
+            x += g.MeasureString(parts[i], font, PointF.Empty, tight).Width - (i < parts.Length - 1 ? 3 : 0);
+        }
+        return x;
     }
 
     /// <summary>
