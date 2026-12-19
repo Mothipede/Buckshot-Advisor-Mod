@@ -116,7 +116,9 @@ that patch the game's exe.
 - **Empty gun** (`Core/ReloadModel.cs`). The position is scored from the HP and items each side
   carries into the next load.
 - **Final round.** At 2 HP or less a side's wire is cut: it drops to 1 HP and can't heal, so
-  cigarettes and medicine do nothing. Not in double or nothing.
+  cigarettes and medicine do nothing. Not in double or nothing. You move first after a reload and
+  a side only smokes on its own turn, so the empty-gun score here counts cigarettes by whether they
+  get smoked before the wire is cut.
 - **Near ties** (`Core/Recommender.cs`). Within a point, it prefers looking first, smoking when
   hurt, and the fastest kill on a sure win.
 

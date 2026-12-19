@@ -22,6 +22,8 @@ namespace BuckshotAdvisor.Core;
 /// its 8, so a full tray loses them (<see cref="RestockHealth"/>). That is what makes using up a cheap
 /// item before a restock worth something. The table is solved for health 0..15, and
 /// fractional "effective health" is interpolated.
+/// The final round has its own table that also tracks each side's cigarettes (see
+/// <see cref="SuddenDeathWinChance"/>): there a cigarette only helps if it is smoked before the wire is cut.
 /// </summary>
 public static class ReloadModel
 {
