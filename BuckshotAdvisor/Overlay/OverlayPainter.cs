@@ -611,7 +611,7 @@ internal static class OverlayPainter
         rows.Add(Divider(t, scale));
         // Centred between the two lines (or the line and the bottom), with the gap a heading has under
         // a line above and below it. The i stays lower case, the same letter as on the [i] button.
-        rows.Add(CenteredRow(Caps(t, "Press ") + "i" + Caps(t, " again to go back"), fonts.Small, t.Text, Ink("H", fonts.Body).Top));
+        rows.Add(CenteredRow(Caps(t, "Press ") + "i" + Caps(t, " again to go back"), fonts.Body, t.Text, Ink("H", fonts.Body).Top, bloom: scale));
         if (t.HasFrame)
         {
             // The easter egg's only clue, set apart at the very bottom.
@@ -694,9 +694,10 @@ internal static class OverlayPainter
 
     /// <summary>
     /// One line of text in the middle of its row, both ways, by its ink: <paramref name="gap"/> clear
-    /// above and below the letters.
+    /// above and below the letters. With <paramref name="bloom"/> (the screen scale), a soft glow around it, like the
+    /// version's check mark (for text already at full brightness).
     /// </summary>
-    private static Row CenteredRow(string text, Font font, Color color, float gap)
+    private static Row CenteredRow(string text, Font font, Color color, float gap, float bloom = 0)
     {
         var ink = Ink(text, font);
         return new(ink.Height + 2 * gap, (g, r) =>
@@ -704,7 +705,8 @@ internal static class OverlayPainter
             using var brush = new SolidBrush(color);
             float x = r.X + (r.Width - ink.Width) / 2 - ink.Left;
             float y = MathF.Round(r.Y + gap - ink.Top); // whole pixels, so the letters land where Ink measured them
-            Text(g, text, font, brush, x, y, Typographic);
+            if (bloom > 0) DrawBloomed(g, text, font, color, new RectangleF(x, y, ink.Right + 4 * gap, ink.Bottom + 2 * gap), Typographic, bloom);
+            else Text(g, text, font, brush, x, y, Typographic);
         });
     }
 
