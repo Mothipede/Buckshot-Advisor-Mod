@@ -403,7 +403,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// Puts up the pop-up that a newer release is out: Get it opens the releases page, Later closes it.
     /// Once per overlay, so once per launch.
     /// </summary>
-    private void ShowModOutdated(Version latest)
+    internal void ShowModOutdated(Version latest)
     {
         if (_modOutdatedPutUp || IsDisposed) return;
         _modOutdatedPutUp = true;

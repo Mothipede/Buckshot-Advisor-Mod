@@ -216,6 +216,21 @@ public static class AdviceText
     /// <summary>In the stats: the move was played with blind mode on (the trace's key, the move's box).</summary>
     public const string BlindLabel = "Blind mode";
 
+    /// <summary>In the stats: the move was played with cheat mode on (the trace's key, the move's box).</summary>
+    public const string CheatLabel = "Cheat mode";
+
+    /// <summary>
+    /// Marks the recap's cheat mode line (see <see cref="CheatCount"/>): the panel draws it one size
+    /// smaller, in red and without a prompt, under the recap line it belongs to. Invisible elsewhere.
+    /// </summary>
+    public const char CheatCountMark = '\u2060';
+
+    /// <summary>Under the recap line: how many of the moves it counts were played with cheat mode on.</summary>
+    public static string CheatCount(int moves) => $"(Cheat mode on for {moves} of them)";
+
+    /// <summary>Beside the stats trace's heading: how many of the match's moves were played with cheat mode on.</summary>
+    public static string CheatMoves(int cheated, int moves) => $"Cheat mode on for {cheated} of {moves} moves";
+
     /// <summary>Whether a move in the stats table followed the advice.</summary>
     public static string FollowedLabel(bool followed) => followed ? "Followed" : "Ignored";
 

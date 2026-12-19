@@ -259,12 +259,27 @@ internal static class OverlayPainter
             // Blocks after a blank line are small tables: a heading with a rule under it, then
             // "label value" lines, the values at the right.
             var blocks = status.Split("\n\n");
+            // The recap's cheat mode line, if any, comes out of the first block: it goes under it.
+            var firstLines = blocks[0].Split('\n');
+            string? cheatLine = firstLines.FirstOrDefault(l => l.StartsWith(AdviceText.CheatCountMark));
+            if (cheatLine != null) blocks[0] = string.Join("\n", firstLines.Where(l => l != cheatLine));
             // A luck flash in the stats table's luck colours: your Lucky green and glowing, the
             // dealer's Unlucky green, your Unlucky and the dealer's Lucky red.
             var first = AdviceText.LuckFlash(status) is { } luck
                 ? LuckFlashRow(Shout(t, status), fonts.Body, luck.YourWay ? t.Good : t.Bad, luck.Glow, scale)
                 : PromptParagraph(Shout(t, blocks[0]), fonts.Body, t.Text, inner);
             var plain = new List<Row> { first };
+            // Part of the recap line above, not a sentence of its own: no prompt, one size smaller,
+            // in red, lined up with the text after the prompt.
+            if (cheatLine != null)
+            {
+                float indent = t.Capitals ? MeasureWidth("> X", fonts.Body) - MeasureWidth("X", fonts.Body) : 0; // where the text after "> " starts
+                plain.Add(new(fonts.Small.GetHeight(96f), (g, r) =>
+                {
+                    using var red = new SolidBrush(OverlayTheme.CheatRed);
+                    g.DrawString(Caps(t, cheatLine[1..]), fonts.Small, red, new RectangleF(r.X + indent, r.Y, r.Width - indent, r.Height), OneLine);
+                }));
+            }
             foreach (var block in blocks.Skip(1))
             {
                 var table = block.Split('\n');
@@ -1236,20 +1251,23 @@ internal static class OverlayPainter
         // The columns: the luck as wide as this match's longest, the advice gets the rest, at least
         // its longest. The window widens past StatsWidth for them, up to the screen's width.
         string adviceHead = Caps(t, "Advice"), luckHead = Caps(t, "Luck");
-        float adviceW, luckW, youW, blindW;
+        float adviceW, luckW, youW, blindW, cheatW;
         using (var measure = Measurer())
         {
-            // You: just its longest word (Followed, Ignored); Blind: just its heading, the box centred under it.
+            // You: just its longest word (Followed, Ignored); Blind and Cheat: just their headings, the box centred under each.
             youW = new[] { Caps(t, "You"), Caps(t, AdviceText.FollowedLabel(true)), Caps(t, AdviceText.FollowedLabel(false)) }.Max(w => measure.MeasureString(w, fonts.Small).Width);
             blindW = measure.MeasureString(Caps(t, "Blind"), fonts.Small).Width;
+            cheatW = measure.MeasureString(Caps(t, "Cheat"), fonts.Small).Width;
             adviceW = moves.Select(m => m.Advice).Append(adviceHead).Max(a => measure.MeasureString(a, fonts.Small).Width);
             luckW = moves.Select(m => m.Luck ?? "").Append(luckHead).Max(l => measure.MeasureString(l, fonts.Small).Width);
         }
-        var columns = new StatsColumns(Number: 22 * scale, You: youW + 2 * scale, Blind: blindW + 6 * scale, Luck: luckW + 14 * scale, Change: 50 * scale);
+        var columns = new StatsColumns(Number: 22 * scale, You: youW + 2 * scale, Blind: blindW + 6 * scale, Cheat: cheatW + 6 * scale, Luck: luckW + 14 * scale, Change: 50 * scale);
         // Make the window wide enough for the columns, within the screen.
         float frame = 2 * (inset + pad);
         float needed = columns.Fixed + adviceW + 10 * scale + StatsScrollRoom * scale;
-        float innerW = Math.Clamp(needed, StatsWidth * scale, Math.Max(StatsWidth * scale, room.Width - frame));
+        // The Cheat column came after the rest: the window is wider by it, so it takes nothing from Advice or Luck.
+        float least = StatsWidth * scale + columns.Cheat;
+        float innerW = Math.Clamp(needed, least, Math.Max(least, room.Width - frame));
 
         // Everything but the table's lines, then as many lines as the window has room for.
         float above = frame + TitleHeight * scale + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
@@ -1270,7 +1288,7 @@ internal static class OverlayPainter
         var rows = new List<Row>
         {
             TextRow(Caps(t, AdviceText.StatsTitle), fonts.Head, t.Text),
-            TextRow(Caps(t, AdviceText.StatsTraceLabel), fonts.Small, t.Dim),
+            TraceLabelRow(moves, t, fonts, scale),
             Spacer(6 * scale),
             new(TraceHeight * scale, (g, r) =>
             {
@@ -1280,7 +1298,7 @@ internal static class OverlayPainter
             Spacer(14 * scale),
             new(rowH + 4 * scale, (g, r) =>
             {
-                DrawStatsLine(g, new RectangleF(r.X, r.Y, r.Width - StatsScrollRoom * scale, rowH), columns, "#", adviceHead, Caps(t, "You"), null, luckHead, "+/-",
+                DrawStatsLine(g, new RectangleF(r.X, r.Y, r.Width - StatsScrollRoom * scale, rowH), columns, "#", adviceHead, Caps(t, "You"), null, null, luckHead, "+/-",
                     fonts.Small, t.Dim, t.Dim, t.Dim, t.Dim);
                 using var line = new Pen(t.ChargeOff, 1 * scale);
                 g.DrawLine(line, r.X, r.Bottom - 2 * scale, r.Right, r.Bottom - 2 * scale);
@@ -1301,7 +1319,7 @@ internal static class OverlayPainter
                     // Green when the chance went up, red when it went down.
                     double change = m.Change;
                     var changeColor = change > 0.005 ? t.Good : change < -0.005 ? t.Bad : t.Dim;
-                    DrawStatsLine(g, at, columns, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Blind, m.Luck ?? "", AdviceText.Change(change),
+                    DrawStatsLine(g, at, columns, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Blind, m.Cheat, m.Luck ?? "", AdviceText.Change(change),
                         fonts.Small, t.Text, m.Followed ? t.Good : t.Even, t.Even, changeColor);
                 }
                 if (maxFirst > 0) // the thumb: which part of the table is in sight; it can be dragged
@@ -1346,10 +1364,34 @@ internal static class OverlayPainter
     }
 
     /// <summary>The stats table's fixed columns, in pixels; the advice takes what is left of the line.</summary>
-    private readonly record struct StatsColumns(float Number, float You, float Blind, float Luck, float Change)
+    private readonly record struct StatsColumns(float Number, float You, float Blind, float Cheat, float Luck, float Change)
     {
-        public float Fixed => Number + You + Blind + Luck + Change;
+        public float Fixed => Number + You + Blind + Cheat + Luck + Change;
     }
+
+    /// <summary>
+    /// Under the stats window's title: what the trace shows and, when any move was played with cheat
+    /// mode on, how many, in red, one size smaller, after a dot with the same gap on each side. The
+    /// count is centred on the label's capitals, as is the dot.
+    /// </summary>
+    private static Row TraceLabelRow(IReadOnlyList<MoveStat> moves, OverlayTheme t, Fonts fonts, float scale) =>
+        new(fonts.Small.GetHeight(96f), (g, r) =>
+        {
+            string label = Caps(t, AdviceText.StatsTraceLabel);
+            using (var dim = new SolidBrush(t.Dim)) g.DrawString(label, fonts.Small, dim, r, OneLine);
+            int cheated = moves.Count(m => m.Cheat);
+            if (cheated == 0) return;
+            using var typographic = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap };
+            using var count = new Font(t.Font, 10.5f * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+            using var red = new SolidBrush(OverlayTheme.CheatRed);
+            float gap = 5 * scale;
+            float x = r.X + g.MeasureString(label, fonts.Small, PointF.Empty, typographic).Width + gap;
+            g.DrawString("·", fonts.Small, red, x, r.Y, typographic);
+            x += g.MeasureString("·", fonts.Small, PointF.Empty, typographic).Width + gap;
+            // The same middle as the label's capitals: the smaller ones drop by half the difference in ascent.
+            float drop = (Ascent(fonts.Small) - Ascent(count)) / 2;
+            g.DrawString(Caps(t, AdviceText.CheatMoves(cheated, moves.Count)), count, red, x, r.Y + drop + 1 * scale, typographic);
+        });
 
     /// <summary>A title-bar button drawn like the panel's (see DrawTitleBar): filled with the text colour while <paramref name="lit"/>.</summary>
     private static void DrawTitleButton(Graphics g, RectangleF r, string label, bool lit, OverlayTheme t, float scale)
@@ -1382,7 +1424,8 @@ internal static class OverlayPainter
         string head = Caps(t, AdviceText.MoveLabel(index + 1)), change = AdviceText.Change(m.Change);
         string advice = Caps(t, m.Advice);
         string chance = Caps(t, AdviceText.ChanceStep(m.Before, m.After));
-        string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Blind ? " · " + Caps(t, AdviceText.BlindLabel) : "");
+        string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Blind ? " · " + Caps(t, AdviceText.BlindLabel) : "")
+            + (m.Cheat ? " · " + Caps(t, AdviceText.CheatLabel) : "");
         bool lucky = m.Luck is { Length: > 0 }; // on a line of its own: beside the rest it ran out of room
         float adviceH = (float)Math.Ceiling(g.MeasureString(advice, fonts.Body, (int)inner).Height);
         // Height: heading, advice, chance, followed, and luck if any.
@@ -1432,14 +1475,14 @@ internal static class OverlayPainter
 
     /// <summary>
     /// One line of the stats table, in <paramref name="c"/>'s columns: the move's number, advice,
-    /// followed or not, blind mode (a box, ticked when on; null for the heading, which names the
-    /// column), luck and change.
+    /// followed or not, blind mode and cheat mode (a box each, ticked when on; null for the heading,
+    /// which names the columns), luck and change.
     /// </summary>
-    private static void DrawStatsLine(Graphics g, RectangleF r, StatsColumns c, string number, string advice, string you, bool? blind, string luck, string change,
+    private static void DrawStatsLine(Graphics g, RectangleF r, StatsColumns c, string number, string advice, string you, bool? blind, bool? cheat, string luck, string change,
         Font font, Color text, Color youColor, Color luckColor, Color changeColor)
     {
         // Each column's left edge, worked out from the right.
-        float changeX = r.Right - c.Change, luckX = changeX - c.Luck, blindX = luckX - c.Blind, youX = blindX - c.You, adviceX = r.X + c.Number;
+        float changeX = r.Right - c.Change, luckX = changeX - c.Luck, cheatX = luckX - c.Cheat, blindX = cheatX - c.Blind, youX = blindX - c.You, adviceX = r.X + c.Number;
         using var dim = new SolidBrush(Theme.Dim);
         using var ink = new SolidBrush(text);
         using var youInk = new SolidBrush(youColor);
@@ -1448,27 +1491,44 @@ internal static class OverlayPainter
         g.DrawString(number, font, dim, new RectangleF(r.X, r.Y, adviceX - r.X - 2, r.Height), OneLine);
         g.DrawString(advice, font, ink, new RectangleF(adviceX, r.Y, youX - adviceX, r.Height), OneLine);
         g.DrawString(you, font, youInk, new RectangleF(youX, r.Y, c.You, r.Height), OneLine);
-        // The heading row shows the word "Blind"; a move row shows a tick box, ticked if it was played blind.
-        if (blind is not { } on)
+        // The heading row names the Blind and Cheat columns; a move row shows a tick box in each.
+        if (blind is not { } blindOn)
         {
             using var centred = new StringFormat(OneLine) { Alignment = StringAlignment.Center };
+            using var red = new SolidBrush(OverlayTheme.CheatRed);
             g.DrawString(Caps(Theme, "Blind"), font, dim, new RectangleF(blindX, r.Y, c.Blind, r.Height), centred);
+            g.DrawString(Caps(Theme, "Cheat"), font, red, new RectangleF(cheatX, r.Y, c.Cheat, r.Height), centred);
         }
         else
         {
-            // A small square, centred in the column.
-            float box = Math.Min(r.Height - 6, c.Blind * 0.3f), bx = blindX + (c.Blind - box) / 2, by = r.Y + (r.Height - box) / 2;
-            using var edge = new Pen(on ? text : Color.FromArgb(110, Theme.Dim), Math.Max(1, box / 9));
-            g.DrawRectangle(edge, bx, by, box, box);
-            if (on)
-            {
-                using var tick = new Pen(text, Math.Max(1.2f, box / 6)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-                g.DrawLines(tick, [new PointF(bx + box * 0.2f, by + box * 0.55f), new PointF(bx + box * 0.42f, by + box * 0.78f), new PointF(bx + box * 0.82f, by + box * 0.22f)]);
-            }
+            DrawTickBox(g, r, blindX, c.Blind, blindOn, text, text);
+            DrawTickBox(g, r, cheatX, c.Cheat, cheat == true, OverlayTheme.CheatRed, Color.FromArgb(255, 90, 80));
         }
         if (blind == null) g.DrawString(luck, font, luckInk, new RectangleF(luckX, r.Y, c.Luck, r.Height), OneLine); // the heading
         else DrawLuck(g, luck, font, luckX, r.Y, luckX + c.Luck, r.Height);
         g.DrawString(change, font, changeInk, new RectangleF(changeX, r.Y, c.Change, r.Height), RightLine);
+    }
+
+    /// <summary>
+    /// A small square centred in a column of the stats table. Ticked: its edge in
+    /// <paramref name="edge"/> with a soft glow around it, and a check mark in <paramref name="tick"/>;
+    /// unticked: a faint edge only.
+    /// </summary>
+    private static void DrawTickBox(Graphics g, RectangleF line, float x, float width, bool on, Color edge, Color tick)
+    {
+        float box = Math.Min(line.Height - 6, width * 0.3f), bx = x + (width - box) / 2, by = line.Y + (line.Height - box) / 2;
+        if (on)
+            // The glow: wide faint strokes along the edge, widest and faintest first.
+            foreach (var (spread, alpha) in new[] { (box * 0.55f, 18), (box * 0.35f, 30), (box * 0.2f, 44) })
+            {
+                using var glow = new Pen(Color.FromArgb(alpha, edge), spread);
+                g.DrawRectangle(glow, bx, by, box, box);
+            }
+        using (var pen = new Pen(on ? edge : Color.FromArgb(110, Theme.Dim), Math.Max(1, box / 9)))
+            g.DrawRectangle(pen, bx, by, box, box);
+        if (!on) return;
+        using var mark = new Pen(tick, Math.Max(1.2f, box / 6)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        g.DrawLines(mark, [new PointF(bx + box * 0.2f, by + box * 0.55f), new PointF(bx + box * 0.42f, by + box * 0.78f), new PointF(bx + box * 0.82f, by + box * 0.22f)]);
     }
 
     /// <summary>
@@ -1519,28 +1579,6 @@ internal static class OverlayPainter
         var plot = RectangleF.FromLTRB(r.X + labelW, r.Y + markRoom, r.Right - 4 * scale, r.Bottom - markRoom);
         int steps = Math.Max(1, stats.Moves.Count);
 
-        // Moves played in blind mode: their stretch of the trace is tinted, with a bar along the top,
-        // and a key in the corner.
-        if (stats.Moves.Any(m => m.Blind))
-        {
-            using var band = new SolidBrush(Color.FromArgb(26, t.Text));
-            using var bar = new SolidBrush(Color.FromArgb(110, t.Dim));
-            for (int i = 0; i < stats.Moves.Count; i++)
-            {
-                if (!stats.Moves[i].Blind) continue;
-                float x0 = plot.X + plot.Width * i / steps, x1 = plot.X + plot.Width * (i + 1) / steps;
-                g.FillRectangle(band, x0, plot.Top, x1 - x0, plot.Height);
-                g.FillRectangle(bar, x0, plot.Top - 3 * scale, x1 - x0, 2 * scale);
-            }
-            string key = Caps(t, AdviceText.BlindLabel);
-            var keySize = g.MeasureString(key, fonts.Small);
-            float kx = r.Right - keySize.Width, ky = r.Y;
-            using (var keyInk = new SolidBrush(t.Dim)) g.DrawString(key, fonts.Small, keyInk, kx, ky);
-            float sw = 10 * scale;
-            g.FillRectangle(band, kx - sw - 4 * scale, ky + keySize.Height / 2 - sw / 2, sw, sw);
-            g.FillRectangle(bar, kx - sw - 4 * scale, ky + keySize.Height / 2 - sw / 2 - 3 * scale, sw, 2 * scale);
-        }
-
         // ECG paper: a fine grid, every 25% a stronger line, labelled on the left.
         using var fine = new Pen(Color.FromArgb(40, t.Dim), 1);
         using var strong = new Pen(Color.FromArgb(80, t.Dim), 1);
@@ -1558,6 +1596,71 @@ internal static class OverlayPainter
             g.DrawLine(q % 2 == 0 ? strong : fine, plot.Left, y, plot.Right, y);
             if (q % 2 == 0) g.DrawString($"{q * 25}%", fonts.Small, dim, new RectangleF(r.X, y - 8 * scale, labelW - 4 * scale, 16 * scale), rightish);
         }
+        // Moves played in blind mode: their stretch of the trace is tinted, with a bar along the top.
+        // Moves played with cheat mode on: tinted red, with a red bar along the bottom. A move with
+        // both has blind's tint on the top half and cheat's on the bottom, split at the 50% line.
+        // The tints go over the grid: inside blind's, the grid is drawn again in its brighter green,
+        // so it shows as much there as under cheat's red. Each has a key in the corner, cheat's last.
+        bool anyBlind = stats.Moves.Any(m => m.Blind), anyCheat = stats.Moves.Any(m => m.Cheat);
+        if (anyBlind || anyCheat)
+        {
+            using var band = new SolidBrush(Color.FromArgb(26, t.Text));
+            using var bar = new SolidBrush(Color.FromArgb(110, t.Dim));
+            using var redBand = new SolidBrush(Color.FromArgb(46, OverlayTheme.CheatRed));
+            using var redBar = new SolidBrush(Color.FromArgb(230, OverlayTheme.CheatRed));
+            using var blindGrid = new Pen(Color.FromArgb(34, t.Text), 1);
+            float mid = plot.Top + plot.Height / 2;
+            for (int i = 0; i < stats.Moves.Count; i++)
+            {
+                var m = stats.Moves[i];
+                float x0 = plot.X + plot.Width * i / steps, x1 = plot.X + plot.Width * (i + 1) / steps;
+                if (m.Blind)
+                {
+                    float bottom = m.Cheat ? mid : plot.Bottom;
+                    g.FillRectangle(band, x0, plot.Top, x1 - x0, bottom - plot.Top);
+                    g.FillRectangle(bar, x0, plot.Top - 3 * scale, x1 - x0, 2 * scale);
+                    for (int q = 0; q <= 4; q++)
+                    {
+                        float y = plot.Bottom - plot.Height * q / 4;
+                        if (y >= plot.Top - 0.5f && y <= bottom + 0.5f) g.DrawLine(blindGrid, x0, y, x1, y);
+                    }
+                    foreach (float x in new[] { x0, x1 })
+                        if (every == 1 || (x == x0 ? i : i + 1) % every == 0) g.DrawLine(blindGrid, x, plot.Top, x, bottom);
+                }
+                if (m.Cheat)
+                {
+                    float top = m.Blind ? mid : plot.Top;
+                    g.FillRectangle(redBand, x0, top, x1 - x0, plot.Bottom - top);
+                    g.FillRectangle(redBar, x0, plot.Bottom + 1 * scale, x1 - x0, 2 * scale);
+                }
+            }
+            // The keys, right to left, 6px above the trace's top line. Each swatch is its tint with its
+            // bar: blind's on top, cheat's underneath (that swatch 3px higher, so the pair sits level).
+            float sw = 10 * scale, kx = r.Right, ky = r.Y - 6 * scale;
+            if (anyCheat)
+            {
+                string key = Caps(t, AdviceText.CheatLabel);
+                var size = g.MeasureString(key, fonts.Small);
+                kx -= size.Width;
+                using (var keyInk = new SolidBrush(OverlayTheme.CheatRed)) g.DrawString(key, fonts.Small, keyInk, kx, ky);
+                float sy = ky + size.Height / 2 - sw / 2 - 3 * scale;
+                using var keyBand = new SolidBrush(Color.FromArgb(60, OverlayTheme.CheatRed));
+                g.FillRectangle(keyBand, kx - sw - 4 * scale, sy, sw, sw);
+                g.FillRectangle(redBar, kx - sw - 4 * scale, sy + sw + 1 * scale, sw, 2 * scale);
+                kx -= sw + 4 * scale + 14 * scale;
+            }
+            if (anyBlind)
+            {
+                string key = Caps(t, AdviceText.BlindLabel);
+                var size = g.MeasureString(key, fonts.Small);
+                kx -= size.Width;
+                using (var keyInk = new SolidBrush(t.Dim)) g.DrawString(key, fonts.Small, keyInk, kx, ky);
+                float sy = ky + size.Height / 2 - sw / 2;
+                g.FillRectangle(band, kx - sw - 4 * scale, sy, sw, sw);
+                g.FillRectangle(bar, kx - sw - 4 * scale, sy - 3 * scale, sw, 2 * scale);
+            }
+        }
+
         // Each move's slice: from halfway back to the move before to halfway on to the next (the
         // first from the left edge, the last on to the end of the trace).
         int count = stats.Moves.Count;

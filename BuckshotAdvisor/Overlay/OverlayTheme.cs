@@ -54,6 +54,12 @@ internal sealed record OverlayTheme
     /// <summary>Cheat mode is on: the title bar says RIGGED (see <see cref="Rigged"/>).</summary>
     public bool IsRigged { get; init; }
 
+    /// <summary>
+    /// What was played with cheat mode on, in the stats and the recap: a vivid red, the same in
+    /// every theme and brighter than cheat mode's own red, so it stands out on that too.
+    /// </summary>
+    public static Color CheatRed { get; } = Color.FromArgb(255, 38, 38);
+
     // Default theme: green phosphor on gun-metal, VT323 font.
     public static OverlayTheme Roulette { get; } = new()
     {

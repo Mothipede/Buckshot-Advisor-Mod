@@ -11,12 +11,15 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
 //   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
+//                                          ("--stats-demo mixed": blind and cheat mode switched on and off all match)
+//   BuckshotAdvisor.Overlay --popups-demo  the mod update pop-up, then the game update one once it's closed
 //   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 41), placed in cell N of a
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
 //   BuckshotAdvisor.Overlay --alternatives-demo N  the expanded card with runner-up moves on 4, 2 and 1
 //                                          lines (1-3), and the same with achievement notes (4-6)
 //   add --theme plain to any of these for the original flat look
+//   add --rigged to any of these to open with cheat mode on (the red look)
 //   add --splash to open on the splash line ("by Møth. Loading...") rather than "Waiting..."
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
 internal static class Program
@@ -37,6 +40,10 @@ internal static class Program
             args = args.Where((_, i) => i != themeAt && i != themeAt + 1).ToArray();
         }
 
+        // "--rigged" (anywhere): open with cheat mode on, to see the red look.
+        bool rigged = args.Contains("--rigged");
+        args = args.Where(a => a != "--rigged").ToArray();
+
         // "--splash" (the advisor adds it when the game started it): open on the splash line instead
         // of the usual "waiting" one, so the first frame is already the one the game is at.
         bool splash = args.Contains(OverlayProcessSink.SplashArgument);
@@ -52,7 +59,8 @@ internal static class Program
         {
             case "--stdin": form.Shown += (_, _) => StartStdin(form); break;
             case "--demo": form.Shown += (_, _) => StartDemo(form); break;
-            case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form); break;
+            case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form, mixed: args.Length > 1 && args[1] == "mixed"); break;
+            case "--popups-demo": form.Shown += (_, _) => { form.ShowModOutdated(new Version(9, 9, 9)); form.Post(OverlayMessage.GameUpdated()); }; break;
             case "--waiver-demo": form.Shown += (_, _) => StartWaiverDemo(form); break;
             case "--alternatives-demo" when args.Length > 1 && int.TryParse(args[1], out int a) && a >= 1 && a <= 6:
                 // 1-3: runner-up moves on several lines, two lines and one line; 4-6: the same with
@@ -70,9 +78,10 @@ internal static class Program
                 break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo | --notes-demo 1-41 | --waiver-demo | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --notes-demo 1-41 | --waiver-demo | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
                 return 1;
         }
+        if (rigged) form.Shown += (_, _) => form.Post(OverlayMessage.ForCheat(true));
         // Run the window until it closes.
         using (source) Application.Run(form);
         // Tells the advisor the player asked to quit, so it stops too instead of reopening the window.
@@ -250,21 +259,55 @@ internal static class Program
         }
     });
 
-    /// <summary>An example lost match: its recap, and the moves behind the detailed stats button.</summary>
-    private static void ShowStatsDemo(OverlayForm form)
+    /// <summary>
+    /// An example lost match: its recap, and the moves behind the detailed stats button, some played
+    /// blind and some with cheat mode on. <paramref name="mixed"/>: a long match with both switched on
+    /// and off all the way through, overlapping every way they can.
+    /// </summary>
+    private static void ShowStatsDemo(OverlayForm form, bool mixed = false)
     {
-        form.ShowStatus("The dealer got you this time. Recap: you followed the advice on 6 of 8 moves."
-            + "\n\nYou\nLucky 1\nUnlucky 2\n\nDealer\nLucky 1\nUnlucky 0");
-        form.ShowMatchStats(new MatchStats([
-            new MoveStat("Use the magnifying glass", true, 0.58, 0.64),
-            new MoveStat("Shoot the dealer", true, 0.64, 0.81, "Lucky"),
-            new MoveStat("Shoot the dealer", true, 0.81, 1),
-            new MoveStat("Shoot yourself", true, 0.52, 0.31, "Unlucky"),
-            new MoveStat("Use the handsaw, then the magnifying glass, then shoot the dealer", false, 0.31, 0.22),
-            new MoveStat("Shoot the dealer", true, 0.22, 0.47, "Dealer unlucky"),
-            new MoveStat("Use the beer", false, 0.47, 0.18, "Dealer lucky"),
-            new MoveStat("Shoot yourself", true, 0.18, 0, "Unlucky"),
-        ]));
+        MoveStat[] moves = mixed ? MixedStatsDemo() :
+        [
+            new("Use the magnifying glass", true, 0.58, 0.64),
+            new("Shoot the dealer", true, 0.64, 0.71, "Lucky"),
+            new("Shoot yourself", true, 0.71, 0.55, "Unlucky", Blind: true),
+            new("Use the beer", false, 0.55, 0.49, Blind: true),
+            new("Shoot the dealer", true, 0.49, 0.44, "Dealer lucky", Blind: true),
+            new("Shoot the dealer", true, 0.82, 0.91, Blind: true, Cheat: true),
+            new("Use the handsaw, then shoot the dealer", true, 0.91, 1, Blind: true, Cheat: true),
+            new("Shoot yourself", true, 1, 1, Blind: true, Cheat: true),
+            new("Use the handcuffs", true, 0.88, 0.94, Cheat: true),
+            new("Shoot the dealer", false, 0.94, 0.79, Cheat: true),
+            new("Shoot the dealer", true, 0.79, 0, "Dealer lucky", Cheat: true),
+        ];
+        int followed = moves.Count(m => m.Followed), cheated = moves.Count(m => m.Cheat);
+        form.ShowStatus($"The dealer got you this time. Recap: you followed the advice on {followed} of {moves.Length} moves."
+            + (cheated > 0 ? "\n" + AdviceText.CheatCountMark + AdviceText.CheatCount(cheated) : "")
+            + "\n\nYou\nLucky 1\nUnlucky 1\n\nDealer\nLucky 2\nUnlucky 0");
+        form.ShowMatchStats(new MatchStats(moves));
+    }
+
+    /// <summary>
+    /// 31 moves with blind and cheat mode flipped on and off: blind alone, cheat alone, blind inside a
+    /// stretch of cheat, cheat inside a stretch of blind, both starting or ending together, and single moves.
+    /// </summary>
+    private static MoveStat[] MixedStatsDemo()
+    {
+        // B: blind, C: cheat, X: both, .: neither.
+        const string modes = "BBB.XXCCCXXB..CXCXBB.XXX.CC.BXB";
+        var moves = new List<MoveStat>();
+        double chance = 0.55;
+        string[] advice = ["Shoot the dealer", "Shoot yourself", "Use the magnifying glass", "Use the beer", "Use the handsaw, then shoot the dealer", "Use the handcuffs"];
+        for (int i = 0; i < modes.Length; i++)
+        {
+            char mode = modes[i];
+            // A wandering chance, higher while cheating, as it is in the game.
+            double next = Math.Clamp(chance + Math.Sin(i * 1.7) * 0.18 + (mode is 'C' or 'X' ? 0.08 : -0.04), 0.05, 1);
+            moves.Add(new MoveStat(advice[i % advice.Length], i % 4 != 3, chance, next, i % 5 == 2 ? "Lucky" : i % 7 == 4 ? "Dealer lucky" : null,
+                Blind: mode is 'B' or 'X', Cheat: mode is 'C' or 'X'));
+            chance = next;
+        }
+        return [.. moves];
     }
 
     /// <summary>Solves the file now and again after each change (debounced: editors save in bursts).</summary>
