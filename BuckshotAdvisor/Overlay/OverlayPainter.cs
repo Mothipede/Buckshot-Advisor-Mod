@@ -609,12 +609,12 @@ internal static class OverlayPainter
             rows.Add(SplitRow(keys, what, fonts.Body, t.Text, t.Dim));
         rows.Add(Spacer(5 * scale));
         rows.Add(Divider(t, scale));
-        // The i stays lower case, the same letter as on the [i] button.
-        rows.Add(TextRow(Caps(t, "Press ") + "i" + Caps(t, " again to go back"), fonts.Small, t.Text));
+        // Centred between the two lines (or the line and the bottom), with the gap a heading has under
+        // a line above and below it. The i stays lower case, the same letter as on the [i] button.
+        rows.Add(CenteredRow(Caps(t, "Press ") + "i" + Caps(t, " again to go back"), fonts.Small, t.Text, Ink("H", fonts.Body).Top));
         if (t.HasFrame)
         {
             // The easter egg's only clue, set apart at the very bottom.
-            rows.Add(Spacer(10 * scale));
             rows.Add(Divider(t, scale));
             rows.Add(ItalicParagraph(AdviceText.ScrewsHint, fonts.Small, t.Dim, inner));
         }
@@ -691,6 +691,22 @@ internal static class OverlayPainter
     // ---- rows ----
 
     private static Row Spacer(float height) => new(height, (_, _) => { });
+
+    /// <summary>
+    /// One line of text in the middle of its row, both ways, by its ink: <paramref name="gap"/> clear
+    /// above and below the letters.
+    /// </summary>
+    private static Row CenteredRow(string text, Font font, Color color, float gap)
+    {
+        var ink = Ink(text, font);
+        return new(ink.Height + 2 * gap, (g, r) =>
+        {
+            using var brush = new SolidBrush(color);
+            float x = r.X + (r.Width - ink.Width) / 2 - ink.Left;
+            float y = MathF.Round(r.Y + gap - ink.Top); // whole pixels, so the letters land where Ink measured them
+            Text(g, text, font, brush, x, y, Typographic);
+        });
+    }
 
     /// <summary>Text on the left and on the right of one line, e.g. a move and its win chance.</summary>
     private static Row SplitRow(string left, string right, Font font, Color leftColor, Color rightColor) =>
