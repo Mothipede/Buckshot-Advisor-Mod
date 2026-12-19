@@ -44,7 +44,7 @@ internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int 
 /// With <see cref="Live"/>, those moving bits are not drawn but handed to it, so the window can draw just them
 /// again each frame over the rest of the content, painted once (see <see cref="PanelImage.Animate"/>).
 /// </summary>
-/// <see cref="Still"/> (performance mode): nothing moves; each of those bits is drawn once, as it looks at rest or lit.
+/// <see cref="Still"/> (performance mode): the waiver's next slot and the thanks line are drawn lit once instead of pulsing; the dots still hop.
 internal readonly record struct Effects(double Time = 0, LiveParts? Live = null, bool Still = false);
 
 /// <summary>
@@ -466,7 +466,7 @@ internal static class OverlayPainter
             float x = r.X + g.MeasureString(text, font, (int)r.Width, OneLine).Width - 3 * scale;
             float step = g.MeasureString(".", font).Width * 0.55f;
             float y = r.Y;
-            if (fx.Live is { } live && !fx.Still)
+            if (fx.Live is { } live)
             {
                 var kept = live.Keep((Font)font.Clone());
                 live.Add((lg, time) =>
@@ -475,16 +475,16 @@ internal static class OverlayPainter
                     DrawHoppingDots(lg, kept, ink, x, step, y, scale, time);
                 });
             }
-            else DrawHoppingDots(g, font, brush, x, step, y, scale, fx.Time, fx.Still);
+            else DrawHoppingDots(g, font, brush, x, step, y, scale, fx.Time);
         });
 
     /// <summary>The three dots after a waiting line, at <paramref name="time"/> seconds: each hops in turn, a little after the one before it.</summary>
-    private static void DrawHoppingDots(Graphics g, Font font, Brush brush, float x, float step, float y, float scale, double time, bool still = false)
+    private static void DrawHoppingDots(Graphics g, Font font, Brush brush, float x, float step, float y, float scale, double time)
     {
         for (int i = 0; i < 3; i++)
         {
             double phase = (time * 1.4 - i * 0.15) % 1.0;
-            float hop = !still && phase is > 0 and < 0.3 ? (float)Math.Sin(phase / 0.3 * Math.PI) * 4 * scale : 0;
+            float hop = phase is > 0 and < 0.3 ? (float)Math.Sin(phase / 0.3 * Math.PI) * 4 * scale : 0;
             Text(g, ".", font, brush, x + i * step, y - hop);
         }
     }
@@ -750,7 +750,7 @@ internal static class OverlayPainter
         {
             // The easter egg's only clue, set apart at the very bottom.
             rows.Add(Divider(t, scale));
-            rows.Add(ItalicParagraph(AdviceText.ScrewsHint, fonts.Small, t.Dim, inner));
+            rows.Add(ItalicParagraph(AdviceText.ScrewsHint, fonts.Small, t.Dim, inner, centered: true));
         }
         return Compose(rows, view, InfoWidth, t, scale);
     }
@@ -1153,7 +1153,7 @@ internal static class OverlayPainter
     /// A paragraph in italics. VT323 has no italic face (asking GDI+ for one throws), so the letters
     /// are slanted with a shear instead.
     /// </summary>
-    private static Row ItalicParagraph(string text, Font font, Color color, float width)
+    private static Row ItalicParagraph(string text, Font font, Color color, float width, bool centered = false)
     {
         const float Slant = 0.2f;
         using var measure = Measurer();
@@ -1161,12 +1161,19 @@ internal static class OverlayPainter
         float h = measure.MeasureString(text, font, (int)w, Wrapped).Height;
         return new(h, (g, r) =>
         {
-            // Shear the drawing so the letters lean right.
+            // Shear the drawing so the letters lean right. Centred, each line sits in the middle of the
+            // row, the lean shared out evenly on both sides.
             var saved = g.Transform;
-            g.TranslateTransform(r.X + Slant * h, r.Y);
+            g.TranslateTransform(centered ? r.X + (width - w) / 2 + Slant * h / 2 : r.X + Slant * h, r.Y);
             g.MultiplyTransform(new System.Drawing.Drawing2D.Matrix(1, 0, -Slant, 1, 0, 0));
             using var brush = new SolidBrush(color);
-            Text(g, text, font, brush, new RectangleF(0, 0, w, h), Wrapped);
+            if (centered)
+            {
+                using var middle = (StringFormat)Wrapped.Clone();
+                middle.Alignment = StringAlignment.Center;
+                Text(g, text, font, brush, new RectangleF(0, 0, w, h), middle);
+            }
+            else Text(g, text, font, brush, new RectangleF(0, 0, w, h), Wrapped);
             g.Transform = saved;
         });
     }

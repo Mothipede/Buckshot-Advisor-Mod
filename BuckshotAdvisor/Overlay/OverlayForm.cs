@@ -62,16 +62,19 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// <summary>Frame times: smooth during a transition, slow for the steady glow and flicker.</summary>
     private const int FastFrameMs = 15, IdleFrameMs = 70;
     /// <summary>
-    /// Performance mode's frame times: half as many during a transition, and at rest only a check now and
-    /// then that the panel is still where it should be (nothing moves, so nothing is drawn).
+    /// Performance mode's frame times: half as many while the box glides to a new size, 10 a second for
+    /// the hopping dots, and at rest only a check now and then that the panel is still where it should be
+    /// (nothing moves, so nothing is drawn).
     /// </summary>
-    private const int LiteFastFrameMs = 33, LiteRestMs = 250;
+    private const int LiteFastFrameMs = 33, LiteDotsMs = 100, LiteRestMs = 250;
 
     /// <summary>
-    /// Performance mode (Ctrl+Alt+E): the same panel with the effects that cost frames left out. A change
-    /// only flashes (no sections, no lines) at half the frame rate; nothing flickers, breathes or rolls at
-    /// rest, so nothing is drawn then; the buttons swell slowly without their first quick pair, and a tab's
-    /// "click to open" stays lit. Everything still works the same. Remembered between runs (see PerformanceMemory).
+    /// Performance mode (Ctrl+Alt+E), the optimized mode: the same panel with the effects that cost frames
+    /// left out. A change just appears (no screen switching on, no glow); nothing flickers, breathes or
+    /// rolls at rest, so nothing is drawn then; a button with something new stays lit instead of pulsing,
+    /// and so do a tab's "click to open", the waiver's next slot and the splash's thanks line. Only the
+    /// waiting dots hop, at 10 frames a second. Everything still works the same. Every start is in the
+    /// original mode.
     /// </summary>
     internal static bool Performance { get; private set; }
 
@@ -99,7 +102,6 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private long _animStart = -1_000_000;
     private SizeF _fromSize, _shownSize;
     private RefreshJitter? _refresh; // how the screen switches back on for the current transition (none: no refresh)
-    private bool _refreshLite; // the current refresh started in performance mode: the flash only, to its end
     private bool _wasAnimating; // the last frame moved: the next one is drawn too, so it ends where it should
     private (Point At, Size Size) _presented; // where the last frame went and how big it was
     private (float Info, float New) _presentedBlooms; // how lit the buttons were on it
@@ -164,8 +166,6 @@ internal sealed class OverlayForm : Form, IAdviceSink
         Text = "Buckshot Advisor";
         // Every timer tick draws the next frame.
         _timer.Tick += (_, _) => Tick(fromTimer: true);
-        Performance = PerformanceMemory.Load();
-        BloomRhythm.Steady = Performance;
     }
 
     protected override CreateParams CreateParams
@@ -540,8 +540,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
             // Planned for the size it glides to, sections and lines alike: going from a tall box to a small one
             // (the advice panel to the waiver), nothing waits on sections below the small box. While the
             // box is still shrinking, the last section reaches down to its bottom (see RefreshEffect).
-            _refresh = RefreshJitter.Plan(WindowSize().Height, 3 * DpiScale, DpiScale, Random.Shared);
-            _refreshLite = Performance;
+            // Performance mode: no refresh, the new picture just appears (the box still glides).
+            _refresh = Performance ? null : RefreshJitter.Plan(WindowSize().Height, 3 * DpiScale, DpiScale, Random.Shared);
         }
         Tick();
     }
@@ -608,12 +608,11 @@ internal sealed class OverlayForm : Form, IAdviceSink
         var newButtons = NewButtonsBloom.Buttons.Select(b => (b, _newButtons.Amount(b, now, off: !buttonsShown || shown.IsOff(b)))).ToArray();
         bool newButtonsBloom = buttonsShown && NewButtonsBloom.Buttons.Any(b => _newButtons.Waiting(b) && !shown.IsOff(b));
 
-        // The buttons' blooms need the smooth frames for their quick first pair only: the slow swells after it look the same at the idle rate.
         bool moving = t < Math.Max(GlideMs, _refresh?.EndMs ?? 0) || _bloom || _hatch.Phase == HatchPhase.FadingIn
-            || (!Performance && (infoBloom || newButtonsBloom) && BloomRhythm.InFirstPair(now));
-        // In performance mode the dots stand still and the blooms stay lit: nothing moves, so a frame is
-        // only drawn when a bloom comes on or goes off, or the panel has to go somewhere else.
-        bool animating = moving || (!Performance && (dots || infoBloom || newButtonsBloom));
+            || (!Performance && (infoBloom || newButtonsBloom));
+        // In performance mode the blooms stay lit and only the dots hop: otherwise nothing moves, so a frame
+        // is only drawn when a bloom comes on or goes off, or the panel has to go somewhere else.
+        bool animating = moving || dots || (!Performance && (infoBloom || newButtonsBloom));
         var frameSize = Size.Round(_shownSize);
         var blooms = (infoAmount, newButtons.Sum(b => b.Item2));
         bool idle = Performance && fromTimer && !animating && !_wasAnimating && _presented == (CornerPosition(frameSize), frameSize) && blooms == _presentedBlooms;
@@ -636,7 +635,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
 
         // Always on while shown: the panel flickers, and the tab's "click to open" pulses.
-        _timer.Interval = moving ? TransitionFrameMs : animating || !Performance ? IdleFrameMs : LiteRestMs;
+        _timer.Interval = moving ? TransitionFrameMs : !Performance ? IdleFrameMs : dots ? LiteDotsMs : LiteRestMs;
         _timer.Start();
     }
 
@@ -714,7 +713,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
         if (!Performance) OverlayPainter.DrawScanBar(g, screen, scanBar, DpiScale);
         // The screen switching back on, over everything on it (in performance mode, the glow alone).
-        if (refresh != null && !refresh.Done(t) && !_refreshLite) RefreshEffect.Apply(frame, g, screen, refresh, t, DpiScale);
+        if (refresh != null && !refresh.Done(t)) RefreshEffect.Apply(frame, g, screen, refresh, t, DpiScale);
         return frame;
     }
 
@@ -1424,20 +1423,19 @@ internal sealed class OverlayForm : Form, IAdviceSink
     // ---- hotkeys and window messages ----
 
     /// <summary>
-    /// Ctrl+Alt+E: performance mode on or off, remembered. The panel and any pop-up switch at once and
+    /// Ctrl+Alt+E: performance mode on or off, for this run. The panel and any pop-up switch at once and
     /// carry on from where they are: everything that moves is worked out from the clock each frame, so
-    /// nothing has to be put back. The panel refreshes in the new mode, so the switch shows; a refresh
-    /// already playing on a pop-up finishes as it started.
+    /// nothing has to be put back. Back in the original mode the panel switches on again, so the switch
+    /// shows; a refresh already playing finishes as it started.
     /// </summary>
     private void TogglePerformance()
     {
         Performance = !Performance;
-        PerformanceMemory.Save(Performance);
         BloomRhythm.Steady = Performance;
         foreach (var window in new[] { _notice, _statsWindow })
             if (window is { IsDisposed: false }) window.ModeChanged();
         if (_hatch.BoardShown || !IsHandleCreated || !Visible) { Tick(); return; } // the board has its own frames; hidden, it shows in the new mode
-        // The same picture, where it is scrolled to, switching on again in the new mode.
+        // The same picture, where it is scrolled to, painted for the new mode (and switching on again in the original one).
         _keepScroll = true;
         Render(Animate.Change);
         _keepScroll = false;

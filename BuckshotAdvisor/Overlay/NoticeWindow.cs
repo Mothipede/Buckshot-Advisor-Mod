@@ -121,7 +121,6 @@ internal sealed class NoticeWindow : Form
     // The screen switching on, and when it started (none: it is on).
     private RefreshJitter? _refresh;
     private long _refreshStart;
-    private bool _refreshLite;   // started in performance mode: the glow only, to its end
     private Point? _presentedAt; // where the last frame went
     private bool _shownBefore; // only its first show switches the screen on, not each time it follows the overlay back
 
@@ -154,10 +153,9 @@ internal sealed class NoticeWindow : Form
     /// <summary>The screen switches on from now, planned for the content's size.</summary>
     private void StartRefresh()
     {
-        if (_content == null) return;
+        if (_content == null || OverlayForm.Performance) return; // performance mode: it just appears
         _refreshStart = _clock.ElapsedMilliseconds;
         _refresh = RefreshJitter.Plan(_content.Size.Height, 3 * DpiScale, DpiScale, Random.Shared);
-        _refreshLite = OverlayForm.Performance;
         _timer.Interval = OverlayForm.TransitionFrameMs;
     }
 
@@ -246,7 +244,7 @@ internal sealed class NoticeWindow : Form
                 if (_tip >= 0 && _tip < _content.Tips.Count && (refresh?.Settled(t) ?? true))
                     OverlayPainter.DrawHoverTip(g, _content.Tips[_tip].Box, _content.Tips[_tip], screen, DpiScale);
                 if (!OverlayForm.Performance) OverlayPainter.DrawScanBar(g, screen, (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);
-                if (refresh != null && !refresh.Done(t)) { if (!_refreshLite) RefreshEffect.Apply(_frame, g, screen, refresh, t, DpiScale); }
+                if (refresh != null && !refresh.Done(t)) RefreshEffect.Apply(_frame, g, screen, refresh, t, DpiScale);
                 else if (refresh != null) StopRefresh();
             }
         }
