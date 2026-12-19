@@ -1424,8 +1424,8 @@ internal static class OverlayPainter
         string head = Caps(t, AdviceText.MoveLabel(index + 1)), change = AdviceText.Change(m.Change);
         string advice = Caps(t, m.Advice);
         string chance = Caps(t, AdviceText.ChanceStep(m.Before, m.After));
-        string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Blind ? " · " + Caps(t, AdviceText.BlindLabel) : "")
-            + (m.Cheat ? " · " + Caps(t, AdviceText.CheatLabel) : "");
+        string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Blind ? " · " + Caps(t, AdviceText.BlindLabel) : "");
+        string? cheat = m.Cheat ? " · " + Caps(t, AdviceText.CheatLabel) : null; // after it, in cheat mode's red
         bool lucky = m.Luck is { Length: > 0 }; // on a line of its own: beside the rest it ran out of room
         float adviceH = (float)Math.Ceiling(g.MeasureString(advice, fonts.Body, (int)inner).Height);
         // Height: heading, advice, chance, followed, and luck if any.
@@ -1470,6 +1470,15 @@ internal static class OverlayPainter
         ty += adviceH + 4 * scale;
         g.DrawString(chance, fonts.Small, ink, new RectangleF(tx, ty, inner, small), OneLine);
         g.DrawString(you, fonts.Small, youInk, new RectangleF(tx, ty + small, inner, small), OneLine);
+        if (cheat != null)
+        {
+            // Straight after the rest of the line: both measured without GDI+'s padding.
+            using var typographic = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
+            float start = g.MeasureString("I", fonts.Small, PointF.Empty, OneLine).Width - g.MeasureString("I", fonts.Small, PointF.Empty, typographic).Width;
+            float cx = tx + start / 2 + g.MeasureString(you, fonts.Small, PointF.Empty, typographic).Width;
+            using var red = new SolidBrush(OverlayTheme.CheatRed);
+            g.DrawString(cheat, fonts.Small, red, cx, ty + small, typographic);
+        }
         if (lucky) DrawLuck(g, Caps(t, m.Luck!), fonts.Small, tx, ty + 2 * small, tx + inner, small); // under it, in its colours
     }
 
