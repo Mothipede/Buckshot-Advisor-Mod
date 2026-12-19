@@ -188,7 +188,8 @@ internal static class OverlayPainter
         // The shells, the counts, and the live chance.
         // The count rides right after the last shell: "- 2 live, 1 blank".
         // Blind: just the shells themselves, no count and no live chance (the win chance is enough).
-        if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, view.Blind || c.CountLine.Length == 0 ? null : $"- {c.CountLine}", t, fonts, scale, tips));
+        // Blind without cheat mode: no colours either, every shell a "?". Cheat mode keeps them.
+        if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, view.Blind && !t.IsRigged, view.Blind || c.CountLine.Length == 0 ? null : $"- {c.CountLine}", t, fonts, scale, tips));
         if (!view.Blind) rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
         // Compact view: the notes, then stop here.
         if (!view.Expanded)
@@ -1239,8 +1240,9 @@ internal static class OverlayPainter
     /// One shotgun shell per round left, chambered first: red = live, blue = blank, dark with "?" =
     /// unknown. The chambered shell has a marker under it. <paramref name="count"/> (null: none) sits a
     /// fixed gap after the last shell, so it follows the row as shells are fired; left out if it won't fit.
+    /// <paramref name="hidden"/> (blind mode without cheat mode): every shell is drawn unknown, and a known one's tip says "hidden".
     /// </summary>
-    private static Row ShellRow(IReadOnlyList<ShellKnowledge> shells, string? count, OverlayTheme t, Fonts f, float scale, List<HoverSpot> spots)
+    private static Row ShellRow(IReadOnlyList<ShellKnowledge> shells, bool hidden, string? count, OverlayTheme t, Fonts f, float scale, List<HoverSpot> spots)
     {
         // Shell size, gap between shells, and the marker under the chambered one.
         float w = 13 * scale, h = 30 * scale, gap = 7 * scale, marker = 7 * scale;
@@ -1260,10 +1262,10 @@ internal static class OverlayPainter
                 float x = r.X + 1 * scale + i * (w + gap), y = r.Y + 2 * scale;
                 var hull = new RectangleF(x, y, w, h - baseH);
                 var head = new RectangleF(x - 1 * scale, y + h - baseH, w + 2 * scale, baseH);
-                var kind = shells[i];
+                var kind = hidden ? ShellKnowledge.Unknown : shells[i];
                 // The dot colour in its hover box, then the hover spot itself.
                 var dot = kind switch { ShellKnowledge.Live => t.LiveShell, ShellKnowledge.Blank => t.BlankShell, _ => t.Dim };
-                spots.Add(new HoverSpot(RectangleF.FromLTRB(head.Left, hull.Top, head.Right, head.Bottom), AdviceText.ShellTip(kind, i + 1), dot));
+                spots.Add(new HoverSpot(RectangleF.FromLTRB(head.Left, hull.Top, head.Right, head.Bottom), AdviceText.ShellTip(shells[i], i + 1, hidden), dot));
 
                 using (var hullPath = Rounded(hull, 3 * scale, topOnly: true))
                 {

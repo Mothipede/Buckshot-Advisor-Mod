@@ -138,8 +138,8 @@ public static class AdviceText
         (null, "The eye hides the advice so you play on your own read. A stripe through the eye means blind mode is on. "
             + (on ? "Press it again to turn it off." : "Press it to turn it on.")),
         ("Hidden", "The best move, the dealer's likely move, the other moves and the reasons on this screen. The panel stays compact while it's on."),
-        ("Still shown", "Your chance to win and the shells left, with any you know. No count or next-shell %: you work those out."),
-        (null, "It can be switched from the first advice of a match until the match ends."),
+        ("Still shown", "Your chance to win and the shells left, each a \"?\" (in cheat mode, in their colours). No count or next-shell %: you work those out."),
+        (null, "It can be switched from the first advice of a match until you beat the dealer or get shot down."),
     ];
 
     /// <summary>The info view's hotkey list: the keys, then what they do.</summary>
@@ -307,8 +307,9 @@ public static class AdviceText
     /// The hover box on a shell of the panel's row, by its place in it counted from 1: the first,
     /// the one in the chamber, is the current round; the others go by their number ("Round 2").
     /// </summary>
-    public static string ShellTip(ShellKnowledge kind, int number) => (number == 1 ? "Current round" : $"Round {number}") + kind switch
+    public static string ShellTip(ShellKnowledge kind, int number, bool hidden = false) => (number == 1 ? "Current round" : $"Round {number}") + kind switch
     {
+        not ShellKnowledge.Unknown when hidden => " hidden", // known, but blind mode hides it
         ShellKnowledge.Live => " is live",
         ShellKnowledge.Blank => " is blank",
         _ => " unknown",

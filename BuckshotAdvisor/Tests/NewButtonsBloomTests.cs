@@ -80,4 +80,17 @@ public class NewButtonsBloomTests
         Assert.False(LiveMode.IsOutOfMatch("The dealer is loading the shotgun..."));
         Assert.False(LiveMode.IsOutOfMatch("Sign the waiver."));
     }
+
+    // Shot down, the match lost and the dealer beaten end the play: blind mode dulls with them.
+    [Fact]
+    public void TheEndOfPlayStatusesAreKnown()
+    {
+        Assert.True(LiveMode.EndsPlay(LiveMode.PhaseStatus("Won")!));
+        Assert.True(LiveMode.EndsPlay(LiveMode.PhaseStatus("Lost")! + " Your recap..."));
+        Assert.True(LiveMode.EndsPlay(LiveMode.PhaseStatus("Died", 2)!));
+        Assert.True(LiveMode.EndsPlay(LiveMode.PhaseStatus("Died")!));
+        Assert.False(LiveMode.EndsPlay(LiveMode.PhaseStatus("RoundWon", 1)!));
+        Assert.False(LiveMode.EndsPlay(LiveMode.PhaseStatus("Revived", 2)!));
+        Assert.False(LiveMode.EndsPlay(LiveMode.PhaseStatus("DoubleOrNothing")!));
+    }
 }

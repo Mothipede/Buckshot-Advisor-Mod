@@ -91,6 +91,17 @@ public sealed class LiveMode(IAdviceSink sink)
     public static bool IsOutOfMatch(string status) =>
         status.StartsWith(MenuStatus, StringComparison.Ordinal) || status.StartsWith(WaitingForGame, StringComparison.Ordinal);
 
+    /// <summary>The start of the statuses for the player shot down, the match lost and the dealer beaten.</summary>
+    public const string DiedStatus = "Shot down", LostStatus = "The dealer got you this time.", WonStatus = "You beat the dealer. Nice.";
+
+    /// <summary>
+    /// Whether <paramref name="status"/> ends the play at the table: the player shot down (before the
+    /// defibrillator), the match lost, or the dealer beaten. The next advice starts it again.
+    /// </summary>
+    public static bool EndsPlay(string status) =>
+        status.StartsWith(DiedStatus, StringComparison.Ordinal) || status.StartsWith(LostStatus, StringComparison.Ordinal)
+        || status.StartsWith(WonStatus, StringComparison.Ordinal);
+
     /// <summary>The first bridge protocol that can send the real shell order (see <see cref="ShellsMessage"/>).</summary>
     public const int CheatBridgeVersion = 4;
 
@@ -120,29 +131,18 @@ public sealed class LiveMode(IAdviceSink sink)
     public bool Cheat { get { lock (_gate) return _cheat; } }
 
     /// <summary>
-    /// Blind mode (the overlay's eye) went on or off: the recap notes it on each move after, and a
-    /// "New load" line still on the panel shows or hides its shell counts. Safe from any thread.
+    /// Blind mode (the overlay's eye) went on or off: the recap notes it on each move after. Safe from any thread.
     /// </summary>
     public void SetBlind(bool on)
     {
         lock (_gate)
         {
             _recap.OnBlind(on);
-            _blind = on;
-            if (_loadShown is { } load && _statusCount == _loadStatus) ShowLoad(load);
         }
     }
 
-    private bool _blind;             // blind mode is on: "New load" leaves out the shell counts
-    private LoadMessage? _loadShown; // the load whose "New load" line was put on the panel ...
-    private int _loadStatus;         // ... as this status (see _statusCount)
-
-    /// <summary>"New load" with its shell counts, which blind mode leaves out.</summary>
-    private void ShowLoad(LoadMessage load)
-    {
-        ShowStatus(_blind ? "New load." : $"New load: {load.Live} live, {load.Blank} blank.");
-        (_loadShown, _loadStatus) = (load, _statusCount);
-    }
+    /// <summary>"New load" with its shell counts, which the game shows too, so blind mode keeps them.</summary>
+    private void ShowLoad(LoadMessage load) => ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
 
     /// <summary>
     /// Switches cheat mode on or off: tells the game's bridge (which only sends the real shell order
@@ -245,10 +245,10 @@ public sealed class LiveMode(IAdviceSink sink)
             ? $"Round {n} won. On to round {n + 1}."
             : "Round won. On to the next one.",
         "Died" => round is { } n
-            ? $"Shot down in round {n}. The defibrillator will bring you back."
-            : "Shot down. The defibrillator will bring you back.",
-        "Lost" => "The dealer got you this time.",
-        "Won" => "You beat the dealer. Nice.",
+            ? $"{DiedStatus} in round {n}. The defibrillator will bring you back."
+            : $"{DiedStatus}. The defibrillator will bring you back.",
+        "Lost" => LostStatus,
+        "Won" => WonStatus,
         "DoubleOrNothing" => "Double or nothing? Your call.",
         "CashOut" => "Open the briefcase to take the cash.",
         "Savor" => "Savor it.",
@@ -604,8 +604,10 @@ public sealed class LiveMode(IAdviceSink sink)
         // The odds the player shot at, before the shot is counted. Not InPlay(): the new health of
         // a killing shot comes before it.
         // A dealer that may have known the shell (see DealerMayKnowShell) didn't get lucky: he knew.
+        // Nor does the player in cheat mode, who sees every shell. The dealer's luck still counts.
         string? luck = !replayed && message is ShotMessage shot && !_waitForLoad && _tracker.IsReady && _tracker.State.Remaining > 0
                 && !(shot.Shooter == Side.Dealer && DealerMayKnowShell(_tracker.State.DoubleOrNothing))
+                && !(shot.Shooter == Side.Player && _cheat)
             ? LuckFor(shot, _tracker.State.ChanceCurrentLive())
             : null;
         WatchDealerKnowledge(message);

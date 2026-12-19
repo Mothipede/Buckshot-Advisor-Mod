@@ -36,6 +36,10 @@ public class OverlayTests
         Assert.Equal("Current round is live", AdviceText.ShellTip(ShellKnowledge.Live, 1));
         Assert.Equal("Current round is blank", AdviceText.ShellTip(ShellKnowledge.Blank, 1));
         Assert.Equal("Current round unknown", AdviceText.ShellTip(ShellKnowledge.Unknown, 1));
+        // Blind mode without cheat mode: a known shell is "hidden", an unknown one stays "unknown".
+        Assert.Equal("Round 4 hidden", AdviceText.ShellTip(ShellKnowledge.Live, 4, hidden: true));
+        Assert.Equal("Current round hidden", AdviceText.ShellTip(ShellKnowledge.Blank, 1, hidden: true));
+        Assert.Equal("Round 4 unknown", AdviceText.ShellTip(ShellKnowledge.Unknown, 4, hidden: true));
     }
 
     // The health and win meters' hover boxes give the exact numbers.
