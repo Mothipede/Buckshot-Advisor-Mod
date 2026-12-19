@@ -75,6 +75,15 @@ public sealed class LiveMode(IAdviceSink sink)
     /// <summary>The main menu's status.</summary>
     public const string MenuStatus = "Waiting for a singleplayer game...";
 
+    /// <summary>The small line under the splash, thanking the player (see <see cref="SplashStatus"/>).</summary>
+    public const string ThanksLine = "Thanks for using Buckshot Advisor.";
+
+    /// <summary>
+    /// The splash: the maker's name on its own prompt line, "Loading..." on the next, and
+    /// <see cref="ThanksLine"/> marked to go small and pulsing under them.
+    /// </summary>
+    public const string SplashStatus = "Buckshot Advisor by Møth.\nLoading...\n" + AdviceText.ThanksMark + ThanksLine;
+
     /// <summary>
     /// Whether <paramref name="status"/> means no match is on: the main menu, or no game at the
     /// table (left mid-match, or the game is gone). An achievement note may follow on its own lines.
@@ -213,7 +222,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public static string? PhaseStatus(string? phase, int? round = null) => phase switch
     {
-        "Splash" => "Buckshot Advisor by Møth. Loading...",
+        "Splash" => SplashStatus,
         "Menu" => MenuStatus,
         "Door" => "Get yourself ready, then go through the door.",
         "Pills" => "Take the pills or not, get yourself ready, then go through the door.",

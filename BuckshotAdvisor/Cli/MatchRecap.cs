@@ -145,7 +145,7 @@ public sealed class MatchRecap
         // No recap if nothing was counted.
         string? recap = _advised == 0 && _lucky + _unlucky + _dealerLucky + _dealerUnlucky == 0
             ? null
-            : $"Recap: you followed the advice on {_followed} of {_advised} moves."
+            : AdviceText.RecapLine(_followed, _advised)
               + (_cheated > 0 ? "\n" + AdviceText.CheatCountMark + AdviceText.CheatCount(_cheated) : "")
               + $"\n\nYou\nLucky {_lucky}\nUnlucky {_unlucky}"
               + $"\n\nDealer\nLucky {_dealerLucky}\nUnlucky {_dealerUnlucky}";

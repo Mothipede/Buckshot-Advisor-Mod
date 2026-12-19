@@ -297,6 +297,20 @@ public class LiveModeTests
         Assert.Equal((2, 2), (sink.Advice[1].Live, sink.Advice[1].Blank));
     }
 
+    // The splash: the maker's name and "Loading..." on their own lines, the thanks line under them.
+    [Fact]
+    public void TheSplashThanksThePlayerUnderTheMakersName()
+    {
+        var sink = new RecordingSink();
+        var live = NewLive(sink);
+        live.OnMessage(new HelloMessage(2, "unsupported"));
+        live.OnMessage(new PhaseMessage("Splash"));
+        Assert.Equal(LiveMode.SplashStatus, sink.Status[^1]);
+        Assert.Equal(("Buckshot Advisor by Møth.\nLoading...", LiveMode.ThanksLine), AdviceText.SplitThanks(sink.Status[^1]));
+        live.OnMessage(new PhaseMessage("Menu"));
+        Assert.Equal(LiveMode.MenuStatus, sink.Status[^1]);
+    }
+
     // Each intro phase shows its status line, up to the first turn.
     [Fact]
     public void WalksThePlayerThroughTheIntroUntilTheFirstTurn()
@@ -307,7 +321,7 @@ public class LiveModeTests
         // The main menu says hello "unsupported"; its phase must still get through.
         live.OnMessage(new HelloMessage(2, "unsupported"));
         live.OnMessage(new PhaseMessage("Splash"));
-        Assert.Equal("Buckshot Advisor by Møth. Loading...", sink.Status[^1]);
+        Assert.Equal(LiveMode.SplashStatus, sink.Status[^1]);
         live.OnMessage(new PhaseMessage("Menu"));
         Assert.Equal("Waiting for a singleplayer game...", sink.Status[^1]);
 
@@ -730,9 +744,9 @@ public class LiveModeTests
             "Double or nothing? Your call.",
             "Open the briefcase to take the cash.",
             "Savor it.",
-            "You made it out with the cash. Well played. Recap: you followed the advice on 1 of 1 moves."
+            "You made it out with the cash. Well played. Recap: you followed the advice on\u20281 of 1 moves."
                 + "\n\nYou\nLucky 0\nUnlucky 0\n\nDealer\nLucky 0\nUnlucky 0",
-            "Waiting for a singleplayer game...",
+            LiveMode.MenuStatus,
         }, sink.Status);
         Assert.Single(sink.Advice);
     }

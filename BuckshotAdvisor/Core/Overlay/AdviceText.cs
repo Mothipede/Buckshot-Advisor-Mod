@@ -25,6 +25,22 @@ public static class AdviceText
     /// <summary>True for a note line that is <see cref="SteamTag"/> or <see cref="SteamTags"/>.</summary>
     public static bool IsSteamTag(string line) => line is SteamTag or SteamTags;
 
+    /// <summary>
+    /// Starts the thanks line under the splash (see LiveMode.SplashStatus): the overlay draws it
+    /// small under the rest, without the prompt, slowly brightening and dimming. Invisible elsewhere.
+    /// </summary>
+    public const string ThanksMark = "\u2061";
+
+    /// <summary>A status split into its own lines and its thanks line (without its mark), if any.</summary>
+    public static (string Status, string? Thanks) SplitThanks(string status)
+    {
+        int at = status.IndexOf("\n" + ThanksMark, StringComparison.Ordinal);
+        if (at < 0) return (status, null);
+        int end = status.IndexOf('\n', at + 2);
+        string thanks = end < 0 ? status[(at + 2)..] : status[(at + 2)..end];
+        return (end < 0 ? status[..at] : status[..at] + status[end..], thanks);
+    }
+
     /// <summary>The status with each line of <paramref name="note"/> under it as a note line.</summary>
     public static string WithNote(string status, string? note) =>
         note == null ? status : status + string.Concat(note.Split('\n').Select(line => "\n" + NoteMark + line));
@@ -218,6 +234,19 @@ public static class AdviceText
 
     /// <summary>In the stats: the move was played with cheat mode on (the trace's key, the move's box).</summary>
     public const string CheatLabel = "Cheat mode";
+
+    /// <summary>How the end-of-match recap line starts: the panel wraps it without the hang's nudge.</summary>
+    public const string RecapLead = "Recap: ";
+
+    /// <summary>
+    /// A break the panel always wraps at, within one prompt line: what follows goes on the next
+    /// line, hung under the text like any wrapped line.
+    /// </summary>
+    public const char WrapHere = '\u2028';
+
+    /// <summary>The recap line: the count always on a line of its own, under "advice on".</summary>
+    public static string RecapLine(int followed, int advised) =>
+        $"{RecapLead}you followed the advice on{WrapHere}{followed} of {advised} moves.";
 
     /// <summary>
     /// Marks the recap's cheat mode line (see <see cref="CheatCount"/>): the panel draws it one size

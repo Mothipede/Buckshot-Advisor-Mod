@@ -249,8 +249,14 @@ internal static class OverlayPainter
         // Achievement notes: in the version label's size at the bottom (under the waiver's name too),
         // without the prompt, wrapping from the edge.
         var (main, notes) = AdviceText.SplitNotes(status);
+        // The thanks line under the splash after a finished run: small and dim, without the prompt.
+        (main, string? thanks) = AdviceText.SplitThanks(main);
         status = AdviceText.ForDisplay(NormalizeEllipsis(main));
-        void AddNotes(List<Row> rows) => rows.AddRange(NoteRows(notes, fonts, t, scale, inner));
+        void AddNotes(List<Row> rows)
+        {
+            if (thanks != null) { rows.Add(Spacer(12 * scale)); rows.Add(ThanksRow(thanks, fonts.Tiny, t, fx)); }
+            rows.AddRange(NoteRows(notes, fonts, t, scale, inner));
+        }
         if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, CompactWidth(t), t, scale, titleBar: false); // only GOD: no name, version or buttons
 
         // No hopping dots: plain paragraphs, with any small tables after blank lines.
@@ -265,10 +271,18 @@ internal static class OverlayPainter
             if (cheatLine != null) blocks[0] = string.Join("\n", firstLines.Where(l => l != cheatLine));
             // A luck flash in the stats table's luck colours: your Lucky green and glowing, the
             // dealer's Unlucky green, your Unlucky and the dealer's Lucky red.
-            var first = AdviceText.LuckFlash(status) is { } luck
-                ? LuckFlashRow(Shout(t, status), fonts.Body, luck.YourWay ? t.Good : t.Bad, luck.Glow, scale)
-                : PromptParagraph(Shout(t, blocks[0]), fonts.Body, t.Text, inner);
-            var plain = new List<Row> { first };
+            var plain = new List<Row>();
+            if (AdviceText.LuckFlash(status) is { } luck)
+                plain.Add(LuckFlashRow(Shout(t, status), fonts.Body, luck.YourWay ? t.Good : t.Bad, luck.Glow, scale));
+            else
+            {
+                // The recap line wraps without the hang's nudge, so it and its cheat mode line below
+                // read as one column; the lines before it keep the nudge.
+                var lines = blocks[0].Split('\n');
+                int recap = Array.FindIndex(lines, l => l.StartsWith(AdviceText.RecapLead, StringComparison.Ordinal));
+                if (recap != 0) plain.Add(PromptParagraph(Shout(t, string.Join("\n", recap < 0 ? lines : lines[..recap])), fonts.Body, t.Text, inner));
+                if (recap >= 0) plain.Add(PromptParagraph(Shout(t, string.Join("\n", lines[recap..])), fonts.Body, t.Text, inner, nudge: false));
+            }
             // Part of the recap line above, not a sentence of its own: no prompt, smaller (10.5px to the
             // body's 14), in red, lined up with the text after the prompt.
             if (cheatLine != null)
@@ -346,6 +360,7 @@ internal static class OverlayPainter
     private static Row HoppingDotsRow(string text, Font font, Color color, float scale, Effects fx, OverlayTheme? glow = null) =>
         new(font.GetHeight(96f) + (glow != null ? 2 * scale : 0), (g, r) =>
         {
+            r.X += HangNudge(text, font); // a line wrapped from a prompt sits a little further in
             // The text, with or without the headline glow.
             using var brush = new SolidBrush(color);
             if (glow != null) GlowText(g, text, font, color, r, OneLine, glow, scale, bold: true);
@@ -366,16 +381,39 @@ internal static class OverlayPainter
             }
         });
 
+    // The thanks line under the splash: how long one brighten-and-dim takes, and how far toward the
+    // text colour it brightens from the dim colour it rests at. No bloom: only Møth blooms.
+    private const double ThanksPulseSeconds = 1.2;
+    private const float ThanksPeak = 0.75f;
+
+    /// <summary>
+    /// The thanks line under the splash, in the version label's size and without the prompt. It
+    /// brightens and dims over and over, never dimmer than <see cref="OverlayTheme.Dim"/>.
+    /// </summary>
+    private static Row ThanksRow(string text, Font font, OverlayTheme t, Effects fx) =>
+        new(font.GetHeight(96f), (g, r) =>
+        {
+            // 0 at the dim colour, 1 at the peak, back again each pulse.
+            float k = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * fx.Time / ThanksPulseSeconds)) * ThanksPeak;
+            var c = Color.FromArgb(
+                (int)(t.Dim.R + (t.Text.R - t.Dim.R) * k),
+                (int)(t.Dim.G + (t.Text.G - t.Dim.G) * k),
+                (int)(t.Dim.B + (t.Text.B - t.Dim.B) * k));
+            using var brush = new SolidBrush(c);
+            Text(g, text, font, brush, r, OneLine);
+        });
+
     /// <summary>One wrapped line of a status with waiting dots, like <see cref="TextRow"/>, with <see cref="BloomSignature"/> under it.</summary>
     private static Row StatusLineRow(string text, Font font, Color color, float scale) =>
         new(font.GetHeight(96f), (g, r) =>
         {
+            r.X += HangNudge(text, font); // a line wrapped from a prompt sits a little further in
             BloomSignature(g, text, font, color, r, OneLine, scale);
             using var brush = new SolidBrush(color);
             Text(g, text, font, brush, r, OneLine);
         });
 
-    // The maker's name in the splash line ("Buckshot Advisor by Møth. Loading..."), and how strong
+    // The maker's name in the splash ("Buckshot Advisor by Møth.", over "Loading..."), and how strong
     // its bloom is: the version check's soft rings, a little fainter, so the name catches the eye
     // without competing with the headline's glow. Same size as the rest of the line.
     private const string Signature = "Møth";
@@ -487,8 +525,8 @@ internal static class OverlayPainter
 
     /// <summary>
     /// Greedy word wrap: as many words per line as fit in <paramref name="width"/>. A line that
-    /// starts with the "> " prompt hangs: what wraps from it starts under its first letter, not the
-    /// prompt (VT323 is monospaced, so two spaces stand in for it).
+    /// starts with the "> " prompt hangs: what wraps from it starts under its first letter (VT323 is
+    /// monospaced, so two spaces stand in for the prompt), and is drawn <see cref="HangNudge"/> further in.
     /// </summary>
     private static List<string> WrapLines(string text, Font font, float width)
     {
@@ -497,10 +535,11 @@ internal static class OverlayPainter
         {
             string hang = paragraph.StartsWith("> ", StringComparison.Ordinal) ? "  " : "";
             string line = "";
-            // Add words while they fit; start a new line when the next doesn't.
-            foreach (string word in paragraph.Split(' '))
+            // Add words while they fit; start a new line when the next doesn't, or at a WrapHere.
+            foreach (string word in paragraph.Replace(AdviceText.WrapHere.ToString(), " " + AdviceText.WrapHere + " ").Split(' '))
             {
-                string tryLine = line.Length == 0 ? word : line + " " + word;
+                if (word.Length == 1 && word[0] == AdviceText.WrapHere) { lines.Add(line); line = hang; continue; }
+                string tryLine = line.Length == 0 || line == hang ? line + word : line + " " + word;
                 if (line.Length > 0 && line != ">" && MeasureWidth(tryLine, font) > width) { lines.Add(line); line = hang + word; }
                 else line = tryLine;
             }
@@ -508,6 +547,14 @@ internal static class OverlayPainter
         }
         return lines;
     }
+
+    /// <summary>
+    /// How much further in than the text above it a line wrapped from a prompt is drawn (see
+    /// <see cref="WrapLines"/>): about a quarter of a letter, on a whole pixel, so it reads as the same line carried
+    /// on. Nothing for any other line.
+    /// </summary>
+    private static float HangNudge(string line, Font font) =>
+        line.StartsWith("  ", StringComparison.Ordinal) ? MathF.Round(MeasureWidth("X", font) / 4) : 0;
 
     private static string Shout(OverlayTheme t, string text) =>
         t.Capitals ? string.Join("\n", text.Split('\n').Select(line => "> " + line.ToUpperInvariant())) : text; // each line gets its prompt
@@ -921,9 +968,10 @@ internal static class OverlayPainter
 
     /// <summary>
     /// A wrapped paragraph of status lines, wrapped by <see cref="WrapLines"/> so a line after the
-    /// "> " prompt hangs under the text, not the prompt.
+    /// "> " prompt hangs under the text, not the prompt; without <paramref name="nudge"/>, exactly
+    /// under it (no <see cref="HangNudge"/>).
     /// </summary>
-    private static Row PromptParagraph(string text, Font font, Color color, float width)
+    private static Row PromptParagraph(string text, Font font, Color color, float width, bool nudge = true)
     {
         var lines = WrapLines(text, font, width);
         float line = font.GetHeight(96f);
@@ -932,7 +980,10 @@ internal static class OverlayPainter
         {
             using var brush = new SolidBrush(color);
             for (int i = 0; i < lines.Count; i++)
-                Text(g, lines[i], font, brush, new RectangleF(r.X, r.Y + MathF.Round(i * line), r.Width, line), OneLine); // each on a whole pixel
+            {
+                float dx = nudge ? HangNudge(lines[i], font) : 0; // a line wrapped from the prompt sits a little further in
+                Text(g, lines[i], font, brush, new RectangleF(r.X + dx, r.Y + MathF.Round(i * line), r.Width - dx, line), OneLine); // each on a whole pixel
+            }
         });
     }
 
@@ -1514,11 +1565,12 @@ internal static class OverlayPainter
             var dotInk = Ink("·", fonts.Small);
             float dotLeft = lx + labelInk.Right + gap;
             Text(g, "·", fonts.Small, red, dotLeft - dotInk.Left, middle - dotInk.Top - dotInk.Height / 2, Typographic);
-            // The count, one size smaller, its capitals on the same middle.
+            // The count, one size smaller, its capitals on the same middle, then 1px down: centred
+            // exactly, they read a pixel high beside the label.
             string text = Caps(t, AdviceText.CheatMoves(cheated, moves.Count));
             var countInk = Ink(text, count);
             float countLeft = dotLeft + dotInk.Width + gap;
-            Text(g, text, count, red, countLeft - countInk.Left, middle - CapMiddle(count), Typographic);
+            Text(g, text, count, red, countLeft - countInk.Left, middle - CapMiddle(count) + MathF.Round(1 * scale), Typographic);
         });
 
     /// <summary>
@@ -1614,7 +1666,7 @@ internal static class OverlayPainter
         string advice = Caps(t, m.Advice);
         string chance = Caps(t, AdviceText.ChanceStep(m.Before, m.After));
         string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Blind ? " · " + Caps(t, AdviceText.BlindLabel) : "");
-        string? cheat = m.Cheat ? " · " + Caps(t, AdviceText.CheatLabel) : null; // after it, in cheat mode's red
+        string? cheat = m.Cheat ? Caps(t, AdviceText.CheatLabel) : null; // after it and a dot, in cheat mode's red
         bool lucky = m.Luck is { Length: > 0 }; // on a line of its own: beside the rest it ran out of room
         float adviceH = (float)Math.Ceiling(g.MeasureString(advice, fonts.Body, (int)inner).Height);
         // Height: heading, advice, chance, followed, and luck if any.
@@ -1661,12 +1713,39 @@ internal static class OverlayPainter
         Text(g, you, fonts.Small, youInk, new RectangleF(tx, ty + small, inner, small), OneLine);
         if (cheat != null)
         {
-            // Straight after the rest of the line: both measured without GDI+'s padding.
-            using var typographic = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
-            float start = g.MeasureString("I", fonts.Small, PointF.Empty, OneLine).Width - g.MeasureString("I", fonts.Small, PointF.Empty, typographic).Width;
-            float cx = tx + start / 2 + g.MeasureString(you, fonts.Small, PointF.Empty, typographic).Width;
+            // The whole line is laid out as one string, so the dot before Cheat mode gets the same
+            // gaps as the one before Blind mode. The part from that dot on is drawn again in red over
+            // the rest, clipped to where the layout puts it, and Cheat mode itself gets Lucky's soft
+            // bloom (the halo copies clipped to the word, moved with each copy, as BloomSignature does).
+            string line = you + " · " + cheat;
+            var at = new RectangleF(tx, ty + small, box.Right - tx, small);
+            using var measure = (StringFormat)OneLine.Clone();
+            measure.SetMeasurableCharacterRanges([new CharacterRange(you.Length, line.Length - you.Length), new CharacterRange(line.Length - cheat.Length, cheat.Length)]);
+            var regions = g.MeasureCharacterRanges(line, fonts.Small, at, measure);
+            RectangleF tail = regions[0].GetBounds(g), word = regions[1].GetBounds(g);
+            foreach (var region in regions) region.Dispose();
+            var saved = g.Save();
+            float bloomScale = fonts.Small.Size / (12 * t.FontScale); // Lucky's
+            foreach (var (radius, alpha) in BloomRings)
+            {
+                using var halo = new SolidBrush(Color.FromArgb(alpha, OverlayTheme.CheatRed));
+                for (int k = 0; k < 8; k++)
+                {
+                    double a = k * Math.PI / 4;
+                    float dx = (float)(Math.Cos(a) * radius * bloomScale), dy = (float)(Math.Sin(a) * radius * bloomScale);
+                    g.Restore(saved);
+                    saved = g.Save();
+                    g.IntersectClip(new RectangleF(word.X + dx, word.Y + dy, word.Width, word.Height));
+                    g.DrawString(line, fonts.Small, halo, new RectangleF(at.X + dx, at.Y + dy, at.Width, at.Height), OneLine);
+                }
+            }
+            // The red over the dot and the word: everything right of where the tail starts.
+            g.Restore(saved);
+            saved = g.Save();
+            g.IntersectClip(new RectangleF(tail.X, at.Y - small, box.Right - tail.X, 3 * small));
             using var red = new SolidBrush(OverlayTheme.CheatRed);
-            Text(g, cheat, fonts.Small, red, cx, ty + small, typographic);
+            Text(g, line, fonts.Small, red, at, OneLine);
+            g.Restore(saved);
         }
         if (lucky) DrawLuck(g, Caps(t, m.Luck!), fonts.Small, tx, ty + 2 * small, tx + inner, small); // under it, in its colours
     }

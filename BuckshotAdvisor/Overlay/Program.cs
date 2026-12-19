@@ -22,7 +22,7 @@ namespace BuckshotAdvisor.Overlay;
 //   add --rigged to any of these to open with cheat mode on (the red look)
 //   add --cell N OF to put the panel in cell N of a grid of OF, to see several side by side;
 //   with --stats-demo, --stats-cell N OF opens the stats window too, in cell N of a two-column grid
-//   add --splash to open on the splash line ("by Møth. Loading...") rather than "Waiting..."
+//   add --splash to open on the splash line ("by Møth." then "Loading...") rather than "Waiting..."
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
 internal static class Program
 {
@@ -300,7 +300,7 @@ internal static class Program
             new("Shoot the dealer", true, 0.79, 0, "Dealer lucky", Cheat: true),
         ];
         int followed = moves.Count(m => m.Followed), cheated = moves.Count(m => m.Cheat);
-        form.ShowStatus($"The dealer got you this time. Recap: you followed the advice on {followed} of {moves.Length} moves."
+        form.ShowStatus("The dealer got you this time. " + AdviceText.RecapLine(followed, moves.Length)
             + (cheated > 0 ? "\n" + AdviceText.CheatCountMark + AdviceText.CheatCount(cheated) : "")
             + "\n\nYou\nLucky 1\nUnlucky 1\n\nDealer\nLucky 2\nUnlucky 0");
         form.ShowMatchStats(new MatchStats(moves));

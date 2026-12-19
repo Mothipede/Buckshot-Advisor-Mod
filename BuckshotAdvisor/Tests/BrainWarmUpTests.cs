@@ -19,6 +19,6 @@ public class BrainWarmUpTests
     public void TheGamesFirstLineIsTheSplash()
     {
         // GameSession and the overlay's --splash both open on it.
-        Assert.Equal("Buckshot Advisor by Møth. Loading...", LiveMode.PhaseStatus("Splash"));
+        Assert.Equal(("Buckshot Advisor by Møth.\nLoading...", "Thanks for using Buckshot Advisor."), BuckshotAdvisor.Core.Overlay.AdviceText.SplitThanks(LiveMode.PhaseStatus("Splash")!));
     }
 }
