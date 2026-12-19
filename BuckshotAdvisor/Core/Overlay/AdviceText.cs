@@ -307,8 +307,9 @@ public static class AdviceText
     /// The hover box on a shell of the panel's row, by its place in it counted from 1: the first,
     /// the one in the chamber, is the current round; the others go by their number ("Round 2").
     /// </summary>
-    public static string ShellTip(ShellKnowledge kind, int number) => (number == 1 ? "Current round" : $"Round {number}") + kind switch
+    public static string ShellTip(ShellKnowledge kind, int number, bool hidden = false) => (number == 1 ? "Current round" : $"Round {number}") + kind switch
     {
+        not ShellKnowledge.Unknown when hidden => " hidden", // known, but blind mode hides it
         ShellKnowledge.Live => " is live",
         ShellKnowledge.Blank => " is blank",
         _ => " unknown",
