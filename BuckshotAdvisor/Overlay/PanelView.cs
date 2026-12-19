@@ -183,8 +183,19 @@ internal sealed class PulseRhythm
     /// <summary>A bloom came into view: everyone starts over from the first pair.</summary>
     public void Restart(long now) => _from = now + DelayMs;
 
+    /// <summary>Performance mode: no pulses, just lit for as long as the bloom is on (after the delay).</summary>
+    public bool Steady { get; set; }
+
+    /// <summary>How lit a <see cref="Steady"/> bloom is: the swells' full glow.</summary>
+    public const float SteadyStrength = 1f;
+
     /// <summary>How strongly a bloom that is showing swells now.</summary>
-    public float Amount(long now) => BloomPulse.Amount(now - _from);
+    public float Amount(long now)
+    {
+        long t = now - _from;
+        if (Steady) return t >= 0 ? SteadyStrength : 0; // still after the delay, so the advice prints in first
+        return BloomPulse.Amount(t);
+    }
 }
 
 /// <summary>

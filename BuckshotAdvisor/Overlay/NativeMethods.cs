@@ -81,7 +81,7 @@ internal static class NativeMethods
     public static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFOHEADER pbmi, uint usage,
         out IntPtr ppvBits, IntPtr hSection, uint offset);
 
-    // Global hotkeys (Ctrl+Alt+O / P / Q).
+    // Global hotkeys (Ctrl+Alt+O / P / Q / E).
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);

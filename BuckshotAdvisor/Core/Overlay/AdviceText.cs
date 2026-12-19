@@ -145,13 +145,14 @@ public static class AdviceText
     /// <summary>The info view's hotkey list: the keys, then what they do.</summary>
     public static IReadOnlyList<(string Keys, string What)> Hotkeys { get; } =
     [
-        ("Ctrl+Alt+O", "Hide or show the overlay"),
         ("Ctrl+Alt+P", "Move it to the next corner"),
+        ("Ctrl+Alt+O", "Hide or show the overlay"),
+        ("Ctrl+Alt+E", "Switch original/optimized mode"),
         ("Ctrl+Alt+Q", "Close the advisor"),
     ];
 
     /// <summary>The info view's last line, set apart in italics: the only clue to the cheat switch.</summary>
-    public const string ScrewsHint = "Those four screws in the corners aren't only holding the panel together. Some things are worth a closer look.";
+    public const string ScrewsHint = "Those four screws in the corners aren't only holding the panel together.\nSome things are worth a closer look.";
 
     /// <summary>The cheat switch on the board behind the panel: its title, by what flipping it does.</summary>
     public static string CheatSwitchTitle(bool on) => on ? "Disable cheat mode" : "Enable cheat mode";

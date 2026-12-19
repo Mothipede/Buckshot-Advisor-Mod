@@ -66,8 +66,8 @@ internal sealed class NoticeWindow : Form
         _dragZone = dragZone;
         _paint = paint;
         _zones = zones;
-        // Each tick redraws the frame (flicker and scan bar).
-        _timer.Tick += (_, _) => Present();
+        // Each tick redraws the frame (flicker and scan bar); in performance mode, at rest, only if it has to move.
+        _timer.Tick += (_, _) => NextFrame();
         _isButton = isButton ?? (_ => false);
         _wheel = wheel;
         // A bare, borderless window with no taskbar button.
@@ -108,11 +108,12 @@ internal sealed class NoticeWindow : Form
     // The panel's old-screen look, on the pop-up too: the text flickers a little and the scan bar
     // runs down the screen, at the panel's idle frame rate. Only the frame is put together each tick:
     // the content is painted again on a change, and the frame and screen once per size and theme.
-    private const int FrameMs = 70, FadeInMs = 700;
-    private const int RefreshFrameMs = 15; // smooth frames while the screen switches on, like the panel's
+    // Frame times as the panel's (see OverlayForm.TransitionFrameMs and RestFrameMs): smooth while the screen switches on.
+    private const int FadeInMs = 700;
     private const double ScanBarSeconds = 7;
     private static readonly float[] ScrewAngles = [35, 110, 160, 70]; // for show: these screws don't turn
-    private readonly System.Windows.Forms.Timer _timer = new() { Interval = FrameMs };
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = OverlayForm.RestFrameMs };
+    private readonly LayeredWindow _surface = new(); // the window's drawing buffer, kept between frames
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private PanelImage? _content;  // from the last paint
     private Bitmap? _chrome, _frame; // frame and screen; the frame put together each tick, reused
@@ -120,6 +121,7 @@ internal sealed class NoticeWindow : Form
     // The screen switching on, and when it started (none: it is on).
     private RefreshJitter? _refresh;
     private long _refreshStart;
+    private Point? _presentedAt; // where the last frame went
     private bool _shownBefore; // only its first show switches the screen on, not each time it follows the overlay back
 
     /// <summary>Paints the content again (hover, scroll, size or theme changed) and shows it.</summary>
@@ -151,17 +153,35 @@ internal sealed class NoticeWindow : Form
     /// <summary>The screen switches on from now, planned for the content's size.</summary>
     private void StartRefresh()
     {
-        if (_content == null) return;
+        if (_content == null || OverlayForm.Performance) return; // performance mode: it just appears
         _refreshStart = _clock.ElapsedMilliseconds;
         _refresh = RefreshJitter.Plan(_content.Size.Height, 3 * DpiScale, DpiScale, Random.Shared);
-        _timer.Interval = RefreshFrameMs;
+        _timer.Interval = OverlayForm.TransitionFrameMs;
     }
 
     /// <summary>The screen is on: no more refresh, back to the idle frame rate.</summary>
     private void StopRefresh()
     {
         _refresh = null;
-        _timer.Interval = FrameMs;
+        _timer.Interval = OverlayForm.RestFrameMs;
+    }
+
+    /// <summary>Performance mode went on or off (Ctrl+Alt+E): the frames carry on at the new mode's pace.</summary>
+    public void ModeChanged()
+    {
+        _timer.Interval = _refresh != null ? OverlayForm.TransitionFrameMs : OverlayForm.RestFrameMs;
+        Present();
+    }
+
+    /// <summary>
+    /// A tick: the next frame. In performance mode nothing moves at rest, so it is only drawn while the
+    /// screen switches on or fades in, or when the window has to go somewhere else.
+    /// </summary>
+    private void NextFrame()
+    {
+        bool still = OverlayForm.Performance && _refresh == null && _clock.ElapsedMilliseconds - _fadeInStart >= FadeInMs;
+        if (still && _content != null && _presentedAt == Place(_content.Size)) return;
+        Present();
     }
 
     private void DropFrames()
@@ -223,21 +243,22 @@ internal sealed class NoticeWindow : Form
                 if (glow > 0) RefreshEffect.DrawBloom(_frame, g, Rectangle.Round(screen), Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
                 if (_tip >= 0 && _tip < _content.Tips.Count && (refresh?.Settled(t) ?? true))
                     OverlayPainter.DrawHoverTip(g, _content.Tips[_tip].Box, _content.Tips[_tip], screen, DpiScale);
-                OverlayPainter.DrawScanBar(g, screen, (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);
+                if (!OverlayForm.Performance) OverlayPainter.DrawScanBar(g, screen, (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);
                 if (refresh != null && !refresh.Done(t)) RefreshEffect.Apply(_frame, g, screen, refresh, t, DpiScale);
                 else if (refresh != null) StopRefresh();
             }
         }
         var at = Place(size);
+        _presentedAt = at;
         // Fade in from dark after a theme change.
         float light = Math.Clamp((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs, 0, 1);
         if (light < 1)
         {
             light = 1 - (1 - light) * (1 - light) * (1 - light); // eases out, like the panel's
             using var dark = OverlayForm.Darken(_frame, light);
-            LayeredWindow.Present(Handle, dark, at);
+            _surface.Show(Handle, dark, at);
         }
-        else LayeredWindow.Present(Handle, _frame, at);
+        else _surface.Show(Handle, _frame, at);
     }
 
     /// <summary>Where the window goes: the middle of the screen, or where it was dragged, kept on the screens.</summary>
@@ -279,6 +300,7 @@ internal sealed class NoticeWindow : Form
         if (disposing)
         {
             _timer.Dispose();
+            _surface.Dispose();
             _content?.Dispose();
             DropFrames();
         }
