@@ -1403,6 +1403,7 @@ internal static class OverlayPainter
     // ---- the detailed stats window (see OverlayForm.OpenStatsWindow) ----
 
     private const int StatsShortRows = 8;
+    private const float StatsColumnGap = 10;
     private const float StatsWidth = 820, TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10;
 
     /// <summary>
@@ -1465,7 +1466,9 @@ internal static class OverlayPainter
             adviceW = moves.Select(m => m.Advice).Append(adviceHead).Max(a => measure.MeasureString(a, fonts.Small).Width);
             luckW = moves.Select(m => m.Luck ?? "").Append(luckHead).Max(l => measure.MeasureString(l, fonts.Small).Width);
         }
-        var columns = new StatsColumns(Number: 22 * scale, You: youW + 2 * scale, Blind: blindW + 6 * scale, Cheat: cheatW + 6 * scale, Luck: luckW + 14 * scale, Change: 50 * scale);
+        // Each column after the number has StatsColumnGap of room around its divider: half before it, half after.
+        float gap = StatsColumnGap * scale;
+        var columns = new StatsColumns(Number: 22 * scale, You: youW + 2 * scale + gap, Blind: blindW + 6 * scale + gap, Cheat: cheatW + 6 * scale + gap, Luck: luckW + 14 * scale + gap / 2, Change: 50 * scale, Gap: gap);
         // Make the window wide enough for the columns, within the screen.
         float frame = 2 * (inset + pad);
         float needed = columns.Fixed + adviceW + 10 * scale + StatsScrollRoom * scale;
@@ -1575,7 +1578,7 @@ internal static class OverlayPainter
     }
 
     /// <summary>The stats table's fixed columns, in pixels; the advice takes what is left of the line.</summary>
-    private readonly record struct StatsColumns(float Number, float You, float Blind, float Cheat, float Luck, float Change)
+    private readonly record struct StatsColumns(float Number, float You, float Blind, float Cheat, float Luck, float Change, float Gap)
     {
         // All the fixed columns together.
         public float Fixed => Number + You + Blind + Cheat + Luck + Change;
@@ -1795,8 +1798,8 @@ internal static class OverlayPainter
     /// <summary>
     /// One line of the stats table, in <paramref name="c"/>'s columns: the move's number, advice,
     /// followed or not, blind mode and cheat mode (a box each, ticked when on; null for the heading,
-    /// which names the columns), luck and change. A mode no move in the match was played in has its
-    /// heading and boxes dulled.
+    /// which names the columns, with a short bar where each column ends), luck and change. A mode no
+    /// move in the match was played in has its heading and boxes dulled.
     /// </summary>
     private static void DrawStatsLine(Graphics g, RectangleF r, StatsColumns c, string number, string advice, string you, bool? blind, bool? cheat, string luck, string change,
         Font font, Color text, Color youColor, Color luckColor, Color changeColor, bool blindUsed = true, bool cheatUsed = true)
@@ -1808,25 +1811,35 @@ internal static class OverlayPainter
         using var youInk = new SolidBrush(youColor);
         using var luckInk = new SolidBrush(luckColor);
         using var changeInk = new SolidBrush(changeColor);
+        float half = c.Gap / 2; // each column's content keeps this far from the dividers either side of it
         Text(g, number, font, dim, new RectangleF(r.X, r.Y, adviceX - r.X - 2, r.Height), OneLine);
-        Text(g, advice, font, ink, new RectangleF(adviceX, r.Y, youX - adviceX, r.Height), OneLine);
-        Text(g, you, font, youInk, new RectangleF(youX, r.Y, c.You, r.Height), OneLine);
+        Text(g, advice, font, ink, new RectangleF(adviceX + half, r.Y, youX - adviceX - c.Gap, r.Height), OneLine);
+        Text(g, you, font, youInk, new RectangleF(youX + half, r.Y, c.You - c.Gap, r.Height), OneLine);
         // The heading row names the Blind and Cheat columns; a move row shows a tick box in each.
         if (blind is not { } blindOn)
         {
             using var centred = new StringFormat(OneLine) { Alignment = StringAlignment.Center };
             using var blindInk = new SolidBrush(blindUsed ? Theme.Dim : Color.FromArgb(UnusedHeadAlpha, Theme.Dim));
             using var red = new SolidBrush(cheatUsed ? OverlayTheme.CheatRed : Color.FromArgb(UnusedHeadAlpha, OverlayTheme.CheatRed));
-            Text(g, Caps(Theme, "Blind"), font, blindInk, new RectangleF(blindX, r.Y, c.Blind, r.Height), centred);
-            Text(g, Caps(Theme, "Cheat"), font, red, new RectangleF(cheatX, r.Y, c.Cheat, r.Height), centred);
+            Text(g, Caps(Theme, "Blind"), font, blindInk, new RectangleF(blindX + half, r.Y, c.Blind - c.Gap, r.Height), centred);
+            Text(g, Caps(Theme, "Cheat"), font, red, new RectangleF(cheatX + half, r.Y, c.Cheat - c.Gap, r.Height), centred);
+            // A short faint bar where each heading's column ends, like a | between them, none after the last.
+            float barW = Math.Max(1, MathF.Round(r.Height / StatsRowHeight)); // 1px at the window's usual size, wider as it scales
+            using var bar = new Pen(Color.FromArgb(110, Theme.Dim), barW);
+            float top = r.Y + r.Height * 0.2f, bottom = r.Bottom - r.Height * 0.2f;
+            foreach (float x in new[] { adviceX, youX, blindX, cheatX, luckX, changeX })
+            {
+                float bx = MathF.Round(x) + barW % 2 / 2; // on whole pixels: crisp
+                g.DrawLine(bar, bx, top, bx, bottom);
+            }
         }
         else
         {
-            DrawTickBox(g, r, blindX, c.Blind, blindOn, text, text, blindUsed ? 1 : UnusedBoxFade);
-            DrawTickBox(g, r, cheatX, c.Cheat, cheat == true, OverlayTheme.CheatRed, Color.FromArgb(255, 90, 80), cheatUsed ? 1 : UnusedBoxFade);
+            DrawTickBox(g, r, blindX + half, c.Blind - c.Gap, blindOn, text, text, blindUsed ? 1 : UnusedBoxFade);
+            DrawTickBox(g, r, cheatX + half, c.Cheat - c.Gap, cheat == true, OverlayTheme.CheatRed, Color.FromArgb(255, 90, 80), cheatUsed ? 1 : UnusedBoxFade);
         }
-        if (blind == null) Text(g, luck, font, luckInk, new RectangleF(luckX, r.Y, c.Luck, r.Height), OneLine); // the heading
-        else DrawLuck(g, luck, font, luckX, r.Y, luckX + c.Luck, r.Height);
+        if (blind == null) Text(g, luck, font, luckInk, new RectangleF(luckX + half, r.Y, c.Luck - half, r.Height), OneLine); // the heading
+        else DrawLuck(g, luck, font, luckX + half, r.Y, luckX + c.Luck, r.Height);
         Text(g, change, font, changeInk, new RectangleF(changeX, r.Y, c.Change, r.Height), RightLine);
     }
 
