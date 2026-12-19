@@ -39,8 +39,42 @@ internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int 
     public int Move(int zone) => zone >= 0 && zone < Button ? zone % Math.Max(1, Button / 2) : -1;
 }
 
-/// <summary>Moving bits baked into the content: <see cref="Time"/> (seconds) drives the hopping dots of a "Waiting..." message.</summary>
-internal readonly record struct Effects(double Time = 0);
+/// <summary>
+/// Moving bits baked into the content: <see cref="Time"/> (seconds) drives the hopping dots of a "Waiting..." message.
+/// With <see cref="Live"/>, those moving bits are not drawn but handed to it, so the window can draw just them
+/// again each frame over the rest of the content, painted once (see <see cref="PanelImage.Animate"/>).
+/// </summary>
+internal readonly record struct Effects(double Time = 0, LiveParts? Live = null);
+
+/// <summary>
+/// The moving bits of a painted panel (hopping dots, the waiver's next slot, the splash's thanks line),
+/// each drawn at a time in seconds onto the content, in the order they were painted.
+/// </summary>
+internal sealed class LiveParts : IDisposable
+{
+    private readonly List<Action<Graphics, double>> _parts = [];
+    private readonly List<IDisposable> _owned = [];
+
+    public bool Any => _parts.Count > 0;
+
+    /// <summary>A moving bit, drawn each frame.</summary>
+    public void Add(Action<Graphics, double> draw) => _parts.Add(draw);
+
+    /// <summary>A font (or anything) the parts draw with: freed with them.</summary>
+    public T Keep<T>(T item) where T : IDisposable { _owned.Add(item); return item; }
+
+    public void Draw(Graphics g, double time)
+    {
+        foreach (var part in _parts) part(g, time);
+    }
+
+    public void Dispose()
+    {
+        foreach (var item in _owned) item.Dispose();
+        _owned.Clear();
+        _parts.Clear();
+    }
+}
 
 /// <summary>
 /// Where a lit charge bolt sits. Lit bolts are not baked into the content: the window draws them
@@ -79,7 +113,59 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     public TabHint? Hint { get; init; }
     /// <summary>The spots with hover boxes (shells, health, win meter, update mark), where they are on <see cref="Content"/>.</summary>
     public IReadOnlyList<HoverSpot> Tips { get; init; } = [];
-    public void Dispose() => Content.Dispose();
+
+    // The content without its moving bits, and the bits, when it has any (see Effects.Live).
+    private Bitmap? _still;
+    private LiveParts? _live;
+    private byte[]? _copy; // the still picture's pixels on their way back, kept between frames
+
+    /// <summary>Whether <see cref="Animate"/> has anything to move.</summary>
+    public bool Moves => _live != null;
+
+    /// <summary>
+    /// Keeps the content as painted (without its moving bits) and draws <paramref name="live"/> on it
+    /// at <paramref name="time"/>. Takes over <paramref name="live"/>.
+    /// </summary>
+    public void SetLive(LiveParts live, double time)
+    {
+        if (!live.Any) { live.Dispose(); return; }
+        _still = Content.Clone(new Rectangle(Point.Empty, Content.Size), PixelFormat.Format32bppPArgb);
+        _live = live;
+        Animate(time);
+    }
+
+    /// <summary>
+    /// The content again at <paramref name="time"/> seconds: the still picture copied back, then only
+    /// the moving bits drawn over it, instead of laying out and painting all the text again.
+    /// </summary>
+    public void Animate(double time)
+    {
+        if (_still == null || _live == null) return;
+        var rect = new Rectangle(Point.Empty, Content.Size);
+        var from = _still.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+        var to = Content.LockBits(rect, ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+        try
+        {
+            int bytes = from.Stride * rect.Height;
+            if (_copy?.Length != bytes) _copy = new byte[bytes];
+            System.Runtime.InteropServices.Marshal.Copy(from.Scan0, _copy, 0, bytes);
+            System.Runtime.InteropServices.Marshal.Copy(_copy, 0, to.Scan0, bytes);
+        }
+        finally
+        {
+            Content.UnlockBits(to);
+            _still.UnlockBits(from);
+        }
+        using var g = OverlayPainter.CanvasGraphics(Content);
+        _live.Draw(g, time);
+    }
+
+    public void Dispose()
+    {
+        Content.Dispose();
+        _still?.Dispose();
+        _live?.Dispose();
+    }
 }
 
 /// <summary>
@@ -148,7 +234,12 @@ internal static class OverlayPainter
         var t = Theme;
         if (view.Minimized) return PaintTab(t, scale);
         if (view.Info) return PaintInfo(view, t, scale, advice != null && !view.Blind ? why : null); // blind: no reasons, they name the moves
-        return advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale, fx) : PaintStatus(status, view with { NoMoves = true }, t, scale, fx, waiverName, stats);
+        // The moving bits are kept apart, so the window can move just them each frame (see PanelImage.Animate).
+        var live = new LiveParts();
+        fx = fx with { Live = live };
+        var image = advice != null ? PaintCard(AdviceCard.From(advice), view, t, scale, fx) : PaintStatus(status, view with { NoMoves = true }, t, scale, fx, waiverName, stats);
+        image.SetLive(live, fx.Time);
+        return image;
     }
 
     public static PanelImage PaintCard(AdviceCard c, PanelView view, OverlayTheme t, float scale, Effects fx = default)
@@ -373,14 +464,29 @@ internal static class OverlayPainter
             // Where the dots start, just after the text.
             float x = r.X + g.MeasureString(text, font, (int)r.Width, OneLine).Width - 3 * scale;
             float step = g.MeasureString(".", font).Width * 0.55f;
-            // Each dot hops in turn, a little after the one before it.
-            for (int i = 0; i < 3; i++)
+            float y = r.Y;
+            if (fx.Live is { } live)
             {
-                double phase = (fx.Time * 1.4 - i * 0.15) % 1.0;
-                float hop = phase is > 0 and < 0.3 ? (float)Math.Sin(phase / 0.3 * Math.PI) * 4 * scale : 0;
-                Text(g, ".", font, brush, x + i * step, r.Y - hop);
+                var kept = live.Keep((Font)font.Clone());
+                live.Add((lg, time) =>
+                {
+                    using var ink = new SolidBrush(color);
+                    DrawHoppingDots(lg, kept, ink, x, step, y, scale, time);
+                });
             }
+            else DrawHoppingDots(g, font, brush, x, step, y, scale, fx.Time);
         });
+
+    /// <summary>The three dots after a waiting line, at <paramref name="time"/> seconds: each hops in turn, a little after the one before it.</summary>
+    private static void DrawHoppingDots(Graphics g, Font font, Brush brush, float x, float step, float y, float scale, double time)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            double phase = (time * 1.4 - i * 0.15) % 1.0;
+            float hop = phase is > 0 and < 0.3 ? (float)Math.Sin(phase / 0.3 * Math.PI) * 4 * scale : 0;
+            Text(g, ".", font, brush, x + i * step, y - hop);
+        }
+    }
 
     // The thanks line under the splash: how long one brighten-and-dim takes, and how far toward the
     // text colour it brightens from the dim colour it rests at. No bloom: only Møth blooms.
@@ -394,15 +500,26 @@ internal static class OverlayPainter
     private static Row ThanksRow(string text, Font font, OverlayTheme t, Effects fx) =>
         new(font.GetHeight(96f), (g, r) =>
         {
-            // 0 at the dim colour, 1 at the peak, back again each pulse.
-            float k = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * fx.Time / ThanksPulseSeconds)) * ThanksPeak;
-            var c = Color.FromArgb(
-                (int)(t.Dim.R + (t.Text.R - t.Dim.R) * k),
-                (int)(t.Dim.G + (t.Text.G - t.Dim.G) * k),
-                (int)(t.Dim.B + (t.Text.B - t.Dim.B) * k));
-            using var brush = new SolidBrush(c);
-            Text(g, text, font, brush, r, OneLine);
+            if (fx.Live is { } live)
+            {
+                var kept = live.Keep((Font)font.Clone());
+                live.Add((lg, time) => DrawThanks(lg, text, kept, t, r, time));
+            }
+            else DrawThanks(g, text, font, t, r, fx.Time);
         });
+
+    /// <summary>The thanks line at <paramref name="time"/> seconds into its pulse.</summary>
+    private static void DrawThanks(Graphics g, string text, Font font, OverlayTheme t, RectangleF r, double time)
+    {
+        // 0 at the dim colour, 1 at the peak, back again each pulse.
+        float k = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * time / ThanksPulseSeconds)) * ThanksPeak;
+        var c = Color.FromArgb(
+            (int)(t.Dim.R + (t.Text.R - t.Dim.R) * k),
+            (int)(t.Dim.G + (t.Text.G - t.Dim.G) * k),
+            (int)(t.Dim.B + (t.Text.B - t.Dim.B) * k));
+        using var brush = new SolidBrush(c);
+        Text(g, text, font, brush, r, OneLine);
+    }
 
     /// <summary>One wrapped line of a status with waiting dots, like <see cref="TextRow"/>, with <see cref="BloomSignature"/> under it.</summary>
     private static Row StatusLineRow(string text, Font font, Color color, float scale) =>
@@ -488,9 +605,7 @@ internal static class OverlayPainter
             using var font = TypewriterFont(22 * scale);
             using var ink = new SolidBrush(t.Text);
             using var empty = new SolidBrush(t.ChargeOff);
-            // The next slot's line pulses between bright and dull; the window repaints while the waiver is up.
-            float pulse = (float)(0.5 + 0.5 * Math.Cos(2 * Math.PI * fx.Time / WaiverPulseSeconds));
-            using var marker = new SolidBrush(Blend(t.ChargeOff, t.Text, pulse));
+            // The next slot's line pulses between bright and dull; the window moves it each frame while the waiver is up.
             using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Far };
             // Each slot: its letter (if typed) and an underline.
             for (int i = 0; i < slots.Length; i++)
@@ -498,9 +613,20 @@ internal static class OverlayPainter
                 float x = r.X + i * (cell + gap);
                 if (slots[i] != ' ')
                     Text(g, slots[i].ToString(), font, ink, new RectangleF(x - gap / 2, r.Y, cell + gap, letterH), center);
-                g.FillRectangle(i == next ? marker : slots[i] != ' ' ? ink : empty, x, r.Y + letterH + 1 * scale, cell, line);
+                var underline = new RectangleF(x, r.Y + letterH + 1 * scale, cell, line);
+                if (i != next) g.FillRectangle(slots[i] != ' ' ? ink : empty, underline);
+                else if (fx.Live is { } live) live.Add((lg, time) => DrawWaiverMarker(lg, underline, t, time));
+                else DrawWaiverMarker(g, underline, t, fx.Time);
             }
         });
+    }
+
+    /// <summary>The next waiver slot's underline at <paramref name="time"/> seconds into its pulse.</summary>
+    private static void DrawWaiverMarker(Graphics g, RectangleF underline, OverlayTheme t, double time)
+    {
+        float pulse = (float)(0.5 + 0.5 * Math.Cos(2 * Math.PI * time / WaiverPulseSeconds));
+        using var marker = new SolidBrush(Blend(t.ChargeOff, t.Text, pulse));
+        g.FillRectangle(marker, underline);
     }
 
     /// <summary>Courier New, or Consolas, for the waiver's letters only; the rest keeps the theme's font.</summary>
@@ -2140,12 +2266,19 @@ internal static class OverlayPainter
     private static Bitmap NewCanvas(int width, int height, out Graphics g)
     {
         var bmp = new Bitmap(Math.Max(1, width), Math.Max(1, height), PixelFormat.Format32bppPArgb);
-        g = Graphics.FromImage(bmp);
+        g = CanvasGraphics(bmp);
         g.Clear(Color.Transparent);
+        return bmp;
+    }
+
+    /// <summary>Drawing on a panel's content, set up as it was painted.</summary>
+    internal static Graphics CanvasGraphics(Bitmap bmp)
+    {
+        var g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit; // ClearType needs an opaque background
-        return bmp;
+        return g;
     }
 
     /// <summary>

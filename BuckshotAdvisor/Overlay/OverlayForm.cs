@@ -83,6 +83,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     // How long the charges take to breathe once, and the scan bar to roll down.
     private const double PulseSeconds = 2.6, ScanBarSeconds = 7;
     private Bitmap? _chrome; // frame and screen for the current size, drawn once per size
+    private readonly LayeredWindow _surface = new(); // the window's drawing buffer, kept between frames
     private (Size Size, bool Tab, int Screws) _chromeKey;
     // Whether the flickering last charge was lit on the previous frame.
     private bool _lastChargeOn = true;
@@ -572,10 +573,11 @@ internal sealed class OverlayForm : Form, IAdviceSink
         long t = _clock.ElapsedMilliseconds - _animStart;
         double seconds = _clock.Elapsed.TotalSeconds;
 
-        // Repainted every frame: the hopping dots, and the waiver's pulsing next slot.
+        // Moved every frame: the hopping dots, and the waiver's pulsing next slot. Only they are drawn
+        // again, over the rest of the content as it was painted (see PanelImage.Animate).
         bool dots = !_view.Minimized && !_view.Info && (_advice == null ? OverlayPainter.HasWaitingDots(_status) || _waiverName != null : _advice.DealerPlaying);
         bool settled = _refresh?.Settled(t) ?? true;
-        if (dots && settled) Repaint();
+        if (dots && settled) _panel.Animate(seconds);
 
         // Charges: a slow breathe all the time (in performance mode, held halfway), plus a flare right after expanding.
         float breathe = 0.35f * (Performance ? 0.5f : (float)(0.5 + 0.5 * Math.Sin(2 * Math.PI * seconds / PulseSeconds)));
@@ -607,8 +609,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
         // Performance mode: the buttons' slow swells and the dots move at the rest rate, and the panel is
         // drawn again at rest only when it has to go somewhere else.
+        // The buttons' blooms need the smooth frames for their quick first pair only: the slow swells after it look the same at the idle rate.
         bool moving = t < Math.Max(GlideMs, _refresh?.EndMs ?? 0) || _bloom || _hatch.Phase == HatchPhase.FadingIn
-            || (!Performance && (infoBloom || newButtonsBloom));
+            || (!Performance && (infoBloom || newButtonsBloom) && BloomRhythm.InFirstPair(now));
         bool animating = moving || dots || infoBloom || newButtonsBloom;
         var frameSize = Size.Round(_shownSize);
         bool idle = Performance && fromTimer && !animating && !_wasAnimating && _presented == (CornerPosition(frameSize), frameSize);
@@ -837,7 +840,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         };
     }
 
-    private void Present(Bitmap bmp, Point position) => LayeredWindow.Present(Handle, bmp, position);
+    private void Present(Bitmap bmp, Point position) => _surface.Show(Handle, bmp, position);
 
     /// <summary>A tab's "click to open": 0..1, swelling and fading at the charges' pace (in performance mode, lit).</summary>
     internal static float TabPulse()
@@ -1454,6 +1457,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _timer.Stop();
         _chrome?.Dispose();
         _chrome = null;
+        _surface.Dispose();
         UnregisterHotKey(Handle, HotkeyToggle);
         UnregisterHotKey(Handle, HotkeyCorner);
         UnregisterHotKey(Handle, HotkeyQuit);

@@ -113,6 +113,7 @@ internal sealed class NoticeWindow : Form
     private const double ScanBarSeconds = 7;
     private static readonly float[] ScrewAngles = [35, 110, 160, 70]; // for show: these screws don't turn
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = OverlayForm.RestFrameMs };
+    private readonly LayeredWindow _surface = new(); // the window's drawing buffer, kept between frames
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private PanelImage? _content;  // from the last paint
     private Bitmap? _chrome, _frame; // frame and screen; the frame put together each tick, reused
@@ -257,9 +258,9 @@ internal sealed class NoticeWindow : Form
         {
             light = 1 - (1 - light) * (1 - light) * (1 - light); // eases out, like the panel's
             using var dark = OverlayForm.Darken(_frame, light);
-            LayeredWindow.Present(Handle, dark, at);
+            _surface.Show(Handle, dark, at);
         }
-        else LayeredWindow.Present(Handle, _frame, at);
+        else _surface.Show(Handle, _frame, at);
     }
 
     /// <summary>Where the window goes: the middle of the screen, or where it was dragged, kept on the screens.</summary>
@@ -301,6 +302,7 @@ internal sealed class NoticeWindow : Form
         if (disposing)
         {
             _timer.Dispose();
+            _surface.Dispose();
             _content?.Dispose();
             DropFrames();
         }

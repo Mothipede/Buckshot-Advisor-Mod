@@ -193,6 +193,9 @@ internal sealed class PulseRhythm
         if (SkipFirstPair && t >= 0) t += BloomPulse.FirstCycleMs; // still after the delay, so the advice prints in first
         return BloomPulse.Amount(t);
     }
+
+    /// <summary>Still waiting for, or in, the quick first pair (the slow swells come after it).</summary>
+    public bool InFirstPair(long now) => now - _from < 2 * BloomPulse.PulseMs;
 }
 
 /// <summary>

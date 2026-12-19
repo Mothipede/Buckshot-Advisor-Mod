@@ -91,6 +91,7 @@ internal static class RefreshEffect
         var light = glow.LockBits(new Rectangle(Point.Empty, glow.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
         try
         {
+            var cut = CornerMask(screen, whole, radius);
             int rowBytes = screen.Width * 4;
             var px = new byte[rowBytes];
             var add = new byte[rowBytes];
@@ -101,7 +102,7 @@ internal static class RefreshEffect
                 System.Runtime.InteropServices.Marshal.Copy(light.Scan0 + y * light.Stride, add, 0, rowBytes);
                 for (int i = 0; i < rowBytes; i += 4)
                 {
-                    if (OutsideCorner(screen.X + i / 4, screen.Y + y, whole, radius)) continue; // the frame shows there
+                    if (cut[y * screen.Width + i / 4]) continue; // the frame shows there
                     int alpha = px[i + 3];
                     for (int c = 0; c < 3; c++) px[i + c] = (byte)Math.Min(alpha, px[i + c] + (int)(add[i + c] * amount));
                 }
@@ -113,6 +114,23 @@ internal static class RefreshEffect
             glow.UnlockBits(light);
             frame.UnlockBits(area);
         }
+    }
+
+    // The corner mask for the last screen the bloom was drawn on: the same every frame until the size changes.
+    private static (Rectangle Screen, Rectangle Whole, float Radius) _maskKey;
+    private static bool[]? _mask;
+
+    /// <summary>For each pixel of <paramref name="screen"/>, row by row: whether <see cref="OutsideCorner"/> cuts it off. Worked out once per size.</summary>
+    private static bool[] CornerMask(Rectangle screen, Rectangle whole, float radius)
+    {
+        if (_mask != null && _maskKey == (screen, whole, radius)) return _mask;
+        var mask = new bool[screen.Width * screen.Height];
+        for (int y = 0; y < screen.Height; y++)
+            for (int x = 0; x < screen.Width; x++)
+                mask[y * screen.Width + x] = OutsideCorner(screen.X + x, screen.Y + y, whole, radius);
+        _mask = mask;
+        _maskKey = (screen, whole, radius);
+        return mask;
     }
 
     /// <summary>True for a pixel in a corner of <paramref name="r"/> that its rounding (of <paramref name="radius"/>) cuts off.</summary>

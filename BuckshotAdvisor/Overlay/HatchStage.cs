@@ -20,6 +20,7 @@ internal sealed class HatchStage : Form
 
     // Frame timer, clock, the falling screws, and the DPI scale.
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = FrameMs };
+    private readonly LayeredWindow _surface = new(); // the window's drawing buffer, kept between frames
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private readonly List<FallingScrew> _screws = [];
     private readonly float _scale;
@@ -256,7 +257,7 @@ internal sealed class HatchStage : Form
             foreach (var s in _screws) OverlayPainter.DrawScrew(g, s.Position, s.Angle, OverlayPainter.Theme, _scale);
         }
         // Put the frame on screen.
-        LayeredWindow.Present(Handle, frame, box.Location);
+        _surface.Show(Handle, frame, box.Location);
     }
 
     // ---- the screw it hangs on is the only thing to click here ----
@@ -296,6 +297,7 @@ internal sealed class HatchStage : Form
         if (disposing)
         {
             _timer.Dispose();
+            _surface.Dispose();
             _plateImage?.Dispose();
         }
         base.Dispose(disposing);
