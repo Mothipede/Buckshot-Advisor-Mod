@@ -1472,11 +1472,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
             // One of our global hotkeys was pressed.
             case WM_HOTKEY:
                 int hotkey = (int)m.WParam;
+                // Hidden because the game is minimized or behind another window: none of the hotkeys do anything.
+                if (!_followShow) return;
                 // Hidden with Ctrl+Alt+O, the overlay is paused: only Ctrl+Alt+O itself, to bring it back, does anything.
                 if (_userHidden && hotkey != HotkeyToggle) return;
                 switch (hotkey)
                 {
-                    case HotkeyToggle: if (_followShow) { _userHidden = !_userHidden; ApplyVisibility(); } break; // nothing to toggle while the game is away
+                    case HotkeyToggle: _userHidden = !_userHidden; ApplyVisibility(); break;
                     case HotkeyCorner: NextCorner(); break;
                     case HotkeyQuit: QuitByUser = true; Close(); break;
                     case HotkeyPerformance: TogglePerformance(); break;

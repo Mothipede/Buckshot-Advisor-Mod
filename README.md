@@ -70,6 +70,8 @@ that patch the game's exe.
 | **v** / **^** | Expand or collapse the details |
 | **_** | Shrink to a small tab |
 
+While the game is minimized or behind another window, the overlay hides itself and the hotkeys do nothing.
+
 ## How it works
 
 ```
