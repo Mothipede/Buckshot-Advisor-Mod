@@ -305,8 +305,10 @@ internal static class Program
 
     /// <summary>
     /// An example lost match: its recap, and the moves behind the detailed stats button, some played
-    /// blind and some with cheat mode on. <paramref name="mixed"/>: a long match with both switched on
-    /// and off all the way through, overlapping every way they can.
+    /// blind and some with cheat mode on. <paramref name="variant"/> picks another match: "mixed", a long
+    /// match with both switched on and off all the way through, overlapping every way they can;
+    /// "repeats" and "repeats-blind", a trace that gets back to its high and low (see
+    /// <see cref="RepeatsStatsDemo"/>); "layout-baseline", "layout-normal" and "layout-max", the table's sizes.
     /// </summary>
     private static void ShowStatsDemo(OverlayForm form, string variant)
     {

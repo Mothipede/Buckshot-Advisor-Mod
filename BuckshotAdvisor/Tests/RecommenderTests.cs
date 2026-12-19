@@ -213,7 +213,7 @@ public class RecommenderTests
         Assert.Equal(Smoke, moves[0].Move);
         Assert.Contains(moves, m => m.Move.Kind == MoveKind.ShootOpponent);
         var ranked = Recommender.Rank(state, moves);
-        Assert.Contains(ranked.Take(1 + Recommender.ShownAlternatives), m => m.Move.Kind != MoveKind.UseItem);
+        Assert.Contains(ranked.Take(1 + Recommender.BestShotSlot), m => m.Move.Kind != MoveKind.UseItem);
     }
 
     // Stolen items are named with spaces too ("Magnifying Glass", not "MagnifyingGlass").

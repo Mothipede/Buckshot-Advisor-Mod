@@ -632,8 +632,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (_hatch.Phase == HatchPhase.FadingIn && light >= 1) _hatch.Settle();
         }
 
-        // Always on while shown: the panel flickers, and the tab's "click to open" pulses.
-        _timer.Interval = moving ? TransitionFrameMs : !Performance ? IdleFrameMs : LiteRestMs;
+        // Always on while shown: the panel flickers and the tab's "click to open" pulses (in performance
+        // mode, it only checks that the panel is still where it should be).
+        _timer.Interval = moving ? TransitionFrameMs : RestFrameMs;
         _timer.Start();
     }
 
@@ -710,7 +711,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             OverlayPainter.DrawHoverTip(g, box, spot, screen, DpiScale);
         }
         if (!Performance) OverlayPainter.DrawScanBar(g, screen, scanBar, DpiScale);
-        // The screen switching back on, over everything on it (in performance mode, the glow alone).
+        // The screen switching back on, over everything on it.
         if (refresh != null && !refresh.Done(t)) RefreshEffect.Apply(frame, g, screen, refresh, t, DpiScale);
         return frame;
     }
