@@ -80,6 +80,16 @@ public class RefreshJitterTests
         Assert.Equal(0, small.LinesDimAt(100, 100, small.SettledMs + small.LinesSweepMs + small.LinesFadeMs), 3);
     }
 
+    // A dull line is still clearly there two thirds of the way through its fade.
+    [Fact]
+    public void ALineStaysVisibleMostOfItsFade()
+    {
+        var jitter = RefreshJitter.Plan(Height, Line, 1, new Random(1));
+        long twoThirds = jitter.SettledMs + 2 * jitter.LinesFadeMs / 3;
+
+        Assert.True(jitter.LinesDimAt(0, Height, twoThirds) > RefreshJitter.LinesDim / 2);
+    }
+
     // The glow swells smoothly to its peak halfway and is gone before and after.
     [Fact]
     public void TheGlowSwellsOnceSmoothly()

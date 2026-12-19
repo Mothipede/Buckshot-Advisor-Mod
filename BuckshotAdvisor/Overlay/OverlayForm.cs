@@ -494,6 +494,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (!IsHandleCreated || !Visible) return; // redrawn when shown again
         bool wasShown = _panel != null;
         Repaint();
+        // A redraw without animation (a letter typed on the waiver) lets a refresh that is still playing
+        // finish, gliding to the new size, rather than cutting it off.
+        bool refreshing = _refresh is { } playing && !playing.Done(_clock.ElapsedMilliseconds - _animStart);
+        if (animate == Animate.None && wasShown && refreshing) { Tick(); return; }
         if (animate == Animate.None || !wasShown)
         {
             _animStart = -1_000_000;

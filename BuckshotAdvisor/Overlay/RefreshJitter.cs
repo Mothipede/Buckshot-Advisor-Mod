@@ -109,13 +109,13 @@ internal sealed class RefreshJitter
 
     /// <summary>
     /// How much darker a dull scanline <paramref name="y"/> pixels down a screen <paramref name="height"/>
-    /// tall is at <paramref name="t"/>: <see cref="LinesDim"/> until the sections settle, then easing to 0
-    /// from the top down.
+    /// tall is at <paramref name="t"/>: <see cref="LinesDim"/> until the sections settle, then from the top
+    /// down each holds most of its darkness through its fade and clears at the end.
     /// </summary>
     public float LinesDimAt(float y, float height, long t)
     {
         float k = Math.Clamp((t - SettledMs - y / Math.Max(1, height) * LinesSweepMs) / (float)LinesFadeMs, 0, 1);
-        return LinesDim * (1 - k) * (1 - k);
+        return LinesDim * (1 - k * k); // stays visible most of the way, then clears
     }
 
     /// <summary>The glow's strength at <paramref name="t"/>: a smooth swell up to <see cref="GlowPeak"/> and back to 0.</summary>
