@@ -2014,11 +2014,42 @@ internal static class OverlayPainter
     }
 
     /// <summary>The dark screen, a little brighter at the top, with scanlines.</summary>
+    /// <summary>How round the screen's corners are.</summary>
+    public static float ScreenRadius(RectangleF r, float scale) =>
+        Math.Min((Theme.HasFrame ? 5 : 10) * scale, Math.Min(r.Width, r.Height) / 2);
+
+    /// <summary>
+    /// The screen switched off below <paramref name="litTo"/> while a refresh draws it back on: dark,
+    /// as see-through as the screen itself, with a thin bright line where the picture is being drawn
+    /// that fades as it nears the bottom (<paramref name="reveal"/> runs 0 to 1).
+    /// </summary>
+    public static void DrawScreenOff(Graphics g, RectangleF screen, float litTo, float reveal, float scale)
+    {
+        var t = Theme;
+        if (litTo >= screen.Bottom) return;
+        var clip = g.Clip;
+        using var path = Rounded(screen, ScreenRadius(screen, scale));
+        g.SetClip(path);
+        g.SetClip(RectangleF.FromLTRB(screen.Left, litTo, screen.Right, screen.Bottom), CombineMode.Intersect);
+        // Clear what the screen drew there first, so the dark is exactly as see-through as the screen.
+        var mode = g.CompositingMode;
+        g.CompositingMode = CompositingMode.SourceCopy;
+        using (var off = new SolidBrush(Color.FromArgb(t.Screen.A, 0, 0, 0))) g.FillRectangle(off, screen);
+        g.CompositingMode = mode;
+        g.Clip = clip;
+        // The line being drawn.
+        if (litTo <= screen.Top) return;
+        g.SetClip(path);
+        using var edge = new SolidBrush(Color.FromArgb((int)(140 * (1 - reveal)), t.Text));
+        g.FillRectangle(edge, screen.Left, litTo, screen.Width, Math.Max(1, scale));
+        g.Clip = clip;
+    }
+
     private static void DrawScreen(Graphics g, RectangleF r, OverlayTheme t, float scale)
     {
         if (r.Width < 1 || r.Height < 1) return;
         // The screen's rounded shape, then a vertical gradient.
-        using var path = Rounded(r, Math.Min((t.HasFrame ? 5 : 10) * scale, Math.Min(r.Width, r.Height) / 2));
+        using var path = Rounded(r, ScreenRadius(r, scale));
         using (var fill = new LinearGradientBrush(r, t.ScreenTop, t.Screen, LinearGradientMode.Vertical))
             g.FillPath(fill, path);
         if (t.ScanlineAlpha <= 0) return;

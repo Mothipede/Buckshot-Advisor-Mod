@@ -58,7 +58,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
     // ---- animation state ----
     // Animation lengths in ms: the box glide, the text print-in, and the info button's bloom.
-    private const int GlideMs = 170, RevealMs = 260, BloomStartMs = 120, BloomMs = 650;
+    private const int GlideMs = 170, RevealMs = 350, BloomStartMs = 120, BloomMs = 650;
     // Each refresh glows on the screen as it prints in: up to this strength, for this long.
     private const float RefreshBloom = 0.5f;
     private const int RefreshBloomMs = 700;
@@ -548,8 +548,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
         float glide = EaseOut(t / (float)GlideMs);
         var target = WindowSize();
         _shownSize = new SizeF(Lerp(_fromSize.Width, target.Width, glide), Lerp(_fromSize.Height, target.Height, glide));
-        // How much of the text has printed in, and where the scan bar is.
-        float reveal = EaseOut(t / (float)RevealMs);
+        // How much of the screen has switched back on (at an even pace, like a picture being drawn), and where the scan bar is.
+        float reveal = Math.Clamp(t / (float)RevealMs, 0, 1);
         float scanBar = (float)(seconds / ScanBarSeconds % 1.0);
 
         long now = _clock.ElapsedMilliseconds;
@@ -604,7 +604,14 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
 
         var screen = OverlayPainter.ScreenRect(size, false, DpiScale);
-        if (reveal < 1) screen.Height = Math.Clamp(WindowSize().Height * reveal - screen.Y, 0, screen.Height); // prints in, top to bottom
+        var whole = screen;
+        if (reveal < 1)
+        {
+            // A refresh: the screen goes dark, then switches back on a scanline at a time, top to bottom.
+            float line = 3 * DpiScale; // the scanlines' spacing
+            screen.Height = Math.Clamp(MathF.Floor((WindowSize().Height * reveal - screen.Y) / line) * line, 0, screen.Height);
+            OverlayPainter.DrawScreenOff(g, whole, screen.Bottom, reveal, DpiScale);
+        }
         g.SetClip(screen);
         using (var fade = new ImageAttributes())
         {
@@ -634,7 +641,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         foreach (var (button, amount) in buttonBlooms ?? [])
             OverlayPainter.DrawButtonBloom(g, button, _panel.Size.Width, amount * shownIn, DpiScale);
         OverlayPainter.DrawBolts(g, _panel.Bolts, bloom, _lastChargeOn, DpiScale);
-        if (refreshBloom > 0) DrawBloom(frame, g, Rectangle.Round(screen), refreshBloom);
+        if (refreshBloom > 0) DrawBloom(frame, g, Rectangle.Round(screen), Rectangle.Round(whole), OverlayPainter.ScreenRadius(whole, DpiScale), refreshBloom);
         // The hover box for the spot under the mouse.
         if (_hoverTip >= 0 && _hoverTip < _panel.Tips.Count && reveal >= 1)
         {
@@ -653,7 +660,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// <paramref name="amount"/> (0 to 1). It only adds light, so the text stays sharp, and at 0
     /// nothing is drawn at all.
     /// </summary>
-    private static void DrawBloom(Bitmap frame, Graphics g, Rectangle screen, float amount)
+    private static void DrawBloom(Bitmap frame, Graphics g, Rectangle screen, Rectangle whole, float radius, float amount)
     {
         screen.Intersect(new Rectangle(Point.Empty, frame.Size));
         if (screen.Width < 4 || screen.Height < 4) return;
@@ -687,6 +694,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
                 System.Runtime.InteropServices.Marshal.Copy(light.Scan0 + y * light.Stride, add, 0, rowBytes);
                 for (int i = 0; i < rowBytes; i += 4)
                 {
+                    if (OutsideCorner(screen.X + i / 4, screen.Y + y, whole, radius)) continue; // the frame shows there
                     int alpha = px[i + 3];
                     for (int c = 0; c < 3; c++) px[i + c] = (byte)Math.Min(alpha, px[i + c] + (int)(add[i + c] * amount));
                 }
@@ -698,6 +706,16 @@ internal sealed class OverlayForm : Form, IAdviceSink
             glow.UnlockBits(light);
             frame.UnlockBits(area);
         }
+    }
+
+    /// <summary>True for a pixel in a corner of <paramref name="r"/> that its rounding (of <paramref name="radius"/>) cuts off.</summary>
+    private static bool OutsideCorner(int x, int y, Rectangle r, float radius)
+    {
+        // How far the pixel's centre sits into a corner square, from the rounding's centre.
+        float cx = x + 0.5f, cy = y + 0.5f;
+        float dx = cx < r.Left + radius ? r.Left + radius - cx : cx > r.Right - radius ? cx - (r.Right - radius) : 0;
+        float dy = cy < r.Top + radius ? r.Top + radius - cy : cy > r.Bottom - radius ? cy - (r.Bottom - radius) : 0;
+        return dx > 0 && dy > 0 && dx * dx + dy * dy > radius * radius;
     }
 
     /// <summary>The frame and screen for a size, kept until the size changes (only during a glide).</summary>
