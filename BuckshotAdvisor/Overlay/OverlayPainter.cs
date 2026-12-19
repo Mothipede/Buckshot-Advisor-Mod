@@ -95,6 +95,12 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
 internal static class OverlayPainter
 {
     // Panel sizes in 96-dpi pixels: widths, the frame's inset, padding, title bar and button sizes.
+    /// <summary>
+    /// The panel's width outside the info view: a touch wider in cheat mode, for room between the
+    /// version and the buttons beside the RIGGED tag. It grows away from its corner.
+    /// </summary>
+    private static float CompactWidth(OverlayTheme t) => PanelWidth + (t.IsRigged ? RiggedExtra : 0);
+    private const float RiggedExtra = 2;
     private const float PanelWidth = 350, InfoWidth = 400, FrameInset = 10, TabInset = 5, Padding = 12, TitleHeight = 20, ButtonSize = 16;
 
     /// <summary>The theme used when none is passed. Set once at start-up.</summary>
@@ -149,7 +155,7 @@ internal static class OverlayPainter
     {
         // Fonts at this scale, and the panel's inner width.
         using var fonts = new Fonts(t, scale);
-        float inner = InnerWidth(PanelWidth, t, scale);
+        float inner = InnerWidth(CompactWidth(t), t, scale);
         // The rows to stack, plus the bolts and hover spots they report.
         var rows = new List<Row>();
         var bolts = new List<BoltSpot>();
@@ -188,7 +194,7 @@ internal static class OverlayPainter
         if (!view.Expanded)
         {
             rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner));
-            return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
+            return WithTips(Compose(rows, view, CompactWidth(t), t, scale, bolts), tips);
         }
 
         rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner)); // above the moves that aren't advice
@@ -205,7 +211,7 @@ internal static class OverlayPainter
                 rows.Add(WrappedSplitRow(c.Alternatives[i].Move, c.Alternatives[i].WinPercent + " win", fonts.Body, t.Dim, t.Text, inner));
             }
         }
-        return WithTips(Compose(rows, view, PanelWidth, t, scale, bolts), tips);
+        return WithTips(Compose(rows, view, CompactWidth(t), t, scale, bolts), tips);
     }
 
     private static PanelImage WithTips(PanelImage image, List<HoverSpot> tips) =>
@@ -239,13 +245,13 @@ internal static class OverlayPainter
 
         // Fonts at this scale, and the panel's inner width.
         using var fonts = new Fonts(t, scale);
-        float inner = InnerWidth(PanelWidth, t, scale);
+        float inner = InnerWidth(CompactWidth(t), t, scale);
         // Achievement notes: in the version label's size at the bottom (under the waiver's name too),
         // without the prompt, wrapping from the edge.
         var (main, notes) = AdviceText.SplitNotes(status);
         status = AdviceText.ForDisplay(NormalizeEllipsis(main));
         void AddNotes(List<Row> rows) => rows.AddRange(NoteRows(notes, fonts, t, scale, inner));
-        if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, PanelWidth, t, scale, titleBar: false); // only GOD: no name, version or buttons
+        if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, CompactWidth(t), t, scale, titleBar: false); // only GOD: no name, version or buttons
 
         // No hopping dots: plain paragraphs, with any small tables after blank lines.
         if (!HasWaitingDots(status))
@@ -275,7 +281,7 @@ internal static class OverlayPainter
             if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale, fx)); }
             AddNotes(plain);
             AddStatsButtons(plain);
-            return Compose(plain, view, PanelWidth, t, scale);
+            return Compose(plain, view, CompactWidth(t), t, scale);
         }
 
         // Wrapped by hand, line by line, so the dots can hop at the end of each line that has them.
@@ -292,7 +298,7 @@ internal static class OverlayPainter
         if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale, fx)); }
         AddNotes(rows);
         AddStatsButtons(rows);
-        return Compose(rows, view, PanelWidth, t, scale);
+        return Compose(rows, view, CompactWidth(t), t, scale);
     }
 
     /// <summary>
@@ -512,7 +518,7 @@ internal static class OverlayPainter
             rows.Add(Spacer(2 * scale));
             foreach (var e in why)
             {
-                rows.Add(SplitRow(Caps(t, e.Move), e.WinPercent + " win", fonts.Small, t.Text, t.Text));
+                rows.Add(WrappedSplitRow(Caps(t, e.Move), e.WinPercent + " win", fonts.Small, t.Text, t.Text, inner)); // wraps: the exact % takes more room
                 foreach (var line in e.Lines) rows.Add(Paragraph(line, fonts.Small, t.Dim, inner));
                 rows.Add(Spacer(5 * scale));
             }
@@ -2014,11 +2020,38 @@ internal static class OverlayPainter
     }
 
     /// <summary>The dark screen, a little brighter at the top, with scanlines.</summary>
+    /// <summary>How round the screen's corners are.</summary>
+    public static float ScreenRadius(RectangleF r, float scale) =>
+        Math.Min((Theme.HasFrame ? 5 : 10) * scale, Math.Min(r.Width, r.Height) / 2);
+
+    /// <summary>
+    /// The screen switched off below <paramref name="litTo"/> while a refresh draws it back on: solid
+    /// black, with a thin bright line where the picture is being drawn
+    /// that fades as it nears the bottom (<paramref name="reveal"/> runs 0 to 1).
+    /// </summary>
+    public static void DrawScreenOff(Graphics g, RectangleF screen, float litTo, float reveal, float scale)
+    {
+        var t = Theme;
+        if (litTo >= screen.Bottom) return;
+        var clip = g.Clip;
+        using var path = Rounded(screen, ScreenRadius(screen, scale));
+        g.SetClip(path);
+        g.SetClip(RectangleF.FromLTRB(screen.Left, litTo, screen.Right, screen.Bottom), CombineMode.Intersect);
+        using (var off = new SolidBrush(Color.Black)) g.FillRectangle(off, screen);
+        g.Clip = clip;
+        // The line being drawn.
+        if (litTo <= screen.Top) return;
+        g.SetClip(path);
+        using var edge = new SolidBrush(Color.FromArgb((int)(140 * (1 - reveal)), t.Text));
+        g.FillRectangle(edge, screen.Left, litTo, screen.Width, Math.Max(1, scale));
+        g.Clip = clip;
+    }
+
     private static void DrawScreen(Graphics g, RectangleF r, OverlayTheme t, float scale)
     {
         if (r.Width < 1 || r.Height < 1) return;
         // The screen's rounded shape, then a vertical gradient.
-        using var path = Rounded(r, Math.Min((t.HasFrame ? 5 : 10) * scale, Math.Min(r.Width, r.Height) / 2));
+        using var path = Rounded(r, ScreenRadius(r, scale));
         using (var fill = new LinearGradientBrush(r, t.ScreenTop, t.Screen, LinearGradientMode.Vertical))
             g.FillPath(fill, path);
         if (t.ScanlineAlpha <= 0) return;

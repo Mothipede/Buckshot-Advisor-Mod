@@ -17,7 +17,7 @@ public sealed record MoveExplanation(string Move, string WinPercent, IReadOnlyLi
         explanations.Select(e => new MoveExplanation(
                 // Use the panel's own wording when there is one, else the standard description.
                 labels != null && labels.TryGetValue(e.Move, out var label) ? label : Recommender.Describe(e.Move, turn),
-                AdviceText.Percent(e.WinChance), e.Lines))
+                Odds.Exact(e.WinChance), e.Lines))
             // Drop duplicates that read the same.
             .DistinctBy(e => e.Move).ToArray();
 }

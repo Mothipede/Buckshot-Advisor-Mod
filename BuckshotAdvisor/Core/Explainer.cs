@@ -267,6 +267,6 @@ public static class Explainer
     // Small wording helpers.
     private static string Who(Side side) => side == Side.Player ? "you" : "dealer";
     private static string Name(Item item) => Recommender.Name(item);
-    private static string Pct(double p) => Odds.Percent(p);
+    private static string Pct(double p) => Odds.Exact(p);
     private static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 }
