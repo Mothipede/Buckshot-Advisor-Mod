@@ -239,6 +239,16 @@ public static class AdviceText
     public const string RecapLead = "Recap: ";
 
     /// <summary>
+    /// A break the panel always wraps at, within one prompt line: what follows goes on the next
+    /// line, hung under the text like any wrapped line.
+    /// </summary>
+    public const char WrapHere = '\u2028';
+
+    /// <summary>The recap line: the count always on a line of its own, under "advice on:".</summary>
+    public static string RecapLine(int followed, int advised) =>
+        $"{RecapLead}you followed the advice on:{WrapHere}{followed} of {advised} moves.";
+
+    /// <summary>
     /// Marks the recap's cheat mode line (see <see cref="CheatCount"/>): the panel draws it one size
     /// smaller, in red and without a prompt, under the recap line it belongs to. Invisible elsewhere.
     /// </summary>

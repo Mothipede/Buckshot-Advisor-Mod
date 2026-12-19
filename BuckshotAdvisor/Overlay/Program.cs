@@ -300,7 +300,7 @@ internal static class Program
             new("Shoot the dealer", true, 0.79, 0, "Dealer lucky", Cheat: true),
         ];
         int followed = moves.Count(m => m.Followed), cheated = moves.Count(m => m.Cheat);
-        form.ShowStatus($"The dealer got you this time. Recap: you followed the advice on {followed} of {moves.Length} moves."
+        form.ShowStatus("The dealer got you this time. " + AdviceText.RecapLine(followed, moves.Length)
             + (cheated > 0 ? "\n" + AdviceText.CheatCountMark + AdviceText.CheatCount(cheated) : "")
             + "\n\nYou\nLucky 1\nUnlucky 1\n\nDealer\nLucky 2\nUnlucky 0");
         form.ShowMatchStats(new MatchStats(moves));

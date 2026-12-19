@@ -535,10 +535,11 @@ internal static class OverlayPainter
         {
             string hang = paragraph.StartsWith("> ", StringComparison.Ordinal) ? "  " : "";
             string line = "";
-            // Add words while they fit; start a new line when the next doesn't.
-            foreach (string word in paragraph.Split(' '))
+            // Add words while they fit; start a new line when the next doesn't, or at a WrapHere.
+            foreach (string word in paragraph.Replace(AdviceText.WrapHere.ToString(), " " + AdviceText.WrapHere + " ").Split(' '))
             {
-                string tryLine = line.Length == 0 ? word : line + " " + word;
+                if (word.Length == 1 && word[0] == AdviceText.WrapHere) { lines.Add(line); line = hang; continue; }
+                string tryLine = line.Length == 0 || line == hang ? line + word : line + " " + word;
                 if (line.Length > 0 && line != ">" && MeasureWidth(tryLine, font) > width) { lines.Add(line); line = hang + word; }
                 else line = tryLine;
             }

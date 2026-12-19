@@ -320,7 +320,7 @@ public class CheatModeTests
         recap.OnCheat(false);
         Shoot(recap);
         string text = recap.Take(out var stats)!;
-        Assert.Contains("on 4 of 4 moves.\n" + AdviceText.CheatCountMark + "(Cheat mode on for 2 of them)\n\nYou", text);
+        Assert.Contains("on:\u20284 of 4 moves.\n" + AdviceText.CheatCountMark + "(Cheat mode on for 2 of them)\n\nYou", text);
         Assert.Equal([false, true, true, false], stats!.Moves.Select(m => m.Cheat));
     }
 
