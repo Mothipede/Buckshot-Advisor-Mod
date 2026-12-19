@@ -1842,7 +1842,7 @@ internal static class OverlayPainter
             DrawTickBox(g, r, cheatX + half, c.Cheat - c.Gap, cheat == true, OverlayTheme.CheatRed, Color.FromArgb(255, 90, 80), cheatUsed ? 1 : UnusedBoxFade);
         }
         if (blind == null) Text(g, luck, font, luckInk, new RectangleF(luckX + half, r.Y, c.Luck - c.Gap, r.Height), OneLine); // the heading
-        else DrawLuck(g, luck, font, luckX + half, r.Y, luckX + c.Luck - half, r.Height);
+        else DrawLuck(g, luck, font, luckX + half, r.Y, luckX + c.Luck, r.Height); // its box runs on to the bar: cut to the pixel, GDI+ would trim the last letter
         Text(g, change, font, changeInk, new RectangleF(changeX, r.Y, c.Change, r.Height), RightLine);
     }
 
