@@ -25,11 +25,11 @@ internal sealed class RefreshJitter
     public const float DipDepth = 0.3f;
     // The dull lines start this much darker; once the sections settle, they brighten back from the
     // top to the bottom over LinesSweepMs, each taking LinesFadeMs.
-    public const float LinesDim = 0.25f;
-    // The sweep and each line's fade last these shares of the time the sections took to settle: the more
-    // there was to jitter (the tall info view), the longer the lines stay; on a small box they go almost
-    // as soon as the sections are in place.
-    public const float LinesSweepShare = 0.35f, LinesFadeShare = 0.5f;
+    public const float LinesDim = 0.21f;
+    // The sweep and each line's fade last this many ms per pixel (at 96 dpi) of the box the screen is
+    // switching on as: on the tall info view or the expanded card they stay a while, on a small box they
+    // go almost as soon as the sections are in place.
+    public const float LinesSweepMsPer96 = 0.4f, LinesFadeMsPer96 = 0.6f;
     // The glow: up to this strength, swelling and fading over this long.
     public const float GlowPeak = 0.5f;
     public const int GlowMs = 700;
@@ -40,14 +40,23 @@ internal sealed class RefreshJitter
     /// <summary>The sections, top to bottom, together covering the screen's height they were planned for.</summary>
     public IReadOnlyList<Section> Sections { get; }
 
-    private RefreshJitter(IReadOnlyList<Section> sections) => Sections = sections;
+    // The box's height in pixels at 96 dpi, which the lines' timing follows.
+    private readonly float _height96;
+
+    private RefreshJitter(IReadOnlyList<Section> sections, float height96)
+    {
+        Sections = sections;
+        _height96 = height96;
+    }
 
     /// <summary>
     /// Plans a refresh for a screen <paramref name="height"/> pixels tall with scanlines every
     /// <paramref name="line"/> pixels (sections start and end on them), at a display scale of
-    /// <paramref name="scale"/>; each refresh picks its own sections, sideways shoves and dips.
+    /// <paramref name="scale"/>; each refresh picks its own sections, sideways shoves and dips. The lines
+    /// last as long as a box <paramref name="boxHeight"/> pixels tall needs (default: the screen's height):
+    /// the size the box is becoming, so after the info button they stay as long as the tall info view needs.
     /// </summary>
-    public static RefreshJitter Plan(float height, float line, float scale, Random random)
+    public static RefreshJitter Plan(float height, float line, float scale, Random random, float? boxHeight = null)
     {
         var sections = new List<Section>();
         float top = 0;
@@ -61,7 +70,7 @@ internal sealed class RefreshJitter
             sections.Add(new Section(top, bottom, start, shift, random.NextDouble() < DipChance));
             top = bottom;
         }
-        return new RefreshJitter(sections);
+        return new RefreshJitter(sections, (boxHeight ?? height) / Math.Max(1, scale));
     }
 
     /// <summary>When the last section has glided into place (the hover boxes can show from here).</summary>
@@ -71,10 +80,10 @@ internal sealed class RefreshJitter
     public int EndMs => Math.Max(SettledMs + LinesSweepMs + LinesFadeMs, GlowMs);
 
     /// <summary>How long the dull lines take to start brightening from the top to the bottom.</summary>
-    public int LinesSweepMs => (int)MathF.Round(SettledMs * LinesSweepShare);
+    public int LinesSweepMs => (int)MathF.Round(_height96 * LinesSweepMsPer96);
 
     /// <summary>How long each dull line takes to brighten back.</summary>
-    public int LinesFadeMs => Math.Max(1, (int)MathF.Round(SettledMs * LinesFadeShare));
+    public int LinesFadeMs => Math.Max(1, (int)MathF.Round(_height96 * LinesFadeMsPer96));
 
     /// <summary>Whether the sections have all settled at <paramref name="t"/>.</summary>
     public bool Settled(long t) => t >= SettledMs;

@@ -506,8 +506,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
             _fromSize = _shownSize;
             _animStart = _clock.ElapsedMilliseconds;
             _bloom = animate == Animate.Expand;
-            // Planned for the taller of the old and new size, so it covers the screen all through the glide.
-            _refresh = RefreshJitter.Plan(Math.Max(_fromSize.Height, WindowSize().Height), 3 * DpiScale, DpiScale, Random.Shared);
+            // Planned for the taller of the old and new size, so it covers the screen all through the glide;
+            // the lines last as long as the new size needs (longer into the info view, shorter out of it).
+            int height = WindowSize().Height;
+            _refresh = RefreshJitter.Plan(Math.Max(_fromSize.Height, height), 3 * DpiScale, DpiScale, Random.Shared, boxHeight: height);
         }
         Tick();
     }

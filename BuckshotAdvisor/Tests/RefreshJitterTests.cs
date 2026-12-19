@@ -67,7 +67,7 @@ public class RefreshJitterTests
         Assert.False(jitter.Done(jitter.EndMs - 1));
     }
 
-    // The lines stay longer after a tall box's longer jitter, and go sooner after a small one's.
+    // The lines stay longer on a tall box than on a small one.
     [Fact]
     public void TheLinesLastAsLongAsTheJitter()
     {
@@ -75,6 +75,7 @@ public class RefreshJitterTests
         var tall = RefreshJitter.Plan(3000, Line, 1, new Random(1));
 
         Assert.True(tall.SettledMs > small.SettledMs);
+        Assert.Equal(3000 * RefreshJitter.LinesFadeMsPer96, tall.LinesFadeMs, 1);
         Assert.True(tall.LinesSweepMs + tall.LinesFadeMs > small.LinesSweepMs + small.LinesFadeMs);
         Assert.Equal(0, small.LinesDimAt(100, 100, small.SettledMs + small.LinesSweepMs + small.LinesFadeMs), 3);
     }
