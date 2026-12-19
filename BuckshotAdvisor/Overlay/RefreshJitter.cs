@@ -38,8 +38,10 @@ internal sealed class RefreshJitter
     // However small the box, the sweep and each line's fade take at least this long (a few frames), so
     // the fade is seen through to the end rather than cut off.
     public const int MinLinesSweepMs = 30, MinLinesFadeMs = 60;
-    // The glow: up to this strength, swelling and fading over this long.
-    public const float GlowPeak = 0.5f;
+    // The glow: up to this strength, swelling and fading over GlowMs on the usual panel and taller boxes.
+    // A box smaller than the usual panel glows for less, by the square root of its share of RefHeight96,
+    // down to MinGlowShare of it, so a small box isn't left glowing after it has settled.
+    public const float GlowPeak = 0.5f, MinGlowShare = 0.5f;
     public const int GlowMs = 700;
 
     /// <summary>One band of the screen, in pixels from its top, the ms it lands at, how far off to the side it lands, and whether it dips.</summary>
@@ -60,11 +62,10 @@ internal sealed class RefreshJitter
     /// <summary>
     /// Plans a refresh for a screen <paramref name="height"/> pixels tall with scanlines every
     /// <paramref name="line"/> pixels (sections start and end on them), at a display scale of
-    /// <paramref name="scale"/>; each refresh picks its own sections, sideways shoves and dips. The lines
-    /// last as long as a box <paramref name="boxHeight"/> pixels tall needs (default: the screen's height):
-    /// the size the box is becoming, so after the info button they stay as long as the tall info view needs.
+    /// <paramref name="scale"/>; each refresh picks its own sections, sideways shoves and dips. Plan it for
+    /// the size the box is becoming: after the info button, the lines stay as long as the tall info view needs.
     /// </summary>
-    public static RefreshJitter Plan(float height, float line, float scale, Random random, float? boxHeight = null)
+    public static RefreshJitter Plan(float height, float line, float scale, Random random)
     {
         var sections = new List<Section>();
         float top = 0;
@@ -78,14 +79,17 @@ internal sealed class RefreshJitter
             sections.Add(new Section(top, bottom, start, shift, random.NextDouble() < DipChance));
             top = bottom;
         }
-        return new RefreshJitter(sections, (boxHeight ?? height) / Math.Max(1, scale));
+        return new RefreshJitter(sections, height / Math.Max(1, scale));
     }
 
     /// <summary>When the last section has glided into place (the hover boxes can show from here).</summary>
     public int SettledMs => (Sections.Count == 0 ? 0 : Sections[^1].StartMs) + ShiftMs;
 
     /// <summary>When all of it is over: the dull lines are bright again and the glow is gone.</summary>
-    public int EndMs => Math.Max(SettledMs + LinesSweepMs + LinesFadeMs, GlowMs);
+    public int EndMs => Math.Max(SettledMs + LinesSweepMs + LinesFadeMs, GlowLengthMs);
+
+    /// <summary>How long the glow lasts on this box.</summary>
+    public int GlowLengthMs => (int)MathF.Round(GlowMs * Math.Clamp(MathF.Sqrt(_height96 / RefHeight96), MinGlowShare, 1));
 
     /// <summary>How long the dull lines take to start brightening from the top to the bottom.</summary>
     public int LinesSweepMs => Math.Max(MinLinesSweepMs, (int)MathF.Round(RefLinesSweepMs * LinesScale));
@@ -135,7 +139,7 @@ internal sealed class RefreshJitter
     }
 
     /// <summary>The glow's strength at <paramref name="t"/>: a smooth swell up to <see cref="GlowPeak"/> and back to 0.</summary>
-    public static float Glow(long t) => t >= 0 && t < GlowMs ? GlowPeak * MathF.Sin(MathF.PI * t / GlowMs) : 0;
+    public float Glow(long t) => t >= 0 && t < GlowLengthMs ? GlowPeak * MathF.Sin(MathF.PI * t / GlowLengthMs) : 0;
 
     // Fast at first, gentle at the end (0 to 1).
     private static float Ease(float p) { p = Math.Clamp(p, 0, 1); return 1 - (1 - p) * (1 - p) * (1 - p); }

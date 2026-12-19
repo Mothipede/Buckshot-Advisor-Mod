@@ -510,10 +510,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
             _fromSize = _shownSize;
             _animStart = _clock.ElapsedMilliseconds;
             _bloom = animate == Animate.Expand;
-            // Planned for the taller of the old and new size, so it covers the screen all through the glide;
-            // the lines last as long as the new size needs (longer into the info view, shorter out of it).
-            int height = WindowSize().Height;
-            _refresh = RefreshJitter.Plan(Math.Max(_fromSize.Height, height), 3 * DpiScale, DpiScale, Random.Shared, boxHeight: height);
+            // Planned for the size it glides to, sections and lines alike: going from a tall box to a small one
+            // (the advice panel to the waiver), nothing waits on sections below the small box. While the
+            // box is still shrinking, the last section reaches down to its bottom (see RefreshEffect).
+            _refresh = RefreshJitter.Plan(WindowSize().Height, 3 * DpiScale, DpiScale, Random.Shared);
         }
         Tick();
     }
@@ -648,7 +648,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         OverlayPainter.DrawBolts(g, _panel.Bolts, bloom, _lastChargeOn, DpiScale);
         // A refresh swells and fades a soft glow on the screen.
         var refresh = _refresh;
-        float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
+        float glow = refresh?.Glow(t) ?? 0;
         if (glow > 0) RefreshEffect.DrawBloom(frame, g, Rectangle.Round(screen), Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
         // The hover box for the spot under the mouse, once the refresh has settled.
         if (_hoverTip >= 0 && _hoverTip < _panel.Tips.Count && (refresh?.Settled(t) ?? true))

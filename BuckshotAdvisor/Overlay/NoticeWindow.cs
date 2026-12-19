@@ -213,7 +213,7 @@ internal sealed class NoticeWindow : Form
                 // While the screen switches on: the glow, and the hover box only once it has settled.
                 long t = _clock.ElapsedMilliseconds - _refreshStart;
                 var refresh = _refresh;
-                float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
+                float glow = refresh?.Glow(t) ?? 0;
                 if (glow > 0) RefreshEffect.DrawBloom(_frame, g, Rectangle.Round(screen), Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
                 if (_tip >= 0 && _tip < _content.Tips.Count && (refresh?.Settled(t) ?? true))
                     OverlayPainter.DrawHoverTip(g, _content.Tips[_tip].Box, _content.Tips[_tip], screen, DpiScale);

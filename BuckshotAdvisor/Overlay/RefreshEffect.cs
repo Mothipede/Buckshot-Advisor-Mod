@@ -29,11 +29,14 @@ internal static class RefreshEffect
         g.SetClip(path);
         g.FillRectangle(Brushes.Black, area);
         using var light = new ImageAttributes();
-        foreach (var section in jitter.Sections)
+        for (int i = 0; i < jitter.Sections.Count; i++)
         {
+            var section = jitter.Sections[i];
             float brightness = RefreshJitter.Light(section, t);
             if (brightness <= 0) continue;
-            var band = RectangleF.FromLTRB(area.Left, area.Top + section.Top, area.Right, Math.Min(area.Bottom, area.Top + section.Bottom));
+            // The last one reaches the bottom, also while a shrinking box is still taller than it was planned for.
+            float bottom = i == jitter.Sections.Count - 1 ? area.Bottom : Math.Min(area.Bottom, area.Top + section.Bottom);
+            var band = RectangleF.FromLTRB(area.Left, area.Top + section.Top, area.Right, bottom);
             if (band.Height <= 0) continue;
             // Only this band, at its brightness, shoved sideways by what is left of its shift.
             g.SetClip(path);

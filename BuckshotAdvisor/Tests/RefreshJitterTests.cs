@@ -108,12 +108,18 @@ public class RefreshJitterTests
         Assert.Equal(RefreshJitter.MinLinesSweepMs, small.LinesSweepMs);
     }
 
-    // The glow swells smoothly to its peak halfway and is gone before and after.
+    // The glow swells smoothly to its peak halfway and is gone before and after; a small box glows for less.
     [Fact]
     public void TheGlowSwellsOnceSmoothly()
     {
-        Assert.Equal(0, RefreshJitter.Glow(-1));
-        Assert.Equal(RefreshJitter.GlowPeak, RefreshJitter.Glow(RefreshJitter.GlowMs / 2), 3);
-        Assert.Equal(0, RefreshJitter.Glow(RefreshJitter.GlowMs));
+        var usual = RefreshJitter.Plan(RefreshJitter.RefHeight96, Line, 1, new Random(1));
+        Assert.Equal(RefreshJitter.GlowMs, usual.GlowLengthMs);
+        Assert.Equal(0, usual.Glow(-1));
+        Assert.Equal(RefreshJitter.GlowPeak, usual.Glow(RefreshJitter.GlowMs / 2), 3);
+        Assert.Equal(0, usual.Glow(RefreshJitter.GlowMs));
+
+        var small = RefreshJitter.Plan(60, Line, 1, new Random(1));
+        Assert.Equal((int)(RefreshJitter.GlowMs * RefreshJitter.MinGlowShare), small.GlowLengthMs);
+        Assert.Equal(RefreshJitter.GlowMs, RefreshJitter.Plan(3000, Line, 1, new Random(1)).GlowLengthMs);
     }
 }
