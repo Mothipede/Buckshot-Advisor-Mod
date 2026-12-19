@@ -2023,10 +2023,10 @@ internal static class OverlayPainter
             if (low < 0 || points[i].Chance < points[low].Chance) low = i;
         }
         if (high < 0) return spot;
-        string top = AdviceText.Percent(points[high].Chance), bottom = AdviceText.Percent(points[low].Chance);
-        bool AtTop(int i) => IsMove(i) && AdviceText.Percent(points[i].Chance) == top;
+        string highest = AdviceText.Percent(points[high].Chance), lowest = AdviceText.Percent(points[low].Chance);
+        bool AtTop(int i) => IsMove(i) && AdviceText.Percent(points[i].Chance) == highest;
         // A flat trace reads the same high and low: marked once, as the high.
-        bool AtBottom(int i) => bottom != top && IsMove(i) && AdviceText.Percent(points[i].Chance) == bottom;
+        bool AtBottom(int i) => lowest != highest && IsMove(i) && AdviceText.Percent(points[i].Chance) == lowest;
         var labels = new List<RectangleF>(); // the percentages drawn so far: a mark that would cover one gets its arrow alone
         for (int i = 0; i < points.Count; i++)
         {
