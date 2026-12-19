@@ -344,7 +344,7 @@ internal static class Program
     /// A match whose trace gets back to its high and its low: 85% three times (once held for two moves,
     /// marked once), 20% twice (once held), with one mode on for a stretch and the other never used.
     /// <paramref name="luck"/>: the usual short luck, none at all (an empty Luck column), or one move
-    /// with every kind of luck several times over (the widest a Luck column gets).
+    /// with the dealer's luck both ways several times over (the widest a Luck column gets).
     /// </summary>
     private static MoveStat[] RepeatsStatsDemo(bool blind, StatsDemoLuck luck = StatsDemoLuck.Short)
     {
@@ -370,7 +370,7 @@ internal static class Program
             string? luckHere = luck switch
             {
                 StatsDemoLuck.None => null,
-                StatsDemoLuck.Wide when i == 8 => "Lucky x3, Unlucky x2, Dealer lucky x3, Dealer unlucky x4",
+                StatsDemoLuck.Wide when i == 8 => "Dealer unlucky x3, Dealer lucky x2",
                 _ => s.Luck,
             };
             return new MoveStat(s.Advice, i != 3, s.Before, s.After, luckHere, Blind: blind && on, Cheat: !blind && on);
