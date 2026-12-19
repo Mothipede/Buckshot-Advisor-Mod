@@ -26,5 +26,10 @@ Scenarios (each prints PASS or FAIL):
   says how many lines the replay of the load so far is (`{"type":"replay","count":N}`, protocol 7),
   then sends exactly those lines again.
 
+- `box_full_midway`, `box_last_pick_fills`, `box_full_from_start`: the item box while the player's
+  8 slots fill up. Out of space (`ItemsFull`) is sent only while the box still has items for the
+  player, and stays until the box is put away; a last pick that fills the eighth slot is just
+  `Items`. The picks (`"1/3"`) never go over the round's allowance.
+
 Every scenario also checks that a shell leaving the gun or being inverted (the array changing in
 place) is never taken for a load. Not run by CI, which has no Godot.

@@ -14,6 +14,10 @@ var lines: Array[String] = []
 # The fake RoundManager and ShellSpawner.
 var rm: Node
 var spawner: Node
+# The item box's animation and the shotgun button, for the box scenarios.
+var items: Node
+var box_anim: AnimationPlayer
+var desk: Control
 var scenario := ""
 
 func _ready() -> void:
@@ -35,6 +39,9 @@ func _ready() -> void:
 		return
 	if scenario == "reconnect":
 		_finish(await _check_reconnect())
+		return
+	if scenario.begins_with("box_"):
+		_finish(await _check_box())
 		return
 
 	# Every other scenario: shells go in, the round is won with them, then a new load.
@@ -128,6 +135,67 @@ func _check_reconnect() -> String:
 		return "the replay (%d lines) isn't the load so far (%d lines)" % [count, first.size()]
 	return ""
 
+# The item box with the player's slots filling up. "ItemsFull" (out of space) only while the box
+# still has items for the player, and then until the box is put away; the picks never go over the
+# round's allowance.
+#   box_full_midway      6 held, 3 to take: the 2nd fills the 8th slot, the 3rd grab is refused
+#   box_last_pick_fills  4 held, 4 to take: the last pick fills the 8th slot, the box is empty
+#   box_full_from_start  8 held when the box opens
+func _check_box() -> String:
+	await _enter_match()
+	var held: int = {"box_full_midway": 6, "box_last_pick_fills": 4, "box_full_from_start": 8}[scenario]
+	var allowed: int = {"box_full_midway": 3, "box_last_pick_fills": 4, "box_full_from_start": 2}[scenario]
+	_set_round(1, 2)
+	rm.roundArray[0].numberOfItemsToGrab = allowed
+	items.numberOfOccupiedGrids = held
+	items.numberOfItemsGrabbed = 0
+	box_anim.play("show briefcase")
+	await _secs(0.6)
+	# Each pick is counted when it is taken, its slot when it is put down.
+	while items.numberOfItemsGrabbed < allowed and items.numberOfOccupiedGrids < 8:
+		items.numberOfItemsGrabbed += 1
+		await _secs(0.3)
+		items.numberOfOccupiedGrids += 1
+		await _secs(0.3)
+	_mark("tray done")
+	# Items left but no space: the game's refused grab (counted, the worst case for the count).
+	if items.numberOfItemsGrabbed < allowed:
+		items.numberOfItemsGrabbed += 1
+	await _secs(0.8)  # the box stays a moment before it is put away
+	box_anim.play("hide briefcase")
+	await _secs(0.6)
+	var phases := _between("--- in match", "").filter(func(l): return l.contains("\"type\":\"phase\"")).map(func(l): return JSON.parse_string(l)["phase"])
+	for line in _between("--- in match", ""):
+		if line.begins_with("---"):
+			continue
+		var m = JSON.parse_string(line)
+		if m.get("type") == "picks" and m["picks"] != "":
+			var p: PackedStringArray = m["picks"].split("/")
+			if int(p[0]) > int(p[1]):
+				return "picks over the allowance: " + m["picks"]
+	if scenario == "box_last_pick_fills":
+		return "" if phases == ["Items"] else "out of space with nothing left in the box: %s" % [phases]
+	if scenario == "box_full_midway":
+		return "" if phases == ["Items", "ItemsFull"] else "expected Items then ItemsFull: %s" % [phases]
+	return "" if phases == ["ItemsFull"] else "expected ItemsFull from the start: %s" % [phases]
+
+# Shells in, the player's first turn, then the gun runs dry: the bridge is past the intro.
+func _enter_match() -> void:
+	_set_round(1, 1)
+	spawner.sequenceArray = _shells(["live", "blank"])
+	await _secs(0.3)
+	desk.visible = true
+	await _secs(0.6)
+	desk.visible = false
+	spawner.sequenceArray = _shells([])
+	await _secs(0.6)
+	_mark("in match")
+
+# Waits, then reads what the bridge sent (the walkthrough checks every 0.25 s).
+func _secs(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+	_read()
+
 # Prints what the bridge sent and the verdict, then quits.
 func _finish(problem: String) -> void:
 	_read()
@@ -179,9 +247,25 @@ func _make(script: String, parent: Node) -> Node:
 func _build_table(dealer_script: bool, rounds: bool) -> void:
 	rm = _make("RoundManager", self)
 	spawner = _make("ShellSpawner", rm)
-	var items := _make("ItemManager", rm)
+	items = _make("ItemManager", rm)
 	items.itemSpawnParent = _make("", items)
 	items.interaction = _make("ItemInteraction", items)
+	# The item briefcase, shown and put away by its animations.
+	items.comp = _make("CompartmentManager", items)
+	box_anim = AnimationPlayer.new()
+	var library := AnimationLibrary.new()
+	for name in ["show briefcase", "hide briefcase"]:
+		var animation := Animation.new()
+		animation.length = 0.05
+		library.add_animation(name, animation)
+	box_anim.add_animation_library("", library)
+	items.comp.add_child(box_anim)
+	items.comp.animator_briefcase = box_anim
+	# The shotgun button, shown on the player's turn.
+	desk = Control.new()
+	desk.visible = false
+	rm.add_child(desk)
+	rm.deskUI_shotgun = desk
 	rm.shellSpawner = spawner
 	rm.itemManager = items
 	rm.dealerAI = _make("DealerIntelligence" if dealer_script else "", rm)
@@ -219,5 +303,7 @@ func _read() -> void:
 		var line := _buf.substr(0, at)
 		_buf = _buf.substr(at + 1)
 		var type = JSON.parse_string(line).get("type")
-		if type not in ["volume", "phase", "picks", "name"]:
+		# The box scenarios check the walkthrough's phases and picks too.
+		var skipped := ["volume", "name"] if scenario.begins_with("box_") else ["volume", "phase", "picks", "name"]
+		if type not in skipped:
 			lines.append(line)
