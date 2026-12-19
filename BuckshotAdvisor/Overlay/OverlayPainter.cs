@@ -271,10 +271,18 @@ internal static class OverlayPainter
             if (cheatLine != null) blocks[0] = string.Join("\n", firstLines.Where(l => l != cheatLine));
             // A luck flash in the stats table's luck colours: your Lucky green and glowing, the
             // dealer's Unlucky green, your Unlucky and the dealer's Lucky red.
-            var first = AdviceText.LuckFlash(status) is { } luck
-                ? LuckFlashRow(Shout(t, status), fonts.Body, luck.YourWay ? t.Good : t.Bad, luck.Glow, scale)
-                : PromptParagraph(Shout(t, blocks[0]), fonts.Body, t.Text, inner);
-            var plain = new List<Row> { first };
+            var plain = new List<Row>();
+            if (AdviceText.LuckFlash(status) is { } luck)
+                plain.Add(LuckFlashRow(Shout(t, status), fonts.Body, luck.YourWay ? t.Good : t.Bad, luck.Glow, scale));
+            else
+            {
+                // The recap line wraps without the hang's nudge, so it and its cheat mode line below
+                // read as one column; the lines before it keep the nudge.
+                var lines = blocks[0].Split('\n');
+                int recap = Array.FindIndex(lines, l => l.StartsWith(AdviceText.RecapLead, StringComparison.Ordinal));
+                if (recap != 0) plain.Add(PromptParagraph(Shout(t, string.Join("\n", recap < 0 ? lines : lines[..recap])), fonts.Body, t.Text, inner));
+                if (recap >= 0) plain.Add(PromptParagraph(Shout(t, string.Join("\n", lines[recap..])), fonts.Body, t.Text, inner, nudge: false));
+            }
             // Part of the recap line above, not a sentence of its own: no prompt, smaller (10.5px to the
             // body's 14), in red, lined up with the text after the prompt.
             if (cheatLine != null)
@@ -959,9 +967,10 @@ internal static class OverlayPainter
 
     /// <summary>
     /// A wrapped paragraph of status lines, wrapped by <see cref="WrapLines"/> so a line after the
-    /// "> " prompt hangs under the text, not the prompt.
+    /// "> " prompt hangs under the text, not the prompt; without <paramref name="nudge"/>, exactly
+    /// under it (no <see cref="HangNudge"/>).
     /// </summary>
-    private static Row PromptParagraph(string text, Font font, Color color, float width)
+    private static Row PromptParagraph(string text, Font font, Color color, float width, bool nudge = true)
     {
         var lines = WrapLines(text, font, width);
         float line = font.GetHeight(96f);
@@ -971,8 +980,8 @@ internal static class OverlayPainter
             using var brush = new SolidBrush(color);
             for (int i = 0; i < lines.Count; i++)
             {
-                float nudge = HangNudge(lines[i], font); // a line wrapped from the prompt sits a little further in
-                Text(g, lines[i], font, brush, new RectangleF(r.X + nudge, r.Y + MathF.Round(i * line), r.Width - nudge, line), OneLine); // each on a whole pixel
+                float dx = nudge ? HangNudge(lines[i], font) : 0; // a line wrapped from the prompt sits a little further in
+                Text(g, lines[i], font, brush, new RectangleF(r.X + dx, r.Y + MathF.Round(i * line), r.Width - dx, line), OneLine); // each on a whole pixel
             }
         });
     }

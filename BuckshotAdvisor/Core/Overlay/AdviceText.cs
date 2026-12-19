@@ -235,6 +235,9 @@ public static class AdviceText
     /// <summary>In the stats: the move was played with cheat mode on (the trace's key, the move's box).</summary>
     public const string CheatLabel = "Cheat mode";
 
+    /// <summary>How the end-of-match recap line starts: the panel wraps it without the hang's nudge.</summary>
+    public const string RecapLead = "Recap: ";
+
     /// <summary>
     /// Marks the recap's cheat mode line (see <see cref="CheatCount"/>): the panel draws it one size
     /// smaller, in red and without a prompt, under the recap line it belongs to. Invisible elsewhere.
