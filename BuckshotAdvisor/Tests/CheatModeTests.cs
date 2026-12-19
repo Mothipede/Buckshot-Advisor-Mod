@@ -354,7 +354,7 @@ public class CheatModeTests
     }
 
     // In cheat mode the player sees every shell, so their shots get no lucky or unlucky flash or
-    // sound. The dealer's shots still do: he can't see them.
+    // sound: the panel stays as it was. The dealer's shots still flash: he can't see them.
     [Fact]
     public void CheatModeDropsThePlayersLuckButKeepsTheDealers()
     {

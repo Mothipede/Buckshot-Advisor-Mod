@@ -604,10 +604,8 @@ public sealed class LiveMode(IAdviceSink sink)
         // The odds the player shot at, before the shot is counted. Not InPlay(): the new health of
         // a killing shot comes before it.
         // A dealer that may have known the shell (see DealerMayKnowShell) didn't get lucky: he knew.
-        // Nor does the player in cheat mode, who sees every shell. The dealer's luck still counts.
         string? luck = !replayed && message is ShotMessage shot && !_waitForLoad && _tracker.IsReady && _tracker.State.Remaining > 0
                 && !(shot.Shooter == Side.Dealer && DealerMayKnowShell(_tracker.State.DoubleOrNothing))
-                && !(shot.Shooter == Side.Player && _cheat)
             ? LuckFor(shot, _tracker.State.ChanceCurrentLive())
             : null;
         WatchDealerKnowledge(message);
@@ -622,11 +620,12 @@ public sealed class LiveMode(IAdviceSink sink)
         if (!(replayed && _replaySeenBefore)) _recap.OnAction(message);
         _tracker.Apply(message);
         _cheatTracker.Apply(message);
-        // A lucky or unlucky shot: count it and flash it.
+        // A lucky or unlucky shot: count it and flash it. In cheat mode the player sees every shell,
+        // so their own luck is counted but not flashed: the panel stays as it was. The dealer's still flashes.
         if (luck != null && _tracker.IsReady)
         {
             _recap.OnLuck(luck);
-            Flash(luck);
+            if (!(_cheat && luck is LuckyStatus or UnluckyStatus)) Flash(luck);
         }
 
         // A replayed load puts nothing on the panel until it is all in: the bridge follows it with
