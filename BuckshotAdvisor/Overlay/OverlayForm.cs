@@ -38,7 +38,7 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// </summary>
 internal sealed class OverlayForm : Form, IAdviceSink
 {
-    // Ids for the three global hotkeys.
+    // Ids for the four global hotkeys.
     private const int HotkeyToggle = 1, HotkeyCorner = 2, HotkeyQuit = 3, HotkeyPerformance = 4;
     // Gap from the screen edge, in 96-dpi pixels.
     private const float Margin96 = 16;
@@ -1470,7 +1470,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
         {
             // One of our global hotkeys was pressed.
             case WM_HOTKEY:
-                switch ((int)m.WParam)
+                int hotkey = (int)m.WParam;
+                // Hidden with Ctrl+Alt+O, the overlay is paused: only Ctrl+Alt+O itself, to bring it back, does anything.
+                if (_userHidden && hotkey != HotkeyToggle) return;
+                switch (hotkey)
                 {
                     case HotkeyToggle: if (_followShow) { _userHidden = !_userHidden; ApplyVisibility(); } break; // nothing to toggle while the game is away
                     case HotkeyCorner: NextCorner(); break;
