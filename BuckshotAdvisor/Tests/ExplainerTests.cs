@@ -129,11 +129,6 @@ public class ExplainerTests
         Assert.All(top, e => Assert.Equal("Dealer holds Handcuffs: the odds assume he uses them at his best.", e.Lines[^1]));
     }
 
-    /// <summary>
-    /// A big position the search can't finish in its time: the reasons, worked out from one search
-    /// to the advice's own depth, add up to the win chance each move shows, short searches or not.
-    /// (Each outcome searched on its own used to read 82% under a move the panel rated 59%.)
-    /// </summary>
     // A cancelled explanation stops instead of returning reasons for a position that has gone.
     [Fact]
     public void ACancelledExplanationStops()
@@ -145,6 +140,11 @@ public class ExplainerTests
         Assert.Equal(Math.Min(3, ranked.Count), Explainer.ExplainTop(state, ranked, 3, solver.DepthReached, CancellationToken.None).Count);
     }
 
+    /// <summary>
+    /// A big position the search can't finish in its time: the reasons, worked out from one search
+    /// to the advice's own depth, add up to the win chance each move shows, short searches or not.
+    /// (Each outcome searched on its own used to read 82% under a move the panel rated 59%.)
+    /// </summary>
     [Theory]
     [InlineData(50)]
     [InlineData(300)]

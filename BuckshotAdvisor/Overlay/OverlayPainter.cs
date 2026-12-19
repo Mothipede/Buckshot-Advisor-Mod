@@ -43,8 +43,8 @@ internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int 
 /// Moving bits baked into the content: <see cref="Time"/> (seconds) drives the hopping dots of a "Waiting..." message.
 /// With <see cref="Live"/>, those moving bits are not drawn but handed to it, so the window can draw just them
 /// again each frame over the rest of the content, painted once (see <see cref="PanelImage.Animate"/>).
+/// With <see cref="Still"/> (performance mode), nothing moves: the dots rest, and the waiver's next slot and the thanks line are drawn lit once.
 /// </summary>
-/// <see cref="Still"/> (performance mode): nothing moves; the dots rest and the waiver's next slot and the thanks line are drawn lit once.
 internal readonly record struct Effects(double Time = 0, LiveParts? Live = null, bool Still = false);
 
 /// <summary>
@@ -606,7 +606,6 @@ internal static class OverlayPainter
             using var font = TypewriterFont(22 * scale);
             using var ink = new SolidBrush(t.Text);
             using var empty = new SolidBrush(t.ChargeOff);
-            // The next slot's line pulses between bright and dull; the window moves it each frame while the waiver is up.
             using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Far };
             // Each slot: its letter (if typed) and an underline.
             for (int i = 0; i < slots.Length; i++)
@@ -615,6 +614,7 @@ internal static class OverlayPainter
                 if (slots[i] != ' ')
                     Text(g, slots[i].ToString(), font, ink, new RectangleF(x - gap / 2, r.Y, cell + gap, letterH), center);
                 var underline = new RectangleF(x, r.Y + letterH + 1 * scale, cell, line);
+                // The next slot's line pulses between bright and dull; the window moves it each frame while the waiver is up.
                 if (i != next) g.FillRectangle(slots[i] != ' ' ? ink : empty, underline);
                 else if (fx.Live is { } live && !fx.Still) live.Add((lg, time) => DrawWaiverMarker(lg, underline, t, time));
                 else DrawWaiverMarker(g, underline, t, fx.Time, fx.Still);

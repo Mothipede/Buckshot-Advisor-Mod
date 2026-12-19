@@ -106,9 +106,10 @@ internal sealed class NoticeWindow : Form
     public Func<Rectangle>? HomeArea { get; init; }
 
     // The panel's old-screen look, on the pop-up too: the text flickers a little and the scan bar
-    // runs down the screen, at the panel's idle frame rate. Only the frame is put together each tick:
-    // the content is painted again on a change, and the frame and screen once per size and theme.
-    // Frame times as the panel's (see OverlayForm.TransitionFrameMs and RestFrameMs): smooth while the screen switches on.
+    // runs down the screen, at the panel's rest frame rate (performance mode: neither, see NextFrame).
+    // Only the frame is put together each tick: the content is painted again on a change, and the
+    // frame and screen once per size and theme. Frame times are the panel's (see
+    // OverlayForm.TransitionFrameMs and RestFrameMs): smooth while the screen switches on.
     private const int FadeInMs = 700;
     private const double ScanBarSeconds = 7;
     private static readonly float[] ScrewAngles = [35, 110, 160, 70]; // for show: these screws don't turn
@@ -159,7 +160,7 @@ internal sealed class NoticeWindow : Form
         _timer.Interval = OverlayForm.TransitionFrameMs;
     }
 
-    /// <summary>The screen is on: no more refresh, back to the idle frame rate.</summary>
+    /// <summary>The screen is on: no more refresh, back to the rest frame rate.</summary>
     private void StopRefresh()
     {
         _refresh = null;
