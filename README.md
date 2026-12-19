@@ -56,6 +56,22 @@ None of the game's files. It adds three next to `Buckshot Roulette.exe`:
 The app lives in `%LocalAppData%\Programs\Buckshot Advisor`. It doesn't conflict with mod loaders
 that patch the game's exe.
 
+### Be aware
+
+The downloads aren't code-signed, so Windows can't tell the real ones from a copy someone has
+tampered with. To stay safe:
+
+- **Only download from this repository's
+  [Releases](https://github.com/alexmartheze/Buckshot-Advisor-Mod/releases/latest) page.** Copies
+  posted anywhere else (Discord, video descriptions, mod sites) may not be the real thing.
+- **Check the download** against `SHA256SUMS.txt` on the same release (releases from now on carry it). In PowerShell,
+  `Get-FileHash .\BuckshotAdvisorSetup.exe` must print the same hash. With the
+  [GitHub CLI](https://cli.github.com) you can also check that GitHub built it:
+  `gh attestation verify BuckshotAdvisorSetup.exe --repo alexmartheze/Buckshot-Advisor-Mod`.
+- **Unzip the portable zip into its own, new folder**, not straight into Downloads.
+- The mod never downloads or runs anything from the internet. When it says an update is out, it
+  only opens the Releases page.
+
 ## Hotkeys and buttons
 
 | Key / button | Does |

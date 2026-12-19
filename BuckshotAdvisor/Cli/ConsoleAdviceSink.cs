@@ -42,7 +42,17 @@ public sealed class ConsoleAdviceSink : IAdviceSink
         {
             if (message == _lastStatus) return; // e.g. "Waiting for the game to start..." twice in a row
             _lastStatus = message;
-            Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {message}");
+            Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {Printable(message)}");
         }
     }
+
+    /// <summary>
+    /// <paramref name="text"/> with control characters (escape codes included) shown as '?', so text
+    /// that came over the bridge can't drive the terminal (set its title or clipboard, say). A line
+    /// break stays.
+    /// </summary>
+    public static string Printable(string text) =>
+        text.Any(c => char.IsControl(c) && c != '\n')
+            ? string.Concat(text.Select(c => char.IsControl(c) && c != '\n' ? '?' : c))
+            : text;
 }

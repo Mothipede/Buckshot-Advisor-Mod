@@ -53,9 +53,12 @@ public static class AppFolder
 
     private static void AddFolder(Dictionary<string, string> files, string folder)
     {
-        // Top-level app files.
+        // Top-level app files: only the build's own (see BelongsToBuild), so other files that happen
+        // to be in the same folder, say an unzipped copy in Downloads, never go into the app folder.
+        var build = BuildFileNames(folder);
         foreach (string file in Directory.EnumerateFiles(folder))
-            if (AppExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+            if (AppExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase)
+                && BelongsToBuild(Path.GetFileName(file), build))
                 files[Path.GetFileName(file)] = file;
         // The font's licence, translated WinForms/runtime messages (de\, fr\, ...), native runtime parts.
         foreach (string dir in Directory.EnumerateDirectories(folder))
@@ -65,6 +68,51 @@ public static class AppFolder
             foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
                 files[Path.GetRelativePath(folder, file)] = file;
         }
+    }
+
+    /// <summary>
+    /// The file names the .deps.json files of the advisor's own programs list (their assemblies and
+    /// native runtime files), and which of those programs are there. Null when none of them is.
+    /// </summary>
+    private static (HashSet<string> Assets, HashSet<string> Programs)? BuildFileNames(string folder)
+    {
+        var deps = ProcessNames.Select(name => Path.Combine(folder, name + ".deps.json")).Where(File.Exists).ToList();
+        if (deps.Count == 0) return null;
+        var assets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var programs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string file in deps)
+        {
+            programs.Add(Path.GetFileName(file)[..^".deps.json".Length]);
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+                if (!doc.RootElement.TryGetProperty("targets", out var targets)) continue;
+                // targets -> framework -> library -> runtime/native/resources -> "path/to/file.dll".
+                foreach (var target in targets.EnumerateObject())
+                    foreach (var library in target.Value.EnumerateObject())
+                        foreach (string kind in (string[])["runtime", "native", "resources"])
+                            if (library.Value.TryGetProperty(kind, out var list) && list.ValueKind == System.Text.Json.JsonValueKind.Object)
+                                foreach (var asset in list.EnumerateObject())
+                                    assets.Add(Path.GetFileName(asset.Name));
+            }
+            catch (System.Text.Json.JsonException) { /* unreadable: its program's own files still count */ }
+        }
+        return (assets, programs);
+    }
+
+    /// <summary>
+    /// True for a file of the build: one its programs' .deps.json files list, a program's own exe,
+    /// .dll, .pdb, .deps.json or .runtimeconfig.json, or the licence. A folder without any of those
+    /// .deps.json files (not a .NET build) keeps every file of the app's types.
+    /// </summary>
+    private static bool BelongsToBuild(string name, (HashSet<string> Assets, HashSet<string> Programs)? build)
+    {
+        if (build is not { } b) return true;
+        if (b.Assets.Contains(name) || name.Equals("LICENSE.txt", StringComparison.OrdinalIgnoreCase)) return true;
+        foreach (string suffix in (string[])[".exe", ".dll", ".pdb", ".deps.json", ".runtimeconfig.json"])
+            if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) && b.Programs.Contains(name[..^suffix.Length]))
+                return true;
+        return false;
     }
 
     private static bool IsCultureName(string name)
@@ -88,6 +136,10 @@ public static class AppFolder
         var config = tfm.Parent;
         var project = config?.Parent?.Parent;
         if (config == null || project == null) return null;
+        // Only inside the source tree: its Overlay folder holds the overlay's project file. Without
+        // that check, an exe copied out alone (say to Downloads) would look in a folder like
+        // C:\Overlay\bin\..., which any account on the PC can create.
+        if (!File.Exists(Path.Combine(project.FullName, "Overlay", "BuckshotAdvisor.Overlay.csproj"))) return null;
         string dev = Path.Combine(project.FullName, "Overlay", "bin", config.Name, tfm.Name + "-windows");
         return File.Exists(Path.Combine(dev, OverlayProcessSink.ExeName)) ? dev : null;
     }

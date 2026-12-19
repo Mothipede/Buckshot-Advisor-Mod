@@ -5,6 +5,10 @@ using BuckshotAdvisor.Core.Bridge;
 using BuckshotAdvisor.Core.Overlay;
 using BuckshotAdvisor.Installer;
 
+// Windows DLLs that P/Invoke loads come from System32 only, never from the app's own folder first,
+// so a stray DLL of the same name next to the exe (say winmm.dll or dwmapi.dll) is never loaded.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace BuckshotAdvisor.Cli;
 
 /// <summary>

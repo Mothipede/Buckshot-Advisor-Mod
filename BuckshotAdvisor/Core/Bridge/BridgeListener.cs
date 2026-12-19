@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
+using System.Text;
 
 namespace BuckshotAdvisor.Core.Bridge;
 
@@ -86,7 +88,7 @@ public sealed class BridgeListener : IAsyncDisposable
                 Connected?.Invoke();
                 using var reader = new StreamReader(stream);
                 // Read one JSON message per line.
-                while (await reader.ReadLineAsync(stop) is { } line)
+                await foreach (string line in ReadLinesAsync(reader, stop))
                 {
                     // Ignore blank lines.
                     if (string.IsNullOrWhiteSpace(line)) continue;
@@ -105,6 +107,40 @@ public sealed class BridgeListener : IAsyncDisposable
             lock (_writeGate) if (ReferenceEquals(_current, current)) _currentStream = null;
             if (ReferenceEquals(_current, current)) Disconnected?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// The longest line accepted, in characters: far beyond the game's longest message, so it only
+    /// ever cuts off something that isn't the game (one endless line), before it fills memory.
+    /// </summary>
+    public const int MaxLineChars = 1 << 20;
+
+    /// <summary>
+    /// The lines of <paramref name="reader"/>, like ReadLineAsync ("\n" or "\r\n" ends a line, a
+    /// last line without one counts too), but a line longer than <see cref="MaxLineChars"/> ends the
+    /// connection with an <see cref="IOException"/>.
+    /// </summary>
+    private static async IAsyncEnumerable<string> ReadLinesAsync(StreamReader reader, [EnumeratorCancellation] CancellationToken stop)
+    {
+        var buffer = new char[4096];
+        var line = new StringBuilder();
+        int read;
+        while ((read = await reader.ReadAsync(buffer.AsMemory(), stop)) > 0)
+        {
+            int start = 0;
+            for (int i = 0; i < read; i++)
+            {
+                if (buffer[i] != '\n') continue;
+                line.Append(buffer, start, i - start);
+                start = i + 1;
+                if (line.Length > 0 && line[^1] == '\r') line.Length--;
+                yield return line.ToString();
+                line.Clear();
+            }
+            line.Append(buffer, start, read - start);
+            if (line.Length > MaxLineChars) throw new IOException("A line from the bridge was too long.");
+        }
+        if (line.Length > 0) yield return line.ToString();
     }
 
     /// <summary>

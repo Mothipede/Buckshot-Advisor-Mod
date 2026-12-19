@@ -24,6 +24,19 @@ public class BridgeMessageTests
         Assert.Equal(1, load.DealerItems[Item.Cigarettes]);
     }
 
+    // Counts no game could have (a line that didn't come from the game) are turned away before the
+    // solver ever sees them.
+    [Theory]
+    [InlineData("""{"type":"load","live":2000000000,"blank":2,"playerHp":4,"dealerHp":4,"maxHp":4,"playerItems":{},"dealerItems":{}}""")]
+    [InlineData("""{"type":"load","live":3,"blank":2,"playerHp":4,"dealerHp":4,"maxHp":4,"playerItems":{"Beer":1000},"dealerItems":{}}""")]
+    [InlineData("""{"type":"state","playerHp":4,"dealerHp":99999,"maxHp":4,"playerItems":{},"dealerItems":{},"playerCuffed":false,"dealerCuffed":false,"sawActive":false}""")]
+    public void ImpossibleCountsAreBadLines(string line)
+    {
+        Assert.False(BridgeJson.TryParse(line, out var message, out var error));
+        Assert.Null(message);
+        Assert.NotNull(error);
+    }
+
     // "type" can be anywhere in the object.
     [Fact]
     public void TypeFieldDoesNotHaveToComeFirst()
