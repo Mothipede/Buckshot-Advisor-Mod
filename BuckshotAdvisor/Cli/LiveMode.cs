@@ -131,29 +131,18 @@ public sealed class LiveMode(IAdviceSink sink)
     public bool Cheat { get { lock (_gate) return _cheat; } }
 
     /// <summary>
-    /// Blind mode (the overlay's eye) went on or off: the recap notes it on each move after, and a
-    /// "New load" line still on the panel shows or hides its shell counts. Safe from any thread.
+    /// Blind mode (the overlay's eye) went on or off: the recap notes it on each move after. Safe from any thread.
     /// </summary>
     public void SetBlind(bool on)
     {
         lock (_gate)
         {
             _recap.OnBlind(on);
-            _blind = on;
-            if (_loadShown is { } load && _statusCount == _loadStatus) ShowLoad(load);
         }
     }
 
-    private bool _blind;             // blind mode is on: "New load" leaves out the shell counts
-    private LoadMessage? _loadShown; // the load whose "New load" line was put on the panel ...
-    private int _loadStatus;         // ... as this status (see _statusCount)
-
-    /// <summary>"New load" with its shell counts, which blind mode leaves out.</summary>
-    private void ShowLoad(LoadMessage load)
-    {
-        ShowStatus(_blind ? "New load." : $"New load: {load.Live} live, {load.Blank} blank.");
-        (_loadShown, _loadStatus) = (load, _statusCount);
-    }
+    /// <summary>"New load" with its shell counts, which the game shows too, so blind mode keeps them.</summary>
+    private void ShowLoad(LoadMessage load) => ShowStatus($"New load: {load.Live} live, {load.Blank} blank.");
 
     /// <summary>
     /// Switches cheat mode on or off: tells the game's bridge (which only sends the real shell order
