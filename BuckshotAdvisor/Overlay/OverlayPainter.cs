@@ -2439,28 +2439,8 @@ internal static class OverlayPainter
     public static float ScreenRadius(RectangleF r, float scale) =>
         Math.Min((Theme.HasFrame ? 5 : 10) * scale, Math.Min(r.Width, r.Height) / 2);
 
-    /// <summary>
-    /// The screen switched off below <paramref name="litTo"/> while a refresh draws it back on: solid
-    /// black, with a thin bright line where the picture is being drawn
-    /// that fades as it nears the bottom (<paramref name="reveal"/> runs 0 to 1).
-    /// </summary>
-    public static void DrawScreenOff(Graphics g, RectangleF screen, float litTo, float reveal, float scale)
-    {
-        var t = Theme;
-        if (litTo >= screen.Bottom) return;
-        var clip = g.Clip;
-        using var path = Rounded(screen, ScreenRadius(screen, scale));
-        g.SetClip(path);
-        g.SetClip(RectangleF.FromLTRB(screen.Left, litTo, screen.Right, screen.Bottom), CombineMode.Intersect);
-        using (var off = new SolidBrush(Color.Black)) g.FillRectangle(off, screen);
-        g.Clip = clip;
-        // The line being drawn.
-        if (litTo <= screen.Top) return;
-        g.SetClip(path);
-        using var edge = new SolidBrush(Color.FromArgb((int)(140 * (1 - reveal)), t.Text));
-        g.FillRectangle(edge, screen.Left, litTo, screen.Width, Math.Max(1, scale));
-        g.Clip = clip;
-    }
+    /// <summary>The screen's rounded outline, to clip to it.</summary>
+    public static GraphicsPath ScreenPath(RectangleF screen, float scale) => Rounded(screen, ScreenRadius(screen, scale));
 
     private static void DrawScreen(Graphics g, RectangleF r, OverlayTheme t, float scale)
     {

@@ -1,0 +1,78 @@
+using BuckshotAdvisor.Overlay;
+
+namespace BuckshotAdvisor.Tests;
+
+/// <summary>A refresh switches the screen on in uneven sections that land shoved sideways, then the dull lines fade out.</summary>
+public class RefreshJitterTests
+{
+    private const float Line = 3, Height = 600;
+
+    // The sections cover the screen top to bottom with no gaps, on scanlines, each landing after the one above.
+    [Fact]
+    public void SectionsCoverTheScreenInOrder()
+    {
+        for (int seed = 0; seed < 50; seed++)
+        {
+            var jitter = RefreshJitter.Plan(Height, Line, 1, new Random(seed));
+            Assert.Equal(0, jitter.Sections[0].Top);
+            Assert.Equal(Height, jitter.Sections[^1].Bottom);
+            for (int i = 0; i < jitter.Sections.Count; i++)
+            {
+                var section = jitter.Sections[i];
+                Assert.Equal(0, section.Top % Line);
+                Assert.InRange(section.Bottom - section.Top, Line, RefreshJitter.MaxLines * Line);
+                Assert.InRange(Math.Abs(section.Shift), RefreshJitter.MinShift96, RefreshJitter.MaxShift96);
+                if (i == 0) continue;
+                Assert.Equal(jitter.Sections[i - 1].Bottom, section.Top);
+                Assert.InRange(section.StartMs - jitter.Sections[i - 1].StartMs, RefreshJitter.MinGapMs, RefreshJitter.MaxGapMs);
+            }
+        }
+    }
+
+    // A section is dark until it lands, lands dim and off to the side, and is fully on and in place once settled.
+    [Fact]
+    public void ASectionLandsThenSettles()
+    {
+        var section = new RefreshJitter.Section(0, 60, StartMs: 100, Shift: 5, Dips: false);
+
+        Assert.Equal(0, RefreshJitter.Light(section, 99));
+        Assert.Equal(RefreshJitter.LandLight, RefreshJitter.Light(section, 100), 3);
+        Assert.Equal(5, RefreshJitter.Offset(section, 100), 3);
+        Assert.Equal(1, RefreshJitter.Light(section, 100 + RefreshJitter.ShiftMs), 3);
+        Assert.Equal(0, RefreshJitter.Offset(section, 100 + RefreshJitter.ShiftMs), 3);
+    }
+
+    // A section that dips dims softly once after landing, then comes back to full.
+    [Fact]
+    public void ADipDimsOnceAndRecovers()
+    {
+        var section = new RefreshJitter.Section(0, 60, StartMs: 0, Shift: 5, Dips: true);
+        float middle = RefreshJitter.Light(section, RefreshJitter.DipFromMs + RefreshJitter.DipMs / 2);
+
+        Assert.Equal(1 - RefreshJitter.DipDepth, middle, 2);
+        Assert.Equal(1, RefreshJitter.Light(section, RefreshJitter.DipFromMs + RefreshJitter.DipMs), 3);
+    }
+
+    // The dull lines stay dull until the sections settle, brighten back top first, and are gone at the end.
+    [Fact]
+    public void TheDullLinesFadeTopToBottomAfterSettling()
+    {
+        var jitter = RefreshJitter.Plan(Height, Line, 1, new Random(1));
+        int settled = jitter.SettledMs;
+
+        Assert.Equal(RefreshJitter.LinesDim, jitter.LinesDimAt(0, Height, settled), 3);
+        Assert.True(jitter.LinesDimAt(0, Height, settled + 100) < jitter.LinesDimAt(Height, Height, settled + 100));
+        Assert.Equal(0, jitter.LinesDimAt(Height, Height, jitter.EndMs), 3);
+        Assert.True(jitter.Done(jitter.EndMs));
+        Assert.False(jitter.Done(jitter.EndMs - 1));
+    }
+
+    // The glow swells smoothly to its peak halfway and is gone before and after.
+    [Fact]
+    public void TheGlowSwellsOnceSmoothly()
+    {
+        Assert.Equal(0, RefreshJitter.Glow(-1));
+        Assert.Equal(RefreshJitter.GlowPeak, RefreshJitter.Glow(RefreshJitter.GlowMs / 2), 3);
+        Assert.Equal(0, RefreshJitter.Glow(RefreshJitter.GlowMs));
+    }
+}
