@@ -48,11 +48,29 @@ public class TieBreakTests
     {
         var s = State(1, 1);
         s.Known[0] = ShellKnowledge.Blank;
-        var same = BuckshotAdvisor.Core.Overlay.Advice.From(s, [
+        MoveValue[] tied = [
             Value(new Move(MoveKind.ShootOpponent), 1),
             Value(new Move(MoveKind.ShootSelf), 1),
-        ], depth: 2, exact: true);
+        ];
+
+        // The same score, but a blank at him hands an uncuffed dealer a turn: shoot yourself.
+        var free = BuckshotAdvisor.Core.Overlay.Advice.From(s, tied, depth: 2, exact: true);
+        Assert.Equal("Shoot yourself", free.Options[0].Move);
+
+        // A cuffed dealer skips that turn, so the target makes no difference.
+        s.DealerCuffed = true;
+        var same = BuckshotAdvisor.Core.Overlay.Advice.From(s, tied, depth: 2, exact: true);
         Assert.Equal("Shoot yourself / the dealer", same.Options[0].Move);
+        s.DealerCuffed = false;
+
+        // The last shell: nobody moves after it.
+        var last = State(0, 1);
+        last.Known[0] = ShellKnowledge.Blank;
+        var end = BuckshotAdvisor.Core.Overlay.Advice.From(last, [
+            Value(new Move(MoveKind.ShootOpponent), 0.6),
+            Value(new Move(MoveKind.ShootSelf), 0.6),
+        ], depth: 1, exact: true);
+        Assert.Equal("Shoot yourself / the dealer", end.Options[0].Move);
 
         var keepTurn = BuckshotAdvisor.Core.Overlay.Advice.From(s, [
             Value(new Move(MoveKind.ShootSelf), 0.7),
