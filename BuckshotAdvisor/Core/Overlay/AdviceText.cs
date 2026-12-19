@@ -130,16 +130,16 @@ public static class AdviceText
     ];
 
     /// <summary>
-    /// The info view's note on the eye button next to [i], one paragraph per entry. The first one ends
+    /// The info view's note on the eye button next to [i], one paragraph per entry, some with a label. The first one ends
     /// by saying what pressing the eye does now: turn blind mode on, or (while it's on) off again.
     /// </summary>
-    public static IReadOnlyList<string> BlindMode(bool on) =>
+    public static IReadOnlyList<(string? Term, string Text)> BlindMode(bool on) =>
     [
-        "The eye hides the advice so you play on your own read. A stripe through the eye means blind mode is on. "
-            + (on ? "Press it again to turn it off." : "Press it to turn it on."),
-        "Hidden: the best move, the dealer's likely move, the other moves and the reasons on this screen. The panel stays compact while it's on.",
-        "Still shown: your chance to win and the shells left, with any you know. No count or next-shell %: you work those out.",
-        "It can be switched from the first advice of a match until the match ends.",
+        (null, "The eye hides the advice so you play on your own read. A stripe through the eye means blind mode is on. "
+            + (on ? "Press it again to turn it off." : "Press it to turn it on.")),
+        ("Hidden", "The best move, the dealer's likely move, the other moves and the reasons on this screen. The panel stays compact while it's on."),
+        ("Still shown", "Your chance to win and the shells left, with any you know. No count or next-shell %: you work those out."),
+        (null, "It can be switched from the first advice of a match until the match ends."),
     ];
 
     /// <summary>The info view's hotkey list: the keys, then what they do.</summary>

@@ -589,20 +589,24 @@ internal static class OverlayPainter
         // Then the general help, blind mode, and the hotkeys.
         rows.Add(TextRow(Caps(t, "How the numbers work"), fonts.Body, t.Text));
         rows.Add(Spacer(2 * scale));
-        // Each point: what it explains, bright, then the explanation dim beneath it, so the list scans.
+        // Each point: what it explains as a small label, between the heading and the text in size and
+        // brightness, then the explanation dim beneath it, so the list scans.
+        using var labelFont = new Font(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        var labelColor = Blend(t.Dim, t.Text, 0.35f);
         foreach (var (term, text) in AdviceText.HowItWorks)
         {
-            rows.Add(TextRow(Caps(t, term), fonts.Small, t.Text));
+            rows.Add(TextRow(Caps(t, term), labelFont, labelColor));
             rows.Add(Paragraph(text, fonts.Small, t.Dim, inner));
             rows.Add(Spacer(7 * scale));
         }
         rows.Add(Divider(t, scale));
         rows.Add(TextRow(Caps(t, view.Blind ? "Blind mode (on)" : "Blind mode (the eye)"), fonts.Body, t.Text));
         rows.Add(Spacer(2 * scale));
-        foreach (var paragraph in AdviceText.BlindMode(view.Blind))
+        foreach (var (term, text) in AdviceText.BlindMode(view.Blind))
         {
-            rows.Add(Paragraph(paragraph, fonts.Small, t.Dim, inner));
-            rows.Add(Spacer(5 * scale));
+            if (term != null) rows.Add(TextRow(Caps(t, term), labelFont, labelColor)); // labelled like the points above
+            rows.Add(Paragraph(text, fonts.Small, t.Dim, inner));
+            rows.Add(Spacer((term != null ? 7 : 5) * scale));
         }
         rows.Add(Divider(t, scale));
         rows.Add(TextRow(Caps(t, "Hotkeys"), fonts.Body, t.Text));
@@ -2116,6 +2120,21 @@ internal static class OverlayPainter
         using var path = Rounded(thumb, thumb.Width / 2);
         using var brush = new SolidBrush(Color.FromArgb(150, t.Dim));
         g.FillPath(brush, path);
+    }
+
+    /// <summary>
+    /// Scrolled down: a soft fade and a faint line under the title bar at <paramref name="top"/>, so
+    /// the rows read as going on above it rather than starting there.
+    /// </summary>
+    public static void DrawScrollFade(Graphics g, RectangleF screen, float top, float scale)
+    {
+        var t = Theme;
+        var fade = new RectangleF(screen.Left, top, screen.Width, 12 * scale);
+        using (var brush = new LinearGradientBrush(new RectangleF(fade.X, fade.Y - 1, fade.Width, fade.Height + 2), Color.FromArgb(235, t.Screen), Color.FromArgb(0, t.Screen), LinearGradientMode.Vertical))
+            g.FillRectangle(brush, fade);
+        using var pen = new Pen(Color.FromArgb(110, t.Dim), 1 * scale) { DashPattern = [3, 2] };
+        float y = top + 0.5f * scale;
+        g.DrawLine(pen, screen.Left + Padding * scale, y, screen.Right - Padding * scale, y);
     }
 
     /// <summary>Where the screen sits inside a panel of <paramref name="size"/>; content outside it is hidden.</summary>

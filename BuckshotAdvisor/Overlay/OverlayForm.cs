@@ -641,6 +641,8 @@ internal sealed class OverlayForm : Form, IAdviceSink
                 g.DrawImage(_panel.Content, new Rectangle(0, 0, width, header), 0, 0, width, header, GraphicsUnit.Pixel, fade);
                 g.SetClip(RectangleF.FromLTRB(screen.Left, header, screen.Right, screen.Bottom));
                 g.DrawImage(_panel.Content, new Rectangle(0, header, width, height - header - scroll), 0, header + scroll, width, height - header - scroll, GraphicsUnit.Pixel, fade);
+                // Rows hidden above: a fade under the title bar says so.
+                OverlayPainter.DrawScrollFade(g, screen, header, DpiScale);
             }
             // A scroll thumb when the panel doesn't fit.
             if (MaxScroll() > 0)
