@@ -494,6 +494,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (!IsHandleCreated || !Visible) return; // redrawn when shown again
         bool wasShown = _panel != null;
         Repaint();
+        // A redraw without animation (a letter typed on the waiver) lets a refresh that is still playing
+        // finish, gliding to the new size, rather than cutting it off.
+        bool refreshing = _refresh is { } playing && !playing.Done(_clock.ElapsedMilliseconds - _animStart);
+        if (animate == Animate.None && wasShown && refreshing) { Tick(); return; }
         if (animate == Animate.None || !wasShown)
         {
             _animStart = -1_000_000;
@@ -506,8 +510,10 @@ internal sealed class OverlayForm : Form, IAdviceSink
             _fromSize = _shownSize;
             _animStart = _clock.ElapsedMilliseconds;
             _bloom = animate == Animate.Expand;
-            // Planned for the taller of the old and new size, so it covers the screen all through the glide.
-            _refresh = RefreshJitter.Plan(Math.Max(_fromSize.Height, WindowSize().Height), 3 * DpiScale, DpiScale, Random.Shared);
+            // Planned for the size it glides to, sections and lines alike: going from a tall box to a small one
+            // (the advice panel to the waiver), nothing waits on sections below the small box. While the
+            // box is still shrinking, the last section reaches down to its bottom (see RefreshEffect).
+            _refresh = RefreshJitter.Plan(WindowSize().Height, 3 * DpiScale, DpiScale, Random.Shared);
         }
         Tick();
     }
