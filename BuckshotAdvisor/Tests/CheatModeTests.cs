@@ -301,21 +301,53 @@ public class CheatModeTests
         Assert.Equal(LiveMode.OldBridgeStatus, sink.Status[^1]);
     }
 
-    // The recap mentions that cheat mode was used.
+    // Plays one advised shot at the dealer, followed.
+    private static void Shoot(MatchRecap recap)
+    {
+        recap.OnAdvice(new Move(MoveKind.ShootOpponent));
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));
+    }
+
+    // The recap counts the moves played with cheat mode on, in a line of its own under the recap line.
     [Fact]
-    public void TheRecapSaysCheatModeWasOn()
+    public void TheRecapCountsTheMovesPlayedWithCheatModeOn()
     {
         var recap = new MatchRecap();
-        recap.OnLuck(LiveMode.LuckyStatus);
+        Shoot(recap);
         recap.OnCheat(true);
-        Assert.EndsWith("Played with cheat mode on.", recap.Take());
-
-        // Still on as the next match starts, so it counts even if switched off halfway; the match
-        // after that is clean.
+        Shoot(recap);
+        Shoot(recap);
         recap.OnCheat(false);
-        recap.OnLuck(LiveMode.LuckyStatus);
-        Assert.EndsWith("Played with cheat mode on.", recap.Take());
-        recap.OnLuck(LiveMode.LuckyStatus);
-        Assert.DoesNotContain("cheat", recap.Take());
+        Shoot(recap);
+        string text = recap.Take(out var stats)!;
+        Assert.Contains("on 4 of 4 moves.\n" + AdviceText.CheatCountMark + "(Cheat mode on for 2 of them)\n\nYou", text);
+        Assert.Equal([false, true, true, false], stats!.Moves.Select(m => m.Cheat));
+    }
+
+    // Switched on and off again between moves, or before the first: no move was played with it, so no line.
+    [Fact]
+    public void CheatModeWithNoMovePlayedLeavesTheRecapAlone()
+    {
+        var recap = new MatchRecap();
+        recap.OnCheat(true);
+        recap.OnCheat(false);
+        Shoot(recap);
+        Assert.DoesNotContain("Cheat", recap.Take());
+    }
+
+    // Still on as the next match starts, its moves count from the first; switched off before any
+    // move, the next match is clean.
+    [Fact]
+    public void CheatModeLeftOnCountsInTheNextMatchOnlyForMovesPlayedWithIt()
+    {
+        var recap = new MatchRecap();
+        recap.OnCheat(true);
+        Shoot(recap);
+        Assert.Contains("(Cheat mode on for 1 of them)", recap.Take());
+        Shoot(recap);
+        Assert.Contains("(Cheat mode on for 1 of them)", recap.Take());
+        recap.OnCheat(false);
+        Shoot(recap);
+        Assert.DoesNotContain("Cheat", recap.Take());
     }
 }

@@ -260,6 +260,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
         CloseStatsWindow();
     }
 
+    /// <summary>
+    /// The stats window and the pop-ups are drawn this much bigger than the panel's scale, everything
+    /// together: they are read rather than glanced at, and at the panel's size their text was small.
+    /// They still fit the screen (their room is given in pixels).
+    /// </summary>
+    private const float NoticeZoom = 1.25f;
+
     /// <summary>Opens the stats window in the middle of the screen, or brings it back on top if it is open.</summary>
     private void OpenStatsWindow()
     {
@@ -282,7 +289,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         {
             var area = GameWorkArea();
             int margin = 2 * (int)(Margin96 * scale);
-            var image = OverlayPainter.PaintMatchStats(stats, view, scale, new Size(area.Width - margin, area.Height - margin), hover, out var layout);
+            var image = OverlayPainter.PaintMatchStats(stats, view, scale, new Size(area.Width - margin, area.Height - margin), hover, out var layout, NoticeZoom);
             zones = layout.Zones;
             button = layout.Button;
             minimize = layout.Minimize;
@@ -302,7 +309,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (pressed) grab = ScrollThumb.Grab(p.Y, ScrollThumb.Rect(place.ScrollArea, place.ScrollTop, place.From, place.To, scale));
             float from = ScrollThumb.FromAt(p.Y, grab, place.ScrollArea, place.ScrollTop, place.To - place.From, scale);
             view.FirstRow = Math.Max(0, (int)Math.Round(from * stats.Moves.Count)); // the painter keeps it within the table
-        }) { HomeArea = GameWorkArea };
+        }) { HomeArea = StatsHomeArea, Zoom = NoticeZoom };
         // A tiny tap each time the hover lands on another move, on the trace or in the table. Only on
         // a change of move, and never closer together than HoverTickMs, so a quick sweep stays a patter.
         // Its Taller/Shorter and minimize buttons tap the same way, like every button.
@@ -367,7 +374,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         QueueNotice(NoticeKind.GameUpdated, () =>
         {
             // Build the pop-up when its turn comes.
-            var popup = new NoticeWindow(AdviceText.GameUpdatedTitle, OverlayPainter.PaintGameUpdated) { HomeArea = GameWorkArea };
+            var popup = new NoticeWindow(AdviceText.GameUpdatedTitle, (int hover, float scale, out RectangleF[] buttons) => OverlayPainter.PaintGameUpdated(hover, scale, out buttons, NoticeZoom)) { HomeArea = GameWorkArea, Zoom = NoticeZoom };
             popup.Clicked += _ => _sound.Play(SoundCue.Button);
             popup.Hovered += button => { if (button >= 0) HoverTick(); };
             popup.TipEntered += HoverTick;
@@ -403,14 +410,14 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// Puts up the pop-up that a newer release is out: Get it opens the releases page, Later closes it.
     /// Once per overlay, so once per launch.
     /// </summary>
-    private void ShowModOutdated(Version latest)
+    internal void ShowModOutdated(Version latest)
     {
         if (_modOutdatedPutUp || IsDisposed) return;
         _modOutdatedPutUp = true;
         QueueNotice(NoticeKind.ModUpdate, () =>
         {
             var popup = new NoticeWindow(AdviceText.ModOutdatedTitle,
-                (int hover, float scale, out RectangleF[] buttons) => OverlayPainter.PaintModOutdated(latest, hover, scale, out buttons)) { HomeArea = GameWorkArea };
+                (int hover, float scale, out RectangleF[] buttons) => OverlayPainter.PaintModOutdated(latest, hover, scale, out buttons, NoticeZoom)) { HomeArea = GameWorkArea, Zoom = NoticeZoom };
             popup.Clicked += button =>
             {
                 _sound.Play(SoundCue.Button);
@@ -786,6 +793,24 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private (int Slot, int Count)? _grid;
 
     internal void PlaceInGrid(int slot, int count) => _grid = (slot, count);
+
+    private (int Slot, int Count)? _statsGrid; // a preview's stats window: its cell of a two-column grid
+
+    /// <summary>For previews: the stats window opens in the middle of cell <paramref name="slot"/> of <paramref name="count"/>, two to a row.</summary>
+    internal void PlaceStatsInGrid(int slot, int count) => _statsGrid = (slot, count);
+
+    /// <summary>For previews: opens the stats window, as its button on the panel does.</summary>
+    internal void OpenStats() => OnUi(() => { OpenStatsWindow(); Render(Animate.Change); });
+
+    /// <summary>Where the stats window centres itself: the game's screen, or its preview cell.</summary>
+    private Rectangle StatsHomeArea()
+    {
+        var area = GameWorkArea();
+        if (_statsGrid is not var (slot, count)) return area;
+        int columns = Math.Min(2, count), rows = (count + columns - 1) / columns;
+        int w = area.Width / columns, h = area.Height / rows;
+        return new Rectangle(area.Left + slot % columns * w, area.Top + slot / columns * h, w, h);
+    }
 
     private Rectangle _gameArea; // the game's screen when last seen (it can't be read while minimized)
 

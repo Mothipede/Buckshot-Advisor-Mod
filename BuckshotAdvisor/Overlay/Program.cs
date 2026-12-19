@@ -11,12 +11,17 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
 //   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
+//                                          ("--stats-demo mixed": a long match with blind and cheat mode switched on and off at random)
+//   BuckshotAdvisor.Overlay --popups-demo  the mod update pop-up, then the game update one once it's closed
 //   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 41), placed in cell N of a
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
 //   BuckshotAdvisor.Overlay --alternatives-demo N  the expanded card with runner-up moves on 4, 2 and 1
 //                                          lines (1-3), and the same with achievement notes (4-6)
 //   add --theme plain to any of these for the original flat look
+//   add --rigged to any of these to open with cheat mode on (the red look)
+//   add --cell N OF to put the panel in cell N of a grid of OF, to see several side by side;
+//   with --stats-demo, --stats-cell N OF opens the stats window too, in cell N of a two-column grid
 //   add --splash to open on the splash line ("by Møth. Loading...") rather than "Waiting..."
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too).
 internal static class Program
@@ -37,6 +42,21 @@ internal static class Program
             args = args.Where((_, i) => i != themeAt && i != themeAt + 1).ToArray();
         }
 
+        // "--rigged" (anywhere): open with cheat mode on, to see the red look.
+        bool rigged = args.Contains("--rigged");
+        args = args.Where(a => a != "--rigged").ToArray();
+
+        // "--cell N OF" and "--stats-cell N OF" (anywhere): where a preview's panel and stats window go.
+        (int, int)? Cell(string flag)
+        {
+            int at = Array.IndexOf(args, flag);
+            if (at < 0 || at + 2 >= args.Length || !int.TryParse(args[at + 1], out int n) || !int.TryParse(args[at + 2], out int of) || n < 1 || n > of) return null;
+            args = args.Where((_, i) => i < at || i > at + 2).ToArray();
+            return (n - 1, of);
+        }
+        var panelCell = Cell("--cell");
+        var statsCell = Cell("--stats-cell");
+
         // "--splash" (the advisor adds it when the game started it): open on the splash line instead
         // of the usual "waiting" one, so the first frame is already the one the game is at.
         bool splash = args.Contains(OverlayProcessSink.SplashArgument);
@@ -52,7 +72,8 @@ internal static class Program
         {
             case "--stdin": form.Shown += (_, _) => StartStdin(form); break;
             case "--demo": form.Shown += (_, _) => StartDemo(form); break;
-            case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form); break;
+            case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form, mixed: args.Length > 1 && args[1] == "mixed"); break;
+            case "--popups-demo": form.Shown += (_, _) => { form.ShowModOutdated(new Version(9, 9, 9)); form.Post(OverlayMessage.GameUpdated()); }; break;
             case "--waiver-demo": form.Shown += (_, _) => StartWaiverDemo(form); break;
             case "--alternatives-demo" when args.Length > 1 && int.TryParse(args[1], out int a) && a >= 1 && a <= 6:
                 // 1-3: runner-up moves on several lines, two lines and one line; 4-6: the same with
@@ -70,8 +91,15 @@ internal static class Program
                 break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo | --notes-demo 1-41 | --waiver-demo | --file state.json] [--theme plain]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --notes-demo 1-41 | --waiver-demo | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
                 return 1;
+        }
+        if (rigged) form.Shown += (_, _) => form.Post(OverlayMessage.ForCheat(true));
+        if (panelCell is var (slot, of)) form.PlaceInGrid(slot, of);
+        if (statsCell is var (statsSlot, statsOf) && mode == "--stats-demo")
+        {
+            form.PlaceStatsInGrid(statsSlot, statsOf);
+            form.Shown += (_, _) => form.OpenStats(); // after the demo's own Shown: its stats are in
         }
         // Run the window until it closes.
         using (source) Application.Run(form);
@@ -250,21 +278,60 @@ internal static class Program
         }
     });
 
-    /// <summary>An example lost match: its recap, and the moves behind the detailed stats button.</summary>
-    private static void ShowStatsDemo(OverlayForm form)
+    /// <summary>
+    /// An example lost match: its recap, and the moves behind the detailed stats button, some played
+    /// blind and some with cheat mode on. <paramref name="mixed"/>: a long match with both switched on
+    /// and off all the way through, overlapping every way they can.
+    /// </summary>
+    private static void ShowStatsDemo(OverlayForm form, bool mixed = false)
     {
-        form.ShowStatus("The dealer got you this time. Recap: you followed the advice on 6 of 8 moves."
-            + "\n\nYou\nLucky 1\nUnlucky 2\n\nDealer\nLucky 1\nUnlucky 0");
-        form.ShowMatchStats(new MatchStats([
-            new MoveStat("Use the magnifying glass", true, 0.58, 0.64),
-            new MoveStat("Shoot the dealer", true, 0.64, 0.81, "Lucky"),
-            new MoveStat("Shoot the dealer", true, 0.81, 1),
-            new MoveStat("Shoot yourself", true, 0.52, 0.31, "Unlucky"),
-            new MoveStat("Use the handsaw, then the magnifying glass, then shoot the dealer", false, 0.31, 0.22),
-            new MoveStat("Shoot the dealer", true, 0.22, 0.47, "Dealer unlucky"),
-            new MoveStat("Use the beer", false, 0.47, 0.18, "Dealer lucky"),
-            new MoveStat("Shoot yourself", true, 0.18, 0, "Unlucky"),
-        ]));
+        MoveStat[] moves = mixed ? MixedStatsDemo() :
+        [
+            new("Use the magnifying glass", true, 0.58, 0.64),
+            new("Shoot the dealer", true, 0.64, 0.71, "Lucky"),
+            new("Shoot yourself", true, 0.71, 0.55, "Unlucky", Blind: true),
+            new("Use the beer", false, 0.55, 0.49, Blind: true),
+            new("Shoot the dealer", true, 0.49, 0.44, "Dealer lucky", Blind: true),
+            new("Shoot the dealer", true, 0.82, 0.91, Blind: true, Cheat: true),
+            new("Use the handsaw, then shoot the dealer", true, 0.91, 1, Blind: true, Cheat: true),
+            new("Shoot yourself", true, 1, 1, Blind: true, Cheat: true),
+            new("Use the handcuffs", true, 0.88, 0.94, Cheat: true),
+            new("Shoot the dealer", false, 0.94, 0.79, Cheat: true),
+            new("Shoot the dealer", true, 0.79, 0, "Dealer lucky", Cheat: true),
+        ];
+        int followed = moves.Count(m => m.Followed), cheated = moves.Count(m => m.Cheat);
+        form.ShowStatus($"The dealer got you this time. Recap: you followed the advice on {followed} of {moves.Length} moves."
+            + (cheated > 0 ? "\n" + AdviceText.CheatCountMark + AdviceText.CheatCount(cheated) : "")
+            + "\n\nYou\nLucky 1\nUnlucky 1\n\nDealer\nLucky 2\nUnlucky 0");
+        form.ShowMatchStats(new MatchStats(moves));
+    }
+
+    /// <summary>
+    /// A long match, 45 moves over five rounds, with blind and cheat mode flipped on and off at random
+    /// (the same every time): blind alone, cheat alone, either inside a stretch of the other, both
+    /// starting or ending together, single moves, and every switch in between.
+    /// </summary>
+    private static MoveStat[] MixedStatsDemo()
+    {
+        var rng = new Random(20261219);
+        string[] advice = ["Shoot the dealer", "Shoot yourself", "Use the magnifying glass", "Use the beer", "Use the handsaw, then shoot the dealer", "Use the handcuffs", "Use the cigarettes"];
+        var moves = new List<MoveStat>();
+        bool blind = true, cheat = false;
+        double chance = 0.55;
+        for (int i = 0; i < 45; i++)
+        {
+            // Each switch flips now and then: often enough for stretches of one, two or several moves.
+            if (i > 0 && rng.NextDouble() < 0.35) blind = !blind;
+            if (i > 0 && rng.NextDouble() < 0.3) cheat = !cheat;
+            // Every ninth move ends its round, won or lost; the next round starts near even.
+            bool roundEnds = i % 9 == 8;
+            double next = roundEnds ? (i % 2 == 0 ? 1 : 0)
+                : Math.Clamp(chance + (rng.NextDouble() - 0.5) * 0.4 + (cheat ? 0.06 : -0.03), 0.04, 0.98);
+            string? luck = rng.NextDouble() switch { < 0.12 => "Lucky", < 0.22 => "Unlucky", < 0.28 => "Dealer lucky", _ => null };
+            moves.Add(new MoveStat(advice[rng.Next(advice.Length)], rng.NextDouble() < 0.8, chance, next, luck, blind, cheat));
+            chance = roundEnds ? 0.35 + rng.NextDouble() * 0.3 : next;
+        }
+        return [.. moves];
     }
 
     /// <summary>Solves the file now and again after each change (debounced: editors save in bursts).</summary>

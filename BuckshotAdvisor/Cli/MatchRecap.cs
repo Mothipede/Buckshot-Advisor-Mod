@@ -15,8 +15,8 @@ public sealed class MatchRecap
     private string[]? _expected; // the advised move's possible first steps, until the player acts
     // Counts: advised moves, followed ones, and luck on both sides.
     private int _advised, _followed, _lucky, _unlucky, _dealerLucky, _dealerUnlucky;
-    private bool _cheated; // cheat mode was on at some point in this match
-    private bool _cheatOn; // cheat mode is on now, so the next match starts with it
+    private int _cheated;  // advised moves played with cheat mode on
+    private bool _cheatOn; // cheat mode is on now, for each move's line in the stats; it carries over to the next match
     private bool _blind;   // blind mode is on now, for each move's line in the stats
     private string _expectedLabel = ""; // the advice as the panel worded it
     private double _expectedChance;     // and its win chance
@@ -24,13 +24,13 @@ public sealed class MatchRecap
     private readonly List<Row> _moves = [];
 
     /// <summary>A move of <see cref="MatchStats"/> still being filled in: its After comes with the next advice or the round's end.</summary>
-    private sealed class Row(string advice, bool followed, double before, bool blind)
+    private sealed class Row(string advice, bool followed, double before, bool blind, bool cheat)
     {
         // Win chance after this move, filled in later.
         public double? After;
         public readonly List<string> Luck = []; // in the order it came
         // Turns the row into the finished record.
-        public MoveStat ToStat() => new(advice, followed, before, After ?? before, LuckText(Luck), blind);
+        public MoveStat ToStat() => new(advice, followed, before, After ?? before, LuckText(Luck), blind, cheat);
     }
 
     /// <summary>
@@ -89,9 +89,10 @@ public sealed class MatchRecap
         // Did the action match the advice?
         bool followed = _expected.Contains(step);
         if (followed) _followed++;
+        if (_cheatOn) _cheated++;
         if (_moves.Count > 0 && _moves[^1].After == null) _moves[^1].After = _expectedChance; // no new advice in between
         // Record the move for the stats.
-        _moves.Add(new Row(_expectedLabel, followed, _expectedChance, _blind));
+        _moves.Add(new Row(_expectedLabel, followed, _expectedChance, _blind, _cheatOn));
         // Only the first action after advice counts.
         _expected = null;
     }
@@ -99,12 +100,11 @@ public sealed class MatchRecap
     /// <summary>Blind mode was turned on or off: the moves played from now on say so in the stats. It carries over to the next match.</summary>
     public void OnBlind(bool on) => _blind = on;
 
-    /// <summary>Cheat mode was switched on or off. A match played with it on for any time says so.</summary>
-    public void OnCheat(bool on)
-    {
-        _cheatOn = on;
-        _cheated |= on;
-    }
+    /// <summary>
+    /// Cheat mode was switched on or off: the moves played from now on count as played with it, in
+    /// the recap and in the stats. It carries over to the next match.
+    /// </summary>
+    public void OnCheat(bool on) => _cheatOn = on;
 
     /// <summary>
     /// The round is over: won (the dealer is down) or not (the player is). The open move's chance
@@ -146,13 +146,12 @@ public sealed class MatchRecap
         string? recap = _advised == 0 && _lucky + _unlucky + _dealerLucky + _dealerUnlucky == 0
             ? null
             : $"Recap: you followed the advice on {_followed} of {_advised} moves."
+              + (_cheated > 0 ? "\n" + AdviceText.CheatCountMark + AdviceText.CheatCount(_cheated) : "")
               + $"\n\nYou\nLucky {_lucky}\nUnlucky {_unlucky}"
               + $"\n\nDealer\nLucky {_dealerLucky}\nUnlucky {_dealerUnlucky}";
-        if (recap != null && _cheated) recap += "\n\nPlayed with cheat mode on.";
         // Start over; cheat mode still on carries into the next match.
         _expected = null;
-        _cheated = _cheatOn;
-        _advised = _followed = _lucky = _unlucky = _dealerLucky = _dealerUnlucky = 0;
+        _advised = _cheated = _followed = _lucky = _unlucky = _dealerLucky = _dealerUnlucky = 0;
         return recap;
     }
 
