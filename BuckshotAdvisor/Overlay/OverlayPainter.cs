@@ -2269,6 +2269,7 @@ internal static class OverlayPainter
         return g.MeasureString("RIGGED", tagFont).Width + 2 * scale;
     }
 
+    // The RIGGED tag's font, a size under the title bar's.
     private static Font RiggedTagFont(OverlayTheme t, float scale) =>
         new(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
 
