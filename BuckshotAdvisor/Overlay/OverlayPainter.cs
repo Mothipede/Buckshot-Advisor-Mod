@@ -1501,7 +1501,7 @@ internal static class OverlayPainter
             new(rowH + 4 * scale, (g, r) =>
             {
                 DrawStatsLine(g, new RectangleF(r.X, r.Y, r.Width - StatsScrollRoom * scale, rowH), columns, "#", adviceHead, Caps(t, "You"), null, null, luckHead, "+/-",
-                    fonts.Small, t.Dim, t.Dim, t.Dim, t.Dim);
+                    fonts.Small, t.Dim, t.Dim, t.Dim, t.Dim, blindUsed: moves.Any(m => m.Blind), cheatUsed: moves.Any(m => m.Cheat));
                 using var line = new Pen(t.ChargeOff, 1 * scale);
                 g.DrawLine(line, r.X, r.Bottom - 2 * scale, r.Right, r.Bottom - 2 * scale);
             }),
@@ -1793,10 +1793,11 @@ internal static class OverlayPainter
     /// <summary>
     /// One line of the stats table, in <paramref name="c"/>'s columns: the move's number, advice,
     /// followed or not, blind mode and cheat mode (a box each, ticked when on; null for the heading,
-    /// which names the columns), luck and change.
+    /// which names the columns, each dulled when no move in the match was played in that mode), luck
+    /// and change.
     /// </summary>
     private static void DrawStatsLine(Graphics g, RectangleF r, StatsColumns c, string number, string advice, string you, bool? blind, bool? cheat, string luck, string change,
-        Font font, Color text, Color youColor, Color luckColor, Color changeColor)
+        Font font, Color text, Color youColor, Color luckColor, Color changeColor, bool blindUsed = true, bool cheatUsed = true)
     {
         // Each column's left edge, worked out from the right.
         float changeX = r.Right - c.Change, luckX = changeX - c.Luck, cheatX = luckX - c.Cheat, blindX = cheatX - c.Blind, youX = blindX - c.You, adviceX = r.X + c.Number;
@@ -1812,8 +1813,9 @@ internal static class OverlayPainter
         if (blind is not { } blindOn)
         {
             using var centred = new StringFormat(OneLine) { Alignment = StringAlignment.Center };
-            using var red = new SolidBrush(OverlayTheme.CheatRed);
-            Text(g, Caps(Theme, "Blind"), font, dim, new RectangleF(blindX, r.Y, c.Blind, r.Height), centred);
+            using var blindInk = new SolidBrush(blindUsed ? Theme.Dim : Color.FromArgb(UnusedHeadAlpha, Theme.Dim));
+            using var red = new SolidBrush(cheatUsed ? OverlayTheme.CheatRed : Color.FromArgb(UnusedHeadAlpha, OverlayTheme.CheatRed));
+            Text(g, Caps(Theme, "Blind"), font, blindInk, new RectangleF(blindX, r.Y, c.Blind, r.Height), centred);
             Text(g, Caps(Theme, "Cheat"), font, red, new RectangleF(cheatX, r.Y, c.Cheat, r.Height), centred);
         }
         else
@@ -1825,6 +1827,9 @@ internal static class OverlayPainter
         else DrawLuck(g, luck, font, luckX, r.Y, luckX + c.Luck, r.Height);
         Text(g, change, font, changeInk, new RectangleF(changeX, r.Y, c.Change, r.Height), RightLine);
     }
+
+    /// <summary>How much of the Blind or Cheat heading shows when the match never used that mode.</summary>
+    private const int UnusedHeadAlpha = 120;
 
     /// <summary>
     /// A small square centred in a column of the stats table. Ticked: its edge in
@@ -1885,7 +1890,7 @@ internal static class OverlayPainter
     /// <summary>
     /// The win chance as a heart-monitor trace: a faint grid like ECG paper, the line in phosphor
     /// green with a soft glow, sharp corners at each move and straight drops where a round ended, and
-    /// the highest and lowest points marked with their percentage. Sets each move's slice of the trace
+    /// the highest and lowest points marked with their percentage each time the trace gets back to them. Sets each move's slice of the trace
     /// in <paramref name="zones"/>, and with a move <paramref name="hovered"/> puts a cursor on it and
     /// returns the spot of its point (for the box beside it).
     /// </summary>
@@ -2003,12 +2008,14 @@ internal static class OverlayPainter
             spot = new RectangleF(from.X, from.Y, 0, 0);
         }
 
-        // The highest high and the lowest low (the first time each was reached), with their percentage.
+        // The highest high and the lowest low, with their percentage: each time the trace gets back to
+        // either, but once per stretch it stays there (only where it first reaches it). A level is its
+        // percentage as shown, so points that read the same count as the same high or low.
         // Every point counts, round ends in the middle of the match included, except the very last:
         // the match's finish at the trace's right edge (won or lost) isn't a move anyone played.
         bool IsMove(int i) => points.Count == 1 || i < points.Count - 1;
         int high = -1, low = -1;
-        // Find the first highest and lowest points.
+        // Find the highest and lowest points.
         for (int i = 0; i < points.Count; i++)
         {
             if (!IsMove(i)) continue;
@@ -2016,8 +2023,16 @@ internal static class OverlayPainter
             if (low < 0 || points[i].Chance < points[low].Chance) low = i;
         }
         if (high < 0) return spot;
-        Mark(high, above: true);
-        if (points[low].Chance < points[high].Chance) Mark(low, above: false);
+        string top = AdviceText.Percent(points[high].Chance), bottom = AdviceText.Percent(points[low].Chance);
+        bool AtTop(int i) => IsMove(i) && AdviceText.Percent(points[i].Chance) == top;
+        // A flat trace reads the same high and low: marked once, as the high.
+        bool AtBottom(int i) => bottom != top && IsMove(i) && AdviceText.Percent(points[i].Chance) == bottom;
+        var labels = new List<RectangleF>(); // the percentages drawn so far: a mark that would cover one gets its arrow alone
+        for (int i = 0; i < points.Count; i++)
+        {
+            if (AtTop(i) && !(i > 0 && AtTop(i - 1))) Mark(i, above: true);
+            else if (AtBottom(i) && !(i > 0 && AtBottom(i - 1))) Mark(i, above: false);
+        }
         return spot;
 
         void Mark(int i, bool above)
@@ -2034,16 +2049,22 @@ internal static class OverlayPainter
             // under it, like the low mark, so it stays with its point.
             if (above && new RectangleF(x, p.Y - off - 1 * scale - m - size.Height, size.Width, size.Height + off + 1 * scale + m).IntersectsWith(keys))
                 above = false;
+            RectangleF at;
             if (above)
             {
                 g.FillPolygon(ink, [new PointF(p.X, p.Y - off), new PointF(p.X - m, p.Y - off - m), new PointF(p.X + m, p.Y - off - m)]);
-                DrawBloomed(g, label, fonts.Small, t.Text, new RectangleF(x, p.Y - off - 1 * scale - m - size.Height, size.Width, size.Height), null, scale);
+                at = new RectangleF(x, p.Y - off - 1 * scale - m - size.Height, size.Width, size.Height);
             }
             else
             {
                 g.FillPolygon(ink, [new PointF(p.X, p.Y + off), new PointF(p.X - m, p.Y + off + m), new PointF(p.X + m, p.Y + off + m)]);
-                DrawBloomed(g, label, fonts.Small, t.Text, new RectangleF(x, p.Y + off + 1 * scale + m, size.Width, size.Height), null, scale);
+                at = new RectangleF(x, p.Y + off + 1 * scale + m, size.Width, size.Height);
             }
+            // Its percentage, unless a mark just before is so close that the two would overlap: the
+            // arrow alone then, under the same reading.
+            if (labels.Any(l => l.IntersectsWith(at))) return;
+            labels.Add(at);
+            DrawBloomed(g, label, fonts.Small, t.Text, at, null, scale);
         }
     }
 
