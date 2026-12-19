@@ -18,6 +18,16 @@ public class OddsTests
     [Fact]
     public void KeepsDecimalsWhenAsked() => Assert.Equal("74.0%", Odds.Percent(0.7404, 1));
 
+    // The info view's exact chances: up to 3 decimals, no trailing zeros, near-sure stops at 99.999%.
+    [Theory]
+    [InlineData(1 / 3.0, "33.333%")]
+    [InlineData(0.5, "50%")]
+    [InlineData(0.6125, "61.25%")]
+    [InlineData(0.9999999, "99.999%")]
+    [InlineData(0.0000001, "0.001%")]
+    [InlineData(1.0, "100%")]
+    public void ExactKeepsUpToThreeDecimals(double p, string shown) => Assert.Equal(shown, Odds.Exact(p));
+
     // A sure win comes with the reason it's sure.
     [Fact]
     public void SaysWhyASureWinIsSure()

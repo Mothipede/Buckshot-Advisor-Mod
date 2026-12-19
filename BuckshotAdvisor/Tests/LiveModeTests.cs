@@ -168,6 +168,28 @@ public class LiveModeTests
         Assert.Empty(sink.Status);
     }
 
+    // Blind mode leaves the shell counts out of the "New load" line, and the eye switches them on the
+    // line already up. Once another status takes its place, the eye leaves that one alone.
+    [Fact]
+    public void BlindModeHidesTheCountsOfANewLoad()
+    {
+        var sink = new RecordingSink();
+        var live = NewLive(sink);
+        live.OnMessage(new HelloMessage(1, "singleplayer"));
+        live.SetBlind(true);
+        live.OnMessage(Load(1, 2));
+        Assert.Equal("New load.", sink.Status[^1]);
+
+        live.SetBlind(false);
+        Assert.Equal("New load: 1 live, 2 blank.", sink.Status[^1]);
+        live.SetBlind(true);
+        Assert.Equal("New load.", sink.Status[^1]);
+
+        live.OnMessage(new PhaseMessage("Loading"));
+        live.SetBlind(false);
+        Assert.Equal("The dealer is loading the shotgun...", sink.Status[^1]);
+    }
+
     // The first advice of a load comes once the shotgun is back on the table.
     [Fact]
     public void AdvisesTheFirstTurnOnceTheShotgunIsBackOnTheTable()
