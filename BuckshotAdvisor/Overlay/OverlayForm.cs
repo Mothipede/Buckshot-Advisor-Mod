@@ -62,19 +62,17 @@ internal sealed class OverlayForm : Form, IAdviceSink
     /// <summary>Frame times: smooth during a transition, slow for the steady glow and flicker.</summary>
     private const int FastFrameMs = 15, IdleFrameMs = 70;
     /// <summary>
-    /// Performance mode's frame times: half as many while the box glides to a new size, 10 a second for
-    /// the hopping dots, and at rest only a check now and then that the panel is still where it should be
-    /// (nothing moves, so nothing is drawn).
+    /// Performance mode's frame times: half as many while the box glides to a new size, and at rest only a
+    /// check now and then that the panel is still where it should be (nothing moves, so nothing is drawn).
     /// </summary>
-    private const int LiteFastFrameMs = 33, LiteDotsMs = 100, LiteRestMs = 250;
+    private const int LiteFastFrameMs = 33, LiteRestMs = 250;
 
     /// <summary>
     /// Performance mode (Ctrl+Alt+E), the optimized mode: the same panel with the effects that cost frames
     /// left out. A change just appears (no screen switching on, no glow); nothing flickers, breathes or
     /// rolls at rest, so nothing is drawn then; a button with something new stays lit instead of pulsing,
-    /// and so do a tab's "click to open", the waiver's next slot and the splash's thanks line. Only the
-    /// waiting dots hop, at 10 frames a second. Everything still works the same. Every start is in the
-    /// original mode.
+    /// and so do a tab's "click to open", the waiver's next slot and the splash's thanks line; the waiting
+    /// dots rest. Everything still works the same. Every start is in the original mode.
     /// </summary>
     internal static bool Performance { get; private set; }
 
@@ -610,9 +608,9 @@ internal sealed class OverlayForm : Form, IAdviceSink
 
         bool moving = t < Math.Max(GlideMs, _refresh?.EndMs ?? 0) || _bloom || _hatch.Phase == HatchPhase.FadingIn
             || (!Performance && (infoBloom || newButtonsBloom));
-        // In performance mode the blooms stay lit and only the dots hop: otherwise nothing moves, so a frame
-        // is only drawn when a bloom comes on or goes off, or the panel has to go somewhere else.
-        bool animating = moving || dots || (!Performance && (infoBloom || newButtonsBloom));
+        // In performance mode the dots rest and the blooms stay lit: nothing moves, so a frame is only
+        // drawn when a bloom comes on or goes off, or the panel has to go somewhere else.
+        bool animating = moving || (!Performance && (dots || infoBloom || newButtonsBloom));
         var frameSize = Size.Round(_shownSize);
         var blooms = (infoAmount, newButtons.Sum(b => b.Item2));
         bool idle = Performance && fromTimer && !animating && !_wasAnimating && _presented == (CornerPosition(frameSize), frameSize) && blooms == _presentedBlooms;
@@ -635,7 +633,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         }
 
         // Always on while shown: the panel flickers, and the tab's "click to open" pulses.
-        _timer.Interval = moving ? TransitionFrameMs : !Performance ? IdleFrameMs : dots ? LiteDotsMs : LiteRestMs;
+        _timer.Interval = moving ? TransitionFrameMs : !Performance ? IdleFrameMs : LiteRestMs;
         _timer.Start();
     }
 
