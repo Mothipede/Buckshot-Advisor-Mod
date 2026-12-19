@@ -1703,19 +1703,39 @@ internal static class OverlayPainter
         Text(g, you, fonts.Small, youInk, new RectangleF(tx, ty + small, inner, small), OneLine);
         if (cheat != null)
         {
-            // Straight after the rest of the line: where each piece starts is measured without GDI+'s
-            // padding, but each is drawn as the rest of the line is (with it, moved back by it), so the
-            // red letters come out the same size as Followed and Blind mode.
-            using var typographic = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
-            float start = (g.MeasureString("I", fonts.Small, PointF.Empty, OneLine).Width - g.MeasureString("I", fonts.Small, PointF.Empty, typographic).Width) / 2;
-            float cx = tx + start + g.MeasureString(you, fonts.Small, PointF.Empty, typographic).Width;
-            const string dot = " · ";
-            float lx = cx + g.MeasureString(dot, fonts.Small, PointF.Empty, typographic).Width;
+            // The whole line is laid out as one string, so the dot before Cheat mode gets the same
+            // gaps as the one before Blind mode. The part from that dot on is drawn again in red over
+            // the rest, clipped to where the layout puts it, and Cheat mode itself gets Lucky's soft
+            // bloom (the halo copies clipped to the word, moved with each copy, as BloomSignature does).
+            string line = you + " · " + cheat;
+            var at = new RectangleF(tx, ty + small, box.Right - tx, small);
+            using var measure = (StringFormat)OneLine.Clone();
+            measure.SetMeasurableCharacterRanges([new CharacterRange(you.Length, line.Length - you.Length), new CharacterRange(line.Length - cheat.Length, cheat.Length)]);
+            var regions = g.MeasureCharacterRanges(line, fonts.Small, at, measure);
+            RectangleF tail = regions[0].GetBounds(g), word = regions[1].GetBounds(g);
+            foreach (var region in regions) region.Dispose();
+            var saved = g.Save();
+            float bloomScale = fonts.Small.Size / (12 * t.FontScale); // Lucky's
+            foreach (var (radius, alpha) in BloomRings)
+            {
+                using var halo = new SolidBrush(Color.FromArgb(alpha, OverlayTheme.CheatRed));
+                for (int k = 0; k < 8; k++)
+                {
+                    double a = k * Math.PI / 4;
+                    float dx = (float)(Math.Cos(a) * radius * bloomScale), dy = (float)(Math.Sin(a) * radius * bloomScale);
+                    g.Restore(saved);
+                    saved = g.Save();
+                    g.IntersectClip(new RectangleF(word.X + dx, word.Y + dy, word.Width, word.Height));
+                    g.DrawString(line, fonts.Small, halo, new RectangleF(at.X + dx, at.Y + dy, at.Width, at.Height), OneLine);
+                }
+            }
+            // The red over the dot and the word: everything right of where the tail starts.
+            g.Restore(saved);
+            saved = g.Save();
+            g.IntersectClip(new RectangleF(tail.X, at.Y - small, box.Right - tail.X, 3 * small));
             using var red = new SolidBrush(OverlayTheme.CheatRed);
-            using var tight = new StringFormat(OneLine) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
-            Text(g, dot, fonts.Small, red, new RectangleF(cx - start, ty + small, box.Right - (cx - start), small), tight);
-            // The label itself with Lucky's soft bloom, in red.
-            DrawBloomed(g, cheat, fonts.Small, OverlayTheme.CheatRed, new RectangleF(lx - start, ty + small, box.Right - (lx - start), small), tight, fonts.Small.Size / (12 * t.FontScale));
+            Text(g, line, fonts.Small, red, at, OneLine);
+            g.Restore(saved);
         }
         if (lucky) DrawLuck(g, Caps(t, m.Luck!), fonts.Small, tx, ty + 2 * small, tx + inner, small); // under it, in its colours
     }
