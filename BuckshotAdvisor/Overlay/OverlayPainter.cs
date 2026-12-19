@@ -1454,7 +1454,7 @@ internal static class OverlayPainter
         // The columns: the luck as wide as this match's longest, the advice gets the rest, at least
         // its longest. The window widens past StatsWidth for them, up to the screen's width.
         string adviceHead = Caps(t, "Advice"), luckHead = Caps(t, "Luck");
-        float adviceW, luckW, youW, blindW, cheatW;
+        float adviceW, luckW, youW, blindW, cheatW, changeW;
         bool blindUsed = moves.Any(m => m.Blind), cheatUsed = moves.Any(m => m.Cheat); // a mode never used: its column is dulled
         bool luckUsed = moves.Any(m => !string.IsNullOrEmpty(m.Luck)); // no luck either way all match: its heading is dulled
         using (var measure = Measurer())
@@ -1465,15 +1465,16 @@ internal static class OverlayPainter
             cheatW = measure.MeasureString(Caps(t, "Cheat"), fonts.Small).Width;
             adviceW = moves.Select(m => m.Advice).Append(adviceHead).Max(a => measure.MeasureString(a, fonts.Small).Width);
             luckW = moves.Select(m => m.Luck ?? "").Append(luckHead).Max(l => measure.MeasureString(l, fonts.Small).Width);
+            changeW = measure.MeasureString(AdviceText.Change(-1), fonts.Small).Width; // the widest a change can read
         }
         // Each column after the number has StatsColumnGap of room around its divider: half before it, half after.
         float gap = StatsColumnGap * scale;
-        var columns = new StatsColumns(Number: 22 * scale, You: youW + 2 * scale + gap, Blind: blindW + 6 * scale + gap, Cheat: cheatW + 6 * scale + gap, Luck: luckW + 14 * scale + gap / 2, Change: 50 * scale, Gap: gap);
+        var columns = new StatsColumns(Number: 22 * scale, You: youW + 2 * scale + gap, Blind: blindW + 6 * scale + gap, Cheat: cheatW + 6 * scale + gap, Luck: luckW + 14 * scale + gap / 2, Change: changeW + gap / 2, Gap: gap);
         // Make the window wide enough for the columns, within the screen.
         float frame = 2 * (inset + pad);
         float needed = columns.Fixed + adviceW + 10 * scale + StatsScrollRoom * scale;
         // The Cheat column came after the rest: the window is wider by it, so it takes nothing from Advice or Luck.
-        float least = StatsWidth * scale + columns.Cheat;
+        float least = StatsWidth * scale + cheatW + 6 * scale; // the Cheat column less its divider's room: the gaps take from Advice, not the window
         float innerW = Math.Clamp(needed, least, Math.Max(least, room.Width - frame));
 
         // Everything but the table's lines, then as many lines as the window has room for.
@@ -1814,7 +1815,8 @@ internal static class OverlayPainter
         float half = c.Gap / 2; // each column's content keeps this far from the dividers either side of it
         Text(g, number, font, dim, new RectangleF(r.X, r.Y, adviceX - r.X - 2, r.Height), OneLine);
         Text(g, advice, font, ink, new RectangleF(adviceX + half, r.Y, youX - adviceX - c.Gap, r.Height), OneLine);
-        Text(g, you, font, youInk, new RectangleF(youX + half, r.Y, c.You - c.Gap, r.Height), OneLine);
+        using (var youCentred = new StringFormat(OneLine) { Alignment = StringAlignment.Center }) // the heading centred between its bars, Followed and Ignored from the left
+            Text(g, you, font, youInk, new RectangleF(youX + half, r.Y, c.You - c.Gap, r.Height), blind == null ? youCentred : OneLine);
         // The heading row names the Blind and Cheat columns; a move row shows a tick box in each.
         if (blind is not { } blindOn)
         {
