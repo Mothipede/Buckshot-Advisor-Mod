@@ -23,14 +23,15 @@ internal sealed class RefreshJitter
     public const double DipChance = 0.5;
     public const int DipFromMs = 50, DipMs = 60;
     public const float DipDepth = 0.3f;
-    // The dull lines start this much darker; each brightens back over LinesFadeMs from the moment its
-    // section lands, so they clear top to bottom along with the jitter.
+    // The dull lines start this much darker; each brightens back over LinesFadeMs once its section has
+    // landed and glided into place (so it is seen on the settled picture), so they clear top to bottom
+    // along with the jitter rather than after all of it.
     public const float LinesDim = 0.21f;
     // On a box RefHeight96 pixels tall (at 96 dpi, about the usual advice panel) a line's fade takes
     // RefLinesFadeMs. Other heights scale it by (height / RefHeight96) to the power LinesGrowth, so on the
     // tall info view or the expanded card the lines stay a while, and on a small box they go quickly.
     public const float RefHeight96 = 300, LinesGrowth = 1.5f, MaxLinesScale = 4;
-    public const int RefLinesFadeMs = 80;
+    public const int RefLinesFadeMs = 130;
     // How a line clears through its fade: the share of its darkness it keeps at the start, a quarter, half
     // and three quarters of the way in, and at the end, straight between them.
     public static readonly float[] LinesFadeSteps = [0.9f, 0.65f, 0.35f, 0.05f, 0f];
@@ -83,7 +84,7 @@ internal sealed class RefreshJitter
     public int SettledMs => (Sections.Count == 0 ? 0 : Sections[^1].StartMs) + ShiftMs;
 
     /// <summary>When all of it is over: the dull lines are bright again and the glow is gone.</summary>
-    public int EndMs => Math.Max((Sections.Count == 0 ? 0 : Sections[^1].StartMs) + Math.Max(ShiftMs, LinesFadeMs), GlowMs);
+    public int EndMs => Math.Max(SettledMs + LinesFadeMs, GlowMs);
 
     /// <summary>How long each dull line takes to brighten back.</summary>
     public int LinesFadeMs => Math.Max(MinLinesFadeMs, (int)MathF.Round(RefLinesFadeMs * LinesScale));
@@ -115,16 +116,16 @@ internal sealed class RefreshJitter
 
     /// <summary>
     /// How much darker a dull scanline <paramref name="y"/> pixels down the screen is at <paramref name="t"/>:
-    /// <see cref="LinesDim"/> until its section lands, then it fades through <see cref="LinesFadeSteps"/>
+    /// <see cref="LinesDim"/> until its section is back in place, then it fades through <see cref="LinesFadeSteps"/>
     /// over <see cref="LinesFadeMs"/>.
     /// </summary>
     public float LinesDimAt(float y, long t)
     {
-        // The section the line is in (below them all: the last one).
-        int start = Sections.Count == 0 ? 0 : Sections[^1].StartMs;
+        // When the line's section (below them all: the last one) is back in place.
+        int start = (Sections.Count == 0 ? 0 : Sections[^1].StartMs) + ShiftMs;
         foreach (var section in Sections)
-            if (y < section.Bottom) { start = section.StartMs; break; }
-        if (t < start) return LinesDim; // full until its section lands
+            if (y < section.Bottom) { start = section.StartMs + ShiftMs; break; }
+        if (t < start) return LinesDim; // full until its section is in place
         float k = Math.Clamp((t - start) / (float)LinesFadeMs, 0, 1);
         // Between the two steps either side of k.
         float at = k * (LinesFadeSteps.Length - 1);

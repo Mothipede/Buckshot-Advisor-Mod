@@ -53,7 +53,7 @@ public class RefreshJitterTests
         Assert.Equal(1, RefreshJitter.Light(section, RefreshJitter.DipFromMs + RefreshJitter.DipMs), 3);
     }
 
-    // Each dull line stays dull until its own section lands, then fades: top lines first, gone at the end.
+    // Each dull line stays dull until its own section is in place, then fades: top lines first, gone at the end.
     [Fact]
     public void TheDullLinesFadeAsTheirSectionsLand()
     {
@@ -61,8 +61,8 @@ public class RefreshJitterTests
         var first = jitter.Sections[0];
         var last = jitter.Sections[^1];
 
-        Assert.Equal(RefreshJitter.LinesDim, jitter.LinesDimAt(0, first.StartMs - 1), 3);
-        Assert.True(jitter.LinesDimAt(0, last.StartMs) < jitter.LinesDimAt(Height - 1, last.StartMs));
+        Assert.Equal(RefreshJitter.LinesDim, jitter.LinesDimAt(0, first.StartMs + RefreshJitter.ShiftMs - 1), 3);
+        Assert.True(jitter.LinesDimAt(0, jitter.SettledMs) < jitter.LinesDimAt(Height - 1, jitter.SettledMs));
         Assert.Equal(0, jitter.LinesDimAt(Height - 1, jitter.EndMs), 3);
         Assert.True(jitter.Done(jitter.EndMs));
         Assert.False(jitter.Done(jitter.EndMs - 1));
@@ -85,7 +85,7 @@ public class RefreshJitterTests
     {
         var jitter = RefreshJitter.Plan(Height, Line, 1, new Random(1));
         int fade = jitter.LinesFadeMs;
-        float At(long t) => jitter.LinesDimAt(0, jitter.Sections[0].StartMs + t) / RefreshJitter.LinesDim;
+        float At(long t) => jitter.LinesDimAt(0, jitter.Sections[0].StartMs + RefreshJitter.ShiftMs + t) / RefreshJitter.LinesDim;
 
         Assert.Equal(0.9f, At(0), 2);
         Assert.InRange(At(fade / 4), 0.6f, 0.7f);
