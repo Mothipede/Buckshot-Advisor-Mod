@@ -734,11 +734,49 @@ internal static class OverlayPainter
         return (half ? MathF.Floor(at) + 0.5f : MathF.Round(at)) - offset;
     }
 
-    private static void Text(Graphics g, string s, Font font, Brush brush, float x, float y, StringFormat? format = null) =>
-        g.DrawString(s, font, brush, x, CrispY(g, y), format);
+    private static void Text(Graphics g, string s, Font font, Brush brush, float x, float y, StringFormat? format = null)
+    {
+        y = CrispY(g, y);
+        if (HasTilde(s, format)) { g.DrawString(s.Replace('~', ' '), font, brush, x, y, format); DrawTildes(g, s, font, brush, x, y, format); }
+        else g.DrawString(s, font, brush, x, y, format);
+    }
 
     private static void Text(Graphics g, string s, Font font, Brush brush, PointF at, StringFormat? format = null) =>
-        g.DrawString(s, font, brush, at.X, CrispY(g, at.Y), format);
+        Text(g, s, font, brush, at.X, at.Y, format);
+
+    // VT323's "~" is a small squiggle up high that doesn't read as a tilde. In left-aligned text it is
+    // drawn by hand instead, in its own slot: the font is monospaced, so a space in its place keeps
+    // every other letter where it was.
+    private static bool HasTilde(string s, StringFormat? format) =>
+        s.Contains('~') && (format?.Alignment ?? StringAlignment.Near) == StringAlignment.Near;
+
+    /// <summary>
+    /// A plain tilde, the wave most fonts draw, in each "~"'s slot of <paramref name="s"/> drawn at
+    /// (<paramref name="x"/>, <paramref name="y"/>) with <paramref name="format"/>. In the font's own
+    /// style: whole-pixel blocks two rows tall, each row as thick as the letters' strokes, centred in
+    /// the letter's slot and on the middle of the small letters.
+    /// </summary>
+    private static void DrawTildes(Graphics g, string s, Font font, Brush brush, float x, float y, StringFormat? format)
+    {
+        // Where letters start: past the side padding the format adds (none when typographic), one advance each.
+        float pad = (g.MeasureString("I", font, PointF.Empty, format ?? StringFormat.GenericDefault).Width - g.MeasureString("I", font, PointF.Empty, Typographic).Width) / 2;
+        float advance = g.MeasureString("xx", font, PointF.Empty, Typographic).Width - g.MeasureString("x", font, PointF.Empty, Typographic).Width;
+        var small = Ink("x", font);
+        int row = Math.Max(1, (int)(font.Size / 14)); // a stroke's thickness: 1px at the panel's sizes, more for big text
+        // The wave, top row then bottom row, turned half round it reads the same: up from the left, down, up to the right.
+        string top = advance >= 8 ? ".XXX...X" : ".XX..X", bottom = advance >= 8 ? "X...XXX." : "X..XX.";
+        int width = top.Length;
+        int y0 = (int)MathF.Round(y + small.Top + small.Height / 2f - row);
+        for (int i = s.IndexOf('~'); i >= 0; i = s.IndexOf('~', i + 1))
+        {
+            int left = (int)MathF.Round(x + pad + advance * i + (advance - width) / 2);
+            for (int c = 0; c < width; c++)
+            {
+                if (top[c] == 'X') g.FillRectangle(brush, left + c, y0, 1, row);
+                if (bottom[c] == 'X') g.FillRectangle(brush, left + c, y0 + row, 1, row);
+            }
+        }
+    }
 
     /// <summary>In a box: the box moved so the line(s) GDI+ places in it (top, middle or bottom, per <paramref name="format"/>) land sharp.</summary>
     private static void Text(Graphics g, string s, Font font, Brush brush, RectangleF box, StringFormat? format = null)
@@ -751,7 +789,12 @@ internal static class OverlayPainter
             top = align == StringAlignment.Center ? box.Y + (box.Height - h) / 2 : box.Bottom - h;
         }
         box.Offset(0, CrispY(g, top) - top);
-        g.DrawString(s, font, brush, box, format);
+        if (HasTilde(s, format) && align == StringAlignment.Near)
+        {
+            g.DrawString(s.Replace('~', ' '), font, brush, box, format);
+            DrawTildes(g, s, font, brush, box.X, box.Y, format);
+        }
+        else g.DrawString(s, font, brush, box, format);
     }
 
     // For finding where GDI+ breaks a wrapped line: Wrapped's breaks, no ellipsis, whole lines only.
