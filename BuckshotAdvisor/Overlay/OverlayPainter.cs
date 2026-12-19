@@ -541,11 +541,11 @@ internal static class OverlayPainter
 
     /// <summary>
     /// How much further in than the text above it a line wrapped from a prompt is drawn (see
-    /// <see cref="WrapLines"/>): half a letter, on a whole pixel, so it reads as the same line carried
+    /// <see cref="WrapLines"/>): about a quarter of a letter, on a whole pixel, so it reads as the same line carried
     /// on. Nothing for any other line.
     /// </summary>
     private static float HangNudge(string line, Font font) =>
-        line.StartsWith("  ", StringComparison.Ordinal) ? MathF.Round(MeasureWidth("X", font) / 2) : 0;
+        line.StartsWith("  ", StringComparison.Ordinal) ? MathF.Round(MeasureWidth("X", font) / 4) : 0;
 
     private static string Shout(OverlayTheme t, string text) =>
         t.Capitals ? string.Join("\n", text.Split('\n').Select(line => "> " + line.ToUpperInvariant())) : text; // each line gets its prompt
@@ -1656,7 +1656,7 @@ internal static class OverlayPainter
         string advice = Caps(t, m.Advice);
         string chance = Caps(t, AdviceText.ChanceStep(m.Before, m.After));
         string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Blind ? " · " + Caps(t, AdviceText.BlindLabel) : "");
-        string? cheat = m.Cheat ? " · " + Caps(t, AdviceText.CheatLabel) : null; // after it, in cheat mode's red
+        string? cheat = m.Cheat ? Caps(t, AdviceText.CheatLabel) : null; // after it and a dot, in cheat mode's red
         bool lucky = m.Luck is { Length: > 0 }; // on a line of its own: beside the rest it ran out of room
         float adviceH = (float)Math.Ceiling(g.MeasureString(advice, fonts.Body, (int)inner).Height);
         // Height: heading, advice, chance, followed, and luck if any.
@@ -1703,12 +1703,19 @@ internal static class OverlayPainter
         Text(g, you, fonts.Small, youInk, new RectangleF(tx, ty + small, inner, small), OneLine);
         if (cheat != null)
         {
-            // Straight after the rest of the line: both measured without GDI+'s padding.
+            // Straight after the rest of the line: where each piece starts is measured without GDI+'s
+            // padding, but each is drawn as the rest of the line is (with it, moved back by it), so the
+            // red letters come out the same size as Followed and Blind mode.
             using var typographic = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
-            float start = g.MeasureString("I", fonts.Small, PointF.Empty, OneLine).Width - g.MeasureString("I", fonts.Small, PointF.Empty, typographic).Width;
-            float cx = tx + start / 2 + g.MeasureString(you, fonts.Small, PointF.Empty, typographic).Width;
+            float start = (g.MeasureString("I", fonts.Small, PointF.Empty, OneLine).Width - g.MeasureString("I", fonts.Small, PointF.Empty, typographic).Width) / 2;
+            float cx = tx + start + g.MeasureString(you, fonts.Small, PointF.Empty, typographic).Width;
+            const string dot = " · ";
+            float lx = cx + g.MeasureString(dot, fonts.Small, PointF.Empty, typographic).Width;
             using var red = new SolidBrush(OverlayTheme.CheatRed);
-            Text(g, cheat, fonts.Small, red, cx, ty + small, typographic);
+            using var tight = new StringFormat(OneLine) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
+            Text(g, dot, fonts.Small, red, new RectangleF(cx - start, ty + small, box.Right - (cx - start), small), tight);
+            // The label itself with Lucky's soft bloom, in red.
+            DrawBloomed(g, cheat, fonts.Small, OverlayTheme.CheatRed, new RectangleF(lx - start, ty + small, box.Right - (lx - start), small), tight, fonts.Small.Size / (12 * t.FontScale));
         }
         if (lucky) DrawLuck(g, Caps(t, m.Luck!), fonts.Small, tx, ty + 2 * small, tx + inner, small); // under it, in its colours
     }
