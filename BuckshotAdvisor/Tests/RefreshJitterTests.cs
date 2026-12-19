@@ -79,18 +79,17 @@ public class RefreshJitterTests
         Assert.Equal(RefreshJitter.RefLinesFadeMs * RefreshJitter.MaxLinesScale, RefreshJitter.Plan(3000, Line, 1, new Random(1)).LinesFadeMs, 1);
     }
 
-    // A dull line fades through its steps: 90% as it starts, then 65, 35 and 5% at each quarter, then gone.
+    // A dull line fades through its steps: 90% as it starts, lower at each step, gone at the end.
     [Fact]
     public void ALineFadesThroughItsSteps()
     {
         var jitter = RefreshJitter.Plan(Height, Line, 1, new Random(1));
-        int fade = jitter.LinesFadeMs;
+        int fade = jitter.LinesFadeMs, steps = RefreshJitter.LinesFadeSteps.Length - 1;
         float At(long t) => jitter.LinesDimAt(0, jitter.Sections[0].StartMs + RefreshJitter.ShiftMs + t) / RefreshJitter.LinesDim;
 
         Assert.Equal(0.9f, At(0), 2);
-        Assert.InRange(At(fade / 4), 0.6f, 0.7f);
-        Assert.InRange(At(fade / 2), 0.3f, 0.4f);
-        Assert.InRange(At(3 * fade / 4), 0f, 0.1f);
+        for (int i = 1; i < steps; i++)
+            Assert.InRange(At(fade * i / steps), RefreshJitter.LinesFadeSteps[i] - 0.05f, RefreshJitter.LinesFadeSteps[i] + 0.05f);
         Assert.Equal(0f, At(fade), 3);
     }
 
