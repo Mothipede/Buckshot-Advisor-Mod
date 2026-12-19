@@ -31,13 +31,13 @@ internal sealed class RefreshJitter
     // RefLinesFadeMs. Other heights scale it by (height / RefHeight96) to the power LinesGrowth, so on the
     // tall info view or the expanded card the lines stay a while, and on a small box they go quickly.
     public const float RefHeight96 = 300, LinesGrowth = 1.5f, MaxLinesScale = 4;
-    public const int RefLinesFadeMs = 130;
+    public const int RefLinesFadeMs = 200;
     // How a line clears through its fade: the share of its darkness it keeps at the start, a quarter, half
     // and three quarters of the way in, and at the end, straight between them.
     public static readonly float[] LinesFadeSteps = [0.9f, 0.65f, 0.35f, 0.05f, 0f];
     // However small the box, a line's fade takes at least this long (a few frames), so it is seen
     // through to the end rather than cut off.
-    public const int MinLinesFadeMs = 60;
+    public const int MinLinesFadeMs = 120;
     // The glow: up to this strength, swelling and fading over this long.
     public const float GlowPeak = 0.5f;
     public const int GlowMs = 700;
