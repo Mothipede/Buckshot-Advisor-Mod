@@ -2019,8 +2019,8 @@ internal static class OverlayPainter
         Math.Min((Theme.HasFrame ? 5 : 10) * scale, Math.Min(r.Width, r.Height) / 2);
 
     /// <summary>
-    /// The screen switched off below <paramref name="litTo"/> while a refresh draws it back on: dark,
-    /// as see-through as the screen itself, with a thin bright line where the picture is being drawn
+    /// The screen switched off below <paramref name="litTo"/> while a refresh draws it back on: solid
+    /// black, with a thin bright line where the picture is being drawn
     /// that fades as it nears the bottom (<paramref name="reveal"/> runs 0 to 1).
     /// </summary>
     public static void DrawScreenOff(Graphics g, RectangleF screen, float litTo, float reveal, float scale)
@@ -2031,11 +2031,7 @@ internal static class OverlayPainter
         using var path = Rounded(screen, ScreenRadius(screen, scale));
         g.SetClip(path);
         g.SetClip(RectangleF.FromLTRB(screen.Left, litTo, screen.Right, screen.Bottom), CombineMode.Intersect);
-        // Clear what the screen drew there first, so the dark is exactly as see-through as the screen.
-        var mode = g.CompositingMode;
-        g.CompositingMode = CompositingMode.SourceCopy;
-        using (var off = new SolidBrush(Color.FromArgb(t.Screen.A, 0, 0, 0))) g.FillRectangle(off, screen);
-        g.CompositingMode = mode;
+        using (var off = new SolidBrush(Color.Black)) g.FillRectangle(off, screen);
         g.Clip = clip;
         // The line being drawn.
         if (litTo <= screen.Top) return;

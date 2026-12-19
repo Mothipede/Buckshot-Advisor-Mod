@@ -64,8 +64,8 @@ internal sealed record OverlayTheme
         HasFrame = true,
         Frame = Color.FromArgb(235, 38, 36, 33),
         FrameEdge = Color.FromArgb(255, 78, 74, 66),
-        Screen = Color.FromArgb(235, 6, 14, 8),
-        ScreenTop = Color.FromArgb(235, 14, 30, 17),
+        Screen = Color.FromArgb(230, 6, 14, 8),
+        ScreenTop = Color.FromArgb(230, 14, 30, 17),
         ScanlineAlpha = 70,
         GlowAlpha = 45,
         Text = Color.FromArgb(160, 255, 140),
@@ -114,8 +114,8 @@ internal sealed record OverlayTheme
         ? this with
         {
             IsRigged = true,
-            Screen = Color.FromArgb(235, 16, 6, 6),
-            ScreenTop = Color.FromArgb(235, 36, 11, 10),
+            Screen = Color.FromArgb(230, 16, 6, 6),
+            ScreenTop = Color.FromArgb(230, 36, 11, 10),
             Text = Color.FromArgb(255, 135, 110),
             Dim = Color.FromArgb(160, 64, 52),
             Charge = Color.FromArgb(255, 135, 110),
