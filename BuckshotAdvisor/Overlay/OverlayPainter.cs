@@ -592,7 +592,7 @@ internal static class OverlayPainter
         // Each point: what it explains as a small label, between the heading and the text in size and
         // brightness, then the explanation dim beneath it, so the list scans.
         using var labelFont = new Font(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-        var labelColor = Blend(t.Dim, t.Text, 0.35f);
+        var labelColor = Blend(t.Dim, t.Text, 0.6f); // dimmer than the hotkeys, brighter than the text
         foreach (var (term, text) in AdviceText.HowItWorks)
         {
             rows.Add(TextRow(Caps(t, term), labelFont, labelColor));
