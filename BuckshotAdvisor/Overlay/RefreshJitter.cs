@@ -31,7 +31,7 @@ internal sealed class RefreshJitter
     // to the power LinesGrowth, so the difference is plain to see: on the tall info view or the expanded
     // card they stay well after the sections land, on a small box they go almost as soon as they land.
     public const float RefHeight96 = 300, LinesGrowth = 1.5f, MaxLinesScale = 4;
-    public const int RefLinesSweepMs = 80, RefLinesFadeMs = 130;
+    public const int RefLinesSweepMs = 50, RefLinesFadeMs = 80;
     // How a line clears through its fade: it keeps 1 - k^LinesDropOff of its darkness k of the way in
     // (about 90%, 75%, 55%, 30% and 0 at each fifth), so it fades slowly at first and drops off at the end.
     public const float LinesDropOff = 1.5f;
