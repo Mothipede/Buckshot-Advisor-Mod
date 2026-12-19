@@ -175,8 +175,11 @@ public static class ReloadModel
             int hp = s.HpOf(side);
             var items = s.ItemsOf(side);
             bool canHeal = !s.CannotHeal(side);
-            cigs = canHeal ? Math.Min(items[(int)Item.Cigarettes], MaxCigarettes) : 0;
-            return (canHeal ? hp - 1 : 1)
+            // Only the cigarettes there is room to smoke go in the table; spares count a little, as elsewhere.
+            int held = canHeal ? items[(int)Item.Cigarettes] : 0;
+            int room = Math.Max(0, s.MaxHp - hp);
+            cigs = Math.Min(Math.Min(held, room), MaxCigarettes);
+            return (canHeal ? hp - 1 : 1) + 0.2 * (held - cigs)
                    + ItemHealth(items, hp, s.MaxHp, canHeal, countCigarettes: false)
                    + RestockHealth(items, hp, s.MaxHp, s.ItemsPerBox, canHeal);
         }
