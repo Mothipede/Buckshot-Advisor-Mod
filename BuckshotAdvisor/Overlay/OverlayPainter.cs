@@ -1372,14 +1372,12 @@ internal static class OverlayPainter
     /// <summary>
     /// Under the stats window's title: what the trace shows and, when any move was played with cheat
     /// mode on, how many, in red, one size smaller, after a dot with the same gap on each side. The
-    /// count is centred on the label's capitals, as is the dot. At the right of the same line, the
-    /// trace's keys (see <see cref="DrawTraceKeys"/>): up here they stay clear of the trace's high mark.
+    /// count is centred on the label's capitals, as is the dot.
     /// </summary>
     private static Row TraceLabelRow(IReadOnlyList<MoveStat> moves, OverlayTheme t, Fonts fonts, float scale) =>
         new(fonts.Small.GetHeight(96f), (g, r) =>
         {
-            float y = MathF.Round(r.Y); // whole pixels, so text lands where Ink measured it and the keys' boxes line up with it
-            DrawTraceKeys(g, r.Right, y, moves, t, fonts, scale);
+            float y = MathF.Round(r.Y); // whole pixels, so text lands where Ink measured it
             string label = Caps(t, AdviceText.StatsTraceLabel);
             // Everything here is drawn without GDI+'s side padding and placed by its ink (see Ink), the
             // label starting where a padded line would, so it stays in line with the title above.
@@ -1410,9 +1408,11 @@ internal static class OverlayPainter
     /// below), as on the trace. The boxes start centred on their key's capitals (see CapMiddle), then
     /// blind's sits 1px lower and cheat's 2px higher, which reads level once each has its bar.
     /// </summary>
-    private static void DrawTraceKeys(Graphics g, float right, float y, IReadOnlyList<MoveStat> moves, OverlayTheme t, Fonts fonts, float scale)
+    /// <returns>The space the keys take, for the trace's high mark to keep clear of (empty when there are none).</returns>
+    private static RectangleF DrawTraceKeys(Graphics g, float right, float y, IReadOnlyList<MoveStat> moves, OverlayTheme t, Fonts fonts, float scale)
     {
         bool anyBlind = moves.Any(m => m.Blind), anyCheat = moves.Any(m => m.Cheat);
+        if (!anyBlind && !anyCheat) return RectangleF.Empty;
         float sw = 10 * scale, kx = right, gap = MathF.Round(scale), barH = MathF.Round(2 * scale);
         float sy = MathF.Round(y + CapMiddle(fonts.Small) - sw / 2); // whole pixels: crisp edges, clean 1px gaps
         if (anyCheat)
@@ -1437,7 +1437,10 @@ internal static class OverlayPainter
             float bx = MathF.Round(kx - sw - 4 * scale), by = sy + MathF.Round(scale);
             g.FillRectangle(band, bx, by, sw, sw);
             g.FillRectangle(bar, bx, by - gap - barH, sw, barH);
+            kx = bx;
         }
+        else kx += 14 * scale; // the cheat key alone: back to its box's left edge
+        return RectangleF.FromLTRB(kx, y - 4 * scale, right, y + fonts.Small.GetHeight(96f) + 2 * scale);
     }
 
     /// <summary>A title-bar button drawn like the panel's (see DrawTitleBar): filled with the text colour while <paramref name="lit"/>.</summary>
@@ -1682,7 +1685,7 @@ internal static class OverlayPainter
         // Moves played with cheat mode on: tinted red, with a red bar along the bottom. A move with
         // both has blind's tint on the top half and cheat's on the bottom, split at the 50% line.
         // The tints go over the grid: inside blind's, the grid is drawn again in its brighter green,
-        // so it shows as much there as under cheat's red. Their keys are on the line above (DrawTraceKeys).
+        // so it shows as much there as under cheat's red. Their keys go in the top right corner.
         bool anyBlind = stats.Moves.Any(m => m.Blind), anyCheat = stats.Moves.Any(m => m.Cheat);
         if (anyBlind || anyCheat)
         {
@@ -1716,8 +1719,9 @@ internal static class OverlayPainter
                     g.FillRectangle(redBar, x0, MathF.Round(plot.Bottom + 1 * scale), x1 - x0, MathF.Round(2 * scale));
                 }
             }
-            // The keys for these tints are on the line above the trace (see DrawTraceKeys).
         }
+        // Their keys, at the trace's top right, so they read as part of it; the high mark keeps clear of them.
+        var keys = DrawTraceKeys(g, r.Right, MathF.Round(r.Y), stats.Moves, t, fonts, scale);
 
         // Each move's slice: from halfway back to the move before to halfway on to the next (the
         // first from the left edge, the last on to the end of the trace).
@@ -1790,6 +1794,10 @@ internal static class OverlayPainter
             var size = g.MeasureString(label, fonts.Small);
             float m = 4 * scale, x = Math.Clamp(p.X - size.Width / 2, r.X + labelW, r.Right - size.Width);
             using var ink = new SolidBrush(t.Text);
+            // Over the point, unless that would run into the trace's keys in the top right corner: then
+            // under it, like the low mark, so it stays with its point.
+            if (above && new RectangleF(x, p.Y - 3 * scale - m - size.Height, size.Width, size.Height + 3 * scale + m).IntersectsWith(keys))
+                above = false;
             if (above)
             {
                 g.FillPolygon(ink, [new PointF(p.X, p.Y - 2 * scale), new PointF(p.X - m, p.Y - 2 * scale - m), new PointF(p.X + m, p.Y - 2 * scale - m)]);
