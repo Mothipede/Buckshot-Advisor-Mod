@@ -63,4 +63,38 @@ public class SuddenDeathTests
         Assert.True(card.PlayerWireCut);
         Assert.False(card.DealerWireCut);
     }
+
+    // Without cigarettes the final round's table is the plain one in hits left: nothing heals either way.
+    [Fact]
+    public void WithoutCigarettesTheFinalRoundTableIsThePlainOne()
+    {
+        for (int p = 1; p <= 8; p++)
+        for (int d = 1; d <= 8; d++)
+            Assert.Equal(ReloadModel.FreshLoadWinChance(p, d), ReloadModel.SuddenDeathWinChance(p, d, 0, 0, 9), 12);
+    }
+
+    // A dealer one hit from its wire cut often never gets to smoke: you move first after the reload.
+    [Fact]
+    public void CigarettesHelpTheDealerLessWhenOneHitCutsItsWire()
+    {
+        double atRisk = ReloadModel.SuddenDeathWinChance(4, 2, 0, 0, 5) - ReloadModel.SuddenDeathWinChance(4, 2, 0, 2, 5);
+        double safe = ReloadModel.SuddenDeathWinChance(4, 3, 0, 0, 5) - ReloadModel.SuddenDeathWinChance(4, 3, 0, 1, 5);
+        Assert.True(atRisk > 0);
+        Assert.True(ReloadModel.SuddenDeathWinChance(4, 2, 0, 2, 5) > ReloadModel.SuddenDeathWinChance(4, 4, 0, 0, 5));
+        Assert.True(safe > 0);
+    }
+
+    // The last shell is a known live and the dealer holds two cigarettes at full health. Sawing puts it
+    // on 3, one hit from its wire cut with you to move first after the reload; that beats keeping the saw.
+    [Fact]
+    public void TheLastKnownLiveIsSawnEvenAgainstSpareCigarettes()
+    {
+        var rows = new Solver().Analyze(StateDto.Parse("""
+            { "live": 1, "blank": 0, "known": ["Live"], "playerHp": 5, "dealerHp": 5, "maxHp": 5,
+              "suddenDeath": true, "itemsPerBox": 4,
+              "playerItems": { "Cigarettes": 1, "Beer": 1, "Handcuffs": 1, "Handsaw": 1 },
+              "dealerItems": { "MagnifyingGlass": 2, "Cigarettes": 2 } }
+            """), 10_000);
+        Assert.True(rows[0].Move is { Kind: MoveKind.ShootOpponent, WithSaw: true }, rows[0].Move.ToString());
+    }
 }

@@ -22,6 +22,9 @@ public static class BrainWarmUp
     // Time limits for the warm-up searches.
     private const int SolveBudgetMs = 300, ExplainBudgetMs = 30;
 
+    // The final round's starting health, for the table ReloadModel builds for it.
+    private const int FinalRoundMaxHp = 5;
+
     // A mid-sized load with most items on both sides, so every kind of move is searched.
     private const string Position = """
         { "live": 4, "blank": 4, "playerHp": 4, "dealerHp": 4, "maxHp": 4,
@@ -55,6 +58,8 @@ public static class BrainWarmUp
         try
         {
             // Run the same steps a player's turn does: solve, word the advice, explain it.
+            // The final round's table is built the first time it is needed; build it now instead.
+            _ = ReloadModel.SuddenDeathWinChance(1, 1, 0, 0, FinalRoundMaxHp);
             var state = StateDto.Parse(Position);
             state.Normalize();
             var solver = new Solver();

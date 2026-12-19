@@ -54,12 +54,13 @@ public static class ReloadModel
     /// which the search already counts, and crediting them here made keeping one look better than using it.
     /// Copies of the same item count less and less (see <see cref="Stacked"/>).
     /// </summary>
-    public static double ItemHealth(int[] items, int hp, int maxHp, bool canHeal = true)
+    public static double ItemHealth(int[] items, int hp, int maxHp, bool canHeal = true, bool countCigarettes = true)
     {
         // How much health the side could still heal.
         int room = Math.Max(0, maxHp - hp);
-        // Cigarettes beyond that room are only worth a little.
-        double cigs = !canHeal ? 0 : Math.Min(items[(int)Item.Cigarettes], room) + 0.2 * Math.Max(0, items[(int)Item.Cigarettes] - room);
+        // Cigarettes beyond that room are only worth a little. The final round's table counts them
+        // itself (countCigarettes false).
+        double cigs = !canHeal || !countCigarettes ? 0 : Math.Min(items[(int)Item.Cigarettes], room) + 0.2 * Math.Max(0, items[(int)Item.Cigarettes] - room);
         return cigs
                + (canHeal ? Stacked(items[(int)Item.ExpiredMedicine], 0.4) : 0)
                + Stacked(items[(int)Item.Handcuffs], 0.25)
@@ -143,12 +144,128 @@ public static class ReloadModel
     {
         if (s.PlayerHp <= 0) return 0;
         if (s.DealerHp <= 0) return 1;
+        if (s.SuddenDeath && !s.DoubleOrNothing) return EvaluateSuddenDeath(s);
         // Effective health of each side, after the other side's saws.
         double p = AfterSaws(Lasting(s, Side.Player), s.DealerItems, s.ItemsPerBox);
         double d = AfterSaws(Lasting(s, Side.Dealer), s.PlayerItems, s.ItemsPerBox);
         // Items help but can't take a side below one point or make a win certain.
         var table = s.DoubleOrNothing ? FreshLoadDoubleOrNothing : FreshLoad;
-        return Interpolate(table, Math.Clamp(p, 0.5, MaxHp), Math.Clamp(d, 0.5, MaxHp));
+        return Interpolate((ph, dh) => table[ph, dh], Math.Clamp(p, 0.5, MaxHp), Math.Clamp(d, 0.5, MaxHp));
+    }
+
+    /// <summary>
+    /// The final round's score. Health is counted in hits left, as in <see cref="Lasting"/>, but the
+    /// cigarettes are looked up in <see cref="SuddenDeathWinChance"/> instead of being added to it:
+    /// a side only smokes on its own turn, the player moves first after the reload, and a hit that
+    /// cuts the wire first leaves the cigarettes worthless. Counted as plain health, the dealer's
+    /// cigarettes undid a sawn hit that in fact cuts its wire before it gets to smoke.
+    /// </summary>
+    private static double EvaluateSuddenDeath(GameState s)
+    {
+        var table = SuddenDeathTable(s.MaxHp);
+        double p = AfterSaws(Hits(Side.Player, out int pCigs), s.DealerItems, s.ItemsPerBox);
+        double d = AfterSaws(Hits(Side.Dealer, out int dCigs), s.PlayerItems, s.ItemsPerBox);
+        return Interpolate((ph, dh) => table[ph, dh, pCigs, dCigs], Math.Clamp(p, 0.5, MaxHp), Math.Clamp(d, 0.5, MaxHp));
+
+        // Hits the side can take, its other items and the next box counted as extra hits.
+        double Hits(Side side, out int cigs)
+        {
+            int hp = s.HpOf(side);
+            var items = s.ItemsOf(side);
+            bool canHeal = !s.CannotHeal(side);
+            cigs = canHeal ? Math.Min(items[(int)Item.Cigarettes], MaxCigarettes) : 0;
+            return (canHeal ? hp - 1 : 1)
+                   + ItemHealth(items, hp, s.MaxHp, canHeal, countCigarettes: false)
+                   + RestockHealth(items, hp, s.MaxHp, s.ItemsPerBox, canHeal);
+        }
+    }
+
+    /// <summary>Most cigarettes per side the final round's table tracks; more count as this many.</summary>
+    public const int MaxCigarettes = 4;
+
+    // The final round's tables, one per max health, built the first time each is needed.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, Lazy<double[,,,]>> SuddenDeathTables = new();
+
+    private static double[,,,] SuddenDeathTable(int maxHp) =>
+        SuddenDeathTables.GetOrAdd(Math.Clamp(maxHp, 1, MaxHp), m => new Lazy<double[,,,]>(() => SolveSuddenDeath(m))).Value;
+
+    /// <summary>
+    /// Chance the player wins a fresh final-round load, moving first, with these hits left and
+    /// cigarettes and no other items. Hits left are the game's health less one while the wire is
+    /// intact (the hit to 2 or less cuts it to 1), and 1 once it is cut. A side smokes at the start
+    /// of its turn while it has room and its wire is intact; once cut, cigarettes do nothing.
+    /// </summary>
+    public static double SuddenDeathWinChance(int playerHits, int dealerHits, int playerCigs, int dealerCigs, int maxHp)
+    {
+        if (playerHits <= 0) return 0;
+        if (dealerHits <= 0) return 1;
+        return SuddenDeathTable(maxHp)[Math.Min(playerHits, MaxHp), Math.Min(dealerHits, MaxHp),
+            Math.Clamp(playerCigs, 0, MaxCigarettes), Math.Clamp(dealerCigs, 0, MaxCigarettes)];
+    }
+
+    private static double[,,,] SolveSuddenDeath(int maxHp)
+    {
+        // Most hits a side can heal up to: its max health less the point the wire cut takes.
+        int maxHits = Math.Max(1, maxHp - 1);
+        var fresh = new double[MaxHp + 1, MaxHp + 1, MaxCigarettes + 1, MaxCigarettes + 1];
+        var memo = new Dictionary<(int, int, int, int, int, int, bool), double>();
+        // A load always fires a live and smoking only turns a cigarette into a hit, so hits plus
+        // cigarettes always drop over a load: in that order every end-of-load value is known.
+        for (int total = 0; total <= 2 * (MaxHp + MaxCigarettes); total++)
+        for (int pk = 0; pk <= MaxHp; pk++)
+        for (int dk = 0; dk <= MaxHp; dk++)
+        for (int pc = 0; pc <= MaxCigarettes; pc++)
+        {
+            int dc = total - pk - dk - pc;
+            if (dc < 0 || dc > MaxCigarettes) continue;
+            if (pk == 0) { fresh[pk, dk, pc, dc] = 0; continue; }
+            if (dk == 0) { fresh[pk, dk, pc, dc] = 1; continue; }
+            double sum = 0;
+            for (int n = MinShells; n <= MaxShells; n++)
+            {
+                int lives = Math.Max(1, n / 2);
+                sum += SuddenDeathLoad(lives, n - lives, pk, dk, pc, dc, true, maxHits, fresh, memo);
+            }
+            fresh[pk, dk, pc, dc] = sum / (MaxShells - MinShells + 1);
+        }
+        return fresh;
+    }
+
+    // Like Load, in hits left, with each side smoking at the start of its turn.
+    private static double SuddenDeathLoad(int live, int blank, int pk, int dk, int pc, int dc, bool playerTurn, int maxHits,
+                                          double[,,,] fresh, Dictionary<(int, int, int, int, int, int, bool), double> memo)
+    {
+        if (pk <= 0) return 0;
+        if (dk <= 0) return 1;
+        // Gun empty: the reload hands the player the first turn of a fresh load.
+        if (live + blank == 0) return fresh[pk, dk, pc, dc];
+        // The side to move smokes up to its max while its wire is intact (2+ hits left).
+        if (playerTurn) while (pc > 0 && pk >= 2 && pk < maxHits) { pk++; pc--; }
+        else while (dc > 0 && dk >= 2 && dk < maxHits) { dk++; dc--; }
+        var key = (live, blank, pk, dk, pc, dc, playerTurn);
+        if (memo.TryGetValue(key, out var v)) return v;
+
+        double p = (double)live / (live + blank);
+        double Shot(bool atPlayer)
+        {
+            double r = 0;
+            if (live > 0)
+                r += p * SuddenDeathLoad(live - 1, blank, atPlayer ? pk - 1 : pk, atPlayer ? dk : dk - 1, pc, dc, !playerTurn, maxHits, fresh, memo);
+            if (blank > 0)
+            {
+                bool shooterIsTarget = atPlayer == playerTurn;
+                r += (1 - p) * SuddenDeathLoad(live, blank - 1, pk, dk, pc, dc, shooterIsTarget ? playerTurn : !playerTurn, maxHits, fresh, memo);
+            }
+            return r;
+        }
+
+        double value;
+        if (playerTurn) value = Math.Max(Shot(atPlayer: false), Shot(atPlayer: true));
+        else if (p == 1) value = Shot(atPlayer: true);
+        else if (p == 0) value = Shot(atPlayer: false);
+        else value = 0.5 * Shot(atPlayer: true) + 0.5 * Shot(atPlayer: false);
+        memo[key] = value;
+        return value;
     }
 
     /// <summary>
@@ -160,7 +277,7 @@ public static class ReloadModel
         health - Math.Min(ItemDamage(otherItems) + RestockDamage(otherItems, perBox), Math.Max(0, health - 1));
 
     /// <summary>Bilinear interpolation of a fresh-load table at fractional health.</summary>
-    private static double Interpolate(double[,] fresh, double p, double d)
+    private static double Interpolate(Func<int, int, double> fresh, double p, double d)
     {
         // The four whole-number table cells around (p, d)...
         int p0 = (int)Math.Floor(p), d0 = (int)Math.Floor(d);
@@ -175,7 +292,7 @@ public static class ReloadModel
         double At(int ph, int dh) =>
             ph == 0 ? 0.5 * At(1, dh) :
             dh == 0 ? 0.5 + 0.5 * At(ph, 1) :
-            fresh[ph, dh];
+            fresh(ph, dh);
     }
 
     private static double[,] Solve(bool countReadingDealer)
