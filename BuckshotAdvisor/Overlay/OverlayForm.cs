@@ -260,6 +260,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
         CloseStatsWindow();
     }
 
+    /// <summary>
+    /// The stats window is drawn this much bigger than the panel's scale, everything together: it is
+    /// read rather than glanced at, and at the panel's size its table was small. It still fits the
+    /// screen (its room is given in pixels).
+    /// </summary>
+    private const float StatsZoom = 1.15f;
+
     /// <summary>Opens the stats window in the middle of the screen, or brings it back on top if it is open.</summary>
     private void OpenStatsWindow()
     {
@@ -302,7 +309,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (pressed) grab = ScrollThumb.Grab(p.Y, ScrollThumb.Rect(place.ScrollArea, place.ScrollTop, place.From, place.To, scale));
             float from = ScrollThumb.FromAt(p.Y, grab, place.ScrollArea, place.ScrollTop, place.To - place.From, scale);
             view.FirstRow = Math.Max(0, (int)Math.Round(from * stats.Moves.Count)); // the painter keeps it within the table
-        }) { HomeArea = StatsHomeArea };
+        }) { HomeArea = StatsHomeArea, Zoom = StatsZoom };
         // A tiny tap each time the hover lands on another move, on the trace or in the table. Only on
         // a change of move, and never closer together than HoverTickMs, so a quick sweep stays a patter.
         // Its Taller/Shorter and minimize buttons tap the same way, like every button.

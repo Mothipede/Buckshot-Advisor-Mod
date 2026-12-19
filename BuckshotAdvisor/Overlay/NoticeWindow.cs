@@ -89,8 +89,15 @@ internal sealed class NoticeWindow : Form
 
     protected override bool ShowWithoutActivation => true;
 
-    // The display's scale (1 at 96 dpi).
-    private float DpiScale => Math.Max(1f, DeviceDpi / 96f);
+    // The display's scale (1 at 96 dpi), times the window's own zoom.
+    private float DpiScale => Math.Max(1f, DeviceDpi / 96f) * Zoom;
+
+    /// <summary>
+    /// Draws the whole window this much bigger than the display's scale (1: as is): its content, frame,
+    /// tips and hit areas all together, so they stay lined up.
+    /// </summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public float Zoom { get; init; } = 1f;
 
     /// <summary>The screen area it opens in the middle of, until dragged. Null: the main screen.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
