@@ -1404,7 +1404,9 @@ internal static class OverlayPainter
 
     private const int StatsShortRows = 8;
     private const float StatsColumnGap = 10;
-    private const float StatsWidth = 820, TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10;
+    /// <summary>The advice the stats table always has room for, a three-part move: longer advice widens the window.</summary>
+    private const string StatsAdviceBaseline = "Use Handcuffs, then use Handsaw, then shoot the dealer";
+    private const float TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10;
 
     /// <summary>
     /// The match's moves, for the window the recap's button opens: on top, an ECG-style trace of the
@@ -1451,10 +1453,12 @@ internal static class OverlayPainter
         int hovered = hover >= 0 && hover < 2 * n ? hover % n : -1; // on the trace or its table line: the same move
         RectangleF? tipNear = null; // the hovered move's point on the trace, where its box goes either way
 
-        // The columns: the luck as wide as this match's longest, the advice gets the rest, at least
-        // its longest. The window widens past StatsWidth for them, up to the screen's width.
+        // The columns: the luck as wide as this match's longest (just its heading when there is none),
+        // the advice as wide as its longest, and never narrower than a three-part move
+        // (StatsAdviceBaseline). The window is as wide as they make it, up to the screen's width;
+        // only past that does Advice give up room, and its longest are cut short.
         string adviceHead = Caps(t, "Advice"), luckHead = Caps(t, "Luck");
-        float adviceW, luckW, youW, blindW, cheatW, changeW, luckTextW;
+        float adviceW, luckW, youW, blindW, cheatW, changeW;
         bool blindUsed = moves.Any(m => m.Blind), cheatUsed = moves.Any(m => m.Cheat); // a mode never used: its column is dulled
         bool luckUsed = moves.Any(m => !string.IsNullOrEmpty(m.Luck)); // no luck either way all match: its heading is dulled
         using (var measure = Measurer())
@@ -1463,25 +1467,16 @@ internal static class OverlayPainter
             youW = new[] { Caps(t, "You"), Caps(t, AdviceText.FollowedLabel(true)), Caps(t, AdviceText.FollowedLabel(false)) }.Max(w => measure.MeasureString(w, fonts.Small).Width);
             blindW = measure.MeasureString(Caps(t, "Blind"), fonts.Small).Width;
             cheatW = measure.MeasureString(Caps(t, "Cheat"), fonts.Small).Width;
-            adviceW = moves.Select(m => m.Advice).Append(adviceHead).Max(a => measure.MeasureString(a, fonts.Small).Width);
+            adviceW = moves.Select(m => m.Advice).Append(adviceHead).Append(StatsAdviceBaseline).Max(a => measure.MeasureString(a, fonts.Small).Width);
             luckW = moves.Select(m => LuckWidth(measure, m.Luck ?? "", fonts.Small)).Append(measure.MeasureString(luckHead, fonts.Small).Width).Max();
-            luckTextW = moves.Select(m => m.Luck ?? "").Append(luckHead).Max(l => measure.MeasureString(l, fonts.Small).Width); // as it was sized before the dividers
             changeW = measure.MeasureString(AdviceText.Change(-1), fonts.Small).Width; // the widest a change can read
         }
         // Each column after the number has StatsColumnGap of room around its divider: half before it, half after.
         float gap = StatsColumnGap * scale;
-        var columns = new StatsColumns(Number: 22 * scale, You: youW + 2 * scale + gap, Blind: blindW + 6 * scale + gap, Cheat: cheatW + 6 * scale + gap, Luck: luckW + 14 * scale + gap / 2, Change: changeW + gap / 2, Gap: gap);
-        // Make the window wide enough for the columns, within the screen. First the width the columns
-        // had without their dividers' room (Luck measured whole, +/- 50px): that sets how wide Advice is.
+        var columns = new StatsColumns(Number: 22 * scale, You: youW + 2 * scale + gap, Blind: blindW + 6 * scale + gap, Cheat: cheatW + 6 * scale + gap, Luck: luckW + gap, Change: changeW + gap / 2, Gap: gap);
+        // The window as wide as the columns, Advice with its divider's room, within the screen.
         float frame = 2 * (inset + pad);
-        float plainFixed = 22 * scale + youW + 2 * scale + blindW + 6 * scale + cheatW + 6 * scale + luckTextW + 14 * scale + 50 * scale;
-        float needed = plainFixed + adviceW + 10 * scale + StatsScrollRoom * scale;
-        // The Cheat column came after the rest: the window is wider by it, so it takes nothing from Advice or Luck.
-        float least = StatsWidth * scale + cheatW + 6 * scale;
-        float widest = Math.Max(least, room.Width - frame);
-        float plainW = Math.Clamp(needed, least, widest);
-        // Then wider by whatever the dividers' room and Luck's true width add, so Advice keeps that width (within the screen).
-        float innerW = Math.Clamp(plainW + columns.Fixed - plainFixed, least, widest);
+        float innerW = Math.Min(columns.Fixed + adviceW + gap + 4 * scale + StatsScrollRoom * scale, Math.Max(0, room.Width - frame)); // 4px: a hair to spare past the longest advice
 
         // Everything but the table's lines, then as many lines as the window has room for.
         float above = frame + TitleHeight * scale / zoom + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
@@ -1846,8 +1841,8 @@ internal static class OverlayPainter
             DrawTickBox(g, r, blindX + half, c.Blind - c.Gap, blindOn, text, text, blindUsed ? 1 : UnusedBoxFade);
             DrawTickBox(g, r, cheatX + half, c.Cheat - c.Gap, cheat == true, OverlayTheme.CheatRed, Color.FromArgb(255, 90, 80), cheatUsed ? 1 : UnusedBoxFade);
         }
-        if (blind == null) Text(g, luck, font, luckInk, new RectangleF(luckX + half, r.Y, c.Luck - half, r.Height), OneLine); // the heading
-        else DrawLuck(g, luck, font, luckX + half, r.Y, luckX + c.Luck, r.Height);
+        if (blind == null) Text(g, luck, font, luckInk, new RectangleF(luckX + half, r.Y, c.Luck - c.Gap, r.Height), OneLine); // the heading
+        else DrawLuck(g, luck, font, luckX + half, r.Y, luckX + c.Luck - half, r.Height);
         Text(g, change, font, changeInk, new RectangleF(changeX, r.Y, c.Change, r.Height), RightLine);
     }
 

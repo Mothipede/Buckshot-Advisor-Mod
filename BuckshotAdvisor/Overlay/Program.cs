@@ -13,7 +13,8 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
 //                                          ("--stats-demo mixed": a long match with blind and cheat mode switched on and off at random;
 //                                          "--stats-demo repeats": highs and lows reached again, with cheat mode only, "repeats-blind" with blind mode only and no luck;
-//                                          "luck-wide" and "luck-none": the cheat-only one with a move's luck as long as it gets, or none)
+//                                          "layout-baseline", "layout-normal", "layout-max": the cheat-only one at the table's
+//                                          baseline (no luck, a three-part move), with a little luck, and with the longest advice and luck)
 //   BuckshotAdvisor.Overlay --popups-demo  the mod update pop-up, then the game update one once it's closed
 //   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 41), placed in cell N of a
 //                                          grid so all of them can be open side by side
@@ -313,8 +314,9 @@ internal static class Program
             "mixed" => MixedStatsDemo(),
             "repeats" => RepeatsStatsDemo(blind: false),
             "repeats-blind" => RepeatsStatsDemo(blind: true, luck: StatsDemoLuck.None),
-            "luck-wide" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Wide),
-            "luck-none" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.None),
+            "layout-baseline" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Baseline),
+            "layout-normal" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Normal),
+            "layout-max" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Max),
             _ => DefaultStatsDemo,
         };
         int followed = moves.Count(m => m.Followed), cheated = moves.Count(m => m.Cheat);
@@ -343,8 +345,10 @@ internal static class Program
     /// <summary>
     /// A match whose trace gets back to its high and its low: 85% three times (once held for two moves,
     /// marked once), 20% twice (once held), with one mode on for a stretch and the other never used.
-    /// <paramref name="luck"/>: the usual short luck, none at all (an empty Luck column), or one move
-    /// with the dealer's luck both ways several times over (the widest a Luck column gets).
+    /// <paramref name="luck"/>: the usual short luck, or none at all (an empty Luck column); or the
+    /// table's sizes: its baseline (no luck, a three-part move), the same with one Lucky and one
+    /// Unlucky, and the longest advice and luck a match gets (the dealer's luck both ways, several
+    /// times over).
     /// </summary>
     private static MoveStat[] RepeatsStatsDemo(bool blind, StatsDemoLuck luck = StatsDemoLuck.Short)
     {
@@ -369,15 +373,23 @@ internal static class Program
             bool on = i >= 3 && i <= 9; // the mode's stretch
             string? luckHere = luck switch
             {
-                StatsDemoLuck.None => null,
-                StatsDemoLuck.Wide when i == 8 => "Dealer unlucky x3, Dealer lucky x2",
+                StatsDemoLuck.None or StatsDemoLuck.Baseline => null,
+                StatsDemoLuck.Normal => i is 4 or 6 ? s.Luck : null,
+                StatsDemoLuck.Max when i == 8 => "Dealer unlucky x3, Dealer lucky x2",
                 _ => s.Luck,
             };
-            return new MoveStat(s.Advice, i != 3, s.Before, s.After, luckHere, Blind: blind && on, Cheat: !blind && on);
+            string advice = (luck, i) switch
+            {
+                (StatsDemoLuck.Baseline or StatsDemoLuck.Normal, 7) => "Use Handcuffs, then use Handsaw, then shoot the dealer",
+                (StatsDemoLuck.Max, 7) => "Adrenaline: steal Cigarettes, then use Handcuffs, then use Handsaw, then shoot the dealer",
+                (StatsDemoLuck.Max, 10) => "Use Cigarettes, then use Handcuffs, then use Handsaw, then shoot the dealer",
+                _ => s.Advice,
+            };
+            return new MoveStat(advice, i != 3, s.Before, s.After, luckHere, Blind: blind && on, Cheat: !blind && on);
         })];
     }
 
-    private enum StatsDemoLuck { Short, None, Wide }
+    private enum StatsDemoLuck { Short, None, Baseline, Normal, Max }
 
     /// <summary>
     /// A long match, 45 moves over five rounds, with blind and cheat mode flipped on and off at random
