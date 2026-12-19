@@ -44,6 +44,27 @@ public class RecommenderTests
         Assert.Equal(ShootDealer, next[0].Move);
     }
 
+    // Same position with a beer as well: racking the blank out and inverting it both kill the dealer
+    // with one shot, so the advice names both.
+    [Fact]
+    public void BeerAndInverterTiedOnAKnownBlankAreBothNamed()
+    {
+        var state = State("""{ "live": 1, "blank": 1, "playerHp": 2, "dealerHp": 1, "maxHp": 2, "known": [2, 1], "playerItems": { "Inverter": 1, "Beer": 1 } }""");
+        var solver = new Solver();
+        var advice = Advice.From(state, solver.Analyze(state.Clone(), 2000), solver);
+        Assert.Equal(Advice.EitherEject, advice.Best!.Move);
+    }
+
+    // With the dealer on 2 HP the inverted live only takes one: racking the blank out is no quicker, so no tie is shown.
+    [Fact]
+    public void BeerOrInverterIsNotNamedWithoutAQuickKill()
+    {
+        var state = State("""{ "live": 2, "blank": 1, "playerHp": 3, "dealerHp": 2, "maxHp": 3, "known": [2, 1, 1], "playerItems": { "Inverter": 1, "Beer": 1 } }""");
+        var solver = new Solver();
+        var advice = Advice.From(state, solver.Analyze(state.Clone(), 2000), solver);
+        Assert.NotEqual(Advice.EitherEject, advice.Best!.Move);
+    }
+
     // Known live, blank, blank, live, blank; dealer on 2 HP with cuffs and two inverters. Shooting him now
     // is 100% against the game's dealer, but a perfect one could cuff you and invert both blanks. Taking
     // his cuffs first wins whatever he does, so that goes first.

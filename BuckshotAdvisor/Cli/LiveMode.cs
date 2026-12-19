@@ -928,7 +928,7 @@ public sealed class LiveMode(IAdviceSink sink)
         // Note the advised move for the recap, then work out the reasons.
         var ranked = Recommender.Rank(state, moves);
         if (ranked.Count > 0 && advice.Best is { } best)
-            _recap.OnAdvice(ranked[0].Move, eitherShot: best.Move == Advice.EitherShot, label: best.Move, winChance: best.WinChance);
+            _recap.OnAdvice(ranked[0].Move, eitherShot: best.Move == Advice.EitherShot, eitherEject: best.Move == Advice.EitherEject, label: best.Move, winChance: best.WinChance);
         ExplainLater(state, ranked.Take(Advice.MaxOptions).ToArray(), advice.Labels, key, solver.DepthReached);
     }
 

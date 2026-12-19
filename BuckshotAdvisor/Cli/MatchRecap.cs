@@ -46,7 +46,7 @@ public sealed class MatchRecap
     /// <paramref name="winChance"/> are the best move as the panel shows it, for the detailed stats;
     /// the chance also closes the move before, if it is still open.
     /// </summary>
-    public void OnAdvice(Move move, bool eitherShot = false, string label = "", double winChance = 0)
+    public void OnAdvice(Move move, bool eitherShot = false, bool eitherEject = false, string label = "", double winChance = 0)
     {
         // Remember the advice as shown, for the stats.
         _expectedLabel = label;
@@ -54,7 +54,7 @@ public sealed class MatchRecap
         // Close the previous move with this advice's chance.
         if (_moves.Count > 0 && _moves[^1].After == null) _moves[^1].After = winChance;
         // What the player's next action should look like to count as followed.
-        _expected = FirstSteps(move, eitherShot);
+        _expected = eitherEject ? [Step(Item.Beer), Step(Item.Inverter)] : FirstSteps(move, eitherShot);
     }
 
     // Steal moves are matched on what is stolen.
