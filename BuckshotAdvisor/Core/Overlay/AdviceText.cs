@@ -138,8 +138,8 @@ public static class AdviceText
         (null, "The eye hides the advice so you play on your own read. A stripe through the eye means blind mode is on. "
             + (on ? "Press it again to turn it off." : "Press it to turn it on.")),
         ("Hidden", "The best move, the dealer's likely move, the other moves and the reasons on this screen. The panel stays compact while it's on."),
-        ("Still shown", "Your chance to win and the shells left, with any you know. No count or next-shell %: you work those out."),
-        (null, "It can be switched from the first advice of a match until the match ends."),
+        ("Still shown", "Your chance to win and the shells left, each a \"?\" (in cheat mode, in their colours). No count or next-shell %: you work those out."),
+        (null, "It can be switched from the first advice of a match until you beat the dealer or get shot down."),
     ];
 
     /// <summary>The info view's hotkey list: the keys, then what they do.</summary>

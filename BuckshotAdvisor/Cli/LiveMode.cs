@@ -91,6 +91,17 @@ public sealed class LiveMode(IAdviceSink sink)
     public static bool IsOutOfMatch(string status) =>
         status.StartsWith(MenuStatus, StringComparison.Ordinal) || status.StartsWith(WaitingForGame, StringComparison.Ordinal);
 
+    /// <summary>The start of the statuses for the player shot down, the match lost and the dealer beaten.</summary>
+    public const string DiedStatus = "Shot down", LostStatus = "The dealer got you this time.", WonStatus = "You beat the dealer. Nice.";
+
+    /// <summary>
+    /// Whether <paramref name="status"/> ends the play at the table: the player shot down (before the
+    /// defibrillator), the match lost, or the dealer beaten. The next advice starts it again.
+    /// </summary>
+    public static bool EndsPlay(string status) =>
+        status.StartsWith(DiedStatus, StringComparison.Ordinal) || status.StartsWith(LostStatus, StringComparison.Ordinal)
+        || status.StartsWith(WonStatus, StringComparison.Ordinal);
+
     /// <summary>The first bridge protocol that can send the real shell order (see <see cref="ShellsMessage"/>).</summary>
     public const int CheatBridgeVersion = 4;
 
@@ -245,10 +256,10 @@ public sealed class LiveMode(IAdviceSink sink)
             ? $"Round {n} won. On to round {n + 1}."
             : "Round won. On to the next one.",
         "Died" => round is { } n
-            ? $"Shot down in round {n}. The defibrillator will bring you back."
-            : "Shot down. The defibrillator will bring you back.",
-        "Lost" => "The dealer got you this time.",
-        "Won" => "You beat the dealer. Nice.",
+            ? $"{DiedStatus} in round {n}. The defibrillator will bring you back."
+            : $"{DiedStatus}. The defibrillator will bring you back.",
+        "Lost" => LostStatus,
+        "Won" => WonStatus,
         "DoubleOrNothing" => "Double or nothing? Your call.",
         "CashOut" => "Open the briefcase to take the cash.",
         "Savor" => "Savor it.",
@@ -604,8 +615,10 @@ public sealed class LiveMode(IAdviceSink sink)
         // The odds the player shot at, before the shot is counted. Not InPlay(): the new health of
         // a killing shot comes before it.
         // A dealer that may have known the shell (see DealerMayKnowShell) didn't get lucky: he knew.
+        // Nor does the player in cheat mode, who sees every shell. The dealer's luck still counts.
         string? luck = !replayed && message is ShotMessage shot && !_waitForLoad && _tracker.IsReady && _tracker.State.Remaining > 0
                 && !(shot.Shooter == Side.Dealer && DealerMayKnowShell(_tracker.State.DoubleOrNothing))
+                && !(shot.Shooter == Side.Player && _cheat)
             ? LuckFor(shot, _tracker.State.ChanceCurrentLive())
             : null;
         WatchDealerKnowledge(message);

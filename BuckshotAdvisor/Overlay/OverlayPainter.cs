@@ -188,7 +188,8 @@ internal static class OverlayPainter
         // The shells, the counts, and the live chance.
         // The count rides right after the last shell: "- 2 live, 1 blank".
         // Blind: just the shells themselves, no count and no live chance (the win chance is enough).
-        if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, view.Blind || c.CountLine.Length == 0 ? null : $"- {c.CountLine}", t, fonts, scale, tips));
+        // Blind without cheat mode: no colours either, every shell a "?". Cheat mode keeps them.
+        if (c.Shells.Count > 0) rows.Add(ShellRow(BlindShells(c.Shells, view.Blind && !t.IsRigged), view.Blind || c.CountLine.Length == 0 ? null : $"- {c.CountLine}", t, fonts, scale, tips));
         if (!view.Blind) rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
         // Compact view: the notes, then stop here.
         if (!view.Expanded)
@@ -1234,6 +1235,10 @@ internal static class OverlayPainter
                 g.FillRectangle(i < lit ? on : off, r.X + i * (segW + gap), r.Y + 2 * scale, segW, segH);
         });
     }
+
+    /// <summary>The shells as the panel shows them: all unknown when <paramref name="hide"/> (blind mode without cheat mode).</summary>
+    internal static IReadOnlyList<ShellKnowledge> BlindShells(IReadOnlyList<ShellKnowledge> shells, bool hide) =>
+        hide ? shells.Select(_ => ShellKnowledge.Unknown).ToList() : shells;
 
     /// <summary>
     /// One shotgun shell per round left, chambered first: red = live, blue = blank, dark with "?" =

@@ -130,6 +130,8 @@ public class CheatModeTests
         public List<Advice> Advice { get; } = [];
         public List<string> Status { get; } = [];
         public List<bool> Cheat { get; } = [];
+        public List<SoundCue> Cues { get; } = [];
+        public void PlayCue(SoundCue cue) => Cues.Add(cue);
         public void ShowAdvice(Advice advice) => Advice.Add(advice);
         public void ShowStatus(string message) => Status.Add(message);
         public void ShowCheat(bool on) => Cheat.Add(on);
@@ -349,5 +351,29 @@ public class CheatModeTests
         recap.OnCheat(false);
         Shoot(recap);
         Assert.DoesNotContain("Cheat", recap.Take());
+    }
+
+    // In cheat mode the player sees every shell, so their shots get no lucky or unlucky flash or
+    // sound. The dealer's shots still do: he can't see them.
+    [Fact]
+    public void CheatModeDropsThePlayersLuckButKeepsTheDealers()
+    {
+        var (live, sink, _) = NewLive();
+        live.OnMessage(new HelloMessage(LiveMode.CheatBridgeVersion, "singleplayer"));
+        live.SetCheat(true);
+        live.OnMessage(Load(1, 4));
+        live.OnMessage(Order(L, B, B, B, B));
+        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0)); // 80% blank: likely anyway
+        live.OnMessage(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));  // 25% live: lucky, if it weren't seen
+        Assert.DoesNotContain(sink.Status, s => s is LiveMode.LuckyStatus or LiveMode.UnluckyStatus);
+        Assert.Empty(sink.Cues);
+
+        live.OnMessage(Load(1, 4));
+        live.OnMessage(Order(L, B, B, B, B));
+        live.OnMessage(new TurnMessage(Side.Dealer));
+        live.OnMessage(new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1)); // 20%: the dealer got lucky
+        Assert.Contains(LiveMode.DealerLuckyStatus, sink.Status);
+        Assert.Equal([SoundCue.Unlucky], sink.Cues);
     }
 }
