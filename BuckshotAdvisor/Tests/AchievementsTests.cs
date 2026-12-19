@@ -1,7 +1,6 @@
 using BuckshotAdvisor.Core;
 using BuckshotAdvisor.Core.Bridge;
 using BuckshotAdvisor.Core.Overlay;
-using Xunit;
 
 namespace BuckshotAdvisor.Tests;
 

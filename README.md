@@ -18,7 +18,7 @@ line of play to the end of the load, and tells you the move most likely to win, 
 | **Odds** | The chance the next shell is live, and what's known about each shell. Hover a value for the exact number. |
 | **Why** | **i** explains each move: what can happen, how likely, and your chance after each outcome. **v** shows the alternatives. |
 | **Companion** | Walks you through the match between turns: the item box, the dealer's turn, the cut wire, double or nothing. |
-| **Achievements** | Points out Steam achievements you can earn right now, and skips the ones Steam says you have. For example, it tells you when you're 2 item types or fewer away from **Full House** (all 9 items). |
+| **Achievements** | Points out Steam achievements you can earn right now, and skips the ones Steam says you have. For example, it tells you when you're 2 item types or fewer away from **Full House** (all 9 kinds of item in one turn). |
 | **Luck** | Flags shots that went the unlikely way (3 in 10 or less), for you and the dealer. |
 | **Recap** | After a match: how often you followed the advice, your luck, and a heart-monitor graph of your win chance move by move. |
 | **Updates** | Warns you if a game update breaks what the mod reads, or if a newer mod version is out. |
@@ -106,8 +106,8 @@ that patch the game's exe.
 ## The brain
 
 - **Expectimax search** (`Core/Solver.cs`). Every move for both sides and every way the shells can
-  fall, weighted by chance. Small loads are solved exactly. Big ones go as deep as about a second
-  allows (iterative deepening, with a position cache keyed by a packed 118-bit state).
+  fall, weighted by chance. Small loads are solved exactly. Big ones go as deep as 1.5 seconds
+  allows (iterative deepening, with a position cache keyed by a packed 122-bit state).
 - **Rules** (`Core/Rules.cs`). Every item, the saw's double damage, cuffs, the inverter, and the
   adrenaline steal.
 - **The dealer** (`Core/DealerPolicy.cs`) copies the game's own dealer: a coin flip on unknown

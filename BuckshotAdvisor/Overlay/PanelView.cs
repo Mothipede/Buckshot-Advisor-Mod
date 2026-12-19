@@ -1,4 +1,4 @@
-using System.Drawing;
+using System.Drawing; // for the tests, which compile this file without the overlay's global usings
 
 namespace BuckshotAdvisor.Overlay;
 
@@ -238,7 +238,7 @@ internal sealed class InfoBloom(PulseRhythm? rhythm = null)
     /// is their text; null: the move alone), even after a click. <paramref name="quiet"/> (the info
     /// view is open already) only notes them.
     /// </summary>
-    public void OnReasons(string headline, long now, bool quiet = false, string? reasons = null)
+    public void OnReasons(string headline, bool quiet = false, string? reasons = null)
     {
         reasons ??= headline;
         // The same reasons as before: nothing new to point at.
