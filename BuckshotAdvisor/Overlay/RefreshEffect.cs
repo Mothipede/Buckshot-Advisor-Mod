@@ -53,7 +53,7 @@ internal static class RefreshEffect
         for (float y = 0; y < area.Height; y += line, row++)
         {
             if (row % 2 == 0) continue;
-            float dim = jitter.LinesDimAt(y, area.Height, t);
+            float dim = jitter.LinesDimAt(y, t);
             if (dim <= 0) continue;
             dull.Color = Color.FromArgb((int)(255 * dim), Color.Black);
             g.FillRectangle(dull, area.Left, area.Top + y, area.Width, line);

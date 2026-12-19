@@ -53,35 +53,30 @@ public class RefreshJitterTests
         Assert.Equal(1, RefreshJitter.Light(section, RefreshJitter.DipFromMs + RefreshJitter.DipMs), 3);
     }
 
-    // The dull lines stay dull until the sections settle, brighten back top first, and are gone at the end.
+    // Each dull line stays dull until its own section lands, then fades: top lines first, gone at the end.
     [Fact]
-    public void TheDullLinesFadeTopToBottomAfterSettling()
+    public void TheDullLinesFadeAsTheirSectionsLand()
     {
         var jitter = RefreshJitter.Plan(Height, Line, 1, new Random(1));
-        int settled = jitter.SettledMs;
+        var first = jitter.Sections[0];
+        var last = jitter.Sections[^1];
 
-        Assert.Equal(RefreshJitter.LinesDim, jitter.LinesDimAt(0, Height, settled - 1), 3);
-        Assert.True(jitter.LinesDimAt(0, Height, settled + 100) < jitter.LinesDimAt(Height, Height, settled + 100));
-        Assert.Equal(0, jitter.LinesDimAt(Height, Height, jitter.EndMs), 3);
+        Assert.Equal(RefreshJitter.LinesDim, jitter.LinesDimAt(0, first.StartMs - 1), 3);
+        Assert.True(jitter.LinesDimAt(0, last.StartMs) < jitter.LinesDimAt(Height - 1, last.StartMs));
+        Assert.Equal(0, jitter.LinesDimAt(Height - 1, jitter.EndMs), 3);
         Assert.True(jitter.Done(jitter.EndMs));
         Assert.False(jitter.Done(jitter.EndMs - 1));
     }
 
     // The lines stay longer on a tall box than on a small one.
     [Fact]
-    public void TheLinesLastAsLongAsTheJitter()
+    public void TheLinesLastLongerOnATallBox()
     {
-        var small = RefreshJitter.Plan(100, Line, 1, new Random(1));
-        var tall = RefreshJitter.Plan(3000, Line, 1, new Random(1));
-
-        Assert.True(tall.SettledMs > small.SettledMs);
-        Assert.Equal(RefreshJitter.RefLinesFadeMs * RefreshJitter.MaxLinesScale, tall.LinesFadeMs, 1);
         var usual = RefreshJitter.Plan(RefreshJitter.RefHeight96, Line, 1, new Random(1));
         Assert.Equal(RefreshJitter.RefLinesFadeMs, usual.LinesFadeMs);
         var info = RefreshJitter.Plan(2 * RefreshJitter.RefHeight96, Line, 1, new Random(1));
-        Assert.True(info.LinesFadeMs > 2.5 * usual.LinesFadeMs); // twice as tall: the lines stay almost three times as long
-        Assert.True(tall.LinesSweepMs + tall.LinesFadeMs > small.LinesSweepMs + small.LinesFadeMs);
-        Assert.Equal(0, small.LinesDimAt(100, 100, small.SettledMs + small.LinesSweepMs + small.LinesFadeMs), 3);
+        Assert.True(info.LinesFadeMs > 2.5 * usual.LinesFadeMs); // twice as tall: almost three times as long
+        Assert.Equal(RefreshJitter.RefLinesFadeMs * RefreshJitter.MaxLinesScale, RefreshJitter.Plan(3000, Line, 1, new Random(1)).LinesFadeMs, 1);
     }
 
     // A dull line fades through its steps: 90% as it starts, then 65, 35 and 5% at each quarter, then gone.
@@ -90,7 +85,7 @@ public class RefreshJitterTests
     {
         var jitter = RefreshJitter.Plan(Height, Line, 1, new Random(1));
         int fade = jitter.LinesFadeMs;
-        float At(long t) => jitter.LinesDimAt(0, Height, jitter.SettledMs + t) / RefreshJitter.LinesDim;
+        float At(long t) => jitter.LinesDimAt(0, jitter.Sections[0].StartMs + t) / RefreshJitter.LinesDim;
 
         Assert.Equal(0.9f, At(0), 2);
         Assert.InRange(At(fade / 4), 0.6f, 0.7f);
@@ -105,21 +100,14 @@ public class RefreshJitterTests
     {
         var small = RefreshJitter.Plan(60, Line, 1, new Random(1));
         Assert.Equal(RefreshJitter.MinLinesFadeMs, small.LinesFadeMs);
-        Assert.Equal(RefreshJitter.MinLinesSweepMs, small.LinesSweepMs);
     }
 
-    // The glow swells smoothly to its peak halfway and is gone before and after; a small box glows for less.
+    // The glow swells smoothly to its peak halfway and is gone before and after.
     [Fact]
     public void TheGlowSwellsOnceSmoothly()
     {
-        var usual = RefreshJitter.Plan(RefreshJitter.RefHeight96, Line, 1, new Random(1));
-        Assert.Equal(RefreshJitter.GlowMs, usual.GlowLengthMs);
-        Assert.Equal(0, usual.Glow(-1));
-        Assert.Equal(RefreshJitter.GlowPeak, usual.Glow(RefreshJitter.GlowMs / 2), 3);
-        Assert.Equal(0, usual.Glow(RefreshJitter.GlowMs));
-
-        var small = RefreshJitter.Plan(60, Line, 1, new Random(1));
-        Assert.Equal((int)(RefreshJitter.GlowMs * RefreshJitter.MinGlowShare), small.GlowLengthMs);
-        Assert.Equal(RefreshJitter.GlowMs, RefreshJitter.Plan(3000, Line, 1, new Random(1)).GlowLengthMs);
+        Assert.Equal(0, RefreshJitter.Glow(-1));
+        Assert.Equal(RefreshJitter.GlowPeak, RefreshJitter.Glow(RefreshJitter.GlowMs / 2), 3);
+        Assert.Equal(0, RefreshJitter.Glow(RefreshJitter.GlowMs));
     }
 }

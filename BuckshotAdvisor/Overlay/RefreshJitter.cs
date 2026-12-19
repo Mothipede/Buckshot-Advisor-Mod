@@ -23,25 +23,22 @@ internal sealed class RefreshJitter
     public const double DipChance = 0.5;
     public const int DipFromMs = 50, DipMs = 60;
     public const float DipDepth = 0.3f;
-    // The dull lines start this much darker; once the sections settle, they brighten back from the
-    // top to the bottom over LinesSweepMs, each taking LinesFadeMs.
+    // The dull lines start this much darker; each brightens back over LinesFadeMs from the moment its
+    // section lands, so they clear top to bottom along with the jitter.
     public const float LinesDim = 0.21f;
-    // On a box RefHeight96 pixels tall (at 96 dpi, about the usual advice panel) the sweep takes
-    // LinesSweepMs and each line's fade LinesFadeMs. Other heights scale both by (height / RefHeight96)
-    // to the power LinesGrowth, so the difference is plain to see: on the tall info view or the expanded
-    // card they stay well after the sections land, on a small box they go almost as soon as they land.
+    // On a box RefHeight96 pixels tall (at 96 dpi, about the usual advice panel) a line's fade takes
+    // RefLinesFadeMs. Other heights scale it by (height / RefHeight96) to the power LinesGrowth, so on the
+    // tall info view or the expanded card the lines stay a while, and on a small box they go quickly.
     public const float RefHeight96 = 300, LinesGrowth = 1.5f, MaxLinesScale = 4;
-    public const int RefLinesSweepMs = 50, RefLinesFadeMs = 80;
+    public const int RefLinesFadeMs = 80;
     // How a line clears through its fade: the share of its darkness it keeps at the start, a quarter, half
     // and three quarters of the way in, and at the end, straight between them.
     public static readonly float[] LinesFadeSteps = [0.9f, 0.65f, 0.35f, 0.05f, 0f];
-    // However small the box, the sweep and each line's fade take at least this long (a few frames), so
-    // the fade is seen through to the end rather than cut off.
-    public const int MinLinesSweepMs = 30, MinLinesFadeMs = 60;
-    // The glow: up to this strength, swelling and fading over GlowMs on the usual panel and taller boxes.
-    // A box smaller than the usual panel glows for less, by the square root of its share of RefHeight96,
-    // down to MinGlowShare of it, so a small box isn't left glowing after it has settled.
-    public const float GlowPeak = 0.5f, MinGlowShare = 0.5f;
+    // However small the box, a line's fade takes at least this long (a few frames), so it is seen
+    // through to the end rather than cut off.
+    public const int MinLinesFadeMs = 60;
+    // The glow: up to this strength, swelling and fading over this long.
+    public const float GlowPeak = 0.5f;
     public const int GlowMs = 700;
 
     /// <summary>One band of the screen, in pixels from its top, the ms it lands at, how far off to the side it lands, and whether it dips.</summary>
@@ -86,13 +83,7 @@ internal sealed class RefreshJitter
     public int SettledMs => (Sections.Count == 0 ? 0 : Sections[^1].StartMs) + ShiftMs;
 
     /// <summary>When all of it is over: the dull lines are bright again and the glow is gone.</summary>
-    public int EndMs => Math.Max(SettledMs + LinesSweepMs + LinesFadeMs, GlowLengthMs);
-
-    /// <summary>How long the glow lasts on this box.</summary>
-    public int GlowLengthMs => (int)MathF.Round(GlowMs * Math.Clamp(MathF.Sqrt(_height96 / RefHeight96), MinGlowShare, 1));
-
-    /// <summary>How long the dull lines take to start brightening from the top to the bottom.</summary>
-    public int LinesSweepMs => Math.Max(MinLinesSweepMs, (int)MathF.Round(RefLinesSweepMs * LinesScale));
+    public int EndMs => Math.Max((Sections.Count == 0 ? 0 : Sections[^1].StartMs) + Math.Max(ShiftMs, LinesFadeMs), GlowMs);
 
     /// <summary>How long each dull line takes to brighten back.</summary>
     public int LinesFadeMs => Math.Max(MinLinesFadeMs, (int)MathF.Round(RefLinesFadeMs * LinesScale));
@@ -123,14 +114,18 @@ internal sealed class RefreshJitter
         t < section.StartMs ? section.Shift : section.Shift * (1 - Ease((t - section.StartMs) / (float)ShiftMs));
 
     /// <summary>
-    /// How much darker a dull scanline <paramref name="y"/> pixels down a screen <paramref name="height"/>
-    /// tall is at <paramref name="t"/>: <see cref="LinesDim"/> until the sections settle, then from the top
-    /// down each fades through <see cref="LinesFadeSteps"/>.
+    /// How much darker a dull scanline <paramref name="y"/> pixels down the screen is at <paramref name="t"/>:
+    /// <see cref="LinesDim"/> until its section lands, then it fades through <see cref="LinesFadeSteps"/>
+    /// over <see cref="LinesFadeMs"/>.
     /// </summary>
-    public float LinesDimAt(float y, float height, long t)
+    public float LinesDimAt(float y, long t)
     {
-        float k = Math.Clamp((t - SettledMs - y / Math.Max(1, height) * LinesSweepMs) / (float)LinesFadeMs, 0, 1);
-        if (t < SettledMs) return LinesDim; // full until the sections settle
+        // The section the line is in (below them all: the last one).
+        int start = Sections.Count == 0 ? 0 : Sections[^1].StartMs;
+        foreach (var section in Sections)
+            if (y < section.Bottom) { start = section.StartMs; break; }
+        if (t < start) return LinesDim; // full until its section lands
+        float k = Math.Clamp((t - start) / (float)LinesFadeMs, 0, 1);
         // Between the two steps either side of k.
         float at = k * (LinesFadeSteps.Length - 1);
         int step = Math.Min((int)at, LinesFadeSteps.Length - 2);
@@ -139,7 +134,7 @@ internal sealed class RefreshJitter
     }
 
     /// <summary>The glow's strength at <paramref name="t"/>: a smooth swell up to <see cref="GlowPeak"/> and back to 0.</summary>
-    public float Glow(long t) => t >= 0 && t < GlowLengthMs ? GlowPeak * MathF.Sin(MathF.PI * t / GlowLengthMs) : 0;
+    public static float Glow(long t) => t >= 0 && t < GlowMs ? GlowPeak * MathF.Sin(MathF.PI * t / GlowMs) : 0;
 
     // Fast at first, gentle at the end (0 to 1).
     private static float Ease(float p) { p = Math.Clamp(p, 0, 1); return 1 - (1 - p) * (1 - p) * (1 - p); }

@@ -648,7 +648,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         OverlayPainter.DrawBolts(g, _panel.Bolts, bloom, _lastChargeOn, DpiScale);
         // A refresh swells and fades a soft glow on the screen.
         var refresh = _refresh;
-        float glow = refresh?.Glow(t) ?? 0;
+        float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
         if (glow > 0) RefreshEffect.DrawBloom(frame, g, Rectangle.Round(screen), Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
         // The hover box for the spot under the mouse, once the refresh has settled.
         if (_hoverTip >= 0 && _hoverTip < _panel.Tips.Count && (refresh?.Settled(t) ?? true))
