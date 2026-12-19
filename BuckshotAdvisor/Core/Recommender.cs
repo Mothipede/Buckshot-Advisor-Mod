@@ -39,16 +39,22 @@ public static partial class Recommender
         // line that only wins on paper. On a known blank the sure line is to shoot yourself.
         if (best >= 1 - 1e-9)
         {
+            // Sure wins that stay sure even if the dealer plays perfectly go ahead of ones that only
+            // win against the dealer we expect; the rules below then choose among them.
+            var sturdy = SturdySureWins(normal, ranked);
+            if (sturdy != null)
+                ranked = ranked.OrderBy(m => sturdy.Contains(m.Move) ? 0 : 1).ToList();
+            bool Sturdy(Move m) => sturdy == null || sturdy.Contains(m);
             // Look for a magnifier or phone move that still wins for sure and would teach something.
             int look = ranked.FindIndex(m => m.WinChance >= 1 - 1e-9 && m.Move.Item is Item.MagnifyingGlass or Item.BurnerPhone
-                                             && IsLook(m.Move, m.Move.Item.Value) && LookHelps(state, m.Move.Item.Value));
+                                             && IsLook(m.Move, m.Move.Item.Value) && LookHelps(state, m.Move.Item.Value) && Sturdy(m.Move));
             if (look >= 0) MoveTo(ranked, look, 0);
             else if (FastestSureKill(normal, ranked) is int kill and >= 0) MoveTo(ranked, kill, 0);
             // Known blank: shoot yourself rather than the dealer.
             if (chance == 0 && ranked[0].Move.Kind == MoveKind.ShootOpponent)
             {
                 int self = ranked.FindIndex(m => m.Move.Kind == MoveKind.ShootSelf && !m.Move.WithCuffs && !m.Move.WithSaw && !m.Move.WithSmoke);
-                if (self > 0 && ranked[self].WinChance >= 1 - 1e-9) MoveTo(ranked, self, 0);
+                if (self > 0 && ranked[self].WinChance >= 1 - 1e-9 && Sturdy(ranked[self].Move)) MoveTo(ranked, self, 0);
             }
             return WithBestShotShown(SmokeFirst(normal, ranked, best));
         }
@@ -120,6 +126,29 @@ public static partial class Recommender
             if (shot > BestShotSlot) MoveTo(ranked, shot, BestShotSlot);
         }
         return ranked;
+    }
+
+    /// <summary>Time for the worst-case check of tied sure wins (<see cref="SturdySureWins"/>), in milliseconds.</summary>
+    private const int SturdyBudgetMs = 300;
+
+    /// <summary>
+    /// Of the moves that win for sure against the expected dealer (<see cref="DealerModel.Realistic"/>), the
+    /// ones that still win for sure against a dealer who plays perfectly (<see cref="DealerModel.Perfect"/>).
+    /// "Shoot him and let him play" can be 100% because the game's dealer wouldn't find his best combo,
+    /// while "take his cuffs, then shoot" wins whatever he does. Null when fewer than two moves are sure,
+    /// when every sure move is sturdy or none is (nothing to choose), or when the worst-case search can't
+    /// finish the load in time.
+    /// </summary>
+    private static HashSet<Move>? SturdySureWins(GameState s, List<MoveValue> ranked)
+    {
+        var sure = ranked.Where(m => m.WinChance >= 1 - 1e-9).Select(m => m.Move).ToHashSet();
+        if (sure.Count < 2) return null;
+        var solver = new Solver { Dealer = DealerModel.Perfect };
+        var worst = solver.Analyze(s.Clone(), SturdyBudgetMs);
+        // Only trust a worst case searched to the end of the load.
+        if (!solver.Exact) return null;
+        var sturdy = worst.Where(m => m.WinChance >= 1 - 1e-9 && sure.Contains(m.Move)).Select(m => m.Move).ToHashSet();
+        return sturdy.Count > 0 && sturdy.Count < sure.Count ? sturdy : null;
     }
 
     /// <summary>Most of the player's own moves in a row searched for a sure kill.</summary>
