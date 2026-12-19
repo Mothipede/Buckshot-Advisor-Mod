@@ -102,6 +102,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private bool _refreshLite; // the current refresh started in performance mode: the flash only, to its end
     private bool _wasAnimating; // the last frame moved: the next one is drawn too, so it ends where it should
     private (Point At, Size Size) _presented; // where the last frame went and how big it was
+    private (float Info, float New) _presentedBlooms; // how lit the buttons were on it
     private bool _bloom;
     private static readonly PulseRhythm BloomRhythm = new(); // one rhythm, so every bloom swells in step
     private readonly InfoBloom _infoBloom = new(BloomRhythm); // the i button, whenever new reasons arrive
@@ -164,7 +165,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         // Every timer tick draws the next frame.
         _timer.Tick += (_, _) => Tick(fromTimer: true);
         Performance = PerformanceMemory.Load();
-        BloomRhythm.SkipFirstPair = Performance;
+        BloomRhythm.Steady = Performance;
     }
 
     protected override CreateParams CreateParams
@@ -551,7 +552,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         _panel?.Dispose();
         if (!_view.Info && !_keepScroll) _scroll = 0; // only the info view keeps its place while it updates
-        _panel = OverlayPainter.Paint(_advice, _status, _explanations, ShownView, DpiScale, new Effects(_clock.Elapsed.TotalSeconds), _waiverName,
+        _panel = OverlayPainter.Paint(_advice, _status, _explanations, ShownView, DpiScale, new Effects(_clock.Elapsed.TotalSeconds, Still: Performance), _waiverName,
             new StatsButtons(_stats != null, StatsWindowInSight, _statsHover));
         // The spots may have moved or changed (new advice under a still mouse): the box follows what is under it now.
         if (_hoverTip >= 0 && IsHandleCreated) _hoverTip = TipAt(PointToClient(MousePosition));
@@ -577,7 +578,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         // again, over the rest of the content as it was painted (see PanelImage.Animate).
         bool dots = !_view.Minimized && !_view.Info && (_advice == null ? OverlayPainter.HasWaitingDots(_status) || _waiverName != null : _advice.DealerPlaying);
         bool settled = _refresh?.Settled(t) ?? true;
-        if (dots && settled) _panel.Animate(seconds);
+        if (dots && settled) _panel.Animate(seconds); // performance mode: nothing in it moves
 
         // Charges: a slow breathe all the time (in performance mode, held halfway), plus a flare right after expanding.
         float breathe = 0.35f * (Performance ? 0.5f : (float)(0.5 + 0.5 * Math.Sin(2 * Math.PI * seconds / PulseSeconds)));
@@ -607,14 +608,16 @@ internal sealed class OverlayForm : Form, IAdviceSink
         var newButtons = NewButtonsBloom.Buttons.Select(b => (b, _newButtons.Amount(b, now, off: !buttonsShown || shown.IsOff(b)))).ToArray();
         bool newButtonsBloom = buttonsShown && NewButtonsBloom.Buttons.Any(b => _newButtons.Waiting(b) && !shown.IsOff(b));
 
-        // Performance mode: the buttons' slow swells and the dots move at the rest rate, and the panel is
-        // drawn again at rest only when it has to go somewhere else.
         // The buttons' blooms need the smooth frames for their quick first pair only: the slow swells after it look the same at the idle rate.
         bool moving = t < Math.Max(GlideMs, _refresh?.EndMs ?? 0) || _bloom || _hatch.Phase == HatchPhase.FadingIn
             || (!Performance && (infoBloom || newButtonsBloom) && BloomRhythm.InFirstPair(now));
-        bool animating = moving || dots || infoBloom || newButtonsBloom;
+        // In performance mode the dots stand still and the blooms stay lit: nothing moves, so a frame is
+        // only drawn when a bloom comes on or goes off, or the panel has to go somewhere else.
+        bool animating = moving || (!Performance && (dots || infoBloom || newButtonsBloom));
         var frameSize = Size.Round(_shownSize);
-        bool idle = Performance && fromTimer && !animating && !_wasAnimating && _presented == (CornerPosition(frameSize), frameSize);
+        var blooms = (infoAmount, newButtons.Sum(b => b.Item2));
+        bool idle = Performance && fromTimer && !animating && !_wasAnimating && _presented == (CornerPosition(frameSize), frameSize) && blooms == _presentedBlooms;
+        _presentedBlooms = blooms;
         _wasAnimating = animating;
         if (idle) { _timer.Interval = LiteRestMs; _timer.Start(); return; }
 
@@ -1313,7 +1316,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         if (_stage is { IsDisposed: false } stage) stage.KeepAbove(); // never under the board, whatever raised it
         bool wasOn = flipping ? _leverFrom > 0.5f : _cheat; // the words stay put until it's dark
         // The words on the switch and the button breathe like the charges, so they read as the parts to click.
-        float pulse = (float)(0.5 + 0.5 * Math.Sin(2 * Math.PI * _clock.Elapsed.TotalSeconds / PulseSeconds));
+        float pulse = Performance ? 1f : (float)(0.5 + 0.5 * Math.Sin(2 * Math.PI * _clock.Elapsed.TotalSeconds / PulseSeconds));
         using (var board = HatchPainter.Paint(_boardSize, _hatch.SwitchOnRight, wasOn, lever, DpiScale, OverlayPainter.Theme, pressed: flipping && _puttingBack, pulse: pulse))
         {
             // Going dark: fade the board and the hanging panel together.
@@ -1430,7 +1433,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
     {
         Performance = !Performance;
         PerformanceMemory.Save(Performance);
-        BloomRhythm.SkipFirstPair = Performance;
+        BloomRhythm.Steady = Performance;
         foreach (var window in new[] { _notice, _statsWindow })
             if (window is { IsDisposed: false }) window.ModeChanged();
         if (_hatch.BoardShown || !IsHandleCreated || !Visible) { Tick(); return; } // the board has its own frames; hidden, it shows in the new mode

@@ -63,7 +63,7 @@ that patch the game's exe.
 | `Ctrl+Alt+O` | Hide or show the overlay |
 | `Ctrl+Alt+P` | Move it to the next corner |
 | `Ctrl+Alt+Q` | Close it until the game's next start |
-| `Ctrl+Alt+E` | Performance mode: fewer effects for slower PCs (press again for the full look) |
+| `Ctrl+Alt+E` | Switch between original and optimized mode |
 | **Speaker** | Mute the mod's sounds |
 | **i** | Explain the moves |
 | **Eye** | Blind mode: hide the moves, keep the odds |

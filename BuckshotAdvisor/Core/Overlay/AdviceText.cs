@@ -148,6 +148,7 @@ public static class AdviceText
         ("Ctrl+Alt+O", "Hide or show the overlay"),
         ("Ctrl+Alt+P", "Move it to the next corner"),
         ("Ctrl+Alt+Q", "Close the advisor"),
+        ("Ctrl+Alt+E", "Switch original/optimized mode"),
     ];
 
     /// <summary>The info view's last line, set apart in italics: the only clue to the cheat switch.</summary>

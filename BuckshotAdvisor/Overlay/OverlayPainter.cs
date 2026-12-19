@@ -44,7 +44,8 @@ internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int 
 /// With <see cref="Live"/>, those moving bits are not drawn but handed to it, so the window can draw just them
 /// again each frame over the rest of the content, painted once (see <see cref="PanelImage.Animate"/>).
 /// </summary>
-internal readonly record struct Effects(double Time = 0, LiveParts? Live = null);
+/// <see cref="Still"/> (performance mode): nothing moves; each of those bits is drawn once, as it looks at rest or lit.
+internal readonly record struct Effects(double Time = 0, LiveParts? Live = null, bool Still = false);
 
 /// <summary>
 /// The moving bits of a painted panel (hopping dots, the waiver's next slot, the splash's thanks line),
@@ -465,7 +466,7 @@ internal static class OverlayPainter
             float x = r.X + g.MeasureString(text, font, (int)r.Width, OneLine).Width - 3 * scale;
             float step = g.MeasureString(".", font).Width * 0.55f;
             float y = r.Y;
-            if (fx.Live is { } live)
+            if (fx.Live is { } live && !fx.Still)
             {
                 var kept = live.Keep((Font)font.Clone());
                 live.Add((lg, time) =>
@@ -474,16 +475,16 @@ internal static class OverlayPainter
                     DrawHoppingDots(lg, kept, ink, x, step, y, scale, time);
                 });
             }
-            else DrawHoppingDots(g, font, brush, x, step, y, scale, fx.Time);
+            else DrawHoppingDots(g, font, brush, x, step, y, scale, fx.Time, fx.Still);
         });
 
     /// <summary>The three dots after a waiting line, at <paramref name="time"/> seconds: each hops in turn, a little after the one before it.</summary>
-    private static void DrawHoppingDots(Graphics g, Font font, Brush brush, float x, float step, float y, float scale, double time)
+    private static void DrawHoppingDots(Graphics g, Font font, Brush brush, float x, float step, float y, float scale, double time, bool still = false)
     {
         for (int i = 0; i < 3; i++)
         {
             double phase = (time * 1.4 - i * 0.15) % 1.0;
-            float hop = phase is > 0 and < 0.3 ? (float)Math.Sin(phase / 0.3 * Math.PI) * 4 * scale : 0;
+            float hop = !still && phase is > 0 and < 0.3 ? (float)Math.Sin(phase / 0.3 * Math.PI) * 4 * scale : 0;
             Text(g, ".", font, brush, x + i * step, y - hop);
         }
     }
@@ -500,19 +501,19 @@ internal static class OverlayPainter
     private static Row ThanksRow(string text, Font font, OverlayTheme t, Effects fx) =>
         new(font.GetHeight(96f), (g, r) =>
         {
-            if (fx.Live is { } live)
+            if (fx.Live is { } live && !fx.Still)
             {
                 var kept = live.Keep((Font)font.Clone());
                 live.Add((lg, time) => DrawThanks(lg, text, kept, t, r, time));
             }
-            else DrawThanks(g, text, font, t, r, fx.Time);
+            else DrawThanks(g, text, font, t, r, fx.Time, fx.Still);
         });
 
     /// <summary>The thanks line at <paramref name="time"/> seconds into its pulse.</summary>
-    private static void DrawThanks(Graphics g, string text, Font font, OverlayTheme t, RectangleF r, double time)
+    private static void DrawThanks(Graphics g, string text, Font font, OverlayTheme t, RectangleF r, double time, bool still = false)
     {
         // 0 at the dim colour, 1 at the peak, back again each pulse.
-        float k = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * time / ThanksPulseSeconds)) * ThanksPeak;
+        float k = (still ? 1f : (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * time / ThanksPulseSeconds))) * ThanksPeak; // still: lit
         var c = Color.FromArgb(
             (int)(t.Dim.R + (t.Text.R - t.Dim.R) * k),
             (int)(t.Dim.G + (t.Text.G - t.Dim.G) * k),
@@ -615,16 +616,16 @@ internal static class OverlayPainter
                     Text(g, slots[i].ToString(), font, ink, new RectangleF(x - gap / 2, r.Y, cell + gap, letterH), center);
                 var underline = new RectangleF(x, r.Y + letterH + 1 * scale, cell, line);
                 if (i != next) g.FillRectangle(slots[i] != ' ' ? ink : empty, underline);
-                else if (fx.Live is { } live) live.Add((lg, time) => DrawWaiverMarker(lg, underline, t, time));
-                else DrawWaiverMarker(g, underline, t, fx.Time);
+                else if (fx.Live is { } live && !fx.Still) live.Add((lg, time) => DrawWaiverMarker(lg, underline, t, time));
+                else DrawWaiverMarker(g, underline, t, fx.Time, fx.Still);
             }
         });
     }
 
     /// <summary>The next waiver slot's underline at <paramref name="time"/> seconds into its pulse.</summary>
-    private static void DrawWaiverMarker(Graphics g, RectangleF underline, OverlayTheme t, double time)
+    private static void DrawWaiverMarker(Graphics g, RectangleF underline, OverlayTheme t, double time, bool still = false)
     {
-        float pulse = (float)(0.5 + 0.5 * Math.Cos(2 * Math.PI * time / WaiverPulseSeconds));
+        float pulse = still ? 1f : (float)(0.5 + 0.5 * Math.Cos(2 * Math.PI * time / WaiverPulseSeconds)); // still: bright
         using var marker = new SolidBrush(Blend(t.ChargeOff, t.Text, pulse));
         g.FillRectangle(marker, underline);
     }

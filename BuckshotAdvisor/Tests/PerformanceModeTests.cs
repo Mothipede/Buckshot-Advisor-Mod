@@ -3,7 +3,7 @@ using BuckshotAdvisor.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 
-/// <summary>Performance mode (Ctrl+Alt+E): remembered between launches, and the blooms without their first quick pair.</summary>
+/// <summary>Performance mode (Ctrl+Alt+E): remembered between launches, and the blooms lit steadily instead of pulsing.</summary>
 public class PerformanceModeTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "performance-memory-" + Guid.NewGuid().ToString("N"));
@@ -31,16 +31,15 @@ public class PerformanceModeTests : IDisposable
         Assert.Equal(on, PerformanceMemory.Load());
     }
 
-    // Without the first pair, a bloom goes straight into the slow swells, still after the delay.
+    // Steady: no pulses, just lit for as long as the bloom is on, still after the delay.
     [Fact]
-    public void SkippingTheFirstPairStartsOnTheSlowSwell()
+    public void ASteadyBloomStaysLit()
     {
-        var rhythm = new PulseRhythm { SkipFirstPair = true };
+        var rhythm = new PulseRhythm { Steady = true };
         rhythm.Restart(0);
         Assert.Equal(0, rhythm.Amount(PulseRhythm.DelayMs - 1));
         for (long t = 0; t < 3 * BloomPulse.LaterCycleMs; t += 40)
-            Assert.Equal(BloomPulse.Amount(BloomPulse.FirstCycleMs + t), rhythm.Amount(PulseRhythm.DelayMs + t));
-        Assert.True(rhythm.Amount(PulseRhythm.DelayMs + BloomPulse.LaterPulseMs / 2) <= BloomPulse.LaterStrength);
+            Assert.Equal(PulseRhythm.SteadyStrength, rhythm.Amount(PulseRhythm.DelayMs + t));
     }
 
     // Switching back puts the rhythm exactly where the full effects would have it: nothing is stored to restore.
@@ -51,9 +50,9 @@ public class PerformanceModeTests : IDisposable
         var switched = new PulseRhythm();
         full.Restart(0);
         switched.Restart(0);
-        switched.SkipFirstPair = true;
+        switched.Steady = true;
         _ = switched.Amount(5000);
-        switched.SkipFirstPair = false;
+        switched.Steady = false;
         for (long t = 0; t < 12000; t += 25) Assert.Equal(full.Amount(t), switched.Amount(t));
     }
 }

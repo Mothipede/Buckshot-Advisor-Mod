@@ -183,7 +183,7 @@ public class OverlayTests
     [Fact]
     public void TheHotkeysAreListedOnTheirOwn()
     {
-        Assert.Equal(["Ctrl+Alt+O", "Ctrl+Alt+P", "Ctrl+Alt+Q"], AdviceText.Hotkeys.Select(h => h.Keys));
+        Assert.Equal(["Ctrl+Alt+O", "Ctrl+Alt+P", "Ctrl+Alt+Q", "Ctrl+Alt+E"], AdviceText.Hotkeys.Select(h => h.Keys));
         Assert.DoesNotContain(AdviceText.HowItWorks, p => p.Text.Contains("Ctrl+Alt+"));
         // The solver plays the game-like dealer (Solver.Dealer defaults to Realistic), not the worst case.
         Assert.Equal(DealerModel.Realistic, new Solver().Dealer);
