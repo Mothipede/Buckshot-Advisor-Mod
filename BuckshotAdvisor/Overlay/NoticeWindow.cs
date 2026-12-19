@@ -16,7 +16,9 @@ namespace BuckshotAdvisor.Overlay;
 /// It sits in the middle of the screen, over the game and the overlay, in the overlay's look, and
 /// stays until the player clicks one of its buttons. Like the overlay it is a layered, topmost window
 /// that never takes the focus from the game, and it hides and shows with the overlay
-/// (OverlayForm.FollowWithPopup). It is drawn once per change: no animation.
+/// (OverlayForm.FollowWithPopup). It is drawn once per change; when it first shows (and when the stats
+/// window comes back out of its tab) its screen switches on like the panel's does on a refresh (see
+/// <see cref="RefreshJitter"/>).
 /// </summary>
 internal sealed class NoticeWindow : Form
 {
@@ -107,6 +109,7 @@ internal sealed class NoticeWindow : Form
     // runs down the screen, at the panel's idle frame rate. Only the frame is put together each tick:
     // the content is painted again on a change, and the frame and screen once per size and theme.
     private const int FrameMs = 70, FadeInMs = 700;
+    private const int RefreshFrameMs = 15; // smooth frames while the screen switches on, like the panel's
     private const double ScanBarSeconds = 7;
     private static readonly float[] ScrewAngles = [35, 110, 160, 70]; // for show: these screws don't turn
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = FrameMs };
@@ -114,15 +117,24 @@ internal sealed class NoticeWindow : Form
     private PanelImage? _content;  // from the last paint
     private Bitmap? _chrome, _frame; // frame and screen; the frame put together each tick, reused
     private long _fadeInStart = -1_000_000;
+    // The screen switching on, and when it started (none: it is on).
+    private RefreshJitter? _refresh;
+    private long _refreshStart;
+    private bool _shownBefore; // only its first show switches the screen on, not each time it follows the overlay back
 
     /// <summary>Paints the content again (hover, scroll, size or theme changed) and shows it.</summary>
     public void Repaint()
     {
         if (!IsHandleCreated || !Visible) return; // drawn when shown
         // Paint the content again, and rebuild the frame if the size changed.
+        bool wasTab = _content?.Tab ?? false;
         _content?.Dispose();
         _content = _paint(_hover, DpiScale, out _buttons);
         if (_chrome?.Size != _content.Size) DropFrames();
+        // The screen switches on at the first show and out of its tab; a tab has no screen to switch on.
+        if (_content.Tab) StopRefresh();
+        else if (!_shownBefore || wasTab) StartRefresh();
+        _shownBefore = true;
         Present();
     }
 
@@ -135,6 +147,22 @@ internal sealed class NoticeWindow : Form
         DropFrames();
         _fadeInStart = _clock.ElapsedMilliseconds;
         Repaint();
+    }
+
+    /// <summary>The screen switches on from now, planned for the content's size.</summary>
+    private void StartRefresh()
+    {
+        if (_content == null) return;
+        _refreshStart = _clock.ElapsedMilliseconds;
+        _refresh = RefreshJitter.Plan(_content.Size.Height, 3 * DpiScale, DpiScale, Random.Shared);
+        _timer.Interval = RefreshFrameMs;
+    }
+
+    /// <summary>The screen is on: no more refresh, back to the idle frame rate.</summary>
+    private void StopRefresh()
+    {
+        _refresh = null;
+        _timer.Interval = FrameMs;
     }
 
     private void DropFrames()
@@ -182,9 +210,16 @@ internal sealed class NoticeWindow : Form
                 fade.SetColorMatrix(new ColorMatrix { Matrix33 = OverlayForm.NextFlicker() });
                 g.DrawImage(_content.Content, new Rectangle(Point.Empty, size), 0, 0, size.Width, size.Height, GraphicsUnit.Pixel, fade);
                 var screen = OverlayPainter.ScreenRect(size, false, DpiScale);
-                if (_tip >= 0 && _tip < _content.Tips.Count)
+                // While the screen switches on: the glow, and the hover box only once it has settled.
+                long t = _clock.ElapsedMilliseconds - _refreshStart;
+                var refresh = _refresh;
+                float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
+                if (glow > 0) RefreshEffect.DrawBloom(_frame, g, Rectangle.Round(screen), Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
+                if (_tip >= 0 && _tip < _content.Tips.Count && (refresh?.Settled(t) ?? true))
                     OverlayPainter.DrawHoverTip(g, _content.Tips[_tip].Box, _content.Tips[_tip], screen, DpiScale);
                 OverlayPainter.DrawScanBar(g, screen, (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);
+                if (refresh != null && !refresh.Done(t)) RefreshEffect.Apply(_frame, g, screen, refresh, t, DpiScale);
+                else if (refresh != null) StopRefresh();
             }
         }
         var at = Place(size);
