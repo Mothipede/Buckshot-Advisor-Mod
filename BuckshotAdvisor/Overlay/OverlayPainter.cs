@@ -277,7 +277,7 @@ internal static class OverlayPainter
                 plain.Add(new(fonts.Count.GetHeight(96f), (g, r) =>
                 {
                     using var red = new SolidBrush(OverlayTheme.CheatRed);
-                    g.DrawString(Caps(t, cheatLine[1..]), fonts.Count, red, new RectangleF(r.X + indent, r.Y, r.Width - indent, r.Height), OneLine);
+                    Text(g, Caps(t, cheatLine[1..]), fonts.Count, red, new RectangleF(r.X + indent, r.Y, r.Width - indent, r.Height), OneLine);
                 }));
             }
             foreach (var block in blocks.Skip(1))
@@ -336,7 +336,7 @@ internal static class OverlayPainter
             using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
             g.FillPath(fill, path);
             g.DrawPath(edge, path);
-            g.DrawString(shown, font, ink, hits[index] with { Y = hits[index].Y + 1 * scale }, center); // 1px down: VT323 sits high in its line
+            Text(g, shown, font, ink, hits[index] with { Y = hits[index].Y + 1 * scale }, center); // 1px down: VT323 sits high in its line
         });
 
     /// <summary>
@@ -352,7 +352,7 @@ internal static class OverlayPainter
             else
             {
                 BloomSignature(g, text, font, color, r, OneLine, scale); // the splash's "by Møth", if it is on this line
-                g.DrawString(text, font, brush, r, OneLine);
+                Text(g, text, font, brush, r, OneLine);
             }
             // Where the dots start, just after the text.
             float x = r.X + g.MeasureString(text, font, (int)r.Width, OneLine).Width - 3 * scale;
@@ -362,7 +362,7 @@ internal static class OverlayPainter
             {
                 double phase = (fx.Time * 1.4 - i * 0.15) % 1.0;
                 float hop = phase is > 0 and < 0.3 ? (float)Math.Sin(phase / 0.3 * Math.PI) * 4 * scale : 0;
-                g.DrawString(".", font, brush, x + i * step, r.Y - hop);
+                Text(g, ".", font, brush, x + i * step, r.Y - hop);
             }
         });
 
@@ -372,7 +372,7 @@ internal static class OverlayPainter
         {
             BloomSignature(g, text, font, color, r, OneLine, scale);
             using var brush = new SolidBrush(color);
-            g.DrawString(text, font, brush, r, OneLine);
+            Text(g, text, font, brush, r, OneLine);
         });
 
     // The maker's name in the splash line ("Buckshot Advisor by Møth. Loading..."), and how strong
@@ -458,7 +458,7 @@ internal static class OverlayPainter
             {
                 float x = r.X + i * (cell + gap);
                 if (slots[i] != ' ')
-                    g.DrawString(slots[i].ToString(), font, ink, new RectangleF(x - gap / 2, r.Y, cell + gap, letterH), center);
+                    Text(g, slots[i].ToString(), font, ink, new RectangleF(x - gap / 2, r.Y, cell + gap, letterH), center);
                 g.FillRectangle(i == next ? marker : slots[i] != ' ' ? ink : empty, x, r.Y + letterH + 1 * scale, cell, line);
             }
         });
@@ -597,7 +597,7 @@ internal static class OverlayPainter
         var bmp = NewCanvas(width, height, out var g);
         using (g)
         using (var brush = new SolidBrush(t.Text))
-            g.DrawString(prefix, font, brush, inset + pad + lead / 2, inset + pad, typographic);
+            Text(g, prefix, font, brush, inset + pad + lead / 2, inset + pad, typographic);
         return new PanelImage(bmp, tab: true) { Hint = new TabHint(hint, new PointF(inset + pad + lead / 2 + prefixW, inset + pad), font.Size) };
     }
 
@@ -641,8 +641,8 @@ internal static class OverlayPainter
             using var lb = new SolidBrush(leftColor);
             using var rb = new SolidBrush(rightColor);
             float rw = g.MeasureString(right, font).Width;
-            g.DrawString(right, font, rb, r, RightLine);
-            g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, r.Width - rw - 4, r.Height), OneLine);
+            Text(g, right, font, rb, r, RightLine);
+            Text(g, left, font, lb, new RectangleF(r.X, r.Y, r.Width - rw - 4, r.Height), OneLine);
         });
 
     /// <summary>
@@ -661,7 +661,7 @@ internal static class OverlayPainter
         new(font.GetHeight(96f), (g, r) =>
         {
             if (glow) DrawBloomed(g, text, font, color, r, OneLine, scale);
-            else { using var ink = new SolidBrush(color); g.DrawString(text, font, ink, r, OneLine); }
+            else { using var ink = new SolidBrush(color); Text(g, text, font, ink, r, OneLine); }
         });
 
     /// <summary>A thin rule under a small table's heading (the recap's You and Dealer), so its lines read as one group.</summary>
@@ -688,10 +688,10 @@ internal static class OverlayPainter
         {
             using var lb = new SolidBrush(leftColor);
             using var rb = new SolidBrush(rightColor);
-            using var centred = new StringFormat(RightLine) { LineAlignment = StringAlignment.Center };
-            // The right text centred on the first line, the left text wrapped.
-            g.DrawString(right, font, rb, new RectangleF(r.X, r.Y, r.Width, textH), centred);
-            g.DrawString(left, font, lb, new RectangleF(r.X, r.Y, leftWidth, r.Height), Wrapped); // the gap under it too, so nothing is clipped
+            // The right text centred on the left text's lines, on a whole pixel; the left text wrapped.
+            float line = font.GetHeight(96f);
+            Text(g, right, font, rb, new RectangleF(r.X, r.Y + MathF.Round((textH - line) / 2), r.Width, line), RightLine);
+            DrawWrappedOnPixels(g, left, font, lb, new RectangleF(r.X, r.Y, leftWidth, r.Height)); // the gap under it too, so nothing is clipped
         });
     }
 
@@ -704,8 +704,125 @@ internal static class OverlayPainter
         return new(h, (g, r) =>
         {
             using var brush = new SolidBrush(color);
-            g.DrawString(text, font, brush, r, Wrapped);
+            DrawWrappedOnPixels(g, text, font, brush, r);
         });
+    }
+
+    // ---- crisp text ----
+    //
+    // VT323 is a pixel font: a line of it is sharp only when its strokes land on whole pixels, which
+    // depends on where its top is, to the fraction. The panel draws with PixelOffsetMode.HighQuality
+    // (shapes on whole pixels come out crisp), and there text is crisp with its top half a pixel past
+    // a whole one; on a whole pixel, or anywhere else, each stroke smears over two rows. Rows stack
+    // in fractions, so some lines landed well and some didn't. Every line of text is drawn through
+    // these: moved up or down by at most half a pixel to where it comes out sharp. Across, it doesn't
+    // matter (each letter's advance is a fraction anyway).
+
+    /// <summary>The nearest top for a line of text, on <paramref name="g"/> as it is set up, where it comes out sharp.</summary>
+    private static float CrispY(Graphics g, float y)
+    {
+        // Where it lands on the bitmap: the drawing may be moved (not scaled or sheared: then leave it).
+        float offset = 0;
+        using (var m = g.Transform)
+        {
+            var e = m.Elements;
+            if (e[0] != 1 || e[1] != 0 || e[2] != 0 || e[3] != 1) return y;
+            offset = e[5];
+        }
+        bool half = g.PixelOffsetMode is PixelOffsetMode.HighQuality or PixelOffsetMode.Half;
+        float at = y + offset;
+        return (half ? MathF.Floor(at) + 0.5f : MathF.Round(at)) - offset;
+    }
+
+    private static void Text(Graphics g, string s, Font font, Brush brush, float x, float y, StringFormat? format = null)
+    {
+        y = CrispY(g, y);
+        if (HasTilde(s, format)) { g.DrawString(s.Replace('~', ' '), font, brush, x, y, format); DrawTildes(g, s, font, brush, x, y, format); }
+        else g.DrawString(s, font, brush, x, y, format);
+    }
+
+    private static void Text(Graphics g, string s, Font font, Brush brush, PointF at, StringFormat? format = null) =>
+        Text(g, s, font, brush, at.X, at.Y, format);
+
+    // VT323's "~" is a small squiggle up high that doesn't read as a tilde. In left-aligned text it is
+    // drawn by hand instead, in its own slot: the font is monospaced, so a space in its place keeps
+    // every other letter where it was.
+    private static bool HasTilde(string s, StringFormat? format) =>
+        s.Contains('~') && (format?.Alignment ?? StringAlignment.Near) == StringAlignment.Near;
+
+    /// <summary>
+    /// A plain tilde, the wave most fonts draw, in each "~"'s slot of <paramref name="s"/> drawn at
+    /// (<paramref name="x"/>, <paramref name="y"/>) with <paramref name="format"/>. In the font's own
+    /// style: whole-pixel blocks two rows tall, each row as thick as the letters' strokes, centred in
+    /// the letter's slot and on the middle of the small letters.
+    /// </summary>
+    private static void DrawTildes(Graphics g, string s, Font font, Brush brush, float x, float y, StringFormat? format)
+    {
+        // Where letters start: past the side padding the format adds (none when typographic), one advance each.
+        float pad = (g.MeasureString("I", font, PointF.Empty, format ?? StringFormat.GenericDefault).Width - g.MeasureString("I", font, PointF.Empty, Typographic).Width) / 2;
+        float advance = g.MeasureString("xx", font, PointF.Empty, Typographic).Width - g.MeasureString("x", font, PointF.Empty, Typographic).Width;
+        var small = Ink("x", font);
+        int row = Math.Max(1, (int)(font.Size / 14)); // a stroke's thickness: 1px at the panel's sizes, more for big text
+        // The wave, top row then bottom row, turned half round it reads the same: up from the left, down, up to the right.
+        string top = advance >= 8 ? ".XXX...X" : ".XX..X", bottom = advance >= 8 ? "X...XXX." : "X..XX.";
+        int width = top.Length;
+        int y0 = (int)MathF.Round(y + small.Top + small.Height / 2f - row);
+        for (int i = s.IndexOf('~'); i >= 0; i = s.IndexOf('~', i + 1))
+        {
+            int left = (int)MathF.Round(x + pad + advance * i + (advance - width) / 2);
+            for (int c = 0; c < width; c++)
+            {
+                if (top[c] == 'X') g.FillRectangle(brush, left + c, y0, 1, row);
+                if (bottom[c] == 'X') g.FillRectangle(brush, left + c, y0 + row, 1, row);
+            }
+        }
+    }
+
+    /// <summary>In a box: the box moved so the line(s) GDI+ places in it (top, middle or bottom, per <paramref name="format"/>) land sharp.</summary>
+    private static void Text(Graphics g, string s, Font font, Brush brush, RectangleF box, StringFormat? format = null)
+    {
+        var align = format?.LineAlignment ?? StringAlignment.Near;
+        float top = box.Y;
+        if (align != StringAlignment.Near)
+        {
+            float h = g.MeasureString(s, font, box.Size, format).Height;
+            top = align == StringAlignment.Center ? box.Y + (box.Height - h) / 2 : box.Bottom - h;
+        }
+        box.Offset(0, CrispY(g, top) - top);
+        if (HasTilde(s, format) && align == StringAlignment.Near)
+        {
+            g.DrawString(s.Replace('~', ' '), font, brush, box, format);
+            DrawTildes(g, s, font, brush, box.X, box.Y, format);
+        }
+        else g.DrawString(s, font, brush, box, format);
+    }
+
+    // For finding where GDI+ breaks a wrapped line: Wrapped's breaks, no ellipsis, whole lines only.
+    private static readonly StringFormat FirstLine = new(StringFormatFlags.LineLimit) { Trimming = StringTrimming.None };
+
+    /// <summary>
+    /// Text wrapped as <see cref="Wrapped"/> wraps it, the same breaks, but each line on a whole pixel.
+    /// A font's line height is a fraction of a pixel, so in one wrapped DrawString each line starts a
+    /// little further off the grid than the last: some land on a pixel and are crisp, the ones that
+    /// land on a half are smeared over two. Here every line starts where it would, rounded.
+    /// </summary>
+    private static void DrawWrappedOnPixels(Graphics g, string text, Font font, Brush brush, RectangleF r)
+    {
+        float line = font.GetHeight(96f);
+        string rest = text;
+        for (int i = 0; rest.Length > 0; i++)
+        {
+            // How much of the rest GDI+ puts on its first line, in this width.
+            g.MeasureString(rest, font, new SizeF(r.Width, line * 1.5f), FirstLine, out int fitted, out _);
+            if (fitted <= 0) fitted = rest.Length; // nothing fits: draw it anyway, as DrawString would
+            string taken = rest[..fitted], shown = taken.TrimEnd(' ', '\r', '\n');
+            float y = r.Y + MathF.Round(i * line);
+            if (y > r.Bottom) break; // past the row, where DrawString would have stopped too
+            Text(g, shown, font, brush, new RectangleF(r.X, y, r.Width, line), OneLine);
+            rest = rest[fitted..].TrimStart(' ');
+            // A line ended by a line break: the break belongs to it, unless GDI+ left it for the next.
+            if (!taken.EndsWith('\n')) { if (rest.StartsWith("\r\n")) rest = rest[2..]; else if (rest.StartsWith('\n')) rest = rest[1..]; }
+        }
     }
 
     /// <summary>
@@ -775,7 +892,7 @@ internal static class OverlayPainter
             g.FillRectangle(brush, down, top, w, (int)MathF.Round(r.Y + r.Height) - top); // on down to the arrow
             // Each wrapped line under the last.
             for (int i = 0; i < lines.Count; i++)
-                g.DrawString(lines[i], font, brush, new RectangleF(r.X + left, r.Y + i * line, r.Width - left, line), OneLine);
+                Text(g, lines[i], font, brush, new RectangleF(r.X + left, r.Y + MathF.Round(i * line), r.Width - left, line), OneLine); // each on a whole pixel
         });
     }
 
@@ -798,7 +915,7 @@ internal static class OverlayPainter
                 g.FillRectangle(brush, tip - i, mid + i, w, w);
             }
             float left = r.X + indent + 8 * scale + 1 * scale; // where it has always been
-            g.DrawString(text, font, brush, new RectangleF(left, r.Y, r.Width - (left - r.X), h), OneLine); // the font's own padding adds a little more
+            Text(g, text, font, brush, new RectangleF(left, r.Y, r.Width - (left - r.X), h), OneLine); // the font's own padding adds a little more
         });
     }
 
@@ -815,7 +932,7 @@ internal static class OverlayPainter
         {
             using var brush = new SolidBrush(color);
             for (int i = 0; i < lines.Count; i++)
-                g.DrawString(lines[i], font, brush, new RectangleF(r.X, r.Y + i * line, r.Width, line), OneLine);
+                Text(g, lines[i], font, brush, new RectangleF(r.X, r.Y + MathF.Round(i * line), r.Width, line), OneLine); // each on a whole pixel
         });
     }
 
@@ -836,7 +953,7 @@ internal static class OverlayPainter
             g.TranslateTransform(r.X + Slant * h, r.Y);
             g.MultiplyTransform(new System.Drawing.Drawing2D.Matrix(1, 0, -Slant, 1, 0, 0));
             using var brush = new SolidBrush(color);
-            g.DrawString(text, font, brush, new RectangleF(0, 0, w, h), Wrapped);
+            Text(g, text, font, brush, new RectangleF(0, 0, w, h), Wrapped);
             g.Transform = saved;
         });
     }
@@ -846,7 +963,7 @@ internal static class OverlayPainter
         new(font.GetHeight(96f), (g, r) =>
         {
             using var brush = new SolidBrush(color);
-            g.DrawString(text, font, brush, r, OneLine);
+            Text(g, text, font, brush, r, OneLine);
         });
 
     /// <summary>
@@ -878,7 +995,7 @@ internal static class OverlayPainter
             // "You" and its bolts on the left, with a hover box for the health.
             string you = Caps(t, "You"), dealer = Caps(t, "Dealer");
             float youW = g.MeasureString(you, f.Small).Width;
-            g.DrawString(you, f.Small, label, r.X, r.Y + 2 * scale);
+            Text(g, you, f.Small, label, r.X, r.Y + 2 * scale);
             Bolts(g, r.X + youW + 5 * scale, y, c.PlayerHp, c.MaxHp, boltW, boltH, gap, t, lit);
             tips.Add(new HoverSpot(new RectangleF(r.X, r.Y, youW + 5 * scale + boltsW, h), AdviceText.HealthTip(c.PlayerHp, c.MaxHp, c.PlayerWireCut)));
 
@@ -886,7 +1003,7 @@ internal static class OverlayPainter
             float right = r.Right - boltsW;
             Bolts(g, right, y, c.DealerHp, c.MaxHp, boltW, boltH, gap, t, lit);
             float dealerW = g.MeasureString(dealer, f.Small).Width;
-            g.DrawString(dealer, f.Small, label, new RectangleF(r.X, r.Y + 2 * scale, right - r.X - 5 * scale, h), RightLine);
+            Text(g, dealer, f.Small, label, new RectangleF(r.X, r.Y + 2 * scale, right - r.X - 5 * scale, h), RightLine);
             tips.Add(new HoverSpot(RectangleF.FromLTRB(right - 5 * scale - dealerW, r.Y, r.Right, r.Y + h), AdviceText.HealthTip(c.DealerHp, c.MaxHp, c.DealerWireCut)));
         });
     }
@@ -968,7 +1085,7 @@ internal static class OverlayPainter
         return new(h + gap, (g, r) =>
         {
             using var brush = new SolidBrush(color);
-            g.DrawString(text, font, brush, new RectangleF(r.X, r.Y, r.Width, h), OneLine);
+            Text(g, text, font, brush, new RectangleF(r.X, r.Y, r.Width, h), OneLine);
             using var pen = new Pen(Color.FromArgb(110, t.Dim), 1 * scale) { DashPattern = [1, 2] };
             float y = MathF.Round(r.Y + h) + 0.5f; // on a whole pixel row, just under the letters
             g.DrawLine(pen, r.X, y, r.X + width, y);
@@ -1011,8 +1128,8 @@ internal static class OverlayPainter
             float top = r.Y + (h - 2 * small) / 2;
             using var label = new SolidBrush(color);
             using var dim = new SolidBrush(t.Dim);
-            g.DrawString(Caps(t, "Chance to win"), f.Small, label, new RectangleF(x, top, r.Right - x, small), OneLine);
-            g.DrawString(c.Certainty, f.Small, dim, new RectangleF(x, top + small, r.Right - x, small), OneLine);
+            Text(g, Caps(t, "Chance to win"), f.Small, label, new RectangleF(x, top, r.Right - x, small), OneLine);
+            Text(g, c.Certainty, f.Small, dim, new RectangleF(x, top + small, r.Right - x, small), OneLine);
         });
     }
 
@@ -1075,7 +1192,7 @@ internal static class OverlayPainter
                 // The brass base, with a darker strip along its bottom.
                 g.FillRectangle(brass, head);
                 g.FillRectangle(brassDark, head.X, head.Bottom - 2 * scale, head.Width, 2 * scale);
-                if (kind == ShellKnowledge.Unknown) g.DrawString("?", f.Small, question, hull, center);
+                if (kind == ShellKnowledge.Unknown) Text(g, "?", f.Small, question, hull, center);
 
                 // A small triangle under the chambered shell.
                 if (i == 0)
@@ -1092,7 +1209,7 @@ internal static class OverlayPainter
             var size = g.MeasureString(count, f.Small, PointF.Empty, OneLine);
             if (cx + size.Width > r.Right) return;
             using var dim = new SolidBrush(t.Dim);
-            g.DrawString(count, f.Small, dim, new RectangleF(cx, r.Y + 2 * scale + (h - size.Height) / 2, size.Width, size.Height), OneLine);
+            Text(g, count, f.Small, dim, new RectangleF(cx, r.Y + 2 * scale + (h - size.Height) / 2, size.Width, size.Height), OneLine);
         });
     }
 
@@ -1134,7 +1251,7 @@ internal static class OverlayPainter
             g.FillEllipse(mark, box.X + pad - 1 * scale, box.Y + h / 2 - dot / 2 - 1 * scale, dot, dot);
         }
         float tx = box.X + pad + (dot > 0 ? dot : -1 * scale);
-        g.DrawString(text, font, ink, tx, box.Y + pad / 2 + (spot.Header ? 1.5f : 2) * scale); // VT323 sits high in its line: down to the box's middle
+        Text(g, text, font, ink, tx, box.Y + pad / 2 + (spot.Header ? 1.5f : 2) * scale); // VT323 sits high in its line: down to the box's middle
         g.TextRenderingHint = hint;
     }
 
@@ -1180,7 +1297,7 @@ internal static class OverlayPainter
                     using var ink = new SolidBrush(hover == i ? t.Screen : t.Text);
                     g.FillPath(fill, path);
                     g.DrawPath(edge, path);
-                    g.DrawString(shown[i], fonts.Body, ink, hits[i] with { Y = hits[i].Y + 1 * scale }, center); // 1px down: VT323 sits high in its line
+                    Text(g, shown[i], fonts.Body, ink, hits[i] with { Y = hits[i].Y + 1 * scale }, center); // 1px down: VT323 sits high in its line
                 }
             }),
         };
@@ -1385,7 +1502,7 @@ internal static class OverlayPainter
             // label starting where a padded line would, so it stays in line with the title above.
             float pad = (g.MeasureString("I", fonts.Small, PointF.Empty, OneLine).Width - g.MeasureString("I", fonts.Small, PointF.Empty, Typographic).Width) / 2;
             float lx = r.X + pad;
-            using (var dim = new SolidBrush(t.Dim)) g.DrawString(label, fonts.Small, dim, lx, y, Typographic);
+            using (var dim = new SolidBrush(t.Dim)) Text(g, label, fonts.Small, dim, lx, y, Typographic);
             int cheated = moves.Count(m => m.Cheat);
             if (cheated == 0) return;
             var count = fonts.Count;
@@ -1396,12 +1513,12 @@ internal static class OverlayPainter
             // The dot: the same gap from the label's last letter as from the count's first, on that middle.
             var dotInk = Ink("·", fonts.Small);
             float dotLeft = lx + labelInk.Right + gap;
-            g.DrawString("·", fonts.Small, red, dotLeft - dotInk.Left, middle - dotInk.Top - dotInk.Height / 2, Typographic);
+            Text(g, "·", fonts.Small, red, dotLeft - dotInk.Left, middle - dotInk.Top - dotInk.Height / 2, Typographic);
             // The count, one size smaller, its capitals on the same middle.
             string text = Caps(t, AdviceText.CheatMoves(cheated, moves.Count));
             var countInk = Ink(text, count);
             float countLeft = dotLeft + dotInk.Width + gap;
-            g.DrawString(text, count, red, countLeft - countInk.Left, middle - CapMiddle(count), Typographic);
+            Text(g, text, count, red, countLeft - countInk.Left, middle - CapMiddle(count), Typographic);
         });
 
     /// <summary>
@@ -1421,7 +1538,7 @@ internal static class OverlayPainter
         {
             string key = Caps(t, AdviceText.CheatLabel);
             kx -= g.MeasureString(key, fonts.Small).Width;
-            using (var keyInk = new SolidBrush(OverlayTheme.CheatRed)) g.DrawString(key, fonts.Small, keyInk, kx, y);
+            using (var keyInk = new SolidBrush(OverlayTheme.CheatRed)) Text(g, key, fonts.Small, keyInk, kx, y);
             using var keyBand = new SolidBrush(Color.FromArgb(60, OverlayTheme.CheatRed));
             using var redBar = new SolidBrush(Color.FromArgb(230, OverlayTheme.CheatRed));
             float bx = MathF.Round(kx - sw - 4 * scale), by = sy - MathF.Round(2 * scale);
@@ -1433,7 +1550,7 @@ internal static class OverlayPainter
         {
             string key = Caps(t, AdviceText.BlindLabel);
             kx -= g.MeasureString(key, fonts.Small).Width;
-            using (var keyInk = new SolidBrush(t.Dim)) g.DrawString(key, fonts.Small, keyInk, kx, y);
+            using (var keyInk = new SolidBrush(t.Dim)) Text(g, key, fonts.Small, keyInk, kx, y);
             using var band = new SolidBrush(Color.FromArgb(26, t.Text));
             using var bar = new SolidBrush(Color.FromArgb(200, t.Text));
             float bx = MathF.Round(kx - sw - 4 * scale), by = sy + MathF.Round(scale);
@@ -1456,7 +1573,7 @@ internal static class OverlayPainter
         using var ink = new SolidBrush(lit ? t.Screen : t.Text);
         g.FillPath(fill, path);
         g.DrawPath(edge, path);
-        g.DrawString(label, font, ink, r, center);
+        Text(g, label, font, ink, r, center);
     }
 
     private const float MoveTipWidth = 240;
@@ -1535,13 +1652,13 @@ internal static class OverlayPainter
         using var youInk = new SolidBrush(m.Followed ? t.Good : t.Even);
         float tx = box.X + pad, ty = box.Y + pad;
         // Heading and change on the first line, then the advice, the chance, and followed or not.
-        g.DrawString(head, fonts.Small, dim, new RectangleF(tx, ty, inner, small), OneLine);
-        g.DrawString(change, fonts.Small, changeInk, new RectangleF(tx, ty, inner, small), RightLine);
+        Text(g, head, fonts.Small, dim, new RectangleF(tx, ty, inner, small), OneLine);
+        Text(g, change, fonts.Small, changeInk, new RectangleF(tx, ty, inner, small), RightLine);
         ty += small + 2 * scale;
-        g.DrawString(advice, fonts.Body, ink, new RectangleF(tx, ty, inner, adviceH + 1), Wrapped);
+        Text(g, advice, fonts.Body, ink, new RectangleF(tx, ty, inner, adviceH + 1), Wrapped);
         ty += adviceH + 4 * scale;
-        g.DrawString(chance, fonts.Small, ink, new RectangleF(tx, ty, inner, small), OneLine);
-        g.DrawString(you, fonts.Small, youInk, new RectangleF(tx, ty + small, inner, small), OneLine);
+        Text(g, chance, fonts.Small, ink, new RectangleF(tx, ty, inner, small), OneLine);
+        Text(g, you, fonts.Small, youInk, new RectangleF(tx, ty + small, inner, small), OneLine);
         if (cheat != null)
         {
             // Straight after the rest of the line: both measured without GDI+'s padding.
@@ -1549,7 +1666,7 @@ internal static class OverlayPainter
             float start = g.MeasureString("I", fonts.Small, PointF.Empty, OneLine).Width - g.MeasureString("I", fonts.Small, PointF.Empty, typographic).Width;
             float cx = tx + start / 2 + g.MeasureString(you, fonts.Small, PointF.Empty, typographic).Width;
             using var red = new SolidBrush(OverlayTheme.CheatRed);
-            g.DrawString(cheat, fonts.Small, red, cx, ty + small, typographic);
+            Text(g, cheat, fonts.Small, red, cx, ty + small, typographic);
         }
         if (lucky) DrawLuck(g, Caps(t, m.Luck!), fonts.Small, tx, ty + 2 * small, tx + inner, small); // under it, in its colours
     }
@@ -1569,25 +1686,25 @@ internal static class OverlayPainter
         using var youInk = new SolidBrush(youColor);
         using var luckInk = new SolidBrush(luckColor);
         using var changeInk = new SolidBrush(changeColor);
-        g.DrawString(number, font, dim, new RectangleF(r.X, r.Y, adviceX - r.X - 2, r.Height), OneLine);
-        g.DrawString(advice, font, ink, new RectangleF(adviceX, r.Y, youX - adviceX, r.Height), OneLine);
-        g.DrawString(you, font, youInk, new RectangleF(youX, r.Y, c.You, r.Height), OneLine);
+        Text(g, number, font, dim, new RectangleF(r.X, r.Y, adviceX - r.X - 2, r.Height), OneLine);
+        Text(g, advice, font, ink, new RectangleF(adviceX, r.Y, youX - adviceX, r.Height), OneLine);
+        Text(g, you, font, youInk, new RectangleF(youX, r.Y, c.You, r.Height), OneLine);
         // The heading row names the Blind and Cheat columns; a move row shows a tick box in each.
         if (blind is not { } blindOn)
         {
             using var centred = new StringFormat(OneLine) { Alignment = StringAlignment.Center };
             using var red = new SolidBrush(OverlayTheme.CheatRed);
-            g.DrawString(Caps(Theme, "Blind"), font, dim, new RectangleF(blindX, r.Y, c.Blind, r.Height), centred);
-            g.DrawString(Caps(Theme, "Cheat"), font, red, new RectangleF(cheatX, r.Y, c.Cheat, r.Height), centred);
+            Text(g, Caps(Theme, "Blind"), font, dim, new RectangleF(blindX, r.Y, c.Blind, r.Height), centred);
+            Text(g, Caps(Theme, "Cheat"), font, red, new RectangleF(cheatX, r.Y, c.Cheat, r.Height), centred);
         }
         else
         {
             DrawTickBox(g, r, blindX, c.Blind, blindOn, text, text);
             DrawTickBox(g, r, cheatX, c.Cheat, cheat == true, OverlayTheme.CheatRed, Color.FromArgb(255, 90, 80));
         }
-        if (blind == null) g.DrawString(luck, font, luckInk, new RectangleF(luckX, r.Y, c.Luck, r.Height), OneLine); // the heading
+        if (blind == null) Text(g, luck, font, luckInk, new RectangleF(luckX, r.Y, c.Luck, r.Height), OneLine); // the heading
         else DrawLuck(g, luck, font, luckX, r.Y, luckX + c.Luck, r.Height);
-        g.DrawString(change, font, changeInk, new RectangleF(changeX, r.Y, c.Change, r.Height), RightLine);
+        Text(g, change, font, changeInk, new RectangleF(changeX, r.Y, c.Change, r.Height), RightLine);
     }
 
     /// <summary>
@@ -1634,14 +1751,14 @@ internal static class OverlayPainter
             // Bad luck for you reads red.
             bool against = part.StartsWith("Unlucky", StringComparison.OrdinalIgnoreCase) || part.StartsWith("Dealer lucky", StringComparison.OrdinalIgnoreCase);
             var at = new RectangleF(x, y, right - x, height);
-            if (against) g.DrawString(part, font, bad, at, tight);
+            if (against) Text(g, part, font, bad, at, tight);
             else if (part.StartsWith("Lucky", StringComparison.OrdinalIgnoreCase)) // yours: green, glowing like the version's check
                 DrawBloomed(g, part, font, t.Good, at, tight, font.Size / (12 * t.FontScale));
-            else g.DrawString(part, font, good, at, tight);
+            else Text(g, part, font, good, at, tight);
             // Step past the part (MeasureString adds a little slack, hence the -3).
             x += g.MeasureString(part, font, PointF.Empty, tight).Width - 3;
             if (i == parts.Length - 1 || x >= right) break;
-            g.DrawString(",", font, dim, new RectangleF(x, y, right - x, height), tight);
+            Text(g, ",", font, dim, new RectangleF(x, y, right - x, height), tight);
             x += g.MeasureString(", ", font, PointF.Empty, tight).Width - 3;
         }
     }
@@ -1677,7 +1794,7 @@ internal static class OverlayPainter
         {
             float y = plot.Bottom - plot.Height * q / 4;
             g.DrawLine(q % 2 == 0 ? strong : fine, plot.Left, y, plot.Right, y);
-            if (q % 2 == 0) g.DrawString($"{q * 25}%", fonts.Small, dim, new RectangleF(r.X, y - 8 * scale, labelW - 4 * scale, 16 * scale), rightish);
+            if (q % 2 == 0) Text(g, $"{q * 25}%", fonts.Small, dim, new RectangleF(r.X, y - 8 * scale, labelW - 4 * scale, 16 * scale), rightish);
         }
         // Moves played in blind mode: their stretch of the trace is tinted, with a bar along the top.
         // Moves played with cheat mode on: tinted red, with a red bar along the bottom. A move with
@@ -1833,7 +1950,8 @@ internal static class OverlayPainter
             // Stack the rows down the panel under the title bar.
             foreach (var row in rows)
             {
-                row.Draw(g, new RectangleF(inset + pad, y, width - 2 * (inset + pad), row.Height));
+                // Each row starts on a whole pixel (the heights add up in fractions), so text in it is crisp.
+                row.Draw(g, new RectangleF(inset + pad, MathF.Round(y), width - 2 * (inset + pad), row.Height));
                 y += row.Height;
             }
         }
@@ -1933,13 +2051,12 @@ internal static class OverlayPainter
         var nameInk = Ink(Caps(t, "Buckshot advisor"), font);
         float margin = Math.Max(2, MathF.Round(2 * scale));
         float ny = MathF.Round(y); // whole pixels, so the letters land where Ink measured them
-        // On screen the letters have a faint row over what Ink finds (and one under it, which it does find).
-        float bandTop = ny + nameInk.Top - 1 - margin, bandBottom = ny + nameInk.Bottom + margin;
+        float bandTop = ny + nameInk.Top - margin, bandBottom = ny + nameInk.Bottom + margin; // text lands where Ink measured it (see CrispY)
         using (var band = new SolidBrush(Color.FromArgb(t.IsRigged ? 26 : 16, t.Text)))
             g.FillRectangle(band, x - 2 * scale, bandTop, after - 2 * scale, bandBottom - bandTop);
         // Halfway from the dim labels to the main text: it stands out as the name, in the theme's own hue.
         using (var name = new SolidBrush(Blend(t.Dim, t.Text, 0.5f)))
-            g.DrawString(Caps(t, "Buckshot advisor"), font, name, x + (g.MeasureString("I", font, PointF.Empty, OneLine).Width - g.MeasureString("I", font, PointF.Empty, Typographic).Width) / 2, ny, Typographic); // drawn as Ink measures it, where a padded line would start
+            Text(g, Caps(t, "Buckshot advisor"), font, name, x + (g.MeasureString("I", font, PointF.Empty, OneLine).Width - g.MeasureString("I", font, PointF.Empty, Typographic).Width) / 2, ny, Typographic); // drawn as Ink measures it, where a padded line would start
         if (t.IsRigged)
         {
             // Cheat mode: a red tag right after the name, boxed like a stamp, before the version.
@@ -1950,8 +2067,8 @@ internal static class OverlayPainter
             using var edge = new Pen(t.Bad, 1 * scale);
             g.DrawRectangle(edge, box.X, box.Y, box.Width, box.Height);
             // Heavier than the title, like a stamp: drawn twice, half a pixel apart (VT323 has no bold).
-            g.DrawString("RIGGED", tagFont, red, box.X + 2 * scale, box.Y + 1 * scale);
-            g.DrawString("RIGGED", tagFont, red, box.X + 2.5f * scale, box.Y + 1 * scale);
+            Text(g, "RIGGED", tagFont, red, box.X + 2 * scale, box.Y + 1 * scale);
+            Text(g, "RIGGED", tagFont, red, box.X + 2.5f * scale, box.Y + 1 * scale);
             after += box.Width + 4 * scale;
         }
         if (VersionLabel != null)
@@ -1985,9 +2102,9 @@ internal static class OverlayPainter
             g.DrawPath(edge, path);
             if (button == PanelButton.Mute) DrawSpeaker(g, r, ink, view.Muted, scale);
             else if (button == PanelButton.Blind) DrawEye(g, r, ink, on ? t.Text : off ? t.Screen : t.ChargeOff, shut: view.Blind, scale);
-            else if (button == PanelButton.Info) g.DrawString(label, font, text, r with { Y = r.Y + 2 * scale }, center); // the i's dot sits high in VT323: down a touch, clear of the top edge
-            else if (button == PanelButton.Expand) g.DrawString(label, font, text, new RectangleF(r.X, r.Y + (on ? 2 : 1) * scale, r.Width, r.Height), center); // 1px down, to the button's middle; the ^ sits high: 1px more
-            else g.DrawString(label, font, text, r, center);
+            else if (button == PanelButton.Info) Text(g, label, font, text, r with { Y = r.Y + 2 * scale }, center); // the i's dot sits high in VT323: down a touch, clear of the top edge
+            else if (button == PanelButton.Expand) Text(g, label, font, text, new RectangleF(r.X, r.Y + (on ? 2 : 1) * scale, r.Width, r.Height), center); // 1px down, to the button's middle; the ^ sits high: 1px more
+            else Text(g, label, font, text, r, center);
         }
         return markTip;
     }
@@ -2065,7 +2182,7 @@ internal static class OverlayPainter
         var saved = g.Transform;
         g.TranslateTransform(x + Slant * size.Height, y + drop);
         g.MultiplyTransform(new Matrix(1, 0, -Slant, 1, 0, 0));
-        g.DrawString(label, font, brush, 0, 0);
+        Text(g, label, font, brush, 0, 0);
         g.Transform = saved;
         return size.Width;
     }
@@ -2125,8 +2242,8 @@ internal static class OverlayPainter
             }
         }
         using var ink = new SolidBrush(color);
-        if (format != null) g.DrawString(text, font, ink, r, format);
-        else g.DrawString(text, font, ink, r);
+        if (format != null) Text(g, text, font, ink, r, format);
+        else Text(g, text, font, ink, r);
     }
 
     private static readonly (float Radius, int Alpha)[] BloomRings = [(2f, 14), (1.2f, 26)];
