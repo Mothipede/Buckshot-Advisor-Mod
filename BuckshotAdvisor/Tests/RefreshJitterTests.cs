@@ -75,7 +75,11 @@ public class RefreshJitterTests
         var tall = RefreshJitter.Plan(3000, Line, 1, new Random(1));
 
         Assert.True(tall.SettledMs > small.SettledMs);
-        Assert.Equal(3000 * RefreshJitter.LinesFadeMsPer96, tall.LinesFadeMs, 1);
+        Assert.Equal(RefreshJitter.RefLinesFadeMs * RefreshJitter.MaxLinesScale, tall.LinesFadeMs, 1);
+        var usual = RefreshJitter.Plan(RefreshJitter.RefHeight96, Line, 1, new Random(1));
+        Assert.Equal(RefreshJitter.RefLinesFadeMs, usual.LinesFadeMs);
+        var info = RefreshJitter.Plan(2 * RefreshJitter.RefHeight96, Line, 1, new Random(1));
+        Assert.True(info.LinesFadeMs > 2.5 * usual.LinesFadeMs); // twice as tall: the lines stay almost three times as long
         Assert.True(tall.LinesSweepMs + tall.LinesFadeMs > small.LinesSweepMs + small.LinesFadeMs);
         Assert.Equal(0, small.LinesDimAt(100, 100, small.SettledMs + small.LinesSweepMs + small.LinesFadeMs), 3);
     }

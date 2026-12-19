@@ -26,10 +26,12 @@ internal sealed class RefreshJitter
     // The dull lines start this much darker; once the sections settle, they brighten back from the
     // top to the bottom over LinesSweepMs, each taking LinesFadeMs.
     public const float LinesDim = 0.21f;
-    // The sweep and each line's fade last this many ms per pixel (at 96 dpi) of the box the screen is
-    // switching on as: on the tall info view or the expanded card they stay a while, on a small box they
-    // go almost as soon as the sections are in place.
-    public const float LinesSweepMsPer96 = 0.4f, LinesFadeMsPer96 = 0.6f;
+    // On a box RefHeight96 pixels tall (at 96 dpi, about the usual advice panel) the sweep takes
+    // LinesSweepMs and each line's fade LinesFadeMs. Other heights scale both by (height / RefHeight96)
+    // to the power LinesGrowth, so the difference is plain to see: on the tall info view or the expanded
+    // card they stay well after the sections land, on a small box they go almost as soon as they land.
+    public const float RefHeight96 = 300, LinesGrowth = 1.5f, MaxLinesScale = 6;
+    public const int RefLinesSweepMs = 120, RefLinesFadeMs = 200;
     // The glow: up to this strength, swelling and fading over this long.
     public const float GlowPeak = 0.5f;
     public const int GlowMs = 700;
@@ -80,10 +82,13 @@ internal sealed class RefreshJitter
     public int EndMs => Math.Max(SettledMs + LinesSweepMs + LinesFadeMs, GlowMs);
 
     /// <summary>How long the dull lines take to start brightening from the top to the bottom.</summary>
-    public int LinesSweepMs => (int)MathF.Round(_height96 * LinesSweepMsPer96);
+    public int LinesSweepMs => (int)MathF.Round(RefLinesSweepMs * LinesScale);
 
     /// <summary>How long each dull line takes to brighten back.</summary>
-    public int LinesFadeMs => Math.Max(1, (int)MathF.Round(_height96 * LinesFadeMsPer96));
+    public int LinesFadeMs => Math.Max(1, (int)MathF.Round(RefLinesFadeMs * LinesScale));
+
+    /// <summary>How much longer (above 1) or shorter (below 1) than on the usual panel the lines last, by the box's height.</summary>
+    public float LinesScale => Math.Min(MaxLinesScale, MathF.Pow(_height96 / RefHeight96, LinesGrowth));
 
     /// <summary>Whether the sections have all settled at <paramref name="t"/>.</summary>
     public bool Settled(long t) => t >= SettledMs;
