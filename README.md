@@ -180,6 +180,17 @@ slower than about 70% of gaming PCs (by clock speed, per the
 [Steam Hardware Survey, Nov 2026](https://store.steampowered.com/hwsurvey/processormfg/)), so a
 faster PC only does better.
 
+## Frame rate
+
+Tested on a slow laptop, roughly in the slowest 10 % of PCs in the [Steam Hardware Survey, Nov 2026](https://store.steampowered.com/hwsurvey). Frame rate compared with the game without the mod, over the waiver, normal mode and double or nothing:
+
+| Mode | Frame rate |
+|---|---|
+| Original | 14.9 % lower |
+| Optimized (`Ctrl+Alt+E`) | 11.1 % lower |
+
+*Note: on faster PCs the gap would be smaller.*
+
 ## Fair play
 
 - **Single player only.** It stays quiet in multiplayer.
