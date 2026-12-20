@@ -149,7 +149,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private MatchStats? _stats;         // the match just ended, while its recap is on the panel
     private NoticeWindow? _statsWindow; // open until the button hides it, or the recap goes
     private StatsView? _statsView;      // how it is set (taller, scrolled, minimized), while open
-    private System.Windows.Forms.Timer? _gameFade; // its game buttons fading over, while they are
+    private System.Windows.Forms.Timer? _gameAnim; // its game buttons fading or blooming, while they are
+    private long _gameFadeStart = -GameFadeMs, _gameHoverStart; // when the last game was picked, and the mouse came onto a game button
     private const int GameFadeMs = 140; // a game button's light handing over, outside performance mode
     private const int StatsWheelRows = 3; // table lines the stats window scrolls per notch of the wheel
     private const int HoverTickMs = 35;   // the closest two hover ticks may come
@@ -293,10 +294,12 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         StatsLayout place = default;
         float grab = 0;
         int overZone = -1; // the zone under the mouse: over the game buttons, the wheel scrolls them sideways
+        bool OnGameButton() => place.Game(overZone) >= 0;
         var window = new NoticeWindow(AdviceText.StatsTitle, (int hover, float scale, out RectangleF[] zones) =>
         {
             var area = GameWorkArea();
             int margin = 2 * (int)(Margin96 * scale);
+            view.Framed = !Performance;
             var image = OverlayPainter.PaintMatchStats(stats, view, scale, new Size(area.Width - margin, area.Height - margin), hover, out var layout, NoticeZoom);
             zones = layout.Zones;
             button = layout.Button;
@@ -338,6 +341,12 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         int ticked = -1;
         window.Hovered += zone =>
         {
+            // Onto another game button: it starts lit, at the top of a swell.
+            if (place.Game(zone) >= 0 && zone != overZone)
+            {
+                _gameHoverStart = _clock.ElapsedMilliseconds;
+                if (!Performance) AnimateGameButtons(window, view, OnGameButton);
+            }
             overZone = zone;
             // Which move (or button) the mouse is on now.
             int move = place.Move(zone);
@@ -360,8 +369,9 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                 (view.LastGame, view.Game) = (view.Game, game);
                 view.FirstRow = 0;
                 // The light moves over with a quick fade; in performance mode it just switches.
+                _gameFadeStart = _clock.ElapsedMilliseconds;
                 view.GameLight = Performance ? 1 : 0;
-                if (!Performance) FadeGameButtons(window, view);
+                if (!Performance) AnimateGameButtons(window, view, OnGameButton);
             }
             else if (i == button) view.Tall = !view.Tall;
             else
@@ -384,19 +394,29 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     }
 
     /// <summary>
-    /// Eases the stats window's lit game button over from the last game to the new one in
-    /// <see cref="GameFadeMs"/>, painting the window again each frame until it's done.
+    /// Animates the stats window's game buttons outside performance mode: the light easing over to
+    /// a newly picked game in <see cref="GameFadeMs"/>, and the button under the mouse brightening and
+    /// dimming like the panel buttons' later swells (<see cref="BloomPulse"/>). Paints
+    /// the window again each frame while either is going; stops once neither is.
     /// </summary>
-    private void FadeGameButtons(NoticeWindow window, StatsView view)
+    private void AnimateGameButtons(NoticeWindow window, StatsView view, Func<bool> hovering)
     {
-        _gameFade?.Dispose(); // a quick second click starts over from where it is
-        long start = _clock.ElapsedMilliseconds;
-        var timer = _gameFade = new System.Windows.Forms.Timer { Interval = FastFrameMs };
+        if (_gameAnim != null) return; // already going: it picks up the change
+        var timer = _gameAnim = new System.Windows.Forms.Timer { Interval = FastFrameMs };
         timer.Tick += (_, _) =>
         {
-            float p = (_clock.ElapsedMilliseconds - start) / (float)GameFadeMs;
-            view.GameLight = RefreshJitter.Ease(p);
-            if (window.IsDisposed || p >= 1) { view.GameLight = 1; timer.Dispose(); if (_gameFade == timer) _gameFade = null; }
+            long now = _clock.ElapsedMilliseconds;
+            view.GameLight = RefreshJitter.Ease((now - _gameFadeStart) / (float)GameFadeMs);
+            bool hover = hovering() && !Performance;
+            // The slow swells, from the top of one, so the button lights at once and then breathes.
+            view.HoverSwell = hover ? BloomPulse.Amount(now - _gameHoverStart + BloomPulse.FirstCycleMs + BloomPulse.LaterPulseMs / 2) / BloomPulse.LaterStrength : 1;
+            if (window.IsDisposed || (view.GameLight >= 1 && !hover))
+            {
+                view.GameLight = 1;
+                view.HoverSwell = 1;
+                timer.Dispose();
+                _gameAnim = null;
+            }
             if (!window.IsDisposed) window.Repaint();
         };
         timer.Start();
