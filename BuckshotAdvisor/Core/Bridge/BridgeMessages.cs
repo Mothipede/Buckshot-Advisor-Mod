@@ -125,7 +125,11 @@ public sealed record InvertMessage(Side By) : BridgeMessage;
 /// Medicine is filled in for Expired Medicine when the bridge saw the outcome.
 /// Informational: HP and inventories come from <see cref="StateMessage"/>.
 /// </summary>
-public sealed record ItemMessage(Side By, Item Item, Item? Stolen = null, MedicineResult? Medicine = null) : BridgeMessage;
+public sealed record ItemMessage(Side By, Item Item, Item? Stolen = null, MedicineResult? Medicine = null) : BridgeMessage
+{
+    /// <summary>The item whose effect happens: the stolen one for an adrenaline steal.</summary>
+    [JsonIgnore] public Item Used => Item == Item.Adrenaline && Stolen is { } stolen ? stolen : Item;
+}
 
 /// <summary>
 /// It is now this side's turn to act. <paramref name="UsedThisTurn"/>: how many items the game has
