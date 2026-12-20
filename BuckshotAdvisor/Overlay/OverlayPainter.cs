@@ -20,6 +20,9 @@ internal readonly record struct StatsButtons(bool Offered = false, bool Open = f
 internal sealed class StatsView
 {
     public bool Tall { get; set; }
+    /// <summary>The double or nothing game on show (0: the first), and how far its strip of game buttons is scrolled, in pixels.</summary>
+    public int Game { get; set; }
+    public float GameScroll { get; set; }
     /// <summary>Tucked into a small tab by its [_] button, like the panel; a click on the tab opens it again.</summary>
     public bool Minimized { get; set; }
     public int FirstRow { get; set; }
@@ -34,10 +37,32 @@ internal sealed class StatsView
 /// is the furthest first line the table scrolls to: 0 when it all fits, or on the tab.
 /// </summary>
 internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int Minimize, int Scroll, RectangleF ScrollArea = default, float ScrollTop = 0, float From = 0, float To = 1,
-    int MaxFirst = 0)
+    int MaxFirst = 0, GameStrip Games = default)
 {
+    /// <summary>The game a zone is the button of (a double or nothing run), -1 for the rest.</summary>
+    public int Game(int zone) => Games.Count > 1 && zone >= Games.First && zone < Games.First + Games.Count ? zone - Games.First : -1;
+
     /// <summary>The move a zone stands for (a slice of the trace or a table line), -1 for the rest.</summary>
     public int Move(int zone) => zone >= 0 && zone < Button ? zone % Math.Max(1, Button / 2) : -1;
+}
+
+/// <summary>
+/// The stats window's game buttons, in a double or nothing run of more than one game: their zones
+/// start at <see cref="First"/>, one per game, then <see cref="Bar"/>'s (the scroll bar above them,
+/// empty when they all fit). The strip scrolls sideways up to <see cref="MaxScroll"/> pixels;
+/// <see cref="Thumb"/> is the bar's thumb as drawn. <see cref="Count"/> 0: one game, no strip.
+/// </summary>
+internal readonly record struct GameStrip(int First = -1, int Count = 0, RectangleF Bar = default, RectangleF Thumb = default, float MaxScroll = 0)
+{
+    /// <summary>The scroll bar's zone, after the buttons.</summary>
+    public int BarZone => First + Count;
+
+    /// <summary>The scroll with the thumb held <paramref name="grab"/> from its left at <paramref name="x"/>.</summary>
+    public float ScrollAt(float x, float grab)
+    {
+        float travel = Bar.Width - Thumb.Width;
+        return travel <= 0 ? 0 : Math.Clamp((x - grab - Bar.X) / travel, 0, 1) * MaxScroll;
+    }
 }
 
 /// <summary>
@@ -1587,7 +1612,7 @@ internal static class OverlayPainter
     private const float StatsColumnGap = 10;
     /// <summary>The advice the stats table always has room for, a three-part move: longer advice widens the window.</summary>
     private const string StatsAdviceBaseline = "Use Handcuffs, then use Handsaw, then shoot the dealer";
-    private const float TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10;
+    private const float TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10, GameBarRoom = 7;
 
     /// <summary>
     /// The match's moves, for the window the recap's button opens: on top, an ECG-style trace of the
@@ -1613,11 +1638,17 @@ internal static class OverlayPainter
     public static PanelImage PaintMatchStats(MatchStats stats, StatsView view, float scale, Size room, int hover, out StatsLayout layout, float zoom = 1)
     {
         var t = Theme;
+        // A double or nothing run: one game at a time, picked by the buttons above the title.
+        int games = stats.Games;
+        view.Game = Math.Clamp(view.Game, 0, games - 1);
+        stats = stats.Game(view.Game);
         var moves = stats.Moves;
         int n = moves.Count;
-        // One hover zone per move on the trace, one per table line, then the Taller, minimize and scroll zones.
-        var hits = new RectangleF[2 * n + 3];
+        // One hover zone per move on the trace, one per table line, then the Taller, minimize and
+        // scroll zones, then (more than one game) a button per game and the games' scroll bar.
+        var hits = new RectangleF[2 * n + 3 + (games > 1 ? games + 1 : 0)];
         int button = 2 * n, minimize = 2 * n + 1, scroll = 2 * n + 2;
+        var strip = new GameStrip();
         RectangleF scrollArea = default;
         // Minimized: just the tab, which opens it again.
         if (view.Minimized)
@@ -1659,8 +1690,13 @@ internal static class OverlayPainter
         float frame = 2 * (inset + pad);
         float innerW = Math.Min(columns.Fixed + adviceW + gap + 4 * scale + StatsScrollRoom * scale, Math.Max(0, room.Width - frame)); // 4px: a hair to spare past the longest advice
 
+        // The games' buttons, if more than one: as wide as their words, side by side, scrolling sideways
+        // under a bar of their own when they don't all fit across the window.
+        using var gameFont = t.FontAt(13, scale);
+        Row? gameRow = games > 1 ? GameStripRow(games, view, innerW, gameFont, hits, 2 * n + 3, hover, t, scale, s => strip = s) : null;
+
         // Everything but the table's lines, then as many lines as the window has room for.
-        float above = frame + TitleHeight * scale / zoom + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
+        float above = frame + TitleHeight * scale / zoom + (gameRow?.Height ?? 0) + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
             + 6 * scale + TraceHeight * scale + 14 * scale + rowH + 4 * scale;
         float footer = 10 * scale + PopupButtonHeight * scale;
         int Fit(float height) => Math.Max(3, (int)((height - above - footer) / rowH));
@@ -1730,6 +1766,7 @@ internal static class OverlayPainter
                 g.DrawLine(line, r.X, r.Y + 2 * scale, r.Right, r.Y + 2 * scale);
             }),
         };
+        if (gameRow is { } above1) rows.Insert(0, above1);
         // The Taller/Shorter button, only when the table doesn't fit short.
         if (offerTall)
         {
@@ -1755,8 +1792,75 @@ internal static class OverlayPainter
                 DrawMoveTip(g, hovered, moves[hovered], MoveTipWidthFor(g, moves, t, fonts, scale), near, besideLine: true, bounds, t, fonts, scale);
             }
         }
-        layout = new StatsLayout(hits, button, minimize, scroll, scrollArea, scrollArea.Y, n == 0 ? 0 : (float)first / n, n == 0 ? 1 : (float)(first + shown) / n, maxFirst);
+        layout = new StatsLayout(hits, button, minimize, scroll, scrollArea, scrollArea.Y, n == 0 ? 0 : (float)first / n, n == 0 ? 1 : (float)(first + shown) / n, maxFirst, strip);
         return image;
+    }
+
+    /// <summary>
+    /// The stats window's game buttons for a double or nothing run: GAME 1, GAME 2... side by side,
+    /// the one on show lit like the mode switch's lit half, the one under the mouse a little brighter.
+    /// When they are wider than the window they scroll sideways (<see cref="StatsView.GameScroll"/>),
+    /// with a slim bar above them showing which part is in sight. Their zones go into
+    /// <paramref name="hits"/> from <paramref name="first"/>, then the bar's; <paramref name="placed"/>
+    /// gets where it all ended up.
+    /// </summary>
+    private static Row GameStripRow(int games, StatsView view, float width, Font font, RectangleF[] hits, int first, int hover, OverlayTheme t, float scale, Action<GameStrip> placed)
+    {
+        string[] names = Enumerable.Range(1, games).Select(i => Caps(t, $"Game {i}")).ToArray();
+        var inks = names.Select(name => Ink(name, font)).ToArray();
+        float pad = 6 * scale, gap = 4 * scale, height = Ink("H", font).Height + 8 * scale;
+        float[] widths = inks.Select(ink => ink.Width + 2 * pad).ToArray();
+        float whole = widths.Sum() + gap * (games - 1);
+        float maxScroll = Math.Max(0, whole - width);
+        view.GameScroll = Math.Clamp(view.GameScroll, 0, maxScroll);
+        bool bar = maxScroll > 0;
+        float barRoom = bar ? GameBarRoom * scale : 0;
+        return new(barRoom + height + 8 * scale, (g, r) =>
+        {
+            float scrolled = view.GameScroll;
+            RectangleF barArea = default, thumb = default;
+            if (bar)
+            {
+                // The bar: a faint track and a thumb as long as the share in sight, like the table's.
+                barArea = new RectangleF(r.X, r.Y, r.Width, barRoom - 2 * scale);
+                float thick = ScrollThumb.Width96 * scale, len = Math.Max(ScrollThumb.MinLength96 * scale, r.Width * r.Width / whole);
+                float y = barArea.Y + (barArea.Height - thick) / 2;
+                thumb = new RectangleF(r.X + scrolled / maxScroll * (r.Width - len), y, len, thick);
+                using (var track = new SolidBrush(Color.FromArgb(60, t.ChargeOff)))
+                using (var path = Rounded(new RectangleF(r.X, y, r.Width, thick), thick / 2)) g.FillPath(track, path);
+                using (var brush = new SolidBrush(Color.FromArgb(150, t.Dim)))
+                using (var path = Rounded(thumb, thick / 2)) g.FillPath(brush, path);
+                hits[first + games] = barArea;
+            }
+            // The buttons, cut off at the window's sides while scrolled.
+            var sight = new RectangleF(r.X, r.Y + barRoom - 1 * scale, r.Width, height + 2 * scale);
+            var clip = g.Clip;
+            g.SetClip(sight);
+            using var off = new SolidBrush(t.ChargeOff);
+            using var bright = new SolidBrush(t.Text);
+            using var lit = new SolidBrush(Color.FromArgb(45, t.Text));
+            using var edge = new Pen(Color.FromArgb(150, t.Dim), 1 * scale);
+            using var dark = new SolidBrush(t.Screen);
+            using var dim = new SolidBrush(t.Dim);
+            float x = r.X - scrolled, top = r.Y + barRoom;
+            for (int i = 0; i < games; i++)
+            {
+                var box = new RectangleF(x, top, widths[i], height);
+                bool on = i == view.Game;
+                using (var path = Rounded(box, 3 * scale))
+                {
+                    g.FillPath(on ? bright : off, path);
+                    if (!on && hover == first + i) g.FillPath(lit, path);
+                    g.DrawPath(edge, path);
+                }
+                Text(g, names[i], font, on ? dark : dim, x + pad - inks[i].Left, MathF.Round(top + height / 2 - (inks[i].Top + inks[i].Height / 2)), Typographic);
+                var seen = RectangleF.Intersect(box, sight);
+                hits[first + i] = seen.Width > 0 ? seen : RectangleF.Empty;
+                x += widths[i] + gap;
+            }
+            g.Clip = clip;
+            placed(new GameStrip(first, games, barArea, thumb, maxScroll));
+        });
     }
 
     /// <summary>The stats table's fixed columns, in pixels; the advice takes what is left of the line.</summary>

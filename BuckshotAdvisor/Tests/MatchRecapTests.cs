@@ -102,6 +102,58 @@ public class MatchRecapTests
         Assert.Null(none);
     }
 
+    // A double or nothing run keeps each game's moves apart, so the stats window can show them one by one.
+    [Fact]
+    public void SplitsADoubleOrNothingRunIntoItsGames()
+    {
+        var recap = new MatchRecap();
+        void Play(string label)
+        {
+            recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: label, winChance: 0.5);
+            recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));
+        }
+        Play("a"); Play("b");
+        recap.OnRoundEnd(won: true);
+        recap.OnGameWon();
+        recap.OnGameWon(); // said again for the same win: still one split
+        Play("c");
+        recap.OnGameWon();
+        Play("d"); Play("e");
+        recap.OnRoundEnd(won: false);
+
+        recap.Take(out var stats);
+        Assert.Equal(3, stats!.Games);
+        Assert.Equal(["a", "b"], stats.Game(0).Moves.Select(m => m.Advice));
+        Assert.Equal(["c"], stats.Game(1).Moves.Select(m => m.Advice));
+        Assert.Equal(["d", "e"], stats.Game(2).Moves.Select(m => m.Advice));
+        Assert.Equal(1, stats.Game(2).Games);
+    }
+
+    // Cashing out right after a win leaves no empty game behind; a single game has no split at all.
+    [Fact]
+    public void AWinWithNoMovesAfterItAddsNoGame()
+    {
+        var recap = new MatchRecap();
+        recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: "a", winChance: 0.5);
+        recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));
+        recap.OnGameWon();
+
+        recap.Take(out var stats);
+        Assert.Equal(1, stats!.Games);
+        Assert.Null(stats.GameStarts);
+        Assert.Same(stats, stats.Game(0));
+    }
+
+    // The games survive the trip to the overlay process.
+    [Fact]
+    public void GamesSurviveTheOverlayMessage()
+    {
+        var stats = new MatchStats([new MoveStat("a", true, 0.5, 1), new MoveStat("b", true, 0.5, 1)], [1]);
+        var back = OverlayMessage.TryParse(OverlayMessage.ForStats(stats).ToLine())!.Stats!;
+        Assert.Equal(2, back.Games);
+        Assert.Equal("b", back.Game(1).Moves.Single().Advice);
+    }
+
     // Moves played in blind mode are marked.
     [Fact]
     public void NotesBlindModeOnEachMovePlayedWithIt()

@@ -308,7 +308,8 @@ internal static class Program
     /// blind and some with cheat mode on. <paramref name="variant"/> picks another match: "mixed", a long
     /// match with both switched on and off all the way through, overlapping every way they can;
     /// "repeats" and "repeats-blind", a trace that gets back to its high and low (see
-    /// <see cref="RepeatsStatsDemo"/>); "layout-baseline", "layout-normal" and "layout-max", the table's sizes.
+    /// <see cref="RepeatsStatsDemo"/>); "layout-baseline", "layout-normal" and "layout-max", the table's sizes;
+    /// "games" and "games-many", a double or nothing run of 3 and of 20 games.
     /// </summary>
     private static void ShowStatsDemo(OverlayForm form, string variant)
     {
@@ -320,13 +321,17 @@ internal static class Program
             "layout-baseline" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Baseline),
             "layout-normal" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Normal),
             "layout-max" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Max),
+            "games" or "games-many" => [.. Enumerable.Repeat(DefaultStatsDemo, variant == "games" ? 3 : 20).SelectMany(m => m)],
             _ => DefaultStatsDemo,
         };
+        // A double or nothing run: each game the usual match again.
+        int[]? games = variant is "games" or "games-many"
+            ? [.. Enumerable.Range(1, moves.Length / DefaultStatsDemo.Length - 1).Select(g => g * DefaultStatsDemo.Length)] : null;
         int followed = moves.Count(m => m.Followed), cheated = moves.Count(m => m.Cheat);
         form.ShowStatus("The dealer got you this time. " + AdviceText.RecapLine(followed, moves.Length)
             + (cheated > 0 ? "\n" + AdviceText.CheatCountMark + AdviceText.CheatCount(cheated) : "")
             + "\n\nYou\nLucky 1\nUnlucky 1\n\nDealer\nLucky 2\nUnlucky 0");
-        form.ShowMatchStats(new MatchStats(moves));
+        form.ShowMatchStats(new MatchStats(moves, games));
     }
 
     /// <summary>The stats demo's usual match: blind mode, then both, then cheat mode alone.</summary>

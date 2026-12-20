@@ -290,6 +290,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         int button = -1, minimize = -1, scroll = -1;
         StatsLayout place = default;
         float grab = 0;
+        int overZone = -1; // the zone under the mouse: over the game buttons, the wheel scrolls them sideways
         var window = new NoticeWindow(AdviceText.StatsTitle, (int hover, float scale, out RectangleF[] zones) =>
         {
             var area = GameWorkArea();
@@ -301,13 +302,27 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             scroll = layout.Scroll;
             place = layout;
             return image;
-        }, zones: true, isButton: i => i == button || i == minimize, wheel: delta =>
+        }, zones: true, isButton: i => i == button || i == minimize || place.Game(i) >= 0, wheel: delta =>
         {
+            if (place.Games.MaxScroll > 0 && (place.Game(overZone) >= 0 || overZone == place.Games.BarZone))
+            {
+                float before = view.GameScroll;
+                view.GameScroll = Math.Clamp(before - Math.Sign(delta) * place.Games.Bar.Width / 4, 0, place.Games.MaxScroll);
+                return view.GameScroll != before;
+            }
             int was = view.FirstRow;
             view.FirstRow = Math.Clamp(was - Math.Sign(delta) * StatsWheelRows, 0, place.MaxFirst); // a table that fits doesn't scroll
             return view.FirstRow != was; // nothing to paint again at either end
-        }, movable: true, isDragZone: i => i == scroll, dragZone: (_, p, pressed, scale) =>
+        }, movable: true, isDragZone: i => i == scroll || (i == place.Games.BarZone && place.Games.MaxScroll > 0), dragZone: (zone, p, pressed, scale) =>
         {
+            // The games' bar, dragged: the strip follows the thumb sideways.
+            if (zone == place.Games.BarZone)
+            {
+                var thumb = place.Games.Thumb;
+                if (pressed) grab = p.X >= thumb.Left && p.X <= thumb.Right ? p.X - thumb.Left : thumb.Width / 2;
+                view.GameScroll = place.Games.ScrollAt(p.X, grab);
+                return;
+            }
             // The table's thumb, dragged: the line at its top follows the mouse. At the stats
             // window's own scale, which differs from the panel's on a screen with other scaling.
             if (place.ScrollArea.IsEmpty) return;
@@ -321,9 +336,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         int ticked = -1;
         window.Hovered += zone =>
         {
+            overZone = zone;
             // Which move (or button) the mouse is on now.
             int move = place.Move(zone);
-            int target = move >= 0 ? move : zone == button || zone == minimize ? stats.Moves.Count + zone : -1;
+            int target = move >= 0 ? move : zone == button || zone == minimize || place.Game(zone) >= 0 ? stats.Moves.Count + zone : -1;
             if (target == ticked) return;
             ticked = target;
             if (target >= 0) HoverTick();
@@ -331,10 +347,18 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         window.TipEntered += HoverTick;
         window.Clicked += i =>
         {
-            // Only the Taller/Shorter and minimize buttons do anything here.
-            if (i != button && i != minimize) return;
+            // Only the Taller/Shorter, minimize and game buttons do anything here.
+            int game = place.Game(i);
+            if (i != button && i != minimize && game < 0) return;
             _sound.Play(SoundCue.Button);
-            if (i == button) view.Tall = !view.Tall;
+            if (game >= 0)
+            {
+                // Another game of the run: its trace and table, from the top.
+                if (game == view.Game) return;
+                view.Game = game;
+                view.FirstRow = 0;
+            }
+            else if (i == button) view.Tall = !view.Tall;
             else
             {
                 view.Minimized = !view.Minimized;

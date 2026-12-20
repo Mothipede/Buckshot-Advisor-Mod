@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace BuckshotAdvisor.Core.Overlay;
 
 /// <summary>
@@ -15,10 +17,23 @@ public sealed record MoveStat(string Advice, bool Followed, double Before, doubl
 
 /// <summary>
 /// The moves of one match, for the detailed stats window at its end. Only the match just played:
-/// nothing is kept once the next one starts, and nothing is written to disk.
+/// nothing is kept once the next one starts, and nothing is written to disk. A double or nothing
+/// run is one match of several games: <paramref name="GameStarts"/> is the first move of each game
+/// after the first, in order (none for a single game), so the window can show them one at a time.
 /// </summary>
-public sealed record MatchStats(IReadOnlyList<MoveStat> Moves)
+public sealed record MatchStats(IReadOnlyList<MoveStat> Moves, IReadOnlyList<int>? GameStarts = null)
 {
+    /// <summary>How many games the match had: 1, or more in double or nothing.</summary>
+    [JsonIgnore] public int Games => (GameStarts?.Count ?? 0) + 1;
+
+    /// <summary>One game's moves on their own (0 is the first game); the match itself when it had just one.</summary>
+    public MatchStats Game(int index)
+    {
+        if (Games == 1) return this;
+        int from = index == 0 ? 0 : GameStarts![index - 1], to = index + 1 < Games ? GameStarts![index] : Moves.Count;
+        return new MatchStats(Moves.Skip(from).Take(to - from).ToArray());
+    }
+
     /// <summary>
     /// The points of the trace, in order: each move's chance, then where the round ended (or the next
     /// round started) wherever that isn't the next move's chance. Each point has the move it belongs to.

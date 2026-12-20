@@ -441,6 +441,7 @@ public sealed class LiveMode(IAdviceSink sink)
             || (_afterRoundWon && phase.Phase is "FinalRound" or "Rounds");
         // Where the last move's win chance ended up, for the detailed stats.
         if (phase.Phase is "RoundWon" or "Won") _recap.OnRoundEnd(won: true);
+        if (phase.Phase is "Won" or "DoubleOrNothing" or "CashOut") _recap.OnGameWon(); // double or nothing: the next moves are another game
         else if (phase.Phase is "Died" or "Lost") _recap.OnRoundEnd(won: false);
         // Show the phase's status (the first box of a round gets its own words).
         if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is not { } status) return;
