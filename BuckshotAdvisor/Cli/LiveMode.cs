@@ -438,7 +438,7 @@ public sealed class LiveMode(IAdviceSink sink)
         // last round's warning and the health counter come between the win and its box.
         bool firstBox = _afterRoundWon && phase.Phase is "Items" or "ItemsFull" or "God";
         _afterRoundWon = phase.Phase == "RoundWon" || firstBox
-            || (_afterRoundWon && phase.Phase is "FinalRound" or "Rounds");
+            || (_afterRoundWon && phase.Phase is "FinalRound" or "Rounds" or "ClearingTable");
         // Where the last move's win chance ended up, for the detailed stats.
         if (phase.Phase is "RoundWon" or "Won") _recap.OnRoundEnd(won: true);
         if (phase.Phase is "Won" or "DoubleOrNothing" or "CashOut") _recap.OnGameWon(); // double or nothing: the next moves are another game

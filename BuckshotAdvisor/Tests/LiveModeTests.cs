@@ -679,7 +679,7 @@ public class LiveModeTests
     }
 
     // What the bridge sends across round wins: the win holds until the next round's health
-    // counter or box (the shells left in the gun don't count as a "Table"), the gun running dry
+    // counter, the sweep of the items left on the table, or box (the shells left in the gun don't count as a "Table"), the gun running dry
     // mid-round is a "Reload", and the last round warns before its box.
     [Fact]
     public void EachRoundWonIsFollowedByTakeYourItems()
@@ -691,6 +691,7 @@ public class LiveModeTests
             PlayerTurn,
             Health(3, 0), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
             new PhaseMessage("RoundWon", 1),
+            new PhaseMessage("ClearingTable"),
             new PhaseMessage("Items"),
             Load(1, 1, 4, 4),
             new PhaseMessage("Loading"),
@@ -715,6 +716,7 @@ public class LiveModeTests
         {
             "New load: 2 live, 1 blank.",
             "Round 1 won. On to round 2.",
+            "Clearing the table...",
             StatusText.FirstBoxStatus,
             "New load: 1 live, 1 blank.",
             "The dealer is loading the shotgun...",

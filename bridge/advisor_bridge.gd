@@ -167,8 +167,8 @@ const PLAYER_SLOTS := 8       # the player's item grid (ItemManager.GrabItem che
 const MATCH_NEXT := {
 	# Between a round won and the next round's box the game sets the new health with the camera
 	# away from the counter: hold the win until the counter, the box or the shells.
-	"RoundWon": ["FinalRound", "Rounds", "Items", "ItemsFull", "God", "Charges", "Loading", "Table"],
-	"FinalRound": ["Rounds", "Items", "ItemsFull", "God", "Charges", "Loading", "Table"],
+	"RoundWon": ["FinalRound", "Rounds", "ClearingTable", "Items", "ItemsFull", "God", "Charges", "Loading", "Table"],
+	"FinalRound": ["Rounds", "ClearingTable", "Items", "ItemsFull", "God", "Charges", "Loading", "Table"],
 	"Won": ["DoubleOrNothing", "CashOut", "Savor", "Ending"],
 	"DoubleOrNothing": ["Won", "Rounds", "Items", "ItemsFull", "Charges", "Loading", "Table", "CashOut", "Savor", "Ending"],
 	"CashOut": ["Savor", "Ending"],
@@ -177,6 +177,7 @@ const MATCH_NEXT := {
 }
 var _phase := ""              # last phase sent: "Splash", "Menu", a TABLE_PHASES or match name, or "" (nothing known)
 var _phase_round := 0         # the round (1-3) sent with it, or 0
+var _clear_due := false       # a round was won with items on the table: the next round's handout clears them first
 # Seconds until the next phase check.
 var _phase_in := 0.0
 var _phase_sent := ""         # the last phase line queued, to re-send it when what it carries changes
@@ -421,6 +422,7 @@ func _update_game_nodes(delta: float) -> void:
 	_box_full = false
 	_since_load.clear()  # the last table's load is not this table's: don't replay it on a reconnect
 	_phase = ""          # a new table: the walkthrough starts again (sent by _watch_phase)
+	_clear_due = false
 	_phase_round = 0
 	_phase_in = 0.0
 	_spawner = _node(rm.get("shellSpawner"))
@@ -915,6 +917,8 @@ func _match_phase() -> String:
 		if _phase in ["DoubleOrNothing", "Rounds"] and _batch_index() == 0:
 			return "Rounds"
 		if _round < LAST_ROUND:
+			if not _on_table.is_empty():
+				_clear_due = true  # either side's items: the game clears them all
 			return "RoundWon"
 		if _saw_cash_lid and not _cash_lid_open():
 			return "Ending" if _congrats_shown() else "Savor"
@@ -939,7 +943,10 @@ func _match_phase() -> String:
 # "Rounds" while the camera is on the health counter, then (or right after the waiver) held
 # until the box or the shells. "Reload" when the gun ran dry mid-round; "" for no change.
 func _setup_phase() -> String:
+	if _table_clearing():
+		return "ClearingTable"
 	if _briefcase_out():
+		_clear_due = false
 		_after_box = true
 		return _items_phase()
 	_box_full = false  # the next box starts with nothing refused
@@ -957,6 +964,7 @@ func _setup_phase() -> String:
 # "hide shells", then ShellLoader.LoadShells), "Table" from the player's first turn with them
 # (ShellLoader ends in RoundManager.SetupDeskUI), "" while they are still on show.
 func _shells_phase() -> String:
+	_clear_due = false
 	_after_box = false
 	_box_full = false
 	if _desk_since_load:
@@ -965,6 +973,22 @@ func _shells_phase() -> String:
 	if anim is AnimationPlayer and anim.assigned_animation == "hide shells":
 		return "Loading"
 	return ""
+
+
+# The items left from the round won being swept off the table, at the start of the next round's
+# handout: ItemManager.BeginItemGrabbing turns RoundManager.ignoring off, and while
+# newBatchHasBegun is still on (set by RoundManager.EndMainBatch) it plays the "clear items"
+# animation, then turns it off. Only after a round won with items on the table (_clear_due): the
+# game's own requestingItemClear is never reset, so it would claim a clear for an empty table too.
+# Never after the last round: EndMainBatch ends the game there instead.
+func _table_clearing() -> bool:
+	if not _clear_due:
+		return false
+	if _dig(_items, ["newBatchHasBegun"]) != true:
+		if _phase == "ClearingTable":
+			_clear_due = false  # swept: the box comes next
+		return false
+	return _rm.get("ignoring") == false
 
 
 # CameraManager.activeSocket: where RoundManager last sent the camera (BeginLerp), or "".
