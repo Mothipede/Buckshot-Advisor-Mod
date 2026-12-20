@@ -147,9 +147,13 @@ public static class AdviceText
     [
         ("Ctrl+Alt+P", "Move it to the next corner"),
         ("Ctrl+Alt+O", "Hide or show the overlay"),
-        ("Ctrl+Alt+E", "Switch original/optimized mode"),
+        (ModeHotkey, "Switch original/optimized mode"),
         ("Ctrl+Alt+Q", "Close the advisor"),
     ];
+
+    /// <summary>The mode hotkey: on the info view its line shows a switch, <see cref="OriginalMode"/> or <see cref="OptimizedMode"/> lit, instead of its text.</summary>
+    public const string ModeHotkey = "Ctrl+Alt+E";
+    public const string OriginalMode = "Original", OptimizedMode = "Optimized";
 
     /// <summary>The info view's last line, set apart in italics: the only clue to the cheat switch.</summary>
     public const string ScrewsHint = "Those four screws in the corners aren't only holding the panel together.\nSome things are worth a closer look.";
