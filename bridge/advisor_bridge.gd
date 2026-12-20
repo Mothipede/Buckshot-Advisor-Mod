@@ -247,7 +247,7 @@ func _update_connection(delta: float) -> void:
 			# Says how many lines are the load so far, re-sent: the advisor takes them in without
 			# flashing or counting them again (it may have seen them before the connection dropped).
 			if not _since_load.is_empty():
-				_queue(JSON.stringify({"type": "replay", "count": _since_load.size()}))
+				_queue({"type": "replay", "count": _since_load.size()})
 			# Then every line since the last load.
 			for line in _since_load:
 				_queue(line)
@@ -323,12 +323,12 @@ func _watch_volume(delta: float) -> void:
 	if level != _volume_sent or _volume_resend_in <= 0.0:
 		_volume_sent = level
 		_volume_resend_in = VOLUME_RESEND
-		_queue(JSON.stringify({"type": "volume", "level": level}))
+		_queue({"type": "volume", "level": level})
 
 
 # The first line on every connection: protocol version and whether this is a game we can read.
-func _hello() -> String:
-	return JSON.stringify({"type": "hello", "version": PROTOCOL_VERSION, "mode": _mode if _mode != "" else "unsupported"})
+func _hello() -> Dictionary:
+	return {"type": "hello", "version": PROTOCOL_VERSION, "mode": _mode if _mode != "" else "unsupported"}
 
 
 # Sends a match message and keeps it for replay; a load starts the replay list over.
@@ -338,12 +338,14 @@ func _send(message: Dictionary) -> void:
 		_since_load.clear()
 	if _since_load.size() < MAX_REPLAY:
 		_since_load.append(line)
-	if _was_connected:
-		_queue(line)
+	_queue(line)
 
 
-# Adds a line to the outgoing bytes.
-func _queue(line: String) -> void:
+# Adds a message (or a line already in JSON) to the outgoing bytes, only while connected.
+func _queue(message) -> void:
+	if not _was_connected:
+		return
+	var line: String = message if message is String else JSON.stringify(message)
 	_outbox.append_array((line + "\n").to_utf8_buffer())
 	if _outbox.size() > MAX_OUTBOX:
 		_drop_connection()  # the advisor isn't reading; reconnecting replays what matters
@@ -393,8 +395,7 @@ func _update_game_nodes(delta: float) -> void:
 	if mode != _mode:
 		# Tell the advisor when the mode changes.
 		_mode = mode
-		if _was_connected:
-			_queue(_hello())
+		_queue(_hello())
 	if rm == null:
 		# No table: the main menu, or a scene with nothing to say (death screen, multiplayer).
 		# "Splash" while the menu plays its opening logo (MenuManager.viewing_intro, until
@@ -555,7 +556,7 @@ func _watch_cheat() -> void:
 	if order == _cheat_order:
 		return
 	_cheat_order = order
-	_queue(JSON.stringify({"type": "shells", "order": order}))
+	_queue({"type": "shells", "order": order})
 
 
 func _send_load() -> void:
@@ -1097,8 +1098,7 @@ func _watch_name() -> void:
 	if typed == _waiver_name:
 		return
 	_waiver_name = typed
-	if _was_connected:
-		_queue(JSON.stringify({"type": "name", "name": typed}))
+	_queue({"type": "name", "name": typed})
 
 
 # How many items the player has taken from the box out of how many the round allows
@@ -1115,8 +1115,7 @@ func _watch_picks() -> void:
 	if picks == _picks:
 		return
 	_picks = picks
-	if _was_connected:
-		_queue(JSON.stringify({"type": "picks", "picks": picks}))
+	_queue({"type": "picks", "picks": picks})
 
 
 # The player has signed the waiver (PlayerData.hasSignedWaiver).
@@ -1383,10 +1382,9 @@ func _note_missing(what: String) -> void:
 	if _missing.has(what):
 		return
 	_missing.append(what)
-	if _was_connected:
-		_queue(_compat_line())
+	_queue(_compat_line())
 
 
 # {"type":"compat","missing":[...]}: what the game lacks so far.
-func _compat_line() -> String:
-	return JSON.stringify({"type": "compat", "missing": _missing})
+func _compat_line() -> Dictionary:
+	return {"type": "compat", "missing": _missing}
