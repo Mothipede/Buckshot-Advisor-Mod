@@ -58,7 +58,7 @@ public static class GameSession
         // Everything is sent to both the console and the overlay.
         // The cheat switch too: the overlay's screws, and the game told to send the real shells.
         var sink = LiveMode.Connect(listener, console, window);
-        // The panel is up; the brain isn't needed until the first load, so it warms up meanwhile.
+        // Put up the first status; the brain isn't needed until the first load, so it warms up meanwhile.
         LiveMode.ShowFirstStatus(sink, firstStatus);
         // An overlay that crashed comes back within a couple of seconds, showing what it showed.
         using var keepAlive = new Timer(_ => window.KeepRunning(), null, 2000, 2000);

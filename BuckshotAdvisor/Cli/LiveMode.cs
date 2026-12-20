@@ -369,12 +369,13 @@ public sealed class LiveMode(IAdviceSink sink)
             case VolumeMessage volume: sink.SetVolume(volume.Level); return;
             case CompatMessage compat: OnCompat(compat); return;
             case HelloMessage hello: OnHello(hello); return;
-            // Where the player is in the intro or the match.
+            // Where the player is in the intro or the match. Before the table gate below: the first
+            // step happens on the main menu.
             case PhaseMessage phase: OnPhase(phase); return;
             case NameMessage name: OnName(name); return;
             case PicksMessage picks: OnPicks(picks); return;
         }
-        // Everything below is about the table: ignore it while not at one.
+        // Everything else is about the table: ignore it while not at one.
         if (_atTable) OnTable(message, replayed);
     }
 
@@ -395,8 +396,9 @@ public sealed class LiveMode(IAdviceSink sink)
         // last match and ignore what follows (the bridge replays that old match after it) until
         // a singleplayer table appears.
         bool atTable = hello.Mode == "singleplayer";
-        // A new connection starts fair: tell this bridge again that cheat mode is on.
+        // Which protocol this bridge speaks (see CheatBridgeVersion and the ones after it).
         _bridgeVersion = hello.Version;
+        // A new connection starts fair: tell this bridge again that cheat mode is on.
         if (_cheat) SendToGame(new CheatMessage(true));
         if (!atTable && _atTable)
         {
@@ -433,7 +435,6 @@ public sealed class LiveMode(IAdviceSink sink)
         // The main menu always means the match is over: one left during the death scene (whose
         // "unsupported" hello keeps the recap for the revive) must not add to the next one.
         if (phase.Phase == "Menu") _recap.Take();
-        // Checked before the "unsupported" gate: the first step happens on the main menu.
         // The first box of a new round gets its own words; later boxes are "new items". The
         // last round's warning and the health counter come between the win and its box.
         bool firstBox = _afterRoundWon && phase.Phase is "Items" or "ItemsFull" or "God";

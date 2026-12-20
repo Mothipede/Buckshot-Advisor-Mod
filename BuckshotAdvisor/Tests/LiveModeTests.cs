@@ -679,7 +679,8 @@ public class LiveModeTests
     }
 
     // What the bridge sends across round wins: the win holds until the next round's health
-    // counter, the sweep of the items left on the table, or box (the shells left in the gun don't count as a "Table"), the gun running dry
+    // counter, the sweep of the last round's items off the table, or its box (the shells left in
+    // the gun don't count as a "Table"), the gun running dry
     // mid-round is a "Reload", and the last round warns before its box.
     [Fact]
     public void EachRoundWonIsFollowedByTakeYourItems()

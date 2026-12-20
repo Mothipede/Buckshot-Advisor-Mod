@@ -166,7 +166,8 @@ const PLAYER_SLOTS := 8       # the player's item grid (ItemManager.GrabItem che
 # Once the match reaches one of these, only the phases listed may follow it at this table.
 const MATCH_NEXT := {
 	# Between a round won and the next round's box the game sets the new health with the camera
-	# away from the counter: hold the win until the counter, the box or the shells.
+	# away from the counter: hold the win until the counter, the sweep of the items left on the
+	# table, the box or the shells.
 	"RoundWon": ["FinalRound", "Rounds", "ClearingTable", "Items", "ItemsFull", "God", "Charges", "Loading", "Table"],
 	"FinalRound": ["Rounds", "ClearingTable", "Items", "ItemsFull", "God", "Charges", "Loading", "Table"],
 	"Won": ["DoubleOrNothing", "CashOut", "Savor", "Ending"],
@@ -453,7 +454,8 @@ func _update_game_nodes(delta: float) -> void:
 	_medicine = {}
 
 
-# Every node under node by the path of the script it runs, in depth-first order: script path -> [nodes].
+# Collects every node under node (itself included) into into, keyed by the path of the script it
+# runs: script path -> [nodes], each list in depth-first order.
 func _scan(node: Node, into: Dictionary) -> void:
 	var script = node.get_script()
 	if script != null:
@@ -611,8 +613,8 @@ func _send_shot(live: bool) -> void:
 	})
 
 
-# "Live" or "Blank" by the material source's shell mesh is drawn with (source's mesh, mat_live and
-# mat_blank: a beer's eject node, or ShellExamine), or null.
+# "Live" or "Blank" by which material source's shell mesh is drawn with (source.mesh compared
+# against source.mat_live and mat_blank), or null. source is a beer's eject node or a ShellExamine.
 func _shell_colour(source):
 	var mesh = _dig(source, ["mesh"])
 	if not (mesh is MeshInstance3D):
@@ -907,6 +909,8 @@ func _table_phase(through_backroom_door: bool) -> String:
 #                    round won: they stay in ShellSpawner.sequenceArray through the next box
 #   FinalRound       between loads of the last round, before the defibrillator cutter is set up
 #                    (RoundManager.defibCutterReady), not in double or nothing (RoundManager.endless)
+#   ClearingTable    after a round won with items left on the table, while the next round's
+#                    handout sweeps them off (see _table_clearing)
 #   Items / Charges  as in the intro; Reload when the gun runs dry mid-round
 func _match_phase() -> String:
 	if _hp("Player") <= 0:
@@ -939,7 +943,8 @@ func _match_phase() -> String:
 	return _setup_phase()
 
 
-# Before the shells, in the intro and between loads: "Items" / "God" while the box is out,
+# Before the shells, in the intro and between loads: "ClearingTable" while the last round's items are
+# swept off, "Items" / "God" while the box is out,
 # "Rounds" while the camera is on the health counter, then (or right after the waiver) held
 # until the box or the shells. "Reload" when the gun ran dry mid-round; "" for no change.
 func _setup_phase() -> String:

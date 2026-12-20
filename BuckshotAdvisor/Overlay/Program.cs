@@ -13,7 +13,8 @@ namespace BuckshotAdvisor.Overlay;
 //                                          ("--stats-demo mixed": a long match with blind and cheat mode switched on and off at random;
 //                                          "--stats-demo repeats": highs and lows reached again, with cheat mode only, "repeats-blind" with blind mode only and no luck;
 //                                          "layout-baseline", "layout-normal", "layout-max": the cheat-only one at the table's
-//                                          baseline (no luck, a three-part move), with a little luck, and with the longest advice and luck)
+//                                          baseline (no luck, a three-part move), with a little luck, and with the longest advice and luck;
+//                                          "games", "games-many": a double or nothing run of 3 and of 30 games)
 //   BuckshotAdvisor.Overlay --popups-demo  the mod update pop-up, then the game update one once it's closed
 //   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 41), placed in cell N of a
 //                                          grid so all of them can be open side by side

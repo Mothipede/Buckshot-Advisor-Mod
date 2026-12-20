@@ -84,7 +84,7 @@ public static class ReloadModel
     public static double Stacked(int count, double first) =>
         first * 2 * ((uint)count < (uint)Decay.Length ? Decay[count] : 1 - Math.Pow(0.5, count));
 
-    // 1 - 0.5^n for the item counts a tray can hold, so scoring a position needs no Math.Pow.
+    // 1 - 0.5^n for item counts up to 15 (more than a tray holds), so scoring a position needs no Math.Pow.
     private static readonly double[] Decay = Enumerable.Range(0, 16).Select(n => 1 - Math.Pow(0.5, n)).ToArray();
 
     /// <summary>
@@ -137,9 +137,9 @@ public static class ReloadModel
         // hp = current health, items = the side's tray.
         int hp = s.HpOf(side);
         var items = s.ItemsOf(side);
-        // Wire already cut (only in the final round): only one hit left and no healing.
+        // Hits left: in normal rounds the health; in the final round one fewer than the health shows
+        // while the wire is intact, and only one (with no healing) once it is cut.
         bool canHeal = !s.CannotHeal(side);
-        // Normal rounds: health; final round, wire not cut yet: one hit fewer than the health shows.
         int hits = !s.SuddenDeath ? hp : canHeal ? hp - 1 : 1;
         // Plus items plus the next box.
         return hits + ItemHealth(items, hp, s.MaxHp, canHeal) + RestockHealth(items, hp, s.MaxHp, s.ItemsPerBox, canHeal);

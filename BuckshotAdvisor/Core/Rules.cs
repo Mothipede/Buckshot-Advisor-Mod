@@ -45,7 +45,7 @@ public static class Rules
     /// <summary>True when the shells the player hasn't identified could still be either type.</summary>
     private static bool UnknownShellsAreMixed(GameState s)
     {
-        // Live shells not yet placed, and how many of the unplaced shells are blank.
+        // Live shells not yet placed, and every shell not yet placed: the rest of those are blank.
         s.CountUnknown(out int unknownLive, out int unknownCount);
         return unknownLive > 0 && unknownCount - unknownLive > 0;
     }

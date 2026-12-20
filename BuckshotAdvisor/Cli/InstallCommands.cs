@@ -121,10 +121,10 @@ public static class InstallCommands
             Console.WriteLine($"Removed the bridge from {installer.GameFolder}; the game's files are as they were.");
         }
         RemoveAppFolder();
-        // Last: the remembered game folder and the session log. Only once the bridge is out, as the
-        // remembered folder is what finds a game outside Steam for another try.
+        // Last: the remembered game folder and the session log. Only once the bridge is out (or the
+        // game is gone), as the remembered folder is what finds a game outside Steam for another try.
         RemoveData();
-        return installer == null ? 1 : 0;
+        return installer == null ? 1 : 0; // 1: the game wasn't found, so the bridge wasn't touched
     }
 
     /// <summary>Deletes %LocalAppData%\BuckshotAdvisor (see <see cref="AdvisorData"/>), or says what's in use.</summary>
