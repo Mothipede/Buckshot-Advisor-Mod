@@ -227,7 +227,7 @@ internal sealed class NoticeWindow : Form
                 var refresh = _refresh;
                 float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
                 var screen = Rectangle.Round(OverlayPainter.ScreenRect(size, true, DpiScale));
-                if (glow > 0) RefreshEffect.DrawBloom(_frame, g, screen, screen, OverlayPainter.ScreenRadius(screen, DpiScale), glow);
+                if (glow > 0) RefreshEffect.DrawBloom(_frame, g, screen, OverlayPainter.ScreenRadius(screen, DpiScale), glow);
                 if (refresh != null && refresh.Done(t)) StopRefresh();
             }
             else
@@ -241,7 +241,7 @@ internal sealed class NoticeWindow : Form
                 long t = _clock.ElapsedMilliseconds - _refreshStart;
                 var refresh = _refresh;
                 float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
-                if (glow > 0) RefreshEffect.DrawBloom(_frame, g, Rectangle.Round(screen), Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
+                if (glow > 0) RefreshEffect.DrawBloom(_frame, g, Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
                 if (_tip >= 0 && _tip < _content.Tips.Count && (refresh?.Settled(t) ?? true))
                     OverlayPainter.DrawHoverTip(g, _content.Tips[_tip].Box, _content.Tips[_tip], screen, DpiScale);
                 if (!OverlayForm.Performance) OverlayPainter.DrawScanBar(g, screen, (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);
@@ -255,8 +255,7 @@ internal sealed class NoticeWindow : Form
         float light = Math.Clamp((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs, 0, 1);
         if (light < 1)
         {
-            light = 1 - (1 - light) * (1 - light) * (1 - light); // eases out, like the panel's
-            using var dark = OverlayForm.Darken(_frame, light);
+            using var dark = OverlayForm.Darken(_frame, RefreshJitter.Ease(light)); // eases out, like the panel's
             _surface.Show(Handle, dark, at);
         }
         else _surface.Show(Handle, _frame, at);

@@ -67,8 +67,9 @@ internal static class RefreshEffect
     /// <paramref name="amount"/> (0 to 1). It only adds light, so the text stays sharp, and at 0
     /// nothing is drawn at all.
     /// </summary>
-    public static void DrawBloom(Bitmap frame, Graphics g, Rectangle screen, Rectangle whole, float radius, float amount)
+    public static void DrawBloom(Bitmap frame, Graphics g, Rectangle screen, float radius, float amount)
     {
+        var whole = screen; // the corners are rounded on the whole screen, before it is cut to the frame
         screen.Intersect(new Rectangle(Point.Empty, frame.Size));
         if (screen.Width < 4 || screen.Height < 4) return;
         g.Flush();

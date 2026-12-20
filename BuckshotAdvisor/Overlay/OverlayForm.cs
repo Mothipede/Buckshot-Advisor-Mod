@@ -590,7 +590,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _flicker = NextFlicker();
 
         // The box's size this frame, gliding to its target.
-        float glide = EaseOut(t / (float)GlideMs);
+        float glide = RefreshJitter.Ease(t / (float)GlideMs);
         var target = WindowSize();
         _shownSize = new SizeF(Lerp(_fromSize.Width, target.Width, glide), Lerp(_fromSize.Height, target.Height, glide));
         // Where the scan bar is.
@@ -621,7 +621,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         using (var frame = ComposeFrame(frameSize, t, bloom, scanBar, infoAmount, newButtons))
         {
             // Back from the cheat switch: the panel fades in out of the dark.
-            float light = _hatch.Phase == HatchPhase.FadingIn ? EaseOut((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs) : 1;
+            float light = _hatch.Phase == HatchPhase.FadingIn ? RefreshJitter.Ease((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs) : 1;
             if (light < 1)
             {
                 using var dark = Darken(frame, light);
@@ -662,7 +662,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (tabGlow > 0)
             {
                 var tabScreen = OverlayPainter.ScreenRect(size, true, DpiScale);
-                RefreshEffect.DrawBloom(frame, g, Rectangle.Round(tabScreen), Rectangle.Round(tabScreen), OverlayPainter.ScreenRadius(tabScreen, DpiScale), tabGlow);
+                RefreshEffect.DrawBloom(frame, g, Rectangle.Round(tabScreen), OverlayPainter.ScreenRadius(tabScreen, DpiScale), tabGlow);
             }
             return frame;
         }
@@ -701,7 +701,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         // A refresh swells and fades a soft glow on the screen.
         var refresh = _refresh;
         float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
-        if (glow > 0) RefreshEffect.DrawBloom(frame, g, Rectangle.Round(screen), Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
+        if (glow > 0) RefreshEffect.DrawBloom(frame, g, Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
         // The hover box for the spot under the mouse, once the refresh has settled.
         if (_hoverTip >= 0 && _hoverTip < _panel.Tips.Count && (refresh?.Settled(t) ?? true))
         {
@@ -773,8 +773,6 @@ internal sealed class OverlayForm : Form, IAdviceSink
         Tick();
     }
 
-    // Eases a 0..1 progress so it slows down at the end.
-    private static float EaseOut(float p) { p = Math.Clamp(p, 0, 1); return 1 - (1 - p) * (1 - p) * (1 - p); }
     private static float Lerp(float a, float b, float p) => a + (b - a) * p;
 
     /// <summary>
@@ -1294,7 +1292,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         bool flipping = _hatch.Phase == HatchPhase.Flipping;
         long t = flipping ? _clock.ElapsedMilliseconds - _flipStart : 0;
         // The lever slides over (unless putting back), then the board darkens.
-        float lever = flipping && !_puttingBack ? Lerp(_leverFrom, 1 - _leverFrom, EaseOut(t / (float)LeverMs)) : _cheat ? 1 : 0;
+        float lever = flipping && !_puttingBack ? Lerp(_leverFrom, 1 - _leverFrom, RefreshJitter.Ease(t / (float)LeverMs)) : _cheat ? 1 : 0;
         float dark = flipping ? Math.Clamp((t - LeverMs - HoldMs) / (float)DarkMs, 0, 1) : 0;
 
         if (flipping && dark >= 1)
