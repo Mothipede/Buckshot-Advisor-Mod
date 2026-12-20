@@ -355,6 +355,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     }
 
     /// <summary>The stats window is open and not tucked into its tab: the panel's button reads Hide.</summary>
+    private bool StatsWindowTucked => _statsWindow is { IsDisposed: false } && _statsView is { Minimized: true };
     private bool StatsWindowInSight => _statsWindow is { IsDisposed: false } && _statsView is not { Minimized: true };
 
     private void CloseStatsWindow()
@@ -534,7 +535,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _panel?.Dispose();
         if (!_view.Info && !_keepScroll) _scroll = 0; // only the info view keeps its place while it updates
         _panel = OverlayPainter.Paint(_advice, _status, _explanations, ShownView, DpiScale, new Effects(_clock.Elapsed.TotalSeconds, Still: Performance), _waiverName,
-            new StatsButtons(_stats != null, StatsWindowInSight, _statsHover));
+            new StatsButtons(_stats != null, StatsWindowInSight, _statsHover, StatsWindowTucked));
         // The spots may have moved or changed (new advice under a still mouse): the box follows what is under it now.
         if (_hoverTip >= 0 && IsHandleCreated) _hoverTip = TipAt(PointToClient(MousePosition));
     }

@@ -8,9 +8,10 @@ namespace BuckshotAdvisor.Overlay;
 
 /// <summary>
 /// The detailed stats button under the end-of-match recap: shown when the match's moves came
-/// (<see cref="Offered"/>), reading Hide while the window is <see cref="Open"/>, lit while <see cref="Hovered"/>.
+/// (<see cref="Offered"/>), reading Hide while the window is <see cref="Open"/>, Maximize while it is tucked away
+/// as its small tab (<see cref="Minimized"/>), lit while <see cref="Hovered"/>.
 /// </summary>
-internal readonly record struct StatsButtons(bool Offered = false, bool Open = false, bool Hovered = false);
+internal readonly record struct StatsButtons(bool Offered = false, bool Open = false, bool Hovered = false, bool Minimized = false);
 
 /// <summary>
 /// How the detailed stats window is set: shorter or taller (the button at its bottom), and the first
@@ -409,7 +410,7 @@ internal static class OverlayPainter
         if (offer)
         {
             rows.Add(Spacer(12 * scale));
-            rows.Add(PanelButtonRow(stats.Open ? AdviceText.HideStatsLabel : AdviceText.ShowStatsLabel, stats.Hovered, hits, 0, t, scale));
+            rows.Add(PanelButtonRow(stats.Open ? AdviceText.HideStatsLabel : stats.Minimized ? AdviceText.MaximizeStatsLabel : AdviceText.ShowStatsLabel, stats.Hovered, hits, 0, t, scale));
         }
         return Compose(rows, view, CompactWidth(t), t, scale);
     }

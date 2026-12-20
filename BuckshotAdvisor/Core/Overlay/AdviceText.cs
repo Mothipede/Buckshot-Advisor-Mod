@@ -220,7 +220,8 @@ public static class AdviceText
     public const string GetUpdateLabel = "Get it", LaterLabel = "Later";
 
     /// <summary>The panel's buttons under the end-of-match recap: open the stats window, and close it again.</summary>
-    public const string ShowStatsLabel = "Show detailed stats", HideStatsLabel = "Hide detailed stats";
+    public const string ShowStatsLabel = "Show detailed stats", HideStatsLabel = "Hide detailed stats",
+        MaximizeStatsLabel = "Maximize detailed stats";
 
     /// <summary>The stats window's title, and what its trace shows.</summary>
     public const string StatsTitle = "Match stats", StatsTraceLabel = "Your win chance, move by move";
