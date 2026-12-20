@@ -586,7 +586,7 @@ internal static class OverlayPainter
     public const double WaiverPulseSeconds = 1.2;
 
     /// <summary><paramref name="from"/> at 0, <paramref name="to"/> at 1.</summary>
-    private static Color Blend(Color from, Color to, float amount) => Color.FromArgb(
+    internal static Color Blend(Color from, Color to, float amount) => Color.FromArgb(
         (int)(from.A + (to.A - from.A) * amount), (int)(from.R + (to.R - from.R) * amount),
         (int)(from.G + (to.G - from.G) * amount), (int)(from.B + (to.B - from.B) * amount));
 
@@ -2887,7 +2887,7 @@ internal static class OverlayPainter
         Color.FromArgb(c.A, (int)(c.R * keep), (int)(c.G * keep), (int)(c.B * keep));
 
     // A rounded rectangle path; topOnly leaves the bottom corners square.
-    private static GraphicsPath Rounded(RectangleF r, float radius, bool topOnly = false)
+    internal static GraphicsPath Rounded(RectangleF r, float radius, bool topOnly = false)
     {
         var path = new GraphicsPath();
         float d = 2 * radius;
