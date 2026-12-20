@@ -1559,9 +1559,38 @@ internal static class OverlayPainter
             g.FillEllipse(mark, box.X + pad - 1 * scale, dy, dot, dot);
             g.FillEllipse(mark, box.Right - pad - dot + 1 * scale, dy + 1 * scale, dot, dot); // the same at the other end, a pixel lower to look level with the first
         }
-        float tx = box.X + pad + (dot > 0 ? dot + dotGap : -1 * scale);
-        Text(g, text, font, ink, tx, box.Y + pad / 2 + (spot.Header ? 1.5f : 2) * scale); // VT323 sits high in its line: down to the box's middle
+        float tx = box.X + pad + (dot > 0 ? dot + dotGap : -1 * scale), ty = box.Y + pad / 2 + (spot.Header ? 1.5f : 2) * scale; // VT323 sits high in its line: down to the box's middle
+        // A shell's kind (live, blank, unknown) a little brighter than the rest: the text drawn twice,
+        // once around that word and once in it, brighter.
+        if (spot.Dot != null && ShellWord(text) is var (from, length))
+        {
+            using var format = new StringFormat(StringFormat.GenericDefault);
+            format.SetMeasurableCharacterRanges([new CharacterRange(from, length)]);
+            var word = g.MeasureCharacterRanges(text, font, new RectangleF(tx, ty, 10_000, 1_000), format)[0].GetBounds(g);
+            word = RectangleF.FromLTRB(word.Left, box.Top, word.Right, box.Bottom); // the whole height, so no letter is cut
+            var saved = g.Save();
+            g.SetClip(word, CombineMode.Exclude);
+            Text(g, text, font, ink, tx, ty);
+            g.Restore(saved);
+            saved = g.Save();
+            g.SetClip(word, CombineMode.Intersect);
+            using (var bright = new SolidBrush(Lighter(t.Text, ShellWordLift))) Text(g, text, font, bright, tx, ty);
+            g.Restore(saved);
+        }
+        else Text(g, text, font, ink, tx, ty);
         g.TextRenderingHint = hint;
+    }
+
+    /// <summary>How much brighter a shell's kind reads in its hover box: this far toward white.</summary>
+    private const float ShellWordLift = 0.4f;
+
+    /// <summary>Where the shell's kind (the last word: live, blank or unknown) is in its hover box's text, or null.</summary>
+    private static (int From, int Length)? ShellWord(string text)
+    {
+        int from = text.LastIndexOf(' ') + 1;
+        string last = text[from..];
+        return last.Equals("live", StringComparison.OrdinalIgnoreCase) || last.Equals("blank", StringComparison.OrdinalIgnoreCase)
+            || last.Equals("unknown", StringComparison.OrdinalIgnoreCase) ? (from, last.Length) : null;
     }
 
     /// <summary>Room between a hover box's colour dots and its text, in 96-dpi pixels.</summary>
