@@ -1275,11 +1275,7 @@ func _allowed(branch) -> bool:
 
 # The node is on screen, its parents included.
 func _shown(node) -> bool:
-	if not is_instance_valid(node):
-		return false
-	if node is CanvasItem or node is Node3D:
-		return node.is_visible_in_tree()
-	return false
+	return is_instance_valid(node) and (node is CanvasItem or node is Node3D) and node.is_visible_in_tree()
 
 
 # --- small helpers ---------------------------------------------------------------------------
@@ -1344,14 +1340,13 @@ func _check_scripts() -> void:
 			_note_missing(path.get_file())
 
 
-# Once per table: the fields the bridge reads are still on the game's nodes. A node the game no
-# longer has counts as missing as a whole ("ItemManager"), its fields aren't checked.
+# Once per table, right after its nodes are found: the fields the bridge reads are still on the
+# game's nodes. A node the game no longer has counts as missing as a whole ("ItemManager"), its
+# fields aren't checked.
 func _check_fields() -> void:
-	var items := _node(_rm.get("itemManager"))
 	var nodes := {
-		"RoundManager": _rm, "ShellSpawner": _node(_rm.get("shellSpawner")), "ItemManager": items,
-		"ItemInteraction": _node(_dig(items, ["interaction"])),
-		"DealerIntelligence": _node(_rm.get("dealerAI")),
+		"RoundManager": _rm, "ShellSpawner": _spawner, "ItemManager": _items,
+		"ItemInteraction": _interaction, "DealerIntelligence": _ai,
 	}
 	_round_checked = false  # RoundClass waits for the first load, see _check_round
 	for name in nodes:
