@@ -110,27 +110,32 @@ public sealed record Advice
             labels[m.Move] = IsEitherShot(state, ranked, m.Move) ? EitherShot
                 : Recommender.Describe(m.Move, state.Turn) + Recommender.FollowUp(state, m.Move);
         if (Recommender.BeerOrInverterTie(state, ranked)) labels[ranked[0].Move] = EitherEject;
-        return new Advice
+        return Table(state, depth, exact) with
         {
-            Turn = state.Turn,
             Options = ranked.Take(MaxOptions)
                 .Select(m => new AdviceOption(labels[m.Move], m.WinChance)).DistinctBy(o => o.Move).ToArray(),
             Labels = labels,
-            ChanceLive = state.ChanceCurrentLive(),
-            Live = state.Live,
-            Blank = state.Blank,
-            Shells = ShellsAsShown(state),
-            CurrentInverted = state.CurrentInverted,
-            SawActive = state.SawActive,
-            PlayerHp = state.PlayerHp,
-            DealerHp = state.DealerHp,
-            MaxHp = state.MaxHp,
-            PlayerWireCut = state.CannotHeal(Side.Player),
-            DealerWireCut = state.CannotHeal(Side.Dealer),
-            Depth = depth,
-            Exact = exact,
         };
     }
+
+    /// <summary>What every card shows of a normalised position: whose turn, the shells, the health and the search.</summary>
+    private static Advice Table(GameState state, int depth, bool exact) => new()
+    {
+        Turn = state.Turn,
+        ChanceLive = state.ChanceCurrentLive(),
+        Live = state.Live,
+        Blank = state.Blank,
+        Shells = ShellsAsShown(state),
+        CurrentInverted = state.CurrentInverted,
+        SawActive = state.SawActive,
+        PlayerHp = state.PlayerHp,
+        DealerHp = state.DealerHp,
+        MaxHp = state.MaxHp,
+        PlayerWireCut = state.CannotHeal(Side.Player),
+        DealerWireCut = state.CannotHeal(Side.Dealer),
+        Depth = depth,
+        Exact = exact,
+    };
 
     /// <summary>What each shell is as far as you can tell. See <see cref="Shells"/>.</summary>
     public static ShellKnowledge[] ShellsAsShown(GameState state)
@@ -165,24 +170,11 @@ public sealed record Advice
     public static Advice ForDealerTurn(GameState state, double winChance, int depth, bool exact)
     {
         state.Normalize();
-        return new Advice
+        return Table(state, depth, exact) with
         {
             Turn = Side.Dealer,
             DealerPlaying = true,
             Options = [new AdviceOption(DealerPlayingHeadline, winChance)],
-            ChanceLive = state.ChanceCurrentLive(),
-            Live = state.Live,
-            Blank = state.Blank,
-            Shells = ShellsAsShown(state),
-            CurrentInverted = state.CurrentInverted,
-            SawActive = state.SawActive,
-            PlayerHp = state.PlayerHp,
-            DealerHp = state.DealerHp,
-            MaxHp = state.MaxHp,
-            PlayerWireCut = state.CannotHeal(Side.Player),
-            DealerWireCut = state.CannotHeal(Side.Dealer),
-            Depth = depth,
-            Exact = exact,
         };
     }
 
@@ -195,7 +187,7 @@ public sealed record Advice
     {
         var solver = new Solver();
         // Search the position, then word the result.
-        var moves = solver.Analyze(state, timeBudgetMs) ?? [];
+        var moves = solver.Analyze(state, timeBudgetMs);
         return From(state, moves, solver);
     }
 }
