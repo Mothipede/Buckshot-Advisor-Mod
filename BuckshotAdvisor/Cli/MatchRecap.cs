@@ -33,6 +33,9 @@ public sealed class MatchRecap
         public MoveStat ToStat() => new(advice, followed, before, After ?? before, LuckText(Luck), blind, cheat);
     }
 
+    /// <summary>The last move, while its After is still to come; null when there is none.</summary>
+    private Row? Open => _moves.Count > 0 && _moves[^1].After == null ? _moves[^1] : null;
+
     /// <summary>
     /// The luck after a move, each kind once in the order it first came, with a count when it came
     /// more than once: "Unlucky, Dealer lucky x3". Null for none.
@@ -52,7 +55,7 @@ public sealed class MatchRecap
         _expectedLabel = label;
         _expectedChance = winChance;
         // Close the previous move with this advice's chance.
-        if (_moves.Count > 0 && _moves[^1].After == null) _moves[^1].After = winChance;
+        Open?.After = winChance;
         // What the player's next action should look like to count as followed.
         _expected = eitherEject ? [Step(Item.Beer), Step(Item.Inverter)] : FirstSteps(move, eitherShot);
     }
@@ -90,7 +93,7 @@ public sealed class MatchRecap
         bool followed = _expected.Contains(step);
         if (followed) _followed++;
         if (_cheatOn) _cheated++;
-        if (_moves.Count > 0 && _moves[^1].After == null) _moves[^1].After = _expectedChance; // no new advice in between
+        Open?.After = _expectedChance; // no new advice in between
         // Record the move for the stats.
         _moves.Add(new Row(_expectedLabel, followed, _expectedChance, _blind, _cheatOn));
         // Only the first action after advice counts.
@@ -112,7 +115,7 @@ public sealed class MatchRecap
     /// </summary>
     public void OnRoundEnd(bool won)
     {
-        if (_moves.Count > 0 && _moves[^1].After == null) _moves[^1].After = won ? 1 : 0;
+        Open?.After = won ? 1 : 0;
         _expected = null;
     }
 
@@ -120,7 +123,7 @@ public sealed class MatchRecap
     {
         // The luck belongs to the move it came after (the player's shot, or the dealer's turn after it).
         // Count it on the right side.
-        if (_moves.Count > 0 && _moves[^1].After == null) _moves[^1].Luck.Add(LuckLabel(word));
+        Open?.Luck.Add(LuckLabel(word));
         switch (word)
         {
             case AdviceText.LuckyFlash: _lucky++; break;
