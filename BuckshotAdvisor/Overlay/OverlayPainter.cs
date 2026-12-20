@@ -749,7 +749,7 @@ internal static class OverlayPainter
         // A section's heading, a size up from the lines under it, over a very faint dashed line, then
         // a little room (the hotkeys' lines are big enough to need none).
         using var headingFont = t.FontAt(16, scale);
-        void Heading(string text, float room = 2)
+        void Heading(string text, float room = 4)
         {
             string caps = Caps(t, text);
             float h = headingFont.GetHeight(96f), width = MeasureWidth(caps, headingFont);
@@ -766,7 +766,7 @@ internal static class OverlayPainter
             Heading("Why these numbers");
             foreach (var e in why)
             {
-                rows.Add(WrappedSplitRow(Caps(t, e.Move), e.WinPercent + " win", fonts.Small, t.Text, t.Text, inner)); // wraps: the exact % takes more room
+                rows.Add(WrappedSplitRow(Caps(t, e.Move), e.WinPercent + " win", fonts.Small, t.Text, t.Text, inner, gap: 0)); // wraps: the exact % takes more room; its reasons right under it, like the labels below
                 foreach (var line in e.Lines) rows.Add(Paragraph(line, fonts.Small, t.Dim, inner));
                 rows.Add(Spacer(5 * scale));
             }
@@ -982,7 +982,7 @@ internal static class OverlayPainter
     });
 
     /// <summary>Like <see cref="SplitRow"/>, but the left text wraps onto more lines instead of being cut off.</summary>
-    private static Row WrappedSplitRow(string left, string right, Font font, Color leftColor, Color rightColor, float width)
+    private static Row WrappedSplitRow(string left, string right, Font font, Color leftColor, Color rightColor, float width, float gap = 0.45f)
     {
         using var measure = Measurer();
         // Room left for the left text once the right text is measured.
@@ -992,8 +992,8 @@ internal static class OverlayPainter
         // which pushed the % below their middle.
         measure.MeasureString(Blanked(left), font, new SizeF((int)leftWidth, 10_000), Wrapped, out _, out int lines);
         float textH = Math.Max(1, lines) * font.GetHeight(96f);
-        float gap = font.GetHeight(96f) * 0.45f; // space after each entry, so every % plainly belongs to its move
-        return new(textH + gap, (g, r) =>
+        // Space after each entry (a share of a line), so every % plainly belongs to its move.
+        return new(textH + font.GetHeight(96f) * gap, (g, r) =>
         {
             using var lb = new SolidBrush(leftColor);
             using var rb = new SolidBrush(rightColor);
@@ -1071,26 +1071,45 @@ internal static class OverlayPainter
     /// </summary>
     private static void DrawHandDrawn(Graphics g, string s, Font font, Brush brush, float x, float y, StringFormat? format)
     {
-        // Where letters start: past the side padding the format adds (none when typographic), one advance each.
-        float pad = SidePad(g, font, format ?? StringFormat.GenericDefault);
-        float advance = g.MeasureString("xx", font, PointF.Empty, Typographic).Width - g.MeasureString("x", font, PointF.Empty, Typographic).Width;
         var small = Ink("x", font);
         int row = Math.Max(1, (int)(font.Size / 14)); // a stroke's thickness: 1px at the panel's sizes, more for big text
-        bool wide = advance >= 8;
-        // The wave, top row then bottom row, turned half round it reads the same: up from the left, down, up to the right.
-        string[] tilde = wide ? [".XXX...X", "X...XXX."] : [".XX..X", "X..XX."];
-        // The arrow: its shaft on the middle row, the head's two strokes meeting at its tip.
-        string[] arrow = wide ? ["....X..", ".....X.", "XXXXXXX", ".....X.", "....X.."] : ["...X.", "XXXXX", "...X."];
+        // Each slot where GDI+ lays it out in the blanked line: adding up advances drifts a pixel or more
+        // over a long line, enough to land a slot early.
+        string blanked = Blanked(s);
+        using var measure = (StringFormat)(format ?? StringFormat.GenericDefault).Clone();
+        var layout = new RectangleF(x, y, 100_000, 100_000);
         for (int i = s.AsSpan().IndexOfAny('~', '→'); i >= 0; i = s.IndexOfAny(['~', '→'], i + 1))
         {
-            var shape = s[i] == '~' ? tilde : arrow;
+            measure.SetMeasurableCharacterRanges([new CharacterRange(i, 1)]);
+            var regions = g.MeasureCharacterRanges(blanked, font, layout, measure);
+            var slot = regions[0].GetBounds(g);
+            foreach (var region in regions) region.Dispose();
+            int advance = Math.Max(5, (int)MathF.Round(slot.Width));
+            string[] shape = s[i] == '~' ? Tilde(advance) : Arrow(advance);
             int width = shape[0].Length;
-            int left = (int)MathF.Round(x + pad + advance * i + (advance - width) / 2);
+            int left = (int)MathF.Round(slot.X + (slot.Width - width) / 2);
             int y0 = (int)MathF.Round(y + small.Top + small.Height / 2f - shape.Length * row / 2f);
             for (int r = 0; r < shape.Length; r++)
                 for (int c = 0; c < width; c++)
                     if (shape[r][c] == 'X') g.FillRectangle(brush, left + c, y0 + r * row, 1, row);
         }
+    }
+
+    // The wave, top row then bottom row, turned half round it reads the same: up from the left, down, up to the right.
+    private static string[] Tilde(int advance) => advance >= 8 ? [".XXX...X", "X...XXX."] : [".XX..X", "X..XX."];
+
+    // The arrow, as wide as a letter (its slot less a pixel between letters): the shaft on the middle row,
+    // the head's two strokes meeting at its tip.
+    private static string[] Arrow(int advance)
+    {
+        int w = advance - 1, half = w >= 6 ? 2 : 1;
+        var rows = new string[2 * half + 1];
+        for (int r = 0; r < rows.Length; r++)
+        {
+            int k = Math.Abs(r - half);
+            rows[r] = k == 0 ? new string('X', w) : new string('.', w - 1 - k) + "X" + new string('.', k);
+        }
+        return rows;
     }
 
     /// <summary>The padding <paramref name="format"/> puts before a line's first letter: none when typographic.</summary>
