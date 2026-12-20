@@ -733,8 +733,9 @@ internal static class OverlayPainter
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(InfoWidth, t, scale);
         var rows = new List<Row>();
-        // A section's heading, a little room under it.
-        void Heading(string text) { rows.Add(TextRow(Caps(t, text), fonts.Body, t.Text)); rows.Add(Spacer(2 * scale)); }
+        // A section's heading, a size up from the lines under it, a little room under it.
+        using var headingFont = t.FontAt(16, scale);
+        void Heading(string text) { rows.Add(TextRow(Caps(t, text), headingFont, t.Text)); rows.Add(Spacer(2 * scale)); }
         // The reasons for the current advice, when they've arrived.
         if (why is { Count: > 0 })
         {
