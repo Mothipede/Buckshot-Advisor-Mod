@@ -36,7 +36,7 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// the middle of the screen; while it is open the same button hides it. It goes with the recap. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus(string)"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
-internal sealed class OverlayForm : Form, IAdviceSink
+internal sealed class OverlayForm : LayeredForm, IAdviceSink
 {
     // Ids for the four global hotkeys.
     private const int HotkeyToggle = 1, HotkeyCorner = 2, HotkeyQuit = 3, HotkeyPerformance = 4;
@@ -84,7 +84,6 @@ internal sealed class OverlayForm : Form, IAdviceSink
     // How long the charges take to breathe once, and the scan bar to roll down.
     private const double PulseSeconds = 2.6, ScanBarSeconds = 7;
     private Bitmap? _chrome; // frame and screen for the current size, drawn once per size
-    private readonly LayeredWindow _surface = new(); // the window's drawing buffer, kept between frames
     private (Size Size, bool Tab, int Screws) _chromeKey;
     // Whether the flickering last charge was lit on the previous frame.
     private bool _lastChargeOn = true;
@@ -153,31 +152,13 @@ internal sealed class OverlayForm : Form, IAdviceSink
     private const int HoverTickMs = 35;   // the closest two hover ticks may come
 
     /// <param name="startedByGame">The game started the advisor (the overlay opened with --splash).</param>
-    public OverlayForm(bool startedByGame = false)
+    public OverlayForm(bool startedByGame = false) : base(noActivateOnClick: true)
     {
         _startedByGame = startedByGame;
-        // A bare, borderless window with no taskbar button.
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        StartPosition = FormStartPosition.Manual;
-        AutoScaleMode = AutoScaleMode.None; // we scale by hand from DeviceDpi
         Text = "Buckshot Advisor";
         // Every timer tick draws the next frame.
         _timer.Tick += (_, _) => Tick(fromTimer: true);
     }
-
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            // Layered (per-pixel alpha), always on top, never takes focus, no taskbar button.
-            var cp = base.CreateParams;
-            cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-            return cp;
-        }
-    }
-
-    protected override bool ShowWithoutActivation => true;
 
     // ---- content, callable from any thread ----
 
@@ -839,7 +820,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         };
     }
 
-    private void Present(Bitmap bmp, Point position) => _surface.Show(Handle, bmp, position);
+    private void Present(Bitmap bmp, Point position) => Surface.Show(Handle, bmp, position);
 
     /// <summary>A tab's "click to open": 0..1, swelling and fading at the charges' pace (in performance mode, lit).</summary>
     internal static float TabPulse()
@@ -911,7 +892,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
             if (!want && _stage is { IsDisposed: false } paused) paused.Pause();
             Visible = want;
             // Back above the game, in case it raised itself (e.g. going fullscreen) while we were hidden.
-            if (want) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            if (want) KeepOnTop();
             if (want && _stage is { IsDisposed: false } resumed) resumed.Resume();
             _stage?.KeepAbove(); // the hanging panel stays over the board
         }
@@ -1455,7 +1436,7 @@ internal sealed class OverlayForm : Form, IAdviceSink
         _timer.Stop();
         _chrome?.Dispose();
         _chrome = null;
-        _surface.Dispose();
+        Surface.Dispose();
         UnregisterHotKey(Handle, HotkeyToggle);
         UnregisterHotKey(Handle, HotkeyCorner);
         UnregisterHotKey(Handle, HotkeyQuit);
@@ -1481,9 +1462,6 @@ internal sealed class OverlayForm : Form, IAdviceSink
                     case HotkeyQuit: QuitByUser = true; Close(); break;
                     case HotkeyPerformance: TogglePerformance(); break;
                 }
-                return;
-            case WM_MOUSEACTIVATE:
-                m.Result = MA_NOACTIVATE; // belt and braces: never take focus from the game
                 return;
         }
         base.WndProc(ref m);

@@ -1,5 +1,4 @@
 using System.Drawing.Imaging;
-using static BuckshotAdvisor.Overlay.NativeMethods;
 
 namespace BuckshotAdvisor.Overlay;
 
@@ -20,7 +19,7 @@ namespace BuckshotAdvisor.Overlay;
 /// window comes back out of its tab) its screen switches on like the panel's does on a refresh (see
 /// <see cref="RefreshJitter"/>).
 /// </summary>
-internal sealed class NoticeWindow : Form
+internal sealed class NoticeWindow : LayeredForm
 {
     /// <summary>Paints the pop-up at a scale with the hovered button or zone (-1: none), giving each one's place.</summary>
     public delegate PanelImage Painter(int hover, float scale, out RectangleF[] buttons);
@@ -58,7 +57,7 @@ internal sealed class NoticeWindow : Form
     /// <param name="isDragZone">With zones: which of them are dragged in place, like a scroll thumb, instead of clicked.</param>
     /// <param name="dragZone">Such a zone pressed (true) or dragged on (false) at a point on the window; it is painted again after. Gets this window's scale, which can differ from the panel's.</param>
     public NoticeWindow(string title, Painter paint, bool zones = false, Func<int, bool>? isButton = null, Func<int, bool>? wheel = null, bool movable = false,
-        Func<int, bool>? isDragZone = null, Action<int, Point, bool, float>? dragZone = null)
+        Func<int, bool>? isDragZone = null, Action<int, Point, bool, float>? dragZone = null) : base(noActivateOnClick: false)
     {
         // Keep the callbacks and settings.
         _movable = movable;
@@ -70,26 +69,8 @@ internal sealed class NoticeWindow : Form
         _timer.Tick += (_, _) => NextFrame();
         _isButton = isButton ?? (_ => false);
         _wheel = wheel;
-        // A bare, borderless window with no taskbar button.
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        StartPosition = FormStartPosition.Manual;
-        AutoScaleMode = AutoScaleMode.None; // drawn at DeviceDpi by hand, like the overlay
         Text = $"Buckshot Advisor: {title}";
     }
-
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            // Layered (per-pixel alpha), always on top, never takes focus, no taskbar button.
-            var cp = base.CreateParams;
-            cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-            return cp;
-        }
-    }
-
-    protected override bool ShowWithoutActivation => true;
 
     // The display's scale (1 at 96 dpi), times the window's own zoom.
     private float DpiScale => Math.Max(1f, DeviceDpi / 96f) * Zoom;
@@ -114,7 +95,6 @@ internal sealed class NoticeWindow : Form
     private const double ScanBarSeconds = 7;
     private static readonly float[] ScrewAngles = [35, 110, 160, 70]; // for show: these screws don't turn
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = OverlayForm.RestFrameMs };
-    private readonly LayeredWindow _surface = new(); // the window's drawing buffer, kept between frames
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private PanelImage? _content;  // from the last paint
     private Bitmap? _chrome, _frame; // frame and screen; the frame put together each tick, reused
@@ -256,9 +236,9 @@ internal sealed class NoticeWindow : Form
         if (light < 1)
         {
             using var dark = OverlayForm.Darken(_frame, RefreshJitter.Ease(light)); // eases out, like the panel's
-            _surface.Show(Handle, dark, at);
+            Surface.Show(Handle, dark, at);
         }
-        else _surface.Show(Handle, _frame, at);
+        else Surface.Show(Handle, _frame, at);
     }
 
     /// <summary>Where the window goes: the middle of the screen, or where it was dragged, kept on the screens.</summary>
@@ -300,15 +280,11 @@ internal sealed class NoticeWindow : Form
         if (disposing)
         {
             _timer.Dispose();
-            _surface.Dispose();
             _content?.Dispose();
             DropFrames();
         }
         base.Dispose(disposing);
     }
-
-    /// <summary>Puts it back on top of everything, the overlay included (after the game was in front again).</summary>
-    public void KeepOnTop() => SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
     // Covers the first show too. Hidden, the frames stop and the content and frames are let go.
     protected override void OnVisibleChanged(EventArgs e)
