@@ -1555,9 +1555,10 @@ internal static class OverlayPainter
         if (spot.Dot is { } color)
         {
             using var mark = new SolidBrush(color);
-            float dy = box.Y + h / 2 - dot / 2 - 1 * scale;
-            g.FillEllipse(mark, box.X + pad - 1 * scale, dy, dot, dot);
-            g.FillEllipse(mark, box.Right - pad - dot + 1 * scale, dy + 1 * scale, dot, dot); // the same at the other end, a pixel lower to look level with the first
+            float dy = box.Y + h / 2 - dot / 2 - 1 * scale, left = box.X + pad - 1 * scale;
+            g.FillEllipse(mark, left, dy, dot, dot);
+            // The same at the other end, moved by whole pixels only, so it lands on the pixels the same way and looks level.
+            g.FillEllipse(mark, left + MathF.Round(box.Right - pad - dot + 1 * scale - left), dy, dot, dot);
         }
         float tx = box.X + pad + (dot > 0 ? dot + dotGap : -1 * scale), ty = box.Y + pad / 2 + (spot.Header ? 1.5f : 2) * scale; // VT323 sits high in its line: down to the box's middle
         // A shell's kind (live, blank, unknown) a little brighter than the rest: the text drawn twice,
