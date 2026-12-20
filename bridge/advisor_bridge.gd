@@ -196,8 +196,10 @@ var _after_box := false
 var _box_full := false        # this box ran out of space with items still in it (see _items_phase)
 var _saw_cash_lid := false    # the cash briefcase's lid could be opened
 var _desk_since_load := false # the player has had a turn with the shells of the last load
-var _picks := ""              # "picked/of" last sent while the item box is out (see _watch_picks)
-var _waiver_name := ""        # the name last sent from the waiver machine (see _watch_name)
+# The value last sent per type, for the lines sent only when they change (see _send_if_changed):
+# "picks" ("picked/of" while the item box is out, see _watch_picks), "name" (from the waiver
+# machine, see _watch_name).
+var _last_sent := {}
 
 
 func _ready() -> void:
@@ -237,8 +239,7 @@ func _update_connection(delta: float) -> void:
 			_outbox.clear()
 			# Reset first, so the new connection starts clean even if a line below fails.
 			_last_state = ""        # resend the current table and turn too
-			_picks = ""
-			_waiver_name = ""       # and the name on the waiver, if one is being typed
+			_last_sent = {}         # and the picks and the name on the waiver, if one is being typed
 			_desk_visible = false
 			_cheat = false          # a new connection starts fair; the advisor asks again
 			_volume_sent = -1.0     # and is told the game's volume again
@@ -1092,13 +1093,8 @@ func _typed_name() -> String:
 # sent again (see _update_connection).
 func _watch_name() -> void:
 	# The name, only while the machine is up.
-	var typed := ""
-	if _shown(_dig(_rm, ["sign", "parent_signatureMachineMainParent"])):
-		typed = _typed_name()
-	if typed == _waiver_name:
-		return
-	_waiver_name = typed
-	_queue({"type": "name", "name": typed})
+	var shown := _shown(_dig(_rm, ["sign", "parent_signatureMachineMainParent"]))
+	_send_if_changed("name", _typed_name() if shown else "")
 
 
 # How many items the player has taken from the box out of how many the round allows
@@ -1112,10 +1108,16 @@ func _watch_picks() -> void:
 		var picked = _items.get("numberOfItemsGrabbed")
 		if allowed > 0 and picked is int:
 			picks = "%d/%d" % [mini(picked, allowed), allowed]
-	if picks == _picks:
+	_send_if_changed("picks", picks)
+
+
+# Queues {"type": type, type: value} when value differs from the last one sent for type ("" at
+# first and on every new connection).
+func _send_if_changed(type: String, value: String) -> void:
+	if value == _last_sent.get(type, ""):
 		return
-	_picks = picks
-	_queue({"type": "picks", "picks": picks})
+	_last_sent[type] = value
+	_queue({"type": type, type: value})
 
 
 # The player has signed the waiver (PlayerData.hasSignedWaiver).
