@@ -858,7 +858,7 @@ internal static class OverlayPainter
         new(font.GetHeight(96f), (g, r) =>
         {
             using (var kb = new SolidBrush(keysColor)) Text(g, keys, font, kb, r, OneLine);
-            using var small = new Font(t.Font, 13 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+            using var small = t.FontAt(13, scale);
             string[] names = [Caps(t, AdviceText.OriginalMode), Caps(t, AdviceText.OptimizedMode)];
             var inks = names.Select(n => Ink(n, small)).ToArray();
             // Each half fits its word with a little room either side; the switch sits at the right edge, centred on
@@ -871,9 +871,10 @@ internal static class OverlayPainter
             using var off = new SolidBrush(t.ChargeOff);
             using var bright = new SolidBrush(t.Text);
             using var edge = new Pen(Color.FromArgb(150, t.Dim), 1 * scale);
-            using (var path = Rounded(whole, 3 * scale)) { g.FillPath(off, path); }
+            using var wholePath = Rounded(whole, 3 * scale);
+            g.FillPath(off, wholePath);
             using (var path = Rounded(lit, 3 * scale)) g.FillPath(bright, path);
-            using (var path = Rounded(whole, 3 * scale)) g.DrawPath(edge, path);
+            g.DrawPath(edge, wholePath);
             // The words: dark on the lit half, dim on the other, centred on the switch's middle by their ink.
             using var dark = new SolidBrush(t.Screen);
             using var dim = new SolidBrush(t.Dim);
