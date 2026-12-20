@@ -23,6 +23,9 @@ internal sealed class StatsView
     /// <summary>The double or nothing game on show (0: the first), and how far its strip of game buttons is scrolled, in pixels.</summary>
     public int Game { get; set; }
     public float GameScroll { get; set; }
+    /// <summary>The game shown before the last click, and how far its button has handed the light over (1: done).</summary>
+    public int LastGame { get; set; }
+    public float GameLight { get; set; } = 1;
     /// <summary>Tucked into a small tab by its [_] button, like the panel; a click on the tab opens it again.</summary>
     public bool Minimized { get; set; }
     public int FirstRow { get; set; }
@@ -1799,7 +1802,8 @@ internal static class OverlayPainter
 
     /// <summary>
     /// The stats window's game buttons for a double or nothing run, under its title: GAME 1, GAME 2... side by side,
-    /// the one on show lit like the mode switch's lit half, the one under the mouse a little brighter.
+    /// the one on show lit like the mode switch's lit half (handed over with a quick fade, see
+    /// <see cref="StatsView.GameLight"/>), the one under the mouse a little brighter.
     /// When they are wider than the window they scroll sideways (<see cref="StatsView.GameScroll"/>),
     /// with a slim bar above them showing which part is in sight. Their zones go into
     /// <paramref name="hits"/> from <paramref name="first"/>, then the bar's; <paramref name="placed"/>
@@ -1837,24 +1841,22 @@ internal static class OverlayPainter
             var sight = new RectangleF(r.X, r.Y + barRoom - 1 * scale, r.Width, height + 2 * scale);
             var clip = g.Clip;
             g.SetClip(sight);
-            using var off = new SolidBrush(t.ChargeOff);
-            using var bright = new SolidBrush(t.Text);
             using var lit = new SolidBrush(Color.FromArgb(45, t.Text));
             using var edge = new Pen(Color.FromArgb(150, t.Dim), 1 * scale);
-            using var dark = new SolidBrush(t.Screen);
-            using var dim = new SolidBrush(t.Dim);
             float x = r.X - scrolled, top = r.Y + barRoom;
             for (int i = 0; i < games; i++)
             {
                 var box = new RectangleF(x, top, widths[i], height);
-                bool on = i == view.Game;
+                // How lit: the one on show, eased in as the one before eases out (GameLight).
+                float on = i == view.Game ? view.GameLight : i == view.LastGame && view.GameLight < 1 ? 1 - view.GameLight : 0;
                 using (var path = Rounded(box, 3 * scale))
                 {
-                    g.FillPath(on ? bright : off, path);
-                    if (!on && hover == first + i) g.FillPath(lit, path);
+                    using (var fill = new SolidBrush(Blend(t.ChargeOff, t.Text, on))) g.FillPath(fill, path);
+                    if (on < 1 && hover == first + i) g.FillPath(lit, path);
                     g.DrawPath(edge, path);
                 }
-                Text(g, names[i], font, on ? dark : dim, x + pad - inks[i].Left, MathF.Round(top + height / 2 - (inks[i].Top + inks[i].Height / 2)), Typographic);
+                using var word = new SolidBrush(Blend(t.Dim, t.Screen, on));
+                Text(g, names[i], font, word, x + pad - inks[i].Left, MathF.Round(top + height / 2 - (inks[i].Top + inks[i].Height / 2)), Typographic);
                 var seen = RectangleF.Intersect(box, sight);
                 hits[first + i] = seen.Width > 0 ? seen : RectangleF.Empty;
                 x += widths[i] + gap;

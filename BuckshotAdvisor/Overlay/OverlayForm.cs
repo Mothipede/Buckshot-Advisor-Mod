@@ -149,6 +149,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private MatchStats? _stats;         // the match just ended, while its recap is on the panel
     private NoticeWindow? _statsWindow; // open until the button hides it, or the recap goes
     private StatsView? _statsView;      // how it is set (taller, scrolled, minimized), while open
+    private System.Windows.Forms.Timer? _gameFade; // its game buttons fading over, while they are
+    private const int GameFadeMs = 140; // a game button's light handing over, outside performance mode
     private const int StatsWheelRows = 3; // table lines the stats window scrolls per notch of the wheel
     private const int HoverTickMs = 35;   // the closest two hover ticks may come
 
@@ -355,8 +357,11 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             {
                 // Another game of the run: its trace and table, from the top.
                 if (game == view.Game) return;
-                view.Game = game;
+                (view.LastGame, view.Game) = (view.Game, game);
                 view.FirstRow = 0;
+                // The light moves over with a quick fade; in performance mode it just switches.
+                view.GameLight = Performance ? 1 : 0;
+                if (!Performance) FadeGameButtons(window, view);
             }
             else if (i == button) view.Tall = !view.Tall;
             else
@@ -376,6 +381,25 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _statsWindow = window;
         window.Show();
         window.KeepOnTop();
+    }
+
+    /// <summary>
+    /// Eases the stats window's lit game button over from the last game to the new one in
+    /// <see cref="GameFadeMs"/>, painting the window again each frame until it's done.
+    /// </summary>
+    private void FadeGameButtons(NoticeWindow window, StatsView view)
+    {
+        _gameFade?.Dispose(); // a quick second click starts over from where it is
+        long start = _clock.ElapsedMilliseconds;
+        var timer = _gameFade = new System.Windows.Forms.Timer { Interval = FastFrameMs };
+        timer.Tick += (_, _) =>
+        {
+            float p = (_clock.ElapsedMilliseconds - start) / (float)GameFadeMs;
+            view.GameLight = RefreshJitter.Ease(p);
+            if (window.IsDisposed || p >= 1) { view.GameLight = 1; timer.Dispose(); if (_gameFade == timer) _gameFade = null; }
+            if (!window.IsDisposed) window.Repaint();
+        };
+        timer.Start();
     }
 
     /// <summary>The stats window is open and not tucked into its tab: the panel's button reads Hide.</summary>
