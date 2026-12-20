@@ -512,11 +512,7 @@ internal static class OverlayPainter
     {
         // 0 at the dim colour, 1 at the peak, back again each pulse.
         float k = (still ? 1f : (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * time / ThanksPulseSeconds))) * ThanksPeak; // still: lit
-        var c = Color.FromArgb(
-            (int)(t.Dim.R + (t.Text.R - t.Dim.R) * k),
-            (int)(t.Dim.G + (t.Text.G - t.Dim.G) * k),
-            (int)(t.Dim.B + (t.Text.B - t.Dim.B) * k));
-        using var brush = new SolidBrush(c);
+        using var brush = new SolidBrush(Blend(t.Dim, t.Text, k)); // both opaque: so is the blend
         Text(g, text, font, brush, r, OneLine);
     }
 
@@ -954,16 +950,18 @@ internal static class OverlayPainter
     }
 
     /// <summary>A wrapped paragraph, as tall as it needs.</summary>
-    private static Row Paragraph(string text, Font font, Color color, float width)
-    {
-        using var measure = Measurer();
-        // Measure how tall the wrapped text will be.
-        float h = measure.MeasureString(text, font, (int)width, Wrapped).Height;
-        return new(h, (g, r) =>
+    private static Row Paragraph(string text, Font font, Color color, float width) =>
+        new(WrappedHeight(text, font, width), (g, r) =>
         {
             using var brush = new SolidBrush(color);
             DrawWrappedOnPixels(g, text, font, brush, r);
         });
+
+    /// <summary>How tall <paramref name="text"/> is wrapped as <see cref="Wrapped"/> in <paramref name="width"/>.</summary>
+    private static float WrappedHeight(string text, Font font, float width)
+    {
+        using var measure = Measurer();
+        return measure.MeasureString(text, font, (int)width, Wrapped).Height;
     }
 
     // ---- crisp text ----
@@ -1015,7 +1013,7 @@ internal static class OverlayPainter
     private static void DrawTildes(Graphics g, string s, Font font, Brush brush, float x, float y, StringFormat? format)
     {
         // Where letters start: past the side padding the format adds (none when typographic), one advance each.
-        float pad = (g.MeasureString("I", font, PointF.Empty, format ?? StringFormat.GenericDefault).Width - g.MeasureString("I", font, PointF.Empty, Typographic).Width) / 2;
+        float pad = SidePad(g, font, format ?? StringFormat.GenericDefault);
         float advance = g.MeasureString("xx", font, PointF.Empty, Typographic).Width - g.MeasureString("x", font, PointF.Empty, Typographic).Width;
         var small = Ink("x", font);
         int row = Math.Max(1, (int)(font.Size / 14)); // a stroke's thickness: 1px at the panel's sizes, more for big text
@@ -1033,6 +1031,10 @@ internal static class OverlayPainter
             }
         }
     }
+
+    /// <summary>The padding <paramref name="format"/> puts before a line's first letter: none when typographic.</summary>
+    private static float SidePad(Graphics g, Font font, StringFormat format) =>
+        (g.MeasureString("I", font, PointF.Empty, format).Width - g.MeasureString("I", font, PointF.Empty, Typographic).Width) / 2;
 
     /// <summary>In a box: the box moved so the line(s) GDI+ places in it (top, middle or bottom, per <paramref name="format"/>) land sharp.</summary>
     private static void Text(Graphics g, string s, Font font, Brush brush, RectangleF box, StringFormat? format = null)
@@ -1203,9 +1205,8 @@ internal static class OverlayPainter
     private static Row ItalicParagraph(string text, Font font, Color color, float width, bool centered = false)
     {
         const float Slant = 0.2f;
-        using var measure = Measurer();
         float w = width * 0.95f; // room for the slant
-        float h = measure.MeasureString(text, font, (int)w, Wrapped).Height;
+        float h = WrappedHeight(text, font, w);
         return new(h, (g, r) =>
         {
             // Shear the drawing so the letters lean right. Centred, each line sits in the middle of the
@@ -1242,8 +1243,7 @@ internal static class OverlayPainter
     {
         float line = font.GetHeight(96f);
         // As tall as the wrapped text needs, at least one line.
-        using var measure = Measurer();
-        float h = measure.MeasureString(text, font, (int)width, Wrapped).Height;
+        float h = WrappedHeight(text, font, width);
         return new(Math.Max(line, h) + 2 * scale, (g, r) => GlowText(g, text, font, color, r, Wrapped, t, scale, bold: true));
     }
 
@@ -1505,13 +1505,7 @@ internal static class OverlayPainter
         float below = at.Bottom + 4 * scale;
         float y = below + h <= bounds.Bottom ? below : at.Top - 4 * scale - h;
         var box = new RectangleF(x, y, w, h);
-        using (var path = Rounded(box with { Height = h - 2 * scale }, 4 * scale)) // 2px off the bottom, to match the gap above the text
-        {
-            using var fill = new SolidBrush(Color.FromArgb(240, t.Screen));
-            using var edge = new Pen(t.Dim, 1 * scale);
-            g.FillPath(fill, path);
-            g.DrawPath(edge, path);
-        }
+        DrawTipBox(g, box with { Height = h - 2 * scale }, t, scale); // 2px off the bottom, to match the gap above the text
         using var ink = new SolidBrush(t.Text);
         // The colour dot, e.g. red for a live shell.
         if (spot.Dot is { } color)
@@ -1522,6 +1516,16 @@ internal static class OverlayPainter
         float tx = box.X + pad + (dot > 0 ? dot : -1 * scale);
         Text(g, text, font, ink, tx, box.Y + pad / 2 + (spot.Header ? 1.5f : 2) * scale); // VT323 sits high in its line: down to the box's middle
         g.TextRenderingHint = hint;
+    }
+
+    /// <summary>A hover box's rounded, nearly opaque background and its edge.</summary>
+    private static void DrawTipBox(Graphics g, RectangleF box, OverlayTheme t, float scale)
+    {
+        using var path = Rounded(box, 4 * scale);
+        using var fill = new SolidBrush(Color.FromArgb(240, t.Screen));
+        using var edge = new Pen(t.Dim, 1 * scale);
+        g.FillPath(fill, path);
+        g.DrawPath(edge, path);
     }
 
     // ---- the pop-ups (see NoticeWindow): game updated, mod update available ----
@@ -1704,9 +1708,8 @@ internal static class OverlayPainter
                     }
                     // Green when the chance went up, red when it went down.
                     double change = m.Change;
-                    var changeColor = change > 0.005 ? t.Good : change < -0.005 ? t.Bad : t.Dim;
                     DrawStatsLine(g, at, columns, (i + 1).ToString(), m.Advice, AdviceText.FollowedLabel(m.Followed), m.Blind, m.Cheat, m.Luck ?? "", AdviceText.Change(change),
-                        fonts.Small, t.Text, m.Followed ? t.Good : t.Even, t.Even, changeColor, blindUsed, cheatUsed);
+                        fonts.Small, t.Text, m.Followed ? t.Good : t.Even, t.Even, ChangeColor(change, t), blindUsed, cheatUsed);
                 }
                 // Lines out of sight above or below: the same fade as a scrolled panel, at that end of the table,
                 // its line fainter (the stats window is drawn bigger, so the same line stands out more).
@@ -1775,8 +1778,7 @@ internal static class OverlayPainter
             string label = Caps(t, AdviceText.StatsTraceLabel);
             // Everything here is drawn without GDI+'s side padding and placed by its ink (see Ink), the
             // label starting where a padded line would, so it stays in line with the title above.
-            float pad = (g.MeasureString("I", fonts.Small, PointF.Empty, OneLine).Width - g.MeasureString("I", fonts.Small, PointF.Empty, Typographic).Width) / 2;
-            float lx = r.X + pad;
+            float lx = r.X + SidePad(g, fonts.Small, OneLine);
             using (var dim = new SolidBrush(t.Dim)) Text(g, label, fonts.Small, dim, lx, y, Typographic);
             int cheated = moves.Count(m => m.Cheat);
             if (cheated == 0) return;
@@ -1898,19 +1900,11 @@ internal static class OverlayPainter
         }
         var box = new RectangleF(Math.Clamp(x, bounds.Left, Math.Max(bounds.Left, bounds.Right - w)), Math.Clamp(y, bounds.Top, Math.Max(bounds.Top, bounds.Bottom - h)), w, h);
 
-        // The box.
-        using (var path = Rounded(box, 4 * scale))
-        {
-            using var fill = new SolidBrush(Color.FromArgb(240, t.Screen));
-            using var edge = new Pen(t.Dim, 1 * scale);
-            g.FillPath(fill, path);
-            g.DrawPath(edge, path);
-        }
+        DrawTipBox(g, box, t, scale);
         // Colours for the change and the "followed" word.
-        var changeColor = m.Change > 0.005 ? t.Good : m.Change < -0.005 ? t.Bad : t.Dim;
         using var dim = new SolidBrush(t.Dim);
         using var ink = new SolidBrush(t.Text);
-        using var changeInk = new SolidBrush(changeColor);
+        using var changeInk = new SolidBrush(ChangeColor(m.Change, t));
         using var youInk = new SolidBrush(m.Followed ? t.Good : t.Even);
         float tx = box.X + pad, ty = box.Y + pad;
         // Heading and change on the first line, then the advice, the chance, and followed or not.
@@ -2231,17 +2225,10 @@ internal static class OverlayPainter
             // under it, like the low mark, so it stays with its point.
             if (above && new RectangleF(x, p.Y - off - 1 * scale - m - size.Height, size.Width, size.Height + off + 1 * scale + m).IntersectsWith(keys))
                 above = false;
-            RectangleF at;
-            if (above)
-            {
-                g.FillPolygon(ink, [new PointF(p.X, p.Y - off), new PointF(p.X - m, p.Y - off - m), new PointF(p.X + m, p.Y - off - m)]);
-                at = new RectangleF(x, p.Y - off - 1 * scale - m - size.Height, size.Width, size.Height);
-            }
-            else
-            {
-                g.FillPolygon(ink, [new PointF(p.X, p.Y + off), new PointF(p.X - m, p.Y + off + m), new PointF(p.X + m, p.Y + off + m)]);
-                at = new RectangleF(x, p.Y + off + 1 * scale + m, size.Width, size.Height);
-            }
+            // The arrow's tip and its back, off the point upward or downward.
+            float side = above ? -1 : 1, tip = p.Y + side * off, back = tip + side * m;
+            g.FillPolygon(ink, [new PointF(p.X, tip), new PointF(p.X - m, back), new PointF(p.X + m, back)]);
+            var at = new RectangleF(x, above ? tip - 1 * scale - m - size.Height : tip + 1 * scale + m, size.Width, size.Height);
             // Its percentage, unless a mark just before is so close that the two would overlap: the
             // arrow alone then, under the same reading.
             if (labels.Any(l => l.IntersectsWith(at))) return;
@@ -2421,7 +2408,7 @@ internal static class OverlayPainter
             g.FillRectangle(band, x - 2 * scale, bandTop, after - 2 * scale, bandBottom - bandTop);
         // Halfway from the dim labels to the main text: it stands out as the name, in the theme's own hue.
         using (var name = new SolidBrush(Blend(t.Dim, t.Text, 0.5f)))
-            Text(g, Caps(t, "Buckshot advisor"), font, name, x + (g.MeasureString("I", font, PointF.Empty, OneLine).Width - g.MeasureString("I", font, PointF.Empty, Typographic).Width) / 2, ny, Typographic); // drawn as Ink measures it, where a padded line would start
+            Text(g, Caps(t, "Buckshot advisor"), font, name, x + SidePad(g, font, OneLine), ny, Typographic); // drawn as Ink measures it, where a padded line would start
         if (t.IsRigged)
         {
             // Cheat mode: a red tag right after the name, boxed like a stamp, before the version.
@@ -2841,6 +2828,9 @@ internal static class OverlayPainter
     }
 
     private static readonly (float Width, int Alpha)[] GodHalos = [(26f, 18), (18f, 30), (12f, 48), (7f, 80), (4f, 120)];
+
+    // A change in the win chance: green when it went up, red when it went down.
+    private static Color ChangeColor(double change, OverlayTheme t) => change > 0.005 ? t.Good : change < -0.005 ? t.Bad : t.Dim;
 
     // Good is green, bad is red, anything else amber.
     private static Color ColorOf(Outlook o, OverlayTheme t) => o switch { Outlook.Good => t.Good, Outlook.Bad => t.Bad, _ => t.Even };
