@@ -2475,13 +2475,19 @@ internal static class OverlayPainter
 
     /// <summary>
     /// Every scroll bar's look, across or down: a faint track the whole way it runs, so the part not
-    /// in sight shows too, and the thumb on it.
+    /// in sight shows too, and the thumb on it. The track is a pixel slimmer than the thumb and sits on
+    /// whole pixels, so it looks the same faint line wherever the bar lands.
     /// </summary>
     private static void DrawScrollBar(Graphics g, RectangleF track, RectangleF thumb, OverlayTheme t)
     {
         float round = Math.Min(thumb.Width, thumb.Height) / 2;
-        using (var brush = new SolidBrush(Color.FromArgb(60, t.ChargeOff)))
-        using (var path = Rounded(track, round)) g.FillPath(brush, path);
+        bool across = track.Width > track.Height;
+        float thick = Math.Max(1, MathF.Round(across ? track.Height : track.Width) - 1);
+        var slim = across
+            ? new RectangleF(MathF.Round(track.X), MathF.Round(track.Y + (track.Height - thick) / 2), MathF.Round(track.Width), thick)
+            : new RectangleF(MathF.Round(track.X + (track.Width - thick) / 2), MathF.Round(track.Y), thick, MathF.Round(track.Height));
+        using (var brush = new SolidBrush(Color.FromArgb(45, t.ChargeOff)))
+        using (var path = Rounded(slim, thick / 2)) g.FillPath(brush, path);
         using (var brush = new SolidBrush(Color.FromArgb(150, t.Dim)))
         using (var path = Rounded(thumb, round)) g.FillPath(brush, path);
     }
