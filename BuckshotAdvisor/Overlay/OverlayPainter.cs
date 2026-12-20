@@ -553,15 +553,25 @@ internal static class OverlayPainter
         var word = regions[0].GetBounds(g);
         foreach (var region in regions) region.Dispose();
         if (word.IsEmpty) return; // cut off with "...": nothing to bloom
-        // Eight copies around the word for each ring, as DrawBloomed does.
+        BloomWord(g, line, font, color, r, format, word, scale, SignatureBloom);
+    }
+
+    /// <summary>
+    /// The soft bloom of <see cref="DrawBloomed"/> (rings <paramref name="spread"/> times their radius,
+    /// at <paramref name="strength"/>) under just <paramref name="word"/> of <paramref name="line"/>, drawn
+    /// in <paramref name="r"/>: eight copies of the whole line around it for each ring, each clipped to
+    /// the word's cell moved by the same offset. The clip is put back after.
+    /// </summary>
+    private static void BloomWord(Graphics g, string line, Font font, Color color, RectangleF r, StringFormat format, RectangleF word, float spread, float strength)
+    {
         var saved = g.Save();
         foreach (var (radius, alpha) in BloomRings)
         {
-            using var halo = new SolidBrush(Color.FromArgb((int)Math.Round(alpha * SignatureBloom), color));
+            using var halo = new SolidBrush(Color.FromArgb((int)Math.Round(alpha * strength), color));
             for (int k = 0; k < 8; k++)
             {
                 double a = k * Math.PI / 4;
-                float dx = (float)(Math.Cos(a) * radius * scale), dy = (float)(Math.Sin(a) * radius * scale);
+                float dx = (float)(Math.Cos(a) * radius * spread), dy = (float)(Math.Sin(a) * radius * spread);
                 // Back to the panel's own clip, then narrowed to the moved word.
                 g.Restore(saved);
                 saved = g.Save();
@@ -632,7 +642,7 @@ internal static class OverlayPainter
     private static Font TypewriterFont(float px)
     {
         // Use the first typewriter font installed.
-        foreach (string family in new[] { "Courier New", "Consolas" })
+        foreach (string family in TypewriterFamilies)
         {
             var font = new Font(family, px, FontStyle.Bold, GraphicsUnit.Pixel);
             if (font.Name == family) return font;
@@ -641,6 +651,8 @@ internal static class OverlayPainter
         // Neither is installed: any monospace font.
         return new Font(FontFamily.GenericMonospace, px, FontStyle.Bold, GraphicsUnit.Pixel);
     }
+
+    private static readonly string[] TypewriterFamilies = ["Courier New", "Consolas"];
 
     private static float MeasureWidth(string text, Font font)
     {
@@ -1312,7 +1324,7 @@ internal static class OverlayPainter
         var r = ButtonRect(button, bitmapWidth, t, scale);
         using var path = Rounded(r, 3 * scale);
         // Three halos, from wide and faint to narrow and bright.
-        foreach (var (width, alpha) in new[] { (7f, 40), (4f, 70), (1.6f, 150) })
+        foreach (var (width, alpha) in ButtonBloomHalos)
         {
             using var halo = new Pen(Color.FromArgb(Math.Min(255, (int)(alpha * amount)), t.Text), width * scale) { LineJoin = LineJoin.Round };
             g.DrawPath(halo, path);
@@ -1320,6 +1332,8 @@ internal static class OverlayPainter
         using var lift = new SolidBrush(Color.FromArgb(Math.Min(255, (int)(45 * amount)), t.Text));
         g.FillPath(lift, path);
     }
+
+    private static readonly (float Width, int Alpha)[] ButtonBloomHalos = [(7f, 40), (4f, 70), (1.6f, 150)];
 
     /// <summary>A lightning bolt filling the box.</summary>
     private static GraphicsPath Bolt(RectangleF b)
@@ -1920,24 +1934,9 @@ internal static class OverlayPainter
             var regions = g.MeasureCharacterRanges(line, fonts.Small, at, measure);
             RectangleF tail = regions[0].GetBounds(g), word = regions[1].GetBounds(g);
             foreach (var region in regions) region.Dispose();
-            var saved = g.Save();
-            float bloomScale = fonts.Small.Size / (12 * t.FontScale); // Lucky's
-            foreach (var (radius, alpha) in BloomRings)
-            {
-                using var halo = new SolidBrush(Color.FromArgb(alpha, OverlayTheme.CheatRed));
-                for (int k = 0; k < 8; k++)
-                {
-                    double a = k * Math.PI / 4;
-                    float dx = (float)(Math.Cos(a) * radius * bloomScale), dy = (float)(Math.Sin(a) * radius * bloomScale);
-                    g.Restore(saved);
-                    saved = g.Save();
-                    g.IntersectClip(new RectangleF(word.X + dx, word.Y + dy, word.Width, word.Height));
-                    g.DrawString(line, fonts.Small, halo, new RectangleF(at.X + dx, at.Y + dy, at.Width, at.Height), OneLine);
-                }
-            }
+            BloomWord(g, line, fonts.Small, OverlayTheme.CheatRed, at, OneLine, word, fonts.Small.Size / (12 * t.FontScale), 1); // Lucky's
             // The red over the dot and the word: everything right of where the tail starts.
-            g.Restore(saved);
-            saved = g.Save();
+            var saved = g.Save();
             g.IntersectClip(new RectangleF(tail.X, at.Y - small, box.Right - tail.X, 3 * small));
             using var red = new SolidBrush(OverlayTheme.CheatRed);
             Text(g, line, fonts.Small, red, at, OneLine);
@@ -2013,7 +2012,7 @@ internal static class OverlayPainter
         float stroke = Math.Max(1.2f, box / 6);
         // A soft glow behind the check mark only, in the box's colour: wider, fainter strokes of the
         // same path under it, widest first. The box itself has none.
-        foreach (var (spread, alpha) in new[] { (3.2f, 22), (2.2f, 40) })
+        foreach (var (spread, alpha) in TickGlow)
         {
             using var glow = new Pen(Color.FromArgb(alpha, edge), stroke * spread) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
             g.DrawLines(glow, check);
@@ -2021,6 +2020,8 @@ internal static class OverlayPainter
         using var mark = new Pen(tick, stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
         g.DrawLines(mark, check);
     }
+
+    private static readonly (float Spread, int Alpha)[] TickGlow = [(3.2f, 22), (2.2f, 40)];
 
     /// <summary>
     /// A move's luck, each part in its colour: what went against you (Unlucky, Dealer lucky) in red,
@@ -2162,7 +2163,7 @@ internal static class OverlayPainter
         {
             // A wider faint line under the trace for the glow, in themes that glow.
             if (t.GlowAlpha > 0)
-                foreach (float w in new[] { 7f, 4f })
+                foreach (float w in TraceGlowWidths)
                 {
                     using var halo = new Pen(Color.FromArgb(t.GlowAlpha / 2, color), w * scale) { LineJoin = LineJoin.Miter };
                     g.DrawLines(halo, line);
@@ -2248,6 +2249,8 @@ internal static class OverlayPainter
             DrawBloomed(g, label, fonts.Small, t.Text, at, null, scale);
         }
     }
+
+    private static readonly float[] TraceGlowWidths = [7f, 4f];
 
     // ---- panel ----
 
@@ -2586,7 +2589,7 @@ internal static class OverlayPainter
         {
             // A steady soft bloom under the check, so "up to date" stands out (on the red of cheat mode too).
             PointF[] check = [new PointF(x, bottom - s * 0.45f), new PointF(x + s * 0.35f, bottom), new PointF(x + s, bottom - s)];
-            foreach (var (width, alpha) in new[] { (6.5f, 28), (4.2f, 55), (2.6f, 90) })
+            foreach (var (width, alpha) in CheckHalos)
             {
                 using var halo = new Pen(Color.FromArgb(alpha, t.Good), width * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
                 g.DrawLines(halo, check);
@@ -2603,6 +2606,8 @@ internal static class OverlayPainter
         }
     }
 
+    private static readonly (float Width, int Alpha)[] CheckHalos = [(6.5f, 28), (4.2f, 55), (2.6f, 90)];
+
     /// <summary>
     /// Text with a steady soft bloom around it, like the version's check mark: faint copies of it
     /// in a ring under the text, wider and fainter outside, then the text itself on top.
@@ -2617,14 +2622,11 @@ internal static class OverlayPainter
             {
                 double a = k * Math.PI / 4;
                 float dx = (float)(Math.Cos(a) * radius * scale), dy = (float)(Math.Sin(a) * radius * scale);
-                var at = new RectangleF(r.X + dx, r.Y + dy, r.Width, r.Height);
-                if (format != null) g.DrawString(text, font, halo, at, format);
-                else g.DrawString(text, font, halo, at);
+                g.DrawString(text, font, halo, new RectangleF(r.X + dx, r.Y + dy, r.Width, r.Height), format); // a null format is GDI+'s default
             }
         }
         using var ink = new SolidBrush(color);
-        if (format != null) Text(g, text, font, ink, r, format);
-        else Text(g, text, font, ink, r);
+        Text(g, text, font, ink, r, format);
     }
 
     private static readonly (float Radius, int Alpha)[] BloomRings = [(2f, 14), (1.2f, 26)];
@@ -2798,21 +2800,26 @@ internal static class OverlayPainter
         // The text as a shape so it can be stroked for the glow.
         using var path = new GraphicsPath();
         path.AddString(text, font.FontFamily, (int)font.Style, font.Size, r, format);
-        if (t.GlowAlpha > 0)
+        int alpha = t.GlowAlpha / 2;
+        FillGlowing(g, path, color, t.GlowAlpha > 0 ? [(6f, alpha), (3f, alpha)] : [], bold ? 1.2f : 0, scale);
+    }
+
+    /// <summary>
+    /// <paramref name="path"/> filled in <paramref name="color"/> over halos of it (each a width at 96 dpi
+    /// and an alpha, widest first), then thickened by an outline <paramref name="thick"/> wide (0: none).
+    /// </summary>
+    private static void FillGlowing(Graphics g, GraphicsPath path, Color color, ReadOnlySpan<(float Width, int Alpha)> halos, float thick, float scale)
+    {
+        foreach (var (width, alpha) in halos)
         {
-            foreach (float width in new[] { 6f, 3f })
-            {
-                using var halo = new Pen(Color.FromArgb(t.GlowAlpha / 2, color), width * scale) { LineJoin = LineJoin.Round };
-                g.DrawPath(halo, path);
-            }
+            using var halo = new Pen(Color.FromArgb(alpha, color), width * scale) { LineJoin = LineJoin.Round };
+            g.DrawPath(halo, path);
         }
         using var fill = new SolidBrush(color);
         g.FillPath(fill, path);
-        if (bold)
-        {
-            using var thick = new Pen(color, 1.2f * scale) { LineJoin = LineJoin.Round };
-            g.DrawPath(thick, path);
-        }
+        if (thick <= 0) return;
+        using var outline = new Pen(color, thick * scale) { LineJoin = LineJoin.Round };
+        g.DrawPath(outline, path);
     }
 
     /// <summary>
@@ -2829,17 +2836,11 @@ internal static class OverlayPainter
             // The word as a shape, then five halos from wide and faint to narrow and strong.
             using var path = new GraphicsPath();
             path.AddString(Caps(t, PanelViewLock.GodStatus), family, (int)FontStyle.Regular, size, r, Centered);
-            foreach (var (width, alpha) in new[] { (26f, 18), (18f, 30), (12f, 48), (7f, 80), (4f, 120) })
-            {
-                using var halo = new Pen(Color.FromArgb(alpha, t.Bad), width * scale) { LineJoin = LineJoin.Round };
-                g.DrawPath(halo, path);
-            }
-            using var fill = new SolidBrush(t.Bad);
-            g.FillPath(fill, path);
-            using var thick = new Pen(t.Bad, 1.6f * scale) { LineJoin = LineJoin.Round };
-            g.DrawPath(thick, path);
+            FillGlowing(g, path, t.Bad, GodHalos, 1.6f, scale);
         });
     }
+
+    private static readonly (float Width, int Alpha)[] GodHalos = [(26f, 18), (18f, 30), (12f, 48), (7f, 80), (4f, 120)];
 
     // Good is green, bad is red, anything else amber.
     private static Color ColorOf(Outlook o, OverlayTheme t) => o switch { Outlook.Good => t.Good, Outlook.Bad => t.Bad, _ => t.Even };
