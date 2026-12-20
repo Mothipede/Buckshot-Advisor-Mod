@@ -1823,9 +1823,9 @@ internal static class OverlayPainter
     {
         string[] names = Enumerable.Range(1, games).Select(i => Caps(t, $"Game {i}")).ToArray();
         var inks = names.Select(name => Ink(name, font)).ToArray();
-        // Only one game is framed at a time, so the gap only needs room for one frame; the strip is
+        // Only one game is framed at a time, so the gap only needs room for one frame (and a pixel more); the strip is
         // inset by as much at each end, so the frame isn't cut off there, scrolled all the way or not.
-        float pad = 6 * scale, inset = (FrameOut + 1) * scale, gap = inset, height = Ink("H", font).Height + 8 * scale;
+        float pad = 6 * scale, inset = (FrameOut + 1) * scale, gap = inset + 1 * scale, height = Ink("H", font).Height + 8 * scale;
         float[] widths = inks.Select(ink => ink.Width + 2 * pad).ToArray();
         float whole = widths.Sum() + gap * (games - 1) + 2 * inset;
         float maxScroll = Math.Max(0, whole - width);
@@ -1838,15 +1838,12 @@ internal static class OverlayPainter
             RectangleF barArea = default, thumb = default;
             if (bar)
             {
-                // The bar: a faint track and a thumb as long as the share in sight, like the table's.
+                // The bar: a thumb as long as the share in sight on its faint track, like the table's.
                 barArea = new RectangleF(r.X, r.Y, r.Width, barRoom - 2 * scale);
                 float thick = ScrollThumb.Width96 * scale, len = Math.Max(ScrollThumb.MinLength96 * scale, r.Width * r.Width / whole);
                 float y = barArea.Y + (barArea.Height - thick) / 2;
                 thumb = new RectangleF(r.X + scrolled / maxScroll * (r.Width - len), y, len, thick);
-                using (var track = new SolidBrush(Color.FromArgb(60, t.ChargeOff)))
-                using (var path = Rounded(new RectangleF(r.X, y, r.Width, thick), thick / 2)) g.FillPath(track, path);
-                using (var brush = new SolidBrush(Color.FromArgb(150, t.Dim)))
-                using (var path = Rounded(thumb, thick / 2)) g.FillPath(brush, path);
+                DrawScrollBar(g, new RectangleF(r.X, y, r.Width, thick), thumb, t);
                 hits[first + games] = barArea;
             }
             // The buttons, cut off at the window's sides while scrolled.
@@ -2456,13 +2453,23 @@ internal static class OverlayPainter
     /// </summary>
     public static void DrawScrollThumb(Graphics g, RectangleF screen, float top, float from, float to, float scale)
     {
-        var t = Theme;
         // Where the thumb goes; empty when everything fits.
         var thumb = ScrollThumb.Rect(screen, top, from, to, scale);
         if (thumb.IsEmpty) return;
-        using var path = Rounded(thumb, thumb.Width / 2);
-        using var brush = new SolidBrush(Color.FromArgb(150, t.Dim));
-        g.FillPath(brush, path);
+        DrawScrollBar(g, ScrollThumb.TrackRect(screen, top, scale), thumb, Theme);
+    }
+
+    /// <summary>
+    /// Every scroll bar's look, across or down: a faint track the whole way it runs, so the part not
+    /// in sight shows too, and the thumb on it.
+    /// </summary>
+    private static void DrawScrollBar(Graphics g, RectangleF track, RectangleF thumb, OverlayTheme t)
+    {
+        float round = Math.Min(thumb.Width, thumb.Height) / 2;
+        using (var brush = new SolidBrush(Color.FromArgb(60, t.ChargeOff)))
+        using (var path = Rounded(track, round)) g.FillPath(brush, path);
+        using (var brush = new SolidBrush(Color.FromArgb(150, t.Dim)))
+        using (var path = Rounded(thumb, round)) g.FillPath(brush, path);
     }
 
     /// <summary>
