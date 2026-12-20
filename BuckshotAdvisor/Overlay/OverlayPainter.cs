@@ -1613,7 +1613,7 @@ internal static class OverlayPainter
     private const float StatsColumnGap = 10;
     /// <summary>The advice the stats table always has room for, a three-part move: longer advice widens the window.</summary>
     private const string StatsAdviceBaseline = "Use Handcuffs, then use Handsaw, then shoot the dealer";
-    private const float TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10, GameBarRoom = 7;
+    private const float TraceHeight = 130, StatsRowHeight = 17, StatsScrollRoom = 10, GameBarRoom = 7, GameStripGap = 6;
 
     /// <summary>
     /// The match's moves, for the window the recap's button opens: on top, an ECG-style trace of the
@@ -1697,7 +1697,7 @@ internal static class OverlayPainter
         Row? gameRow = games > 1 ? GameStripRow(games, view, innerW, gameFont, hits, 2 * n + 3, hover, t, scale, s => strip = s) : null;
 
         // Everything but the table's lines, then as many lines as the window has room for.
-        float above = frame + TitleHeight * scale / zoom + (gameRow?.Height ?? 0) + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
+        float above = frame + TitleHeight * scale / zoom + (gameRow is { } g0 ? g0.Height + GameStripGap * scale : 0) + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
             + 6 * scale + TraceHeight * scale + 14 * scale + rowH + 4 * scale;
         float footer = 10 * scale + PopupButtonHeight * scale;
         int Fit(float height) => Math.Max(3, (int)((height - above - footer) / rowH));
@@ -1767,7 +1767,7 @@ internal static class OverlayPainter
                 g.DrawLine(line, r.X, r.Y + 2 * scale, r.Right, r.Y + 2 * scale);
             }),
         };
-        if (gameRow is { } above1) rows.Insert(0, above1);
+        if (gameRow is { } strip1) rows.InsertRange(1, [Spacer(GameStripGap * scale), strip1]); // under the title, a little way down
         // The Taller/Shorter button, only when the table doesn't fit short.
         if (offerTall)
         {
@@ -1798,7 +1798,7 @@ internal static class OverlayPainter
     }
 
     /// <summary>
-    /// The stats window's game buttons for a double or nothing run: GAME 1, GAME 2... side by side,
+    /// The stats window's game buttons for a double or nothing run, under its title: GAME 1, GAME 2... side by side,
     /// the one on show lit like the mode switch's lit half, the one under the mouse a little brighter.
     /// When they are wider than the window they scroll sideways (<see cref="StatsView.GameScroll"/>),
     /// with a slim bar above them showing which part is in sight. Their zones go into
