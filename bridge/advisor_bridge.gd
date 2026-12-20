@@ -434,13 +434,9 @@ func _update_game_nodes(delta: float) -> void:
 	# Shots: the shotgun animation says who shoots whom, before the shell fires. The player's and
 	# the dealer's scripts each hold a reference to it; connect to both in case they differ.
 	for source in [_ai, found.get("res://scripts/ShotgunShooting.gd", [null])[0]]:
-		var anim = _dig(source, ["animator_shotgun"])
-		if anim is AnimationPlayer and not anim.animation_started.is_connected(_on_shotgun_animation):
-			anim.animation_started.connect(_on_shotgun_animation)
+		_hook(_dig(source, ["animator_shotgun"]), _on_shotgun_animation)
 	# The player's hands say which item the player is using (beer, magnifier, phone).
-	var hands = _dig(_interaction, ["animator_playerHands"])
-	if hands is AnimationPlayer and not hands.animation_started.is_connected(_on_player_hands_animation):
-		hands.animation_started.connect(_on_player_hands_animation)
+	_hook(_dig(_interaction, ["animator_playerHands"]), _on_player_hands_animation)
 
 	# Check the game still has what we read, then take in the table as it stands.
 	_check_fields()
@@ -464,6 +460,12 @@ func _scan(node: Node, into: Dictionary) -> void:
 		into[script.resource_path].append(node)
 	for child in node.get_children():
 		_scan(child, into)
+
+
+# Calls handler whenever anim, if it is an AnimationPlayer, starts an animation (connected only once).
+func _hook(anim, handler: Callable) -> void:
+	if anim is AnimationPlayer and not anim.animation_started.is_connected(handler):
+		anim.animation_started.connect(handler)
 
 
 # The value if it's a live node, else null.
