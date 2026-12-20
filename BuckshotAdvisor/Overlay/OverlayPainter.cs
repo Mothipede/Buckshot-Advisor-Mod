@@ -1656,6 +1656,7 @@ internal static class OverlayPainter
         // A double or nothing run: one game at a time, picked by the buttons above the title.
         int games = stats.Games;
         view.Game = Math.Clamp(view.Game, 0, games - 1);
+        var runMoves = stats.Moves; // every game's, for the columns' widths
         stats = stats.Game(view.Game);
         var moves = stats.Moves;
         int n = moves.Count;
@@ -1680,8 +1681,9 @@ internal static class OverlayPainter
         int hovered = hover >= 0 && hover < 2 * n ? hover % n : -1; // on the trace or its table line: the same move
         RectangleF? tipNear = null; // the hovered move's point on the trace, where its box goes either way
 
-        // The columns: the luck as wide as this match's longest (just its heading when there is none),
-        // the advice as wide as its longest, and never narrower than a three-part move
+        // The columns: the luck as wide as the run's longest (just its heading when there is none),
+        // the advice as wide as its longest, across every game so the window keeps its width when
+        // another game is picked, and never narrower than a three-part move
         // (StatsAdviceBaseline). The window is as wide as they make it, up to the screen's width;
         // only past that does Advice give up room, and its longest are cut short.
         string adviceHead = Caps(t, "Advice"), luckHead = Caps(t, "Luck");
@@ -1694,8 +1696,8 @@ internal static class OverlayPainter
             youW = new[] { Caps(t, "You"), Caps(t, AdviceText.FollowedLabel(true)), Caps(t, AdviceText.FollowedLabel(false)) }.Max(w => measure.MeasureString(w, fonts.Small).Width);
             blindW = measure.MeasureString(Caps(t, "Blind"), fonts.Small).Width;
             cheatW = measure.MeasureString(Caps(t, "Cheat"), fonts.Small).Width;
-            adviceW = moves.Select(m => m.Advice).Append(adviceHead).Append(StatsAdviceBaseline).Max(a => measure.MeasureString(a, fonts.Small).Width);
-            luckW = moves.Select(m => LuckWidth(measure, m.Luck ?? "", fonts.Small)).Append(measure.MeasureString(luckHead, fonts.Small).Width).Max();
+            adviceW = runMoves.Select(m => m.Advice).Append(adviceHead).Append(StatsAdviceBaseline).Max(a => measure.MeasureString(a, fonts.Small).Width);
+            luckW = runMoves.Select(m => LuckWidth(measure, m.Luck ?? "", fonts.Small)).Append(measure.MeasureString(luckHead, fonts.Small).Width).Max();
             changeW = measure.MeasureString(AdviceText.Change(-1), fonts.Small).Width; // the widest a change can read
         }
         // Each column after the number has StatsColumnGap of room around its divider: half before it, half after.
