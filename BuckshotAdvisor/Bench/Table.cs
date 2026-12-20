@@ -85,8 +85,7 @@ public sealed class Table
         {
             // An unknown inverted shell is counted as its ORIGINAL type (see GameState.CurrentInverted).
             v.CurrentInverted = true;
-            if (Truth.Known[0] == ShellKnowledge.Live) { v.Live--; v.Blank++; }
-            else { v.Blank--; v.Live++; }
+            v.Recount(Truth.Known[0] != ShellKnowledge.Live);
         }
         v.DealerKnowsCurrent = _dealerKnows.Length > 0 && _dealerKnows[0];
         return v;

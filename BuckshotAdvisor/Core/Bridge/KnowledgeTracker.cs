@@ -150,11 +150,9 @@ public sealed class KnowledgeTracker(bool cheat = false)
 
         // Same turn rule as Rules.Shoot: a blank on yourself keeps the turn.
         bool keepTurn = m.Result == Shell.Blank && m.Shooter == m.Target;
-        if (keepTurn) { State.Turn = m.Shooter; return; }
+        State.Turn = m.Shooter;
         // Otherwise the turn passes, unless the other side is cuffed.
-        var next = Rules.Other(m.Shooter);
-        if (State.IsCuffed(next)) { State.SetCuffed(next, false); State.CuffsOn = true; State.Turn = m.Shooter; }
-        else { State.Turn = next; State.CuffsOn = false; }
+        if (!keepTurn) Rules.PassTurn(State);
     }
 
     private void Eject(EjectMessage m)
@@ -214,8 +212,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
         if (m.Position == 0 && State.CurrentInverted)
         {
             // We now see the real (post-inverter) type, so recount it as that type (as Rules does).
-            if (m.Shell == Shell.Live) { State.Blank--; State.Live++; }
-            else { State.Live--; State.Blank++; }
+            State.Recount(m.Shell == Shell.Live);
             State.CurrentInverted = false;
         }
         // Record what the player saw.
@@ -229,15 +226,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
         if (State.Remaining == 0) { Desync("inverter used on an empty gun"); return; }
 
         // Known shells just swap type; an unknown one is marked as flipped.
-        switch (State.Known[0])
-        {
-            case ShellKnowledge.Live:
-                State.Known[0] = ShellKnowledge.Blank; State.Live--; State.Blank++; break;
-            case ShellKnowledge.Blank:
-                State.Known[0] = ShellKnowledge.Live; State.Blank--; State.Live++; break;
-            default:
-                State.CurrentInverted = !State.CurrentInverted; break;
-        }
+        State.FlipCurrent();
     }
 
     private void CheckKnownFitsCounts()

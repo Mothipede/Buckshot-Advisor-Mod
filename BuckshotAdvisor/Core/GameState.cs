@@ -190,6 +190,27 @@ public sealed class GameState
         if (s == Side.Player) PlayerHp = hp; else DealerHp = hp;
     }
 
+    /// <summary>
+    /// The chambered shell turned out to be the other type than counted (an inverter): it now counts
+    /// as live when <paramref name="asLive"/>, as blank otherwise.
+    /// </summary>
+    public void Recount(bool asLive)
+    {
+        if (asLive) { Blank--; Live++; } else { Live--; Blank++; }
+    }
+
+    /// <summary>
+    /// An inverter on the chambered shell: a known type swaps (Known is changed in place, so the caller
+    /// must own it), an unknown one is marked as flipped.
+    /// </summary>
+    internal void FlipCurrent()
+    {
+        if (Known[0] == ShellKnowledge.Unknown) { CurrentInverted = !CurrentInverted; return; }
+        bool nowLive = Known[0] == ShellKnowledge.Blank;
+        Known[0] = nowLive ? ShellKnowledge.Live : ShellKnowledge.Blank;
+        Recount(nowLive);
+    }
+
     public bool IsCuffed(Side s) => s == Side.Player ? PlayerCuffed : DealerCuffed;
 
     public void SetCuffed(Side s, bool v)

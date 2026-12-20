@@ -113,7 +113,7 @@ public static class Rules
         if (s.CurrentInverted && s.Known[0] == ShellKnowledge.Unknown)
         {
             // Counts still hold the original type, which is the opposite of what fires.
-            if (live) { n.Blank--; n.Live++; } else { n.Live--; n.Blank++; }
+            n.Recount(live);
         }
         // Once the type is settled the pending flip is used up.
         n.CurrentInverted = false;
@@ -189,7 +189,7 @@ public static class Rules
     }
 
     // Hands the turn over, unless the next side is cuffed.
-    private static void PassTurn(GameState n)
+    internal static void PassTurn(GameState n)
     {
         var next = Other(n.Turn);
         if (n.IsCuffed(next))
@@ -275,25 +275,15 @@ public static class Rules
                     bool wasLive = DealerPolicy.DealerChanceLive(n) >= 1;
                     n.Known = (ShellKnowledge[])n.Known.Clone();
                     // Counts hold the original type (an earlier, unknown inversion is folded in first).
-                    if (n.CurrentInverted) { if (wasLive) { n.Blank--; n.Live++; } else { n.Live--; n.Blank++; } }
+                    if (n.CurrentInverted) n.Recount(wasLive);
                     n.CurrentInverted = false;
                     n.Known[0] = wasLive ? ShellKnowledge.Live : ShellKnowledge.Blank;
                 }
                 if (n.Turn == Side.Dealer && n.Known[0] != ShellKnowledge.Unknown && DealerPolicy.KnowsShell(n))
                     n.DealerKnowsCurrent = true;
-                // Flip the shell: a known type just swaps, an unknown one is marked as flipped.
-                switch (n.Known[0])
-                {
-                    case ShellKnowledge.Live:
-                        n.Known = (ShellKnowledge[])n.Known.Clone();
-                        n.Known[0] = ShellKnowledge.Blank; n.Live--; n.Blank++;
-                        break;
-                    case ShellKnowledge.Blank:
-                        n.Known = (ShellKnowledge[])n.Known.Clone();
-                        n.Known[0] = ShellKnowledge.Live; n.Blank--; n.Live++;
-                        break;
-                    default: n.CurrentInverted = !n.CurrentInverted; break;
-                }
+                // Flip the shell: a known type just swaps (on its own copy of Known), an unknown one is marked as flipped.
+                if (n.Known[0] != ShellKnowledge.Unknown) n.Known = (ShellKnowledge[])n.Known.Clone();
+                n.FlipCurrent();
                 return [(1, n)];
 
             case Item.ExpiredMedicine:
