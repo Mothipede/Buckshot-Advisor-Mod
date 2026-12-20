@@ -56,19 +56,16 @@ public static class GameSession
         if (window.Problem is { } problem)
             console.ShowStatus($"No overlay: {problem}");
         // Everything is sent to both the console and the overlay.
-        IAdviceSink sink = new MultiAdviceSink(console, window);
-
         // The cheat switch too: the overlay's screws, and the game told to send the real shells.
-        LiveMode.Connect(sink, listener, console, window);
-        sink.ShowStatus(firstStatus);
+        var sink = LiveMode.Connect(listener, console, window);
         // The panel is up; the brain isn't needed until the first load, so it warms up meanwhile.
-        BrainWarmUp.Start();
+        LiveMode.ShowFirstStatus(sink, firstStatus);
         // An overlay that crashed comes back within a couple of seconds, showing what it showed.
         using var keepAlive = new Timer(_ => window.KeepRunning(), null, 2000, 2000);
 
         // Completed with the reason the session ends.
         var quit = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.TrySetResult("Ctrl+C"); };
+        LiveMode.QuitOnCtrlC(quit, "Ctrl+C");
         // Started by hand (the shortcut) rather than by the game: end with the game all the same,
         // once it has been seen running.
         _ = Task.Run(async () =>
@@ -83,8 +80,7 @@ public static class GameSession
         });
         // Ctrl+Alt+Q on the overlay quits everything; an overlay that closed any other way is
         // reopened with the next update (see OverlayProcessSink).
-        window.QuitByUser += () => quit.TrySetResult("Ctrl+Alt+Q");
-        if (window.WasQuitByUser) quit.TrySetResult("Ctrl+Alt+Q");
+        LiveMode.QuitWithOverlay(window, quit, "Ctrl+Alt+Q");
 
         // Wait until one of the reasons above happens.
         string why = await quit.Task;
