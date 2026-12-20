@@ -120,9 +120,6 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     private LiveParts? _live;
     private byte[]? _copy; // the still picture's pixels on their way back, kept between frames
 
-    /// <summary>Whether <see cref="Animate"/> has anything to move.</summary>
-    public bool Moves => _live != null;
-
     /// <summary>
     /// Keeps the content as painted (without its moving bits) and draws <paramref name="live"/> on it
     /// at <paramref name="time"/>. Takes over <paramref name="live"/>.

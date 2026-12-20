@@ -169,8 +169,6 @@ internal sealed class SwingingPlate
     public SizeF Size { get; }
     /// <summary>The pivot (the last screw) on screen while it hangs.</summary>
     public PointF Pivot { get; private set; }
-    /// <summary>The pivot within the plate, from its top left.</summary>
-    public PointF PivotInPlate { get; }
     public float Angle { get; private set; }
     public float Spin { get; private set; }
     public bool Falling { get; private set; }
@@ -185,7 +183,6 @@ internal sealed class SwingingPlate
     public SwingingPlate(SizeF size, PointF topLeft, PointF pivotInPlate, float scale)
     {
         Size = size;
-        PivotInPlate = pivotInPlate;
         Pivot = new PointF(topLeft.X + pivotInPlate.X, topLeft.Y + pivotInPlate.Y);
         _toCentre = new PointF(size.Width / 2 - pivotInPlate.X, size.Height / 2 - pivotInPlate.Y);
         _gravity = Gravity96 * scale;
