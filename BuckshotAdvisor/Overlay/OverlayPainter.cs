@@ -707,11 +707,12 @@ internal static class OverlayPainter
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(InfoWidth, t, scale);
         var rows = new List<Row>();
+        // A section's heading, a little room under it.
+        void Heading(string text) { rows.Add(TextRow(Caps(t, text), fonts.Body, t.Text)); rows.Add(Spacer(2 * scale)); }
         // The reasons for the current advice, when they've arrived.
         if (why is { Count: > 0 })
         {
-            rows.Add(TextRow(Caps(t, "Why these numbers"), fonts.Body, t.Text));
-            rows.Add(Spacer(2 * scale));
+            Heading("Why these numbers");
             foreach (var e in why)
             {
                 rows.Add(WrappedSplitRow(Caps(t, e.Move), e.WinPercent + " win", fonts.Small, t.Text, t.Text, inner)); // wraps: the exact % takes more room
@@ -721,8 +722,7 @@ internal static class OverlayPainter
             rows.Add(Divider(t, scale));
         }
         // Then the general help, blind mode, and the hotkeys.
-        rows.Add(TextRow(Caps(t, "How the numbers work"), fonts.Body, t.Text));
-        rows.Add(Spacer(2 * scale));
+        Heading("How the numbers work");
         // Each point: what it explains as a small label, between the heading and the text in size and
         // brightness, then the explanation dim beneath it, so the list scans.
         using var labelFont = t.FontAt(11, scale);
@@ -734,8 +734,7 @@ internal static class OverlayPainter
             rows.Add(Spacer(7 * scale));
         }
         rows.Add(Divider(t, scale));
-        rows.Add(TextRow(Caps(t, view.Blind ? "Blind mode (on)" : "Blind mode (the eye)"), fonts.Body, t.Text));
-        rows.Add(Spacer(2 * scale));
+        Heading(view.Blind ? "Blind mode (on)" : "Blind mode (the eye)");
         foreach (var (term, text) in AdviceText.BlindMode(view.Blind))
         {
             if (term != null) rows.Add(TextRow(Caps(t, term), labelFont, labelColor)); // labelled like the points above
@@ -743,8 +742,7 @@ internal static class OverlayPainter
             rows.Add(Spacer((term != null ? 7 : 5) * scale));
         }
         rows.Add(Divider(t, scale));
-        rows.Add(TextRow(Caps(t, "Hotkeys"), fonts.Body, t.Text));
-        rows.Add(Spacer(2 * scale));
+        Heading("Hotkeys");
         foreach (var (keys, what) in AdviceText.Hotkeys)
             rows.Add(keys == AdviceText.ModeHotkey // the mode key shows which mode is on instead of its text
                 ? ModeSwitchRow("- " + keys, optimized, fonts.Body, Color.FromArgb(204, t.Text), t, scale)
