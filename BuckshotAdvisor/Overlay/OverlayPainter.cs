@@ -278,8 +278,7 @@ internal static class OverlayPainter
         // Pick what to paint for the current view.
         var t = Theme;
         if (view.Minimized) return PaintTab(t, scale);
-        if (view.Info) return PaintInfo(view, t, scale, advice != null && !view.Blind ? why : null, optimized: fx.Still, // blind: no reasons, they name the moves
-            insteadHeading: advice != null ? AdviceCard.InsteadHeading(advice.Turn) : null);
+        if (view.Info) return PaintInfo(view, t, scale, advice != null && !view.Blind ? why : null, optimized: fx.Still); // blind: no reasons, they name the moves
         // The moving bits are kept apart, so the window can move just them each frame (see PanelImage.Animate).
         var live = new LiveParts();
         fx = fx with { Live = live };
@@ -741,7 +740,7 @@ internal static class OverlayPainter
     /// The info view: why each move of the current advice gets its win chance (when the explanations
     /// have arrived), then what the numbers mean in general (<see cref="AdviceText.HowItWorks"/>).
     /// </summary>
-    public static PanelImage PaintInfo(PanelView view, OverlayTheme t, float scale, IReadOnlyList<MoveExplanation>? why = null, bool optimized = false, string? insteadHeading = null)
+    public static PanelImage PaintInfo(PanelView view, OverlayTheme t, float scale, IReadOnlyList<MoveExplanation>? why = null, bool optimized = false)
     {
         // Fonts at this scale, and the info view's inner width.
         using var fonts = new Fonts(t, scale);
@@ -754,11 +753,8 @@ internal static class OverlayPainter
         if (why is { Count: > 0 })
         {
             Heading("Why these numbers");
-            for (int i = 0; i < why.Count; i++)
+            foreach (var e in why)
             {
-                var e = why[i];
-                // The moves after the advice aren't advice: headed as on the expanded panel.
-                if (i == 1) rows.Add(UnderlinedRow(Caps(t, insteadHeading ?? AdviceCard.InsteadHeading(Side.Player)) + ":", fonts.Small, t.Text, t, scale));
                 rows.Add(WrappedSplitRow(Caps(t, e.Move), e.WinPercent + " win", fonts.Small, t.Text, t.Text, inner)); // wraps: the exact % takes more room
                 foreach (var line in e.Lines) rows.Add(Paragraph(line, fonts.Small, t.Dim, inner));
                 rows.Add(Spacer(5 * scale));
