@@ -594,7 +594,7 @@ func _shell_left() -> void:
 
 	# A beer racked it out. The ejected shell is drawn in its colour.
 	var manager := _node(_dig(_interaction, ["shellEject_player"]) if _beer_by == "Player" else _dig(_ai, ["shellEject_dealer"]))
-	_send({"type": "eject", "by": _beer_by, "result": _ejected_colour(manager)})
+	_send({"type": "eject", "by": _beer_by, "result": _shell_colour(manager)})
 	_beer_by = ""
 
 
@@ -607,18 +607,12 @@ func _send_shot(live: bool) -> void:
 	})
 
 
-# The colour of the shell a beer racked out, from the eject node's mesh.
-func _ejected_colour(manager: Node):
-	if manager == null:
-		return null
-	var mesh = manager.get("mesh")
+# "Live" or "Blank" by the material source's shell mesh is drawn with (source's mesh, mat_live and
+# mat_blank: a beer's eject node, or ShellExamine), or null.
+func _shell_colour(source):
+	var mesh = _dig(source, ["mesh"])
 	if not (mesh is MeshInstance3D):
 		return null
-	return _shell_colour(mesh, manager)
-
-
-# "Live" or "Blank" by the material the shell's mesh is drawn with (source's mat_live / mat_blank), or null.
-func _shell_colour(mesh: MeshInstance3D, source: Node):
 	var shown = mesh.get_surface_override_material(1)
 	if shown != null and shown == source.get("mat_live"):
 		return "Live"
@@ -719,7 +713,9 @@ func _watch_reveals(delta: float) -> void:
 	if _await_magnifier > 0.0:
 		_await_magnifier -= delta
 		for examiner in _examiners:
-			var colour = _examined_colour(examiner)
+			# ShellExamine shows the chambered shell in the player's hand, coloured live or blank.
+			var shell_parent = _dig(examiner, ["shellParent"])
+			var colour = _shell_colour(examiner) if shell_parent is Node3D and shell_parent.visible else null
 			if colour != null:
 				_send({"type": "reveal", "position": 0, "shell": colour, "source": "MagnifyingGlass"})
 				_await_magnifier = 0.0
@@ -732,17 +728,6 @@ func _watch_reveals(delta: float) -> void:
 			var found: Array = _phone_texts[label.text]
 			_send({"type": "reveal", "position": found[0], "shell": found[1], "source": "BurnerPhone"})
 			_await_phone = 0.0
-
-
-# ShellExamine shows the chambered shell in the player's hand, coloured live or blank.
-func _examined_colour(examiner: Node):
-	if not is_instance_valid(examiner):
-		return null
-	var shell_parent = examiner.get("shellParent")
-	var mesh = examiner.get("mesh")
-	if not (shell_parent is Node3D and shell_parent.visible and mesh is MeshInstance3D):
-		return null
-	return _shell_colour(mesh, examiner)
 
 
 # The burner phone puts "<Nth shell>\n... <live/blank>" on screen (BurnerPhone.SendDialogue).
