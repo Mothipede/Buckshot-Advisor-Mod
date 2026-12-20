@@ -278,7 +278,8 @@ internal static class OverlayPainter
         // Pick what to paint for the current view.
         var t = Theme;
         if (view.Minimized) return PaintTab(t, scale);
-        if (view.Info) return PaintInfo(view, t, scale, advice != null && !view.Blind ? why : null, optimized: fx.Still); // blind: no reasons, they name the moves
+        if (view.Info) return PaintInfo(view, t, scale, advice != null && !view.Blind ? why : null, optimized: fx.Still, // blind: no reasons, they name the moves
+            insteadHeading: advice != null ? AdviceCard.InsteadHeading(advice.Turn) : null);
         // The moving bits are kept apart, so the window can move just them each frame (see PanelImage.Animate).
         var live = new LiveParts();
         fx = fx with { Live = live };
@@ -740,7 +741,7 @@ internal static class OverlayPainter
     /// The info view: why each move of the current advice gets its win chance (when the explanations
     /// have arrived), then what the numbers mean in general (<see cref="AdviceText.HowItWorks"/>).
     /// </summary>
-    public static PanelImage PaintInfo(PanelView view, OverlayTheme t, float scale, IReadOnlyList<MoveExplanation>? why = null, bool optimized = false)
+    public static PanelImage PaintInfo(PanelView view, OverlayTheme t, float scale, IReadOnlyList<MoveExplanation>? why = null, bool optimized = false, string? insteadHeading = null)
     {
         // Fonts at this scale, and the info view's inner width.
         using var fonts = new Fonts(t, scale);
@@ -753,8 +754,11 @@ internal static class OverlayPainter
         if (why is { Count: > 0 })
         {
             Heading("Why these numbers");
-            foreach (var e in why)
+            for (int i = 0; i < why.Count; i++)
             {
+                var e = why[i];
+                // The moves after the advice aren't advice: headed as on the expanded panel.
+                if (i == 1) rows.Add(UnderlinedRow(Caps(t, insteadHeading ?? AdviceCard.InsteadHeading(Side.Player)) + ":", fonts.Small, t.Text, t, scale));
                 rows.Add(WrappedSplitRow(Caps(t, e.Move), e.WinPercent + " win", fonts.Small, t.Text, t.Text, inner)); // wraps: the exact % takes more room
                 foreach (var line in e.Lines) rows.Add(Paragraph(line, fonts.Small, t.Dim, inner));
                 rows.Add(Spacer(5 * scale));
@@ -763,9 +767,9 @@ internal static class OverlayPainter
         }
         // Then the general help, blind mode, and the hotkeys.
         Heading("How the numbers work");
-        // Each point: what it explains as a small label, between the heading and the text in size and
-        // brightness, then the explanation dim beneath it, so the list scans.
-        using var labelFont = t.FontAt(11, scale);
+        // Each point: what it explains as a small label, as big as the text but brighter, then the
+        // explanation dim beneath it, so the list scans.
+        using var labelFont = t.FontAt(12, scale);
         var labelColor = Blend(t.Dim, t.Text, 0.6f); // dimmer than the hotkeys, brighter than the text
         foreach (var (term, text) in AdviceText.HowItWorks)
         {

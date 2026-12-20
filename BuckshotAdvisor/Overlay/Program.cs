@@ -8,7 +8,7 @@ namespace BuckshotAdvisor.Overlay;
 // Usage:
 //   BuckshotAdvisor.Overlay --stdin        advice as JSON lines on standard input (how the advisor runs it)
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
-//   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
+//   BuckshotAdvisor.Overlay --file s.json  shows a state file and its reasons (the info view), re-solved whenever the file changes
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
 //                                          ("--stats-demo mixed": a long match with blind and cheat mode switched on and off at random;
 //                                          "--stats-demo repeats": highs and lows reached again, with cheat mode only, "repeats-blind" with blind mode only and no luck;
@@ -435,7 +435,17 @@ internal static class Program
         {
             lock (gate) // one solve at a time; a burst of changes queues behind it
             {
-                try { form.ShowAdvice(Advice.Solve(StateDto.Parse(File.ReadAllText(path)))); }
+                try
+                {
+                    // The advice, then its reasons for the info view, as the advisor works them out.
+                    var state = StateDto.Parse(File.ReadAllText(path));
+                    var solver = new Solver();
+                    var moves = solver.Analyze(state, 1500);
+                    var advice = Advice.From(state, moves, solver);
+                    form.ShowAdvice(advice);
+                    var shown = Recommender.Rank(state, moves).Take(Advice.MaxOptions).ToArray();
+                    form.ShowExplanations(MoveExplanation.From(Explainer.ExplainTop(state, shown, shown.Length, solver.DepthReached), state.Turn, advice.Labels));
+                }
                 catch (Exception e) { form.ShowStatus($"{Path.GetFileName(path)}: {e.Message}"); }
             }
         }
