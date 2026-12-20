@@ -109,16 +109,14 @@ internal static class HatchPainter
         var key = (size, right, on, scale, t);
         if (_still != null && _stillKey == key) return _still;
         _still?.Dispose();
-        _still = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), PixelFormat.Format32bppPArgb);
+        _still = OverlayPainter.Blank(Math.Max(1, size.Width), Math.Max(1, size.Height), out var graphics);
         _stillKey = key;
-        using var g = Graphics.FromImage(_still);
-        g.Clear(Color.Transparent);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var g = graphics;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
         // The board: a rounded green rectangle with traces and parts clipped inside it.
         var r = new RectangleF(0, 0, size.Width, size.Height);
-        using (var path = Rounded(r, 9 * scale))
+        using (var path = OverlayPainter.Rounded(r, 9 * scale))
         {
             using (var fill = new LinearGradientBrush(r, BoardTop, BoardBottom, LinearGradientMode.Vertical))
                 g.FillPath(fill, path);
@@ -216,7 +214,7 @@ internal static class HatchPainter
     /// </summary>
     private static void DrawSwitch(Graphics g, RectangleF r, float lever, float scale, OverlayTheme t, float pulse)
     {
-        using var small = new Font(OverlayTheme.Roulette.Font, 10 * OverlayTheme.Roulette.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var small = OverlayTheme.Roulette.FontAt(10, scale);
         using var silk = new SolidBrush(Silk);
 
         // Legs and their pads first, so the body sits on them.
@@ -227,7 +225,7 @@ internal static class HatchPainter
             g.FillRectangle(pad, x, r.Bottom - 1 * scale, 5 * scale, 6 * scale);
         }
 
-        using (var body = Rounded(r, 3 * scale))
+        using (var body = OverlayPainter.Rounded(r, 3 * scale))
         using (var black = new SolidBrush(Chip))
         using (var rim = new Pen(Color.FromArgb(255, 70, 70, 74), 1 * scale))
         {
@@ -240,7 +238,7 @@ internal static class HatchPainter
         // The knob slides from left (off) to right (on) with the lever.
         float knobW = slot.Width * 0.45f;
         var knob = new RectangleF(slot.X + (slot.Width - knobW) * Math.Clamp(lever, 0, 1), r.Y + 3 * scale, knobW, r.Height - 6 * scale);
-        using (var knobPath = Rounded(knob, 2 * scale))
+        using (var knobPath = OverlayPainter.Rounded(knob, 2 * scale))
         using (var knobFill = new LinearGradientBrush(knob, Color.FromArgb(255, 225, 225, 220), Color.FromArgb(255, 150, 150, 148), LinearGradientMode.Vertical))
             g.FillPath(knobFill, knobPath);
 
@@ -281,12 +279,9 @@ internal static class HatchPainter
             g.DrawPath(wide, path);
         using (var near = new Pen(Color.FromArgb(alpha, t.Charge), (1.2f + 1.2f * pulse) * scale) { LineJoin = LineJoin.Round })
             g.DrawPath(near, path);
-        using var fill = new SolidBrush(Blend(Silk, t.Charge, 0.35f * pulse));
+        using var fill = new SolidBrush(OverlayPainter.Blend(Silk, t.Charge, 0.35f * pulse)); // both opaque: so is the blend
         g.FillPath(fill, path);
     }
-
-    private static Color Blend(Color a, Color b, float by) => Color.FromArgb(255,
-        (int)(a.R + (b.R - a.R) * by), (int)(a.G + (b.G - a.G) * by), (int)(a.B + (b.B - a.B) * by));
 
     /// <summary>
     /// A tactile push button: a square black body on four gold legs with a round grey cap, "PUT IT
@@ -309,7 +304,7 @@ internal static class HatchPainter
                    Color.FromArgb(255, 95, 95, 94), LinearGradientMode.Vertical))
             g.FillEllipse(capFill, c);
 
-        using var small = new Font(OverlayTheme.Roulette.Font, 10 * OverlayTheme.Roulette.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var small = OverlayTheme.Roulette.FontAt(10, scale);
         float h = small.GetHeight(96f);
         GlowingText(g, "PUT IT BACK", small, new PointF(r.Right + 6 * scale, r.Y + (r.Height - h) / 2), t, pulse, scale);
     }
@@ -353,7 +348,7 @@ internal static class HatchPainter
     /// <summary>A couple of chips, some passives and the board's name, on the side away from the switch.</summary>
     private static void DrawParts(Graphics g, Size size, bool right, float scale)
     {
-        using var font = new Font(OverlayTheme.Roulette.Font, 10 * OverlayTheme.Roulette.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var font = OverlayTheme.Roulette.FontAt(10, scale);
         using var silk = new SolidBrush(Silk);
         float side = right ? Margin * scale : size.Width - Margin * scale - 70 * scale; // the chips' column
         float y = size.Height * 0.42f;
@@ -415,19 +410,6 @@ internal static class HatchPainter
 
     private static string Caps(string s) => s.ToUpperInvariant();
 
-    private static GraphicsPath Rounded(RectangleF r, float radius)
-    {
-        var path = new GraphicsPath();
-        // A rectangle with rounded corners.
-        float d = 2 * radius;
-        path.AddArc(r.X, r.Y, d, d, 180, 90);
-        path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-        path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
-    }
-
     /// <summary>The label's three text sizes, in the panel's pixel font.</summary>
     private sealed class LabelFonts : IDisposable
     {
@@ -438,10 +420,9 @@ internal static class HatchPainter
         public LabelFonts(float scale)
         {
             var t = OverlayTheme.Roulette;
-            Font Make(float px) => new(t.Font, px * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-            Title = Make(17);
-            Body = Make(12);
-            Note = Make(11);
+            Title = t.FontAt(17, scale);
+            Body = t.FontAt(12, scale);
+            Note = t.FontAt(11, scale);
         }
 
         public void Dispose() { Title.Dispose(); Body.Dispose(); Note.Dispose(); }

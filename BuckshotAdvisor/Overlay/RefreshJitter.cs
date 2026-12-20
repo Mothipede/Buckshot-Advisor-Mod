@@ -143,6 +143,6 @@ internal sealed class RefreshJitter
     /// <summary>The glow's strength at <paramref name="t"/>: a smooth swell up to <see cref="GlowPeak"/> and back to 0.</summary>
     public static float Glow(long t) => t >= 0 && t < GlowMs ? GlowPeak * MathF.Sin(MathF.PI * t / GlowMs) : 0;
 
-    // Fast at first, gentle at the end (0 to 1).
-    private static float Ease(float p) { p = Math.Clamp(p, 0, 1); return 1 - (1 - p) * (1 - p) * (1 - p); }
+    // Fast at first, gentle at the end (0 to 1). The panel's glide and fades ease the same way.
+    internal static float Ease(float p) { p = Math.Clamp(p, 0, 1); return 1 - (1 - p) * (1 - p) * (1 - p); }
 }

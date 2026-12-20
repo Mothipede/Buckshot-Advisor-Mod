@@ -97,6 +97,10 @@ internal static class ScrollThumb
     /// </summary>
     private static float Travel(float track, float span, float scale) => Math.Max(0, track - Length(track, span, scale));
 
+    /// <summary>The track the thumb runs along, drawn faintly behind it.</summary>
+    public static RectangleF TrackRect(RectangleF area, float top, float scale) =>
+        new(area.Right - (Width96 + Inset96) * scale, top + Inset96 * scale, Width96 * scale, Track(area, top, scale));
+
     /// <summary>Where the thumb is drawn; empty when there is no room for it.</summary>
     public static RectangleF Rect(RectangleF area, float top, float from, float to, float scale)
     {

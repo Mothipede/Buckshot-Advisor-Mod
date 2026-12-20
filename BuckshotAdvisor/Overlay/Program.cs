@@ -1,5 +1,4 @@
 using System.Text;
-using BuckshotAdvisor.Cli;
 using BuckshotAdvisor.Core;
 using BuckshotAdvisor.Core.Bridge;
 using BuckshotAdvisor.Core.Overlay;
@@ -9,7 +8,7 @@ namespace BuckshotAdvisor.Overlay;
 // Usage:
 //   BuckshotAdvisor.Overlay --stdin        advice as JSON lines on standard input (how the advisor runs it)
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
-//   BuckshotAdvisor.Overlay --file s.json  shows a state file, re-solved whenever the file changes
+//   BuckshotAdvisor.Overlay --file s.json  shows a state file and its reasons (the info view), re-solved whenever the file changes
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
 //                                          ("--stats-demo mixed": a long match with blind and cheat mode switched on and off at random;
 //                                          "--stats-demo repeats": highs and lows reached again, with cheat mode only, "repeats-blind" with blind mode only and no luck;
@@ -309,7 +308,8 @@ internal static class Program
     /// blind and some with cheat mode on. <paramref name="variant"/> picks another match: "mixed", a long
     /// match with both switched on and off all the way through, overlapping every way they can;
     /// "repeats" and "repeats-blind", a trace that gets back to its high and low (see
-    /// <see cref="RepeatsStatsDemo"/>); "layout-baseline", "layout-normal" and "layout-max", the table's sizes.
+    /// <see cref="RepeatsStatsDemo"/>); "layout-baseline", "layout-normal" and "layout-max", the table's sizes;
+    /// "games" and "games-many", a double or nothing run of 3 and of 30 games.
     /// </summary>
     private static void ShowStatsDemo(OverlayForm form, string variant)
     {
@@ -321,13 +321,17 @@ internal static class Program
             "layout-baseline" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Baseline),
             "layout-normal" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Normal),
             "layout-max" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Max),
+            "games" or "games-many" => [.. Enumerable.Repeat(DefaultStatsDemo, variant == "games" ? 3 : 30).SelectMany(m => m)],
             _ => DefaultStatsDemo,
         };
+        // A double or nothing run: each game the usual match again.
+        int[]? games = variant is "games" or "games-many"
+            ? [.. Enumerable.Range(1, moves.Length / DefaultStatsDemo.Length - 1).Select(g => g * DefaultStatsDemo.Length)] : null;
         int followed = moves.Count(m => m.Followed), cheated = moves.Count(m => m.Cheat);
         form.ShowStatus("The dealer got you this time. " + AdviceText.RecapLine(followed, moves.Length)
             + (cheated > 0 ? "\n" + AdviceText.CheatCountMark + AdviceText.CheatCount(cheated) : "")
             + "\n\nYou\nLucky 1\nUnlucky 1\n\nDealer\nLucky 2\nUnlucky 0");
-        form.ShowMatchStats(new MatchStats(moves));
+        form.ShowMatchStats(new MatchStats(moves, games));
     }
 
     /// <summary>The stats demo's usual match: blind mode, then both, then cheat mode alone.</summary>
@@ -431,7 +435,17 @@ internal static class Program
         {
             lock (gate) // one solve at a time; a burst of changes queues behind it
             {
-                try { form.ShowAdvice(Advice.Solve(StateDto.Parse(File.ReadAllText(path)))); }
+                try
+                {
+                    // The advice, then its reasons for the info view, as the advisor works them out.
+                    var state = StateDto.Parse(File.ReadAllText(path));
+                    var solver = new Solver();
+                    var moves = solver.Analyze(state, 1500);
+                    var advice = Advice.From(state, moves, solver);
+                    form.ShowAdvice(advice);
+                    var shown = Recommender.Rank(state, moves).Take(Advice.MaxOptions).ToArray();
+                    form.ShowExplanations(MoveExplanation.From(Explainer.ExplainTop(state, shown, shown.Length, solver.DepthReached), state.Turn, advice.Labels));
+                }
                 catch (Exception e) { form.ShowStatus($"{Path.GetFileName(path)}: {e.Message}"); }
             }
         }

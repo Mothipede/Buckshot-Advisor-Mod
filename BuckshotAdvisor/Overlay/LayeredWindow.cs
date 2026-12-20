@@ -80,3 +80,55 @@ internal sealed class LayeredWindow : IDisposable
 
     public void Dispose() => Free();
 }
+
+/// <summary>
+/// A bare layered window (no border, no taskbar button, placed by hand, scaled by hand from DeviceDpi)
+/// that is always on top and never takes the focus when shown: the overlay, the pop-ups and the
+/// hatch's stage. Its pictures go on screen through <see cref="Surface"/>.
+/// </summary>
+internal abstract class LayeredForm : Form
+{
+    private readonly bool _noActivateOnClick;
+
+    /// <summary>The window's drawing buffer, kept between frames.</summary>
+    protected LayeredWindow Surface { get; } = new();
+
+    /// <param name="noActivateOnClick">A click doesn't activate it either (WM_MOUSEACTIVATE), so it never takes focus from the game.</param>
+    protected LayeredForm(bool noActivateOnClick)
+    {
+        _noActivateOnClick = noActivateOnClick;
+        // A bare, borderless window with no taskbar button.
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        AutoScaleMode = AutoScaleMode.None; // drawn at DeviceDpi by hand
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            // Layered (per-pixel alpha), always on top, never takes focus, no taskbar button.
+            var cp = base.CreateParams;
+            cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+            return cp;
+        }
+    }
+
+    protected override bool ShowWithoutActivation => true;
+
+    /// <summary>Puts it back on top of everything (after something else was raised over it).</summary>
+    public void KeepOnTop() => SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+
+    protected override void WndProc(ref Message m)
+    {
+        if (_noActivateOnClick && m.Msg == WM_MOUSEACTIVATE) { m.Result = MA_NOACTIVATE; return; } // never take focus from the game
+        base.WndProc(ref m);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) Surface.Dispose();
+        base.Dispose(disposing);
+    }
+}

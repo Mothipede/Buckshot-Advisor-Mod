@@ -32,7 +32,7 @@ internal enum ScrewTurn { None, Turned, Out, PlateHangs, PlateFalls }
 /// corners: 0 top left, 1 top right, 2 bottom left, 3 bottom right.
 ///
 /// Who does what: <c>OverlayForm</c> takes the clicks (<c>TurnScrew</c>, <c>TurnPivot</c>,
-/// <c>FlipSwitch</c>, <c>PutBack</c>) and draws the board (<see cref="HatchPainter"/>); the loose
+/// <c>Flip</c> for the switch and the put-back button) and draws the board (<see cref="HatchPainter"/>); the loose
 /// parts fly on <see cref="HatchStage"/> (<see cref="SwingingPlate"/>, <see cref="FallingScrew"/>).
 /// The switch writes a cheat line on the overlay's standard output; the advisor
 /// (<c>OverlayProcessSink.CheatSwitched</c> → <c>LiveMode.SetCheat</c>) tells the game's bridge,
@@ -169,8 +169,6 @@ internal sealed class SwingingPlate
     public SizeF Size { get; }
     /// <summary>The pivot (the last screw) on screen while it hangs.</summary>
     public PointF Pivot { get; private set; }
-    /// <summary>The pivot within the plate, from its top left.</summary>
-    public PointF PivotInPlate { get; }
     public float Angle { get; private set; }
     public float Spin { get; private set; }
     public bool Falling { get; private set; }
@@ -185,7 +183,6 @@ internal sealed class SwingingPlate
     public SwingingPlate(SizeF size, PointF topLeft, PointF pivotInPlate, float scale)
     {
         Size = size;
-        PivotInPlate = pivotInPlate;
         Pivot = new PointF(topLeft.X + pivotInPlate.X, topLeft.Y + pivotInPlate.Y);
         _toCentre = new PointF(size.Width / 2 - pivotInPlate.X, size.Height / 2 - pivotInPlate.Y);
         _gravity = Gravity96 * scale;

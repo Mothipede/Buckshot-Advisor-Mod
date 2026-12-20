@@ -20,8 +20,9 @@ public sealed class MatchRecap
     private bool _blind;   // blind mode is on now, for each move's line in the stats
     private string _expectedLabel = ""; // the advice as the panel worded it
     private double _expectedChance;     // and its win chance
-    // Moves of this match, for the stats window.
+    // Moves of this match, for the stats window, and where each game after the first starts (double or nothing).
     private readonly List<Row> _moves = [];
+    private readonly List<int> _gameStarts = [];
 
     /// <summary>A move of <see cref="MatchStats"/> still being filled in: its After comes with the next advice or the round's end.</summary>
     private sealed class Row(string advice, bool followed, double before, bool blind, bool cheat)
@@ -119,6 +120,16 @@ public sealed class MatchRecap
         _expected = null;
     }
 
+    /// <summary>
+    /// A game was won (the dealer down in its last round): any moves after this belong to the next
+    /// game, if the player goes on with double or nothing. Said again for the same game, nothing changes.
+    /// </summary>
+    public void OnGameWon()
+    {
+        int start = _moves.Count;
+        if (start > 0 && (_gameStarts.Count == 0 || _gameStarts[^1] < start)) _gameStarts.Add(start);
+    }
+
     public void OnLuck(string word)
     {
         // The luck belongs to the move it came after (the player's shot, or the dealer's turn after it).
@@ -143,8 +154,11 @@ public sealed class MatchRecap
     public string? Take(out MatchStats? stats)
     {
         // Build the stats from the recorded moves, then clear them.
-        stats = _moves.Count > 0 ? new MatchStats(_moves.Select(m => m.ToStat()).ToArray()) : null;
+        // A game only counts with moves in it: a run cashed out right after a win has no next game.
+        int[] starts = _gameStarts.Where(s => s < _moves.Count).ToArray();
+        stats = _moves.Count > 0 ? new MatchStats(_moves.Select(m => m.ToStat()).ToArray(), starts.Length > 0 ? starts : null) : null;
         _moves.Clear();
+        _gameStarts.Clear();
         // No recap if nothing was counted.
         string? recap = _advised == 0 && _lucky + _unlucky + _dealerLucky + _dealerUnlucky == 0
             ? null

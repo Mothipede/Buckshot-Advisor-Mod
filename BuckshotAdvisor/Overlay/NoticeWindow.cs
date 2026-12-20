@@ -1,5 +1,4 @@
 using System.Drawing.Imaging;
-using static BuckshotAdvisor.Overlay.NativeMethods;
 
 namespace BuckshotAdvisor.Overlay;
 
@@ -20,7 +19,7 @@ namespace BuckshotAdvisor.Overlay;
 /// window comes back out of its tab) its screen switches on like the panel's does on a refresh (see
 /// <see cref="RefreshJitter"/>).
 /// </summary>
-internal sealed class NoticeWindow : Form
+internal sealed class NoticeWindow : LayeredForm
 {
     /// <summary>Paints the pop-up at a scale with the hovered button or zone (-1: none), giving each one's place.</summary>
     public delegate PanelImage Painter(int hover, float scale, out RectangleF[] buttons);
@@ -58,7 +57,7 @@ internal sealed class NoticeWindow : Form
     /// <param name="isDragZone">With zones: which of them are dragged in place, like a scroll thumb, instead of clicked.</param>
     /// <param name="dragZone">Such a zone pressed (true) or dragged on (false) at a point on the window; it is painted again after. Gets this window's scale, which can differ from the panel's.</param>
     public NoticeWindow(string title, Painter paint, bool zones = false, Func<int, bool>? isButton = null, Func<int, bool>? wheel = null, bool movable = false,
-        Func<int, bool>? isDragZone = null, Action<int, Point, bool, float>? dragZone = null)
+        Func<int, bool>? isDragZone = null, Action<int, Point, bool, float>? dragZone = null) : base(noActivateOnClick: false)
     {
         // Keep the callbacks and settings.
         _movable = movable;
@@ -70,26 +69,8 @@ internal sealed class NoticeWindow : Form
         _timer.Tick += (_, _) => NextFrame();
         _isButton = isButton ?? (_ => false);
         _wheel = wheel;
-        // A bare, borderless window with no taskbar button.
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        StartPosition = FormStartPosition.Manual;
-        AutoScaleMode = AutoScaleMode.None; // drawn at DeviceDpi by hand, like the overlay
         Text = $"Buckshot Advisor: {title}";
     }
-
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            // Layered (per-pixel alpha), always on top, never takes focus, no taskbar button.
-            var cp = base.CreateParams;
-            cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-            return cp;
-        }
-    }
-
-    protected override bool ShowWithoutActivation => true;
 
     // The display's scale (1 at 96 dpi), times the window's own zoom.
     private float DpiScale => Math.Max(1f, DeviceDpi / 96f) * Zoom;
@@ -114,7 +95,6 @@ internal sealed class NoticeWindow : Form
     private const double ScanBarSeconds = 7;
     private static readonly float[] ScrewAngles = [35, 110, 160, 70]; // for show: these screws don't turn
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = OverlayForm.RestFrameMs };
-    private readonly LayeredWindow _surface = new(); // the window's drawing buffer, kept between frames
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private PanelImage? _content;  // from the last paint
     private Bitmap? _chrome, _frame; // frame and screen; the frame put together each tick, reused
@@ -204,11 +184,8 @@ internal sealed class NoticeWindow : Form
         // The frame and screen, drawn once per size.
         if (_chrome == null)
         {
-            _chrome = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
-            using var cg = Graphics.FromImage(_chrome);
-            cg.Clear(Color.Transparent);
-            cg.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            OverlayPainter.DrawChrome(cg, size, _content.Tab, DpiScale, screwAngles: ScrewAngles);
+            _chrome = OverlayPainter.Blank(size.Width, size.Height, out var cg);
+            using (cg) OverlayPainter.DrawChrome(cg, size, _content.Tab, DpiScale, screwAngles: ScrewAngles);
         }
         _frame ??= new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
         // Each frame: the frame, then the content, then the hover box and scan bar.
@@ -217,17 +194,18 @@ internal sealed class NoticeWindow : Form
             g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
             g.DrawImageUnscaled(_chrome, 0, 0);
             g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
+            // How far the screen is through switching on, and its glow.
+            long t = _clock.ElapsedMilliseconds - _refreshStart;
+            var refresh = _refresh;
+            float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
             // A minimized tab: content as is, with its pulsing hint.
             if (_content.Tab)
             {
                 g.DrawImageUnscaled(_content.Content, 0, 0);
                 if (_content.Hint is { } hint) OverlayPainter.DrawTabHint(g, hint, OverlayForm.TabPulse(), DpiScale);
                 // As it appears, the refresh's glow only: the tab is too small for the jitter and the lines.
-                long t = _clock.ElapsedMilliseconds - _refreshStart;
-                var refresh = _refresh;
-                float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
                 var screen = Rectangle.Round(OverlayPainter.ScreenRect(size, true, DpiScale));
-                if (glow > 0) RefreshEffect.DrawBloom(_frame, g, screen, screen, OverlayPainter.ScreenRadius(screen, DpiScale), glow);
+                if (glow > 0) RefreshEffect.DrawBloom(_frame, g, screen, OverlayPainter.ScreenRadius(screen, DpiScale), glow);
                 if (refresh != null && refresh.Done(t)) StopRefresh();
             }
             else
@@ -238,10 +216,7 @@ internal sealed class NoticeWindow : Form
                 g.DrawImage(_content.Content, new Rectangle(Point.Empty, size), 0, 0, size.Width, size.Height, GraphicsUnit.Pixel, fade);
                 var screen = OverlayPainter.ScreenRect(size, false, DpiScale);
                 // While the screen switches on: the glow, and the hover box only once it has settled.
-                long t = _clock.ElapsedMilliseconds - _refreshStart;
-                var refresh = _refresh;
-                float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
-                if (glow > 0) RefreshEffect.DrawBloom(_frame, g, Rectangle.Round(screen), Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
+                if (glow > 0) RefreshEffect.DrawBloom(_frame, g, Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
                 if (_tip >= 0 && _tip < _content.Tips.Count && (refresh?.Settled(t) ?? true))
                     OverlayPainter.DrawHoverTip(g, _content.Tips[_tip].Box, _content.Tips[_tip], screen, DpiScale);
                 if (!OverlayForm.Performance) OverlayPainter.DrawScanBar(g, screen, (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);
@@ -255,11 +230,10 @@ internal sealed class NoticeWindow : Form
         float light = Math.Clamp((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs, 0, 1);
         if (light < 1)
         {
-            light = 1 - (1 - light) * (1 - light) * (1 - light); // eases out, like the panel's
-            using var dark = OverlayForm.Darken(_frame, light);
-            _surface.Show(Handle, dark, at);
+            using var dark = OverlayForm.Darken(_frame, RefreshJitter.Ease(light)); // eases out, like the panel's
+            Surface.Show(Handle, dark, at);
         }
-        else _surface.Show(Handle, _frame, at);
+        else Surface.Show(Handle, _frame, at);
     }
 
     /// <summary>Where the window goes: the middle of the screen, or where it was dragged, kept on the screens.</summary>
@@ -301,15 +275,11 @@ internal sealed class NoticeWindow : Form
         if (disposing)
         {
             _timer.Dispose();
-            _surface.Dispose();
             _content?.Dispose();
             DropFrames();
         }
         base.Dispose(disposing);
     }
-
-    /// <summary>Puts it back on top of everything, the overlay included (after the game was in front again).</summary>
-    public void KeepOnTop() => SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
     // Covers the first show too. Hidden, the frames stop and the content and frames are let go.
     protected override void OnVisibleChanged(EventArgs e)
@@ -383,6 +353,12 @@ internal sealed class NoticeWindow : Form
         // Hand cursor over anything clickable; repaint when the hovered item changes.
         int hover = ButtonAt(e.Location);
         Cursor = hover >= 0 && (!_zones || _isButton(hover)) ? Cursors.Hand : Cursors.Default;
+        SetHover(hover);
+    }
+
+    /// <summary>Another button or zone under the mouse (-1: none): said, and painted lit.</summary>
+    private void SetHover(int hover)
+    {
         if (hover == _hover) return;
         _hover = hover;
         Hovered?.Invoke(hover);
@@ -406,11 +382,7 @@ internal sealed class NoticeWindow : Form
     private void Rehover()
     {
         // Find what's under the mouse now.
-        int hover = ButtonAt(PointToClient(MousePosition));
-        if (hover == _hover) return;
-        _hover = hover;
-        Hovered?.Invoke(hover);
-        Repaint();
+        SetHover(ButtonAt(PointToClient(MousePosition)));
     }
 
     /// <summary>The title-bar hover spot under <paramref name="p"/> (window pixels), or -1. The title bar never scrolls.</summary>
@@ -428,10 +400,7 @@ internal sealed class NoticeWindow : Form
         base.OnMouseLeave(e);
         // The mouse left: clear the hover box and the hovered item.
         if (_tip >= 0) { _tip = -1; Present(); }
-        if (_hover < 0) return;
-        _hover = -1;
-        Hovered?.Invoke(-1);
-        Repaint();
+        SetHover(-1);
     }
 
     protected override void OnMouseUp(MouseEventArgs e)

@@ -1,6 +1,5 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using static BuckshotAdvisor.Overlay.NativeMethods;
 
 namespace BuckshotAdvisor.Overlay;
 
@@ -13,14 +12,13 @@ namespace BuckshotAdvisor.Overlay;
 /// Clear pixels let clicks through to the game; the panel itself catches them, and a click on the
 /// screw it hangs on raises <see cref="PivotClicked"/>.
 /// </summary>
-internal sealed class HatchStage : Form
+internal sealed class HatchStage : LayeredForm
 {
     // About 66 frames a second while something moves.
     private const int FrameMs = 15;
 
     // Frame timer, clock, the falling screws, and the DPI scale.
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = FrameMs };
-    private readonly LayeredWindow _surface = new(); // the window's drawing buffer, kept between frames
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private readonly List<FallingScrew> _screws = [];
     private readonly float _scale;
@@ -42,30 +40,12 @@ internal sealed class HatchStage : Form
     /// <summary>The falling panel left the bottom of the screen.</summary>
     public event Action? PlateGone;
 
-    public HatchStage(Form owner, float scale)
+    public HatchStage(Form owner, float scale) : base(noActivateOnClick: true)
     {
         Owner = owner; // always above the overlay
         _scale = scale;
-        // A bare, borderless window with no taskbar button.
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        StartPosition = FormStartPosition.Manual;
-        AutoScaleMode = AutoScaleMode.None;
         _timer.Tick += (_, _) => Tick();
     }
-
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            // Layered (per-pixel alpha), always on top, never takes focus, no taskbar button.
-            var cp = base.CreateParams;
-            cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-            return cp;
-        }
-    }
-
-    protected override bool ShowWithoutActivation => true;
 
     /// <summary>
     /// Back on top of everything, the overlay and its board included: the hanging panel and its
@@ -73,8 +53,7 @@ internal sealed class HatchStage : Form
     /// </summary>
     public void KeepAbove()
     {
-        if (IsHandleCreated && Visible)
-            SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if (IsHandleCreated && Visible) KeepOnTop();
     }
 
     /// <summary>The bottom of the screen the overlay is on: loose parts fall past it and are gone.</summary>
@@ -228,11 +207,9 @@ internal sealed class HatchStage : Form
         if (box.Width <= 0 || box.Height <= 0) return;
 
         // Draw the frame on a transparent bitmap the size of the box.
-        using var frame = new Bitmap(box.Width, box.Height, PixelFormat.Format32bppPArgb);
-        using (var g = Graphics.FromImage(frame))
+        using var frame = OverlayPainter.Blank(box.Width, box.Height, out var g);
+        using (g)
         {
-            g.Clear(Color.Transparent);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.Bilinear;
             g.TranslateTransform(-box.X, -box.Y);
             // The panel: rotate its picture about its centre, faded by _fade.
@@ -257,7 +234,7 @@ internal sealed class HatchStage : Form
             foreach (var s in _screws) OverlayPainter.DrawScrew(g, s.Position, s.Angle, OverlayPainter.Theme, _scale);
         }
         // Put the frame on screen.
-        _surface.Show(Handle, frame, box.Location);
+        Surface.Show(Handle, frame, box.Location);
     }
 
     // ---- the screw it hangs on is the only thing to click here ----
@@ -286,18 +263,11 @@ internal sealed class HatchStage : Form
         Cursor = OverPivot() ? Cursors.Hand : Cursors.Default;
     }
 
-    protected override void WndProc(ref Message m)
-    {
-        if (m.Msg == WM_MOUSEACTIVATE) { m.Result = MA_NOACTIVATE; return; } // never take focus from the game
-        base.WndProc(ref m);
-    }
-
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
             _timer.Dispose();
-            _surface.Dispose();
             _plateImage?.Dispose();
         }
         base.Dispose(disposing);
