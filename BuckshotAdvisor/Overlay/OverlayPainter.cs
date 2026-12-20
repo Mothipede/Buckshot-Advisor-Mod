@@ -1882,6 +1882,9 @@ internal static class OverlayPainter
                 hits[first + i] = seen.Width > 0 ? seen : RectangleF.Empty;
                 x += widths[i] + gap;
             }
+            // Buttons out of sight at either side: the table's fade and dashed line, along that side.
+            if (scrolled > 0) DrawScrollFade(g, top, top + height, r.X, below: true, 10 * scale, 0, scale, 55, 248, sideways: true);
+            if (scrolled < maxScroll) DrawScrollFade(g, top, top + height, r.Right, below: false, 10 * scale, 0, scale, 55, 248, sideways: true);
             g.Clip = clip;
             placed(new GameStrip(first, games, barArea, thumb, maxScroll));
         });
@@ -2485,16 +2488,27 @@ internal static class OverlayPainter
     /// above it), with a faint dashed line along the edge <paramref name="inset"/> in from each side:
     /// more rows go on past that edge.
     /// </summary>
-    private static void DrawScrollFade(Graphics g, float left, float right, float edge, bool below, float depth, float inset, float scale, int lineAlpha = 110, int fadeAlpha = 235)
+    private static void DrawScrollFade(Graphics g, float left, float right, float edge, bool below, float depth, float inset, float scale, int lineAlpha = 110, int fadeAlpha = 235) =>
+        DrawScrollFade(g, left, right, edge, below, depth, inset, scale, lineAlpha, fadeAlpha, sideways: false);
+
+    /// <summary>
+    /// The same fade and dashed line, <paramref name="sideways"/>: then <paramref name="left"/> and
+    /// <paramref name="right"/> are the top and bottom it runs between, <paramref name="edge"/> is an x, and
+    /// "below" means to its right (more off to the left).
+    /// </summary>
+    private static void DrawScrollFade(Graphics g, float left, float right, float edge, bool below, float depth, float inset, float scale, int lineAlpha, int fadeAlpha, bool sideways)
     {
         var t = Theme;
-        var fade = new RectangleF(left, below ? edge : edge - depth, right - left, depth);
+        float from = below ? edge : edge - depth;
+        var fade = sideways ? new RectangleF(from, left, depth, right - left) : new RectangleF(left, from, right - left, depth);
+        var brushArea = sideways ? RectangleF.Inflate(fade, 1, 0) : RectangleF.Inflate(fade, 0, 1);
         Color solid = Color.FromArgb(fadeAlpha, t.Screen), clear = Color.FromArgb(0, t.Screen);
-        using (var brush = new LinearGradientBrush(new RectangleF(fade.X, fade.Y - 1, fade.Width, fade.Height + 2), below ? solid : clear, below ? clear : solid, LinearGradientMode.Vertical))
+        using (var brush = new LinearGradientBrush(brushArea, below ? solid : clear, below ? clear : solid, sideways ? LinearGradientMode.Horizontal : LinearGradientMode.Vertical))
             g.FillRectangle(brush, fade);
         using var pen = new Pen(Color.FromArgb(lineAlpha, t.Dim), 1 * scale) { DashPattern = [3, 2] };
-        float y = edge + (below ? 0.5f : -0.5f) * scale;
-        g.DrawLine(pen, left + inset, y, right - inset, y);
+        float at = edge + (below ? 0.5f : -0.5f) * scale;
+        if (sideways) g.DrawLine(pen, at, left + inset, at, right - inset);
+        else g.DrawLine(pen, left + inset, at, right - inset, at);
     }
 
     /// <summary>Where the screen sits inside a panel of <paramref name="size"/>; content outside it is hidden.</summary>
