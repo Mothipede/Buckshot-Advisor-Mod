@@ -1882,10 +1882,12 @@ internal static class OverlayPainter
                 hits[first + i] = seen.Width > 0 ? seen : RectangleF.Empty;
                 x += widths[i] + gap;
             }
-            // Buttons out of sight at either side: the table's fade and dashed line, along that side.
-            if (scrolled > 0) DrawScrollFade(g, top, top + height, r.X, below: true, 10 * scale, 0, scale, 55, 248, sideways: true);
-            if (scrolled < maxScroll) DrawScrollFade(g, top, top + height, r.Right, below: false, 10 * scale, 0, scale, 55, 248, sideways: true);
             g.Clip = clip;
+            // Buttons out of sight at either side: the table's fade and dashed line, along that side, the
+            // line a pixel outside where the buttons show, so they don't shine through it.
+            float fadeDepth = 11 * scale;
+            if (scrolled > 0) DrawScrollFade(g, top, top + height, r.X - 1 * scale, below: true, fadeDepth, 0, scale, 55, 248, sideways: true);
+            if (scrolled < maxScroll) DrawScrollFade(g, top, top + height, r.Right + 1 * scale, below: false, fadeDepth, 0, scale, 55, 248, sideways: true);
             placed(new GameStrip(first, games, barArea, thumb, maxScroll));
         });
     }
