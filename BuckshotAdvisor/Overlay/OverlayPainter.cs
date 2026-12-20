@@ -2512,17 +2512,11 @@ internal static class OverlayPainter
     /// <summary>
     /// A soft fade from the screen's colour at <paramref name="edge"/> into the rows beside it (below or
     /// above it), with a faint dashed line along the edge <paramref name="inset"/> in from each side:
-    /// more rows go on past that edge.
-    /// </summary>
-    private static void DrawScrollFade(Graphics g, float left, float right, float edge, bool below, float depth, float inset, float scale, int lineAlpha = 110, int fadeAlpha = 235) =>
-        DrawScrollFade(g, left, right, edge, below, depth, inset, scale, lineAlpha, fadeAlpha, sideways: false);
-
-    /// <summary>
-    /// The same fade and dashed line, <paramref name="sideways"/>: then <paramref name="left"/> and
+    /// more rows go on past that edge. <paramref name="sideways"/>: then <paramref name="left"/> and
     /// <paramref name="right"/> are the top and bottom it runs between, <paramref name="edge"/> is an x, and
     /// "below" means to its right (more off to the left).
     /// </summary>
-    private static void DrawScrollFade(Graphics g, float left, float right, float edge, bool below, float depth, float inset, float scale, int lineAlpha, int fadeAlpha, bool sideways)
+    private static void DrawScrollFade(Graphics g, float left, float right, float edge, bool below, float depth, float inset, float scale, int lineAlpha = 110, int fadeAlpha = 235, bool sideways = false)
     {
         var t = Theme;
         float from = below ? edge : edge - depth;

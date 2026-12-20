@@ -1045,24 +1045,26 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private int StatsButtonAt(Point p)
     {
         if (_panel == null || _view.Minimized || _view.Info || _view.Locked) return -1;
-        var onPanel = new PointF(p.X, p.Y + ShownScroll); // the rows under the title bar scroll
         for (int i = 0; i < _panel.StatsButtons.Length; i++)
-        {
-            var r = _panel.StatsButtons[i];
-            r.Inflate(3 * DpiScale, 3 * DpiScale);
-            if (r.Contains(onPanel)) return i;
-        }
+            if (OnRow(_panel.StatsButtons[i], p)) return i;
         return -1;
+    }
+
+    /// <summary>
+    /// True when <paramref name="p"/> is on <paramref name="r"/>, a spot in the panel's rows, with a
+    /// little slack like the buttons. The rows scroll under the title bar, which stays put over them.
+    /// </summary>
+    private bool OnRow(RectangleF r, Point p)
+    {
+        if (r.IsEmpty || p.Y < OverlayPainter.HeaderHeight(DpiScale)) return false;
+        r.Inflate(3 * DpiScale, 3 * DpiScale);
+        return r.Contains(new PointF(p.X, p.Y + ShownScroll));
     }
 
     /// <summary>True when <paramref name="p"/> is on the info view's mode switch.</summary>
     private bool OverModeSwitch(Point p)
     {
-        if (_panel == null || _view.Minimized || !_view.Info || _view.Locked || _panel.ModeSwitch.IsEmpty) return false;
-        if (p.Y < OverlayPainter.HeaderHeight(DpiScale)) return false; // the title bar stays put over the scrolled rows
-        var r = _panel.ModeSwitch;
-        r.Inflate(3 * DpiScale, 3 * DpiScale); // a little slack, like the buttons
-        return r.Contains(new PointF(p.X, p.Y + ShownScroll)); // the rows under the title bar scroll
+        return _panel != null && !_view.Minimized && _view.Info && !_view.Locked && OnRow(_panel.ModeSwitch, p);
     }
 
     /// <summary>The scrolled panel's thumb as drawn now: the screen it runs in, where it starts, and the part in view.</summary>
