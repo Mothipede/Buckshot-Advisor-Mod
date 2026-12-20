@@ -386,8 +386,9 @@ func _update_game_nodes(delta: float) -> void:
 	# Look once a second.
 	_search_in = 1.0
 
-	var root := get_tree().root
-	var rm := _find_by_script(root, "res://scripts/RoundManager.gd")
+	var found := {}
+	_scan(get_tree().root, found)
+	var rm: Node = found.get("res://scripts/RoundManager.gd", [null])[0]
 	var mode := "singleplayer" if rm != null else "unsupported"
 	if mode != _mode:
 		# Tell the advisor when the mode changes.
@@ -398,7 +399,7 @@ func _update_game_nodes(delta: float) -> void:
 		# No table: the main menu, or a scene with nothing to say (death screen, multiplayer).
 		# "Splash" while the menu plays its opening logo (MenuManager.viewing_intro, until
 		# FinishIntro), then "Menu".
-		var menu := _find_by_script(root, "res://scripts/MenuManager.gd")
+		var menu: Node = found.get("res://scripts/MenuManager.gd", [null])[0]
 		if menu == null:
 			_set_phase("")
 		else:
@@ -409,7 +410,7 @@ func _update_game_nodes(delta: float) -> void:
 
 	# A table: remember its managers and start this table fresh.
 	_rm = rm
-	_intro = _find_by_script(root, "res://scripts/IntroManager.gd")
+	_intro = found.get("res://scripts/IntroManager.gd", [null])[0]
 	_saw_backroom_door = false
 	_saw_cash_lid = false
 	_desk_since_load = false
@@ -424,15 +425,13 @@ func _update_game_nodes(delta: float) -> void:
 	_items = _node(rm.get("itemManager"))
 	_ai = _node(rm.get("dealerAI"))
 	_interaction = _node(_items.get("interaction")) if _items else null
-	var phone := _find_by_script(root, "res://scripts/BurnerPhone.gd")
+	var phone: Node = found.get("res://scripts/BurnerPhone.gd", [null])[0]
 	_dialogue = _node(phone.get("dia")) if phone else null
-	_examiners.clear()
-	_find_all_by_script(root, "res://scripts/ShellExamine.gd", _examiners)
+	_examiners.assign(found.get("res://scripts/ShellExamine.gd", []))
 
 	# Shots: the shotgun animation says who shoots whom, before the shell fires. The player's and
 	# the dealer's scripts each hold a reference to it; connect to both in case they differ.
-	var shooting := _find_by_script(root, "res://scripts/ShotgunShooting.gd")
-	for source in [_ai, shooting]:
+	for source in [_ai, found.get("res://scripts/ShotgunShooting.gd", [null])[0]]:
 		var anim = source.get("animator_shotgun") if is_instance_valid(source) else null
 		if anim is AnimationPlayer and not anim.animation_started.is_connected(_on_shotgun_animation):
 			anim.animation_started.connect(_on_shotgun_animation)
@@ -454,25 +453,15 @@ func _update_game_nodes(delta: float) -> void:
 	_medicine = {}
 
 
-# Depth-first search for the first node running the script at path.
-func _find_by_script(node: Node, path: String) -> Node:
+# Every node under node by the path of the script it runs, in depth-first order: script path -> [nodes].
+func _scan(node: Node, into: Dictionary) -> void:
 	var script = node.get_script()
-	if script != null and script.resource_path == path:
-		return node
+	if script != null:
+		if not into.has(script.resource_path):
+			into[script.resource_path] = []
+		into[script.resource_path].append(node)
 	for child in node.get_children():
-		var found := _find_by_script(child, path)
-		if found != null:
-			return found
-	return null
-
-
-# Every node running the script at path.
-func _find_all_by_script(node: Node, path: String, into: Array[Node]) -> void:
-	var script = node.get_script()
-	if script != null and script.resource_path == path:
-		into.append(node)
-	for child in node.get_children():
-		_find_all_by_script(child, path, into)
+		_scan(child, into)
 
 
 # The value if it's a live node, else null.
