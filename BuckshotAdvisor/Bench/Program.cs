@@ -24,6 +24,8 @@ for (int i = 1; i + 1 < args.Length; i += 2) opts[args[i].TrimStart('-')] = args
 int Int(string name, int fallback) => opts.TryGetValue(name, out var v) && int.TryParse(v, out int n) ? n : fallback;
 var mode = opts.GetValueOrDefault("mode", "normal") is "don" or "double" ? MatchMode.DoubleOrNothing : MatchMode.Normal;
 int threads = Int("threads", Environment.ProcessorCount);
+// Every parallel loop runs on at most that many threads.
+var parallel = new ParallelOptions { MaxDegreeOfParallelism = threads };
 bool naive = opts.GetValueOrDefault("player") == "naive";
 bool cheat = opts.GetValueOrDefault("cheat") == "yes";
 int seed = Int("seed", 1);
@@ -46,7 +48,7 @@ int Success(int matches, int budgetMs)
     var results = new MatchResult[matches];
     int done = 0;
     var clock = System.Diagnostics.Stopwatch.StartNew();
-    Parallel.For(0, matches, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
+    Parallel.For(0, matches, parallel, i =>
     {
         // Each match gets its own seeded random numbers, so a run can be repeated.
         Func<GameState, Move> player = naive ? MatchSimulator.NaivePick : v => MatchSimulator.AdvisorPick(v, budgetMs);
@@ -86,7 +88,7 @@ int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly, int co
     {
         // Matches are independent; with --hard, play a batch at once, since hard positions are rare.
         var candidates = new ConcurrentBag<(int Match, int Index, GameState View)>();
-        Parallel.For(first, first + batch, new ParallelOptions { MaxDegreeOfParallelism = threads }, match =>
+        Parallel.For(first, first + batch, parallel, match =>
         {
             var pick = new Random(Seeds.Match(seed, match, salt: 7));
             int index = 0;
@@ -103,7 +105,7 @@ int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly, int co
         if (hardOnly)
         {
             var hard = new bool[ordered.Count];
-            Parallel.For(0, ordered.Count, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
+            Parallel.For(0, ordered.Count, parallel, i =>
             {
                 var probe = new Solver();
                 probe.Analyze(ordered[i].Clone(), probeMs);
@@ -122,7 +124,7 @@ int Accuracy(int positions, int budgetMs, int referenceMs, bool hardOnly, int co
     var rows = new ConcurrentBag<(int Budget, double Lost, bool LiveExact, bool RefExact)>();
     int done = 0;
     var clock = System.Diagnostics.Stopwatch.StartNew();
-    Parallel.For(0, sample.Count, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
+    Parallel.For(0, sample.Count, parallel, i =>
     {
         // Run the live search at each budget.
         var s = sample[i];
