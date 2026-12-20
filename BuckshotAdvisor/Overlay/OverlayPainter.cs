@@ -746,12 +746,18 @@ internal static class OverlayPainter
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(InfoWidth, t, scale);
         var rows = new List<Row>();
-        // A section's heading, a size up from the lines under it, over a very faint dotted line, then
+        // A section's heading, a size up from the lines under it, over a very faint dashed line, then
         // a little room (the hotkeys' lines are big enough to need none).
         using var headingFont = t.FontAt(16, scale);
         void Heading(string text, float room = 2)
         {
-            rows.Add(UnderlinedRow(Caps(t, text), headingFont, t.Text, t, scale, alpha: 60));
+            string caps = Caps(t, text);
+            float h = headingFont.GetHeight(96f), width = MeasureWidth(caps, headingFont);
+            rows.Add(new(h + 3 * scale, (g, r) =>
+            {
+                using (var brush = new SolidBrush(t.Text)) Text(g, caps, headingFont, brush, new RectangleF(r.X, r.Y, r.Width, h), OneLine);
+                DrawDashedLine(g, r.X, r.X + width, MathF.Round(r.Y + h) + 0.5f, 55, scale); // the scroll fade's line, as long as the heading
+            }));
             rows.Add(Spacer(room * scale));
         }
         // The reasons for the current advice, when they've arrived.
@@ -1400,8 +1406,8 @@ internal static class OverlayPainter
         return path;
     }
 
-    /// <summary>A line of text with a faint dotted line under it, as long as the text (<paramref name="alpha"/>: how faint).</summary>
-    private static Row UnderlinedRow(string text, Font font, Color color, OverlayTheme t, float scale, int alpha = 110)
+    /// <summary>A line of text with a faint dotted line under it, as long as the text.</summary>
+    private static Row UnderlinedRow(string text, Font font, Color color, OverlayTheme t, float scale)
     {
         float h = font.GetHeight(96f), gap = 3 * scale;
         // The dotted line runs as far as the text does.
@@ -1410,7 +1416,7 @@ internal static class OverlayPainter
         {
             using var brush = new SolidBrush(color);
             Text(g, text, font, brush, new RectangleF(r.X, r.Y, r.Width, h), OneLine);
-            using var pen = new Pen(Color.FromArgb(alpha, t.Dim), 1 * scale) { DashPattern = [1, 2] };
+            using var pen = new Pen(Color.FromArgb(110, t.Dim), 1 * scale) { DashPattern = [1, 2] };
             float y = MathF.Round(r.Y + h) + 0.5f; // on a whole pixel row, just under the letters
             g.DrawLine(pen, r.X, y, r.X + width, y);
         });
@@ -2571,10 +2577,18 @@ internal static class OverlayPainter
         Color solid = Color.FromArgb(fadeAlpha, t.Screen), clear = Color.FromArgb(0, t.Screen);
         using (var brush = new LinearGradientBrush(brushArea, below ? solid : clear, below ? clear : solid, sideways ? LinearGradientMode.Horizontal : LinearGradientMode.Vertical))
             g.FillRectangle(brush, fade);
-        using var pen = new Pen(Color.FromArgb(lineAlpha, t.Dim), 1 * scale) { DashPattern = [3, 2] };
-        float at = edge + (below ? 0.5f : -0.5f) * scale;
-        if (sideways) g.DrawLine(pen, at, left + inset, at, right - inset);
-        else g.DrawLine(pen, left + inset, at, right - inset, at);
+        DrawDashedLine(g, left + inset, right - inset, edge + (below ? 0.5f : -0.5f) * scale, lineAlpha, scale, sideways);
+    }
+
+    /// <summary>
+    /// The scroll fade's faint dashed line, from <paramref name="from"/> to <paramref name="to"/> at
+    /// <paramref name="at"/> (down the page when <paramref name="sideways"/>), <paramref name="alpha"/> strong.
+    /// </summary>
+    private static void DrawDashedLine(Graphics g, float from, float to, float at, int alpha, float scale, bool sideways = false)
+    {
+        using var pen = new Pen(Color.FromArgb(alpha, Theme.Dim), 1 * scale) { DashPattern = [3, 2] };
+        if (sideways) g.DrawLine(pen, at, from, at, to);
+        else g.DrawLine(pen, from, at, to, at);
     }
 
     /// <summary>Where the screen sits inside a panel of <paramref name="size"/>; content outside it is hidden.</summary>
