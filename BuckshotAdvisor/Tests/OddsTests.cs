@@ -38,7 +38,7 @@ public class OddsTests
         var best = solver.Analyze(s.Clone(), 5000).MaxBy(m => m.WinChance)!;
         Assert.Equal(1, best.WinChance, 9);
 
-        var why = Explainer.Explain(s, solver, best.Move, 5000);
+        var why = Explainer.ExplainTop(s, [best], 1, solver.DepthReached)[0];
         Assert.Contains(why.Lines, l => l.StartsWith("This can't lose"));
     }
 }

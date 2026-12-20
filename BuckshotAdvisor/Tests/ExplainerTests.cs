@@ -7,6 +7,10 @@ public class ExplainerTests
 {
     private const int Plenty = 60_000;
 
+    // One move explained from a search to the given depth (the whole load by default), as the panel does.
+    private static Explanation Explain(GameState state, Move move, int depth = 8) =>
+        Explainer.ExplainTop(state, [new MoveValue(move, 0)], 1, depth)[0];
+
     public static TheoryData<string> SmallPositions() => new()
     {
         """{ "live": 1, "blank": 2, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "playerItems": { "MagnifyingGlass": 1 } }""",
@@ -28,7 +32,7 @@ public class ExplainerTests
 
         foreach (var mv in moves)
         {
-            var e = Explainer.Explain(state, solver, mv.Move, Plenty);
+            var e = Explain(state, mv.Move, solver.DepthReached);
             Assert.Equal(mv.WinChance, e.WinChance, 6);
             Assert.Equal(mv.WinChance, e.Branches.Sum(b => b.Probability * b.WinChance), 6);
             Assert.Equal(1, e.Branches.Sum(b => b.Probability), 9);
@@ -41,7 +45,7 @@ public class ExplainerTests
     public void ShotSplitsIntoLiveAndBlank()
     {
         var state = StateDto.Parse("""{ "live": 3, "blank": 2, "playerHp": 3, "dealerHp": 3, "maxHp": 4 }""");
-        var e = Explainer.Explain(state, new Solver(), new Move(MoveKind.ShootOpponent));
+        var e = Explain(state, new Move(MoveKind.ShootOpponent));
 
         Assert.Equal(2, e.Branches.Count);
         Assert.Equal("Live (60%): dealer loses 1 HP, dealer's turn", e.Branches[0].Description);
@@ -55,12 +59,11 @@ public class ExplainerTests
     public void TheLastShellSaysTheGunIsReloaded()
     {
         var state = StateDto.Parse("""{ "live": 1, "blank": 0, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "Handcuffs": 1 } }""");
-        var solver = new Solver();
 
-        var shot = Explainer.Explain(state, solver, new Move(MoveKind.ShootOpponent));
+        var shot = Explain(state, new Move(MoveKind.ShootOpponent));
         Assert.Equal("Live (100%): dealer loses 1 HP, the gun is reloaded, you go first", shot.Branches.Single().Description);
 
-        var cuffed = Explainer.Explain(state, solver, new Move(MoveKind.ShootOpponent, WithCuffs: true));
+        var cuffed = Explain(state, new Move(MoveKind.ShootOpponent, WithCuffs: true));
         Assert.DoesNotContain("skips a turn", cuffed.Branches.Single().Description);
         Assert.Contains("the gun is reloaded, you go first", cuffed.Branches.Single().Description);
     }
@@ -70,13 +73,12 @@ public class ExplainerTests
     public void MentionsSawCuffsAndKeepingTheTurn()
     {
         var state = StateDto.Parse("""{ "live": 3, "blank": 2, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "Handsaw": 1, "Handcuffs": 1 } }""");
-        var solver = new Solver();
 
-        var sawCuffs = Explainer.Explain(state, solver, new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: true));
+        var sawCuffs = Explain(state, new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: true));
         Assert.Contains("loses 2 HP (the saw doubles it)", sawCuffs.Branches[0].Description);
         Assert.Contains("dealer is cuffed and skips a turn, you go again", sawCuffs.Branches[0].Description);
 
-        var self = Explainer.Explain(state, solver, new Move(MoveKind.ShootSelf));
+        var self = Explain(state, new Move(MoveKind.ShootSelf));
         Assert.Contains("you keep the turn", self.Branches.Single(b => b.Description.StartsWith("Blank")).Description);
     }
 
@@ -85,7 +87,7 @@ public class ExplainerTests
     public void BurnerPhoneGroupsByWhatItShows()
     {
         var state = StateDto.Parse("""{ "live": 2, "blank": 2, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "playerItems": { "BurnerPhone": 1 } }""");
-        var e = Explainer.Explain(state, new Solver(), new Move(MoveKind.UseItem, Item.BurnerPhone));
+        var e = Explain(state, new Move(MoveKind.UseItem, Item.BurnerPhone));
 
         Assert.Equal(2, e.Branches.Count);
         Assert.Equal(0.5, e.Branches[0].Probability, 9);
@@ -97,7 +99,7 @@ public class ExplainerTests
     public void WinningShotSaysSo()
     {
         var state = StateDto.Parse("""{ "live": 1, "blank": 1, "known": ["Live"], "playerHp": 1, "dealerHp": 1, "maxHp": 4 }""");
-        var e = Explainer.Explain(state, new Solver(), new Move(MoveKind.ShootOpponent));
+        var e = Explain(state, new Move(MoveKind.ShootOpponent));
 
         var b = Assert.Single(e.Branches);
         Assert.Equal(1, b.WinChance);
@@ -109,7 +111,7 @@ public class ExplainerTests
     public void NamesTheOpponentsItems()
     {
         var state = StateDto.Parse("""{ "live": 3, "blank": 2, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "dealerItems": { "Handcuffs": 1, "Handsaw": 1 } }""");
-        var e = Explainer.Explain(state, new Solver(), new Move(MoveKind.ShootOpponent));
+        var e = Explain(state, new Move(MoveKind.ShootOpponent));
 
         Assert.Equal("Dealer holds Handsaw, Handcuffs: the odds assume he uses them at his best.", e.Lines[1]);
     }
@@ -122,7 +124,7 @@ public class ExplainerTests
         var solver = new Solver();
         var ranked = Recommender.Rank(state, solver.Analyze(state.Clone(), 300));
 
-        var top = Explainer.ExplainTop(state, solver, ranked);
+        var top = Explainer.ExplainTop(state, ranked, 3, solver.DepthReached);
 
         Assert.Equal(3, top.Count);
         Assert.Equal(ranked.Take(3).Select(m => m.Move), top.Select(e => e.Move));
@@ -175,19 +177,19 @@ public class ExplainerTests
     public void MedicineThatCantHealSaysSo()
     {
         var full = StateDto.Parse("""{ "live": 1, "blank": 1, "playerHp": 3, "dealerHp": 3, "maxHp": 3, "playerItems": { "Adrenaline": 1 }, "dealerItems": { "ExpiredMedicine": 1 } }""");
-        var e = Explainer.Explain(full, new Solver(), new Move(MoveKind.UseItem, Item.Adrenaline, Item.ExpiredMedicine));
+        var e = Explain(full, new Move(MoveKind.UseItem, Item.Adrenaline, Item.ExpiredMedicine));
         Assert.Equal(2, e.Branches.Count);
         Assert.Equal("Healed (50%): steal Expired Medicine: you gain nothing (already at full HP)", e.Branches[0].Description);
         Assert.Equal("Hurt (50%): steal Expired Medicine: you lose 1 HP", e.Branches[1].Description);
 
         // One short of full: the heal is only 1.
         var nearlyFull = StateDto.Parse("""{ "live": 1, "blank": 1, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "ExpiredMedicine": 1 } }""");
-        var heal = Explainer.Explain(nearlyFull, new Solver(), new Move(MoveKind.UseItem, Item.ExpiredMedicine));
+        var heal = Explain(nearlyFull, new Move(MoveKind.UseItem, Item.ExpiredMedicine));
         Assert.Equal("Healed (50%): you heal 1 HP", heal.Branches[0].Description);
 
         // Cigarettes at full HP (used so the dealer can't steal them) gain nothing either.
         var cigs = StateDto.Parse("""{ "live": 1, "blank": 1, "playerHp": 4, "dealerHp": 3, "maxHp": 4, "playerItems": { "Cigarettes": 1 } }""");
-        var smoke = Explainer.Explain(cigs, new Solver(), new Move(MoveKind.UseItem, Item.Cigarettes));
+        var smoke = Explain(cigs, new Move(MoveKind.UseItem, Item.Cigarettes));
         Assert.Equal("You gain nothing (already at full HP)", smoke.Branches[0].Description);
     }
 }

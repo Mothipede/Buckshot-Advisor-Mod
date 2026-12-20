@@ -13,25 +13,14 @@ public sealed record Explanation(Move Move, double WinChance, IReadOnlyList<Expl
 /// </summary>
 public static class Explainer
 {
-    // Explains a move with a short search for each outcome.
-    public static Explanation Explain(GameState state, Solver solver, Move move, int timeBudgetMs = 300) =>
-        Explain(state, move, child => ValueOf(child, solver, timeBudgetMs));
-
     /// <summary>
     /// Explains <paramref name="move"/> with each outcome valued as the search that rated the move
-    /// valued it: <paramref name="solver"/> has just analysed <paramref name="state"/> to
+    /// valued it: <paramref name="solver"/> has just analysed <paramref name="s"/> (normalised) to
     /// <paramref name="depth"/> shots ahead, so the outcomes add up to the move's own win chance.
     /// </summary>
-    private static Explanation ExplainAtDepth(GameState state, Solver solver, Move move, int depth)
+    private static Explanation Explain(GameState s, Solver solver, Move move, int depth)
     {
         int next = move.Kind == MoveKind.UseItem ? depth : depth - 1; // as the search counts shots
-        return Explain(state, move, child => SettledValue(child) ?? (next <= 0 ? Solver.Heuristic(child) : solver.ValueOf(child.Clone(), next)));
-    }
-
-    private static Explanation Explain(GameState state, Move move, Func<GameState, double> valueOf)
-    {
-        // Work on a normalised copy so the caller's state is untouched.
-        var s = state.Normalized();
 
         // Merge outcomes by what they look like, keeping first-seen order.
         var groups = new List<(string? Label, string Effect, double P, double Weighted)>();
@@ -43,7 +32,7 @@ public static class Explainer
             if (p <= 0) continue;
             // How this outcome reads, and what it's worth to the player.
             var (label, effect) = Outcome(s, move, child, b);
-            double win = valueOf(child);
+            double win = SettledValue(child) ?? (next <= 0 ? Solver.Heuristic(child) : solver.ValueOf(child.Clone(), next));
             // Add it to a matching group, or start a new one.
             int i = groups.FindIndex(g => g.Label == label && g.Effect == effect);
             if (i < 0) groups.Add((label, effect, p, p * win));
@@ -93,10 +82,6 @@ public static class Explainer
         return null;
     }
 
-    /// <summary>Explains the first <paramref name="count"/> moves of a ranking, each outcome searched on its own.</summary>
-    public static IReadOnlyList<Explanation> ExplainTop(GameState state, Solver solver, IReadOnlyList<MoveValue> ranked, int count = 3, int timeBudgetMs = 300) =>
-        ranked.Take(count).Select(m => Explain(state, solver, m.Move, timeBudgetMs)).ToList();
-
     /// <summary>
     /// Explains the first <paramref name="count"/> moves of a ranking made by a search that reached
     /// <paramref name="depth"/> shots ahead: one search of <paramref name="state"/> to that same depth,
@@ -112,7 +97,7 @@ public static class Explainer
         var s = state.Normalized();
         solver.Analyze(s.Clone(), depth: Math.Max(1, depth));
         cancel.ThrowIfCancellationRequested();
-        var why = ranked.Take(count).Select(m => ExplainAtDepth(s, solver, m.Move, solver.DepthReached)).ToList();
+        var why = ranked.Take(count).Select(m => Explain(s, solver, m.Move, solver.DepthReached)).ToList();
         cancel.ThrowIfCancellationRequested();
         return why;
     }
@@ -120,17 +105,6 @@ public static class Explainer
     /// <summary>The win chance of a position that needs no search: someone is out of HP, or the gun is empty.</summary>
     private static double? SettledValue(GameState child) =>
         child.PlayerHp <= 0 ? 0 : child.DealerHp <= 0 ? 1 : child.Remaining == 0 ? Solver.Heuristic(child) : null;
-
-    /// <summary>The player's win chance from a position, as the solver rates it.</summary>
-    private static double ValueOf(GameState child, Solver solver, int timeBudgetMs)
-    {
-        // Someone is dead or the gun is empty: no search needed.
-        if (SettledValue(child) is { } settled) return settled;
-        // ValueOf follows the solver's dealer model: with the game-like dealer, a dealer turn is worth
-        // the average over what it would do, not its best move.
-        solver.Analyze(child.Clone(), timeBudgetMs);
-        return solver.ValueOf(child.Clone());
-    }
 
     // ----- wording -----
 
@@ -251,8 +225,9 @@ public static class Explainer
     private static string MoveName(Move m, Side turn)
     {
         string name = Recommender.Describe(m, turn);
-        if (turn == Side.Player) return name.Replace("the opponent", "the dealer");
-        name = name.Replace("the opponent", "you").Replace("yourself", "himself");
+        // Describe already says who "the opponent" is.
+        if (turn == Side.Player) return name;
+        name = name.Replace("yourself", "himself");
         return "Dealer: " + char.ToLowerInvariant(name[0]) + name[1..];
     }
 
