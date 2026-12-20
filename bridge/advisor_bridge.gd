@@ -717,7 +717,7 @@ func _watch_reveals(delta: float) -> void:
 		for examiner in _examiners:
 			# ShellExamine shows the chambered shell in the player's hand, coloured live or blank.
 			var shell_parent = _dig(examiner, ["shellParent"])
-			var colour = _shell_colour(examiner) if shell_parent is Node3D and shell_parent.visible else null
+			var colour = _shell_colour(examiner) if is_instance_valid(shell_parent) and shell_parent is Node3D and shell_parent.visible else null
 			if colour != null:
 				_send({"type": "reveal", "position": 0, "shell": colour, "source": "MagnifyingGlass"})
 				_await_magnifier = 0.0
