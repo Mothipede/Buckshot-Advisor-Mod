@@ -1824,16 +1824,20 @@ internal static class OverlayPainter
     {
         string[] names = Enumerable.Range(1, games).Select(i => Caps(t, $"Game {i}")).ToArray();
         var inks = names.Select(name => Ink(name, font)).ToArray();
-        // Only one game is framed at a time, so the gap only needs room for one frame (and a pixel more); the strip is
+        // Only one game is framed at a time, so the gap only needs room for one frame (and two pixels more); the strip is
         // inset by as much at each end, so the frame isn't cut off there, scrolled all the way or not.
-        float pad = 6 * scale, inset = (FrameOut + 1) * scale, gap = inset + 1 * scale, height = Ink("H", font).Height + 8 * scale;
+        float pad = 6 * scale, inset = (FrameOut + 1) * scale, gap = inset + 2 * scale, height = Ink("H", font).Height + 8 * scale;
+        // Where the buttons show stops this far in from each side, leaving room for the dashed line
+        // beside a side with buttons out of sight; it reaches as far above and below as the frame does.
+        float side = 3 * scale, reach = (FrameOut + 1) * scale;
         float[] widths = inks.Select(ink => ink.Width + 2 * pad).ToArray();
         float whole = widths.Sum() + gap * (games - 1) + 2 * inset;
-        float maxScroll = Math.Max(0, whole - width);
+        float maxScroll = Math.Max(0, whole - (width - 2 * side));
         view.GameScroll = Math.Clamp(view.GameScroll, 0, maxScroll);
         bool bar = maxScroll > 0;
-        float barRoom = bar ? GameBarRoom * scale : 0;
-        return new(barRoom + height + 8 * scale, (g, r) =>
+        // With the bar, the buttons sit a little further down, so the frame stays clear of it.
+        float barRoom = bar ? GameBarRoom * scale : 0, drop = bar ? 2 * scale : 0;
+        return new(barRoom + drop + height + 8 * scale, (g, r) =>
         {
             float scrolled = view.GameScroll;
             RectangleF barArea = default, thumb = default;
@@ -1847,12 +1851,13 @@ internal static class OverlayPainter
                 DrawScrollBar(g, new RectangleF(r.X, y, r.Width, thick), thumb, t);
                 hits[first + games] = barArea;
             }
-            // The buttons, cut off at the window's sides while scrolled.
-            var sight = new RectangleF(r.X, r.Y + barRoom - 3 * scale, r.Width, height + 6 * scale); // room for the frame and bloom
+            // The buttons, cut off at the sides while scrolled.
+            float top = r.Y + barRoom + drop;
+            var sight = RectangleF.FromLTRB(r.X + side, top - reach, r.Right - side, top + height + reach); // room for the frame
             var clip = g.Clip;
             g.SetClip(sight);
             using var edge = new Pen(Color.FromArgb(150, t.Dim), 1 * scale);
-            float x = r.X + inset - scrolled, top = r.Y + barRoom;
+            float x = sight.X + inset - scrolled;
             for (int i = 0; i < games; i++)
             {
                 var box = new RectangleF(x, top, widths[i], height);
@@ -1883,11 +1888,12 @@ internal static class OverlayPainter
                 x += widths[i] + gap;
             }
             g.Clip = clip;
-            // Buttons out of sight at either side: the table's fade and dashed line, along that side, the
-            // line a pixel outside where the buttons show, so they don't shine through it.
-            float fadeDepth = 11 * scale;
-            if (scrolled > 0) DrawScrollFade(g, top, top + height, r.X - 1 * scale, below: true, fadeDepth, 0, scale, 55, 248, sideways: true);
-            if (scrolled < maxScroll) DrawScrollFade(g, top, top + height, r.Right + 1 * scale, below: false, fadeDepth, 0, scale, 55, 248, sideways: true);
+            // Buttons out of sight at either side: the table's fade and dashed line, along that side, as
+            // tall as the frame reaches, the line two pixels outside where the buttons show, so they
+            // don't shine through it.
+            float fadeDepth = 12 * scale;
+            if (scrolled > 0) DrawScrollFade(g, sight.Top, sight.Bottom, sight.Left - 2 * scale, below: true, fadeDepth, 0, scale, 55, 248, sideways: true);
+            if (scrolled < maxScroll) DrawScrollFade(g, sight.Top, sight.Bottom, sight.Right + 2 * scale, below: false, fadeDepth, 0, scale, 55, 248, sideways: true);
             placed(new GameStrip(first, games, barArea, thumb, maxScroll));
         });
     }
