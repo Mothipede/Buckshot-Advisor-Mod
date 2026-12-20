@@ -1772,7 +1772,7 @@ internal static class OverlayPainter
                 if (maxFirst > 0) // the thumb: which part of the table is in sight; it can be dragged
                 {
                     scrollArea = new RectangleF(r.X, r.Y - 2 * scale, r.Width, r.Height + 4 * scale);
-                    DrawScrollThumb(g, scrollArea, scrollArea.Y, (float)first / n, (float)(first + shown) / n, scale);
+                    DrawScrollThumb(g, scrollArea, scrollArea.Y, (float)first / n, (float)(first + shown) / n, scale, TableTrackAlpha);
                     hits[scroll] = RectangleF.FromLTRB(scrollArea.Right - ScrollThumb.Grab96 * scale, scrollArea.Top, scrollArea.Right, scrollArea.Bottom);
                 }
             }),
@@ -2465,20 +2465,23 @@ internal static class OverlayPainter
     /// A slim bar at the right of the screen showing which part of a scrolled panel is in view:
     /// <paramref name="from"/> and <paramref name="to"/> run 0 to 1 over the whole content.
     /// </summary>
-    public static void DrawScrollThumb(Graphics g, RectangleF screen, float top, float from, float to, float scale)
+    public static void DrawScrollThumb(Graphics g, RectangleF screen, float top, float from, float to, float scale, int trackAlpha = ScrollTrackAlpha)
     {
         // Where the thumb goes; empty when everything fits.
         var thumb = ScrollThumb.Rect(screen, top, from, to, scale);
         if (thumb.IsEmpty) return;
-        DrawScrollBar(g, ScrollThumb.TrackRect(screen, top, scale), thumb, Theme);
+        DrawScrollBar(g, ScrollThumb.TrackRect(screen, top, scale), thumb, Theme, trackAlpha);
     }
+
+    // How strongly a scroll bar's track shows over the screen; over the stats table's darker ground, about half that looks the same.
+    private const int ScrollTrackAlpha = 60, TableTrackAlpha = 30;
 
     /// <summary>
     /// Every scroll bar's look, across or down: a faint track the whole way it runs, so the part not
     /// in sight shows too, and the thumb on it. The track is a pixel slimmer than the thumb and sits on
     /// whole pixels, so it looks the same faint line wherever the bar lands.
     /// </summary>
-    private static void DrawScrollBar(Graphics g, RectangleF track, RectangleF thumb, OverlayTheme t)
+    private static void DrawScrollBar(Graphics g, RectangleF track, RectangleF thumb, OverlayTheme t, int trackAlpha = ScrollTrackAlpha)
     {
         float round = Math.Min(thumb.Width, thumb.Height) / 2;
         bool across = track.Width > track.Height;
@@ -2486,7 +2489,7 @@ internal static class OverlayPainter
         var slim = across
             ? new RectangleF(MathF.Round(track.X), MathF.Round(track.Y + (track.Height - thick) / 2), MathF.Round(track.Width), thick)
             : new RectangleF(MathF.Round(track.X + (track.Width - thick) / 2), MathF.Round(track.Y), thick, MathF.Round(track.Height));
-        using (var brush = new SolidBrush(Color.FromArgb(45, t.ChargeOff)))
+        using (var brush = new SolidBrush(Color.FromArgb(trackAlpha, t.ChargeOff)))
         using (var path = Rounded(slim, thick / 2)) g.FillPath(brush, path);
         using (var brush = new SolidBrush(Color.FromArgb(150, t.Dim)))
         using (var path = Rounded(thumb, round)) g.FillPath(brush, path);
