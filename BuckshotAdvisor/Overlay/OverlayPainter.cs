@@ -288,18 +288,12 @@ internal static class OverlayPainter
         // Blind without cheat mode: no colours either, every shell a "?". Cheat mode keeps them.
         if (c.Shells.Count > 0) rows.Add(ShellRow(c.Shells, view.Blind && !t.IsRigged, view.Blind || c.CountLine.Length == 0 ? null : $"- {c.CountLine}", t, fonts, scale, tips));
         if (!view.Blind) rows.Add(TextRow(c.ShellLine, fonts.Body, t.Text));
-        // Compact view: the notes, then stop here.
-        if (!view.Expanded)
-        {
-            rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner));
-            return WithTips(Compose(rows, view, CompactWidth(t), t, scale, bolts), tips);
-        }
-
-        rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner)); // above the moves that aren't advice
-        if (c.Notes.Count > 0 && c.Alternatives.Count > 0) rows.Add(Spacer(6 * scale)); // as much room under them as over them
+        // The notes: last in the compact view; expanded, above the moves that aren't advice.
+        rows.AddRange(NoteRows(c.Notes, fonts, t, scale, inner));
         // Expanded: the alternative moves and what each would give.
-        if (c.Alternatives.Count > 0)
+        if (view.Expanded && c.Alternatives.Count > 0)
         {
+            if (c.Notes.Count > 0) rows.Add(Spacer(6 * scale)); // as much room under the notes as over them
             rows.Add(Spacer(4 * scale)); // twice the room over the divider: what's above is apart from what isn't advice
             rows.Add(Divider(t, scale));
             rows.Add(UnderlinedRow(Caps(t, c.AlternativesHeading) + ":", fonts.Small, t.Text, t, scale)); // bright, so it plainly heads what isn't advice
@@ -334,12 +328,6 @@ internal static class OverlayPainter
         bool offer = stats.Offered && !view.Locked;
         var hits = new RectangleF[offer ? 1 : 0];
         statsHits = hits;
-        void AddStatsButtons(List<Row> rows)
-        {
-            if (!offer) return;
-            rows.Add(Spacer(12 * scale));
-            rows.Add(PanelButtonRow(stats.Open ? AdviceText.HideStatsLabel : AdviceText.ShowStatsLabel, stats.Hovered, hits, 0, t, scale));
-        }
 
         // Fonts at this scale, and the panel's inner width.
         using var fonts = new Fonts(t, scale);
@@ -350,13 +338,9 @@ internal static class OverlayPainter
         // The thanks line under the splash: small and dim, without the prompt.
         (main, string? thanks) = AdviceText.SplitThanks(main);
         status = AdviceText.ForDisplay(NormalizeEllipsis(main));
-        void AddNotes(List<Row> rows)
-        {
-            if (thanks != null) { rows.Add(Spacer(12 * scale)); rows.Add(ThanksRow(thanks, fonts.Tiny, t, fx)); }
-            rows.AddRange(NoteRows(notes, fonts, t, scale, inner));
-        }
         if (status == PanelViewLock.GodStatus) return Compose([GodRow(t, scale)], view, CompactWidth(t), t, scale, titleBar: false); // only GOD: no name, version or buttons
 
+        var rows = new List<Row>();
         // No hopping dots: plain paragraphs, with any small tables after blank lines.
         if (!HasWaitingDots(status))
         {
@@ -369,24 +353,23 @@ internal static class OverlayPainter
             if (cheatLine != null) blocks[0] = string.Join("\n", firstLines.Where(l => l != cheatLine));
             // A luck flash in the stats table's luck colours: your Lucky green and glowing, the
             // dealer's Unlucky green, your Unlucky and the dealer's Lucky red.
-            var plain = new List<Row>();
             if (AdviceText.LuckFlash(status) is { } luck)
-                plain.Add(LuckFlashRow(Shout(t, status), fonts.Body, luck.YourWay ? t.Good : t.Bad, luck.Glow, scale));
+                rows.Add(LuckFlashRow(Shout(t, status), fonts.Body, luck.YourWay ? t.Good : t.Bad, luck.Glow, scale));
             else
             {
                 // The recap line wraps without the hang's nudge, so it and its cheat mode line below
                 // read as one column; the lines before it keep the nudge.
                 var lines = blocks[0].Split('\n');
                 int recap = Array.FindIndex(lines, l => l.StartsWith(AdviceText.RecapLead, StringComparison.Ordinal));
-                if (recap != 0) plain.Add(PromptParagraph(Shout(t, string.Join("\n", recap < 0 ? lines : lines[..recap])), fonts.Body, t.Text, inner));
-                if (recap >= 0) plain.Add(PromptParagraph(Shout(t, string.Join("\n", lines[recap..])), fonts.Body, t.Text, inner, nudge: false));
+                if (recap != 0) rows.Add(PromptParagraph(Shout(t, string.Join("\n", recap < 0 ? lines : lines[..recap])), fonts.Body, t.Text, inner));
+                if (recap >= 0) rows.Add(PromptParagraph(Shout(t, string.Join("\n", lines[recap..])), fonts.Body, t.Text, inner, nudge: false));
             }
             // Part of the recap line above, not a sentence of its own: no prompt, smaller (10.5px to the
             // body's 14), in red, lined up with the text after the prompt.
             if (cheatLine != null)
             {
                 float indent = t.Capitals ? MeasureWidth("> X", fonts.Body) - MeasureWidth("X", fonts.Body) : 0; // where the text after "> " starts
-                plain.Add(new(fonts.Count.GetHeight(96f), (g, r) =>
+                rows.Add(new(fonts.Count.GetHeight(96f), (g, r) =>
                 {
                     using var red = new SolidBrush(OverlayTheme.CheatRed);
                     Text(g, Caps(t, cheatLine[1..]), fonts.Count, red, new RectangleF(r.X + indent, r.Y, r.Width - indent, r.Height), OneLine);
@@ -395,36 +378,39 @@ internal static class OverlayPainter
             foreach (var block in blocks.Skip(1))
             {
                 var table = block.Split('\n');
-                plain.Add(Spacer(8 * scale));
-                plain.Add(PromptParagraph(Shout(t, table[0]), fonts.Body, t.Text, inner)); // like every prompt line: wraps under its text
-                if (table.Length > 1) plain.Add(HeadingRule(t, scale));
+                rows.Add(Spacer(8 * scale));
+                rows.Add(PromptParagraph(Shout(t, table[0]), fonts.Body, t.Text, inner)); // like every prompt line: wraps under its text
+                if (table.Length > 1) rows.Add(HeadingRule(t, scale));
                 foreach (var line in table.Skip(1))
                 {
                     // "Label value": the value goes on the right.
                     int cut = line.LastIndexOf(' ');
-                    plain.Add(cut > 0 ? SplitRow(line[..cut], line[(cut + 1)..], fonts.Small, t.Dim, RecapCount(table[0], line[..cut], t)) : Paragraph(line, fonts.Small, t.Dim, inner));
+                    rows.Add(cut > 0 ? SplitRow(line[..cut], line[(cut + 1)..], fonts.Small, t.Dim, RecapCount(table[0], line[..cut], t)) : Paragraph(line, fonts.Small, t.Dim, inner));
                 }
             }
-            if (waiverName != null) { plain.Add(Spacer(8 * scale)); plain.Add(WaiverRow(waiverName, t, scale, fx)); }
-            AddNotes(plain);
-            AddStatsButtons(plain);
-            return Compose(plain, view, CompactWidth(t), t, scale);
         }
-
-        // Wrapped by hand, line by line, so the dots can hop at the end of each line that has them.
-        var font = fonts.Body;
-        var rows = new List<Row>();
-        // Line by line, so the dots can hop at the end of each line that ends in "...".
-        foreach (string line in status.Split('\n'))
+        else
         {
-            bool dots = EndsInDots(line);
-            var wrapped = WrapLines(Shout(t, dots ? line[..^3] : line), font, inner - 4 * MeasureWidth(".", font));
-            rows.AddRange(wrapped.SkipLast(dots ? 1 : 0).Select(l => StatusLineRow(l, font, t.Text, scale)));
-            if (dots) rows.Add(HoppingDotsRow(wrapped[^1], font, t.Text, scale, fx));
+            // Wrapped by hand, line by line, so the dots can hop at the end of each line that has them.
+            var font = fonts.Body;
+            // Line by line, so the dots can hop at the end of each line that ends in "...".
+            foreach (string line in status.Split('\n'))
+            {
+                bool dots = EndsInDots(line);
+                var wrapped = WrapLines(Shout(t, dots ? line[..^3] : line), font, inner - 4 * MeasureWidth(".", font));
+                rows.AddRange(wrapped.SkipLast(dots ? 1 : 0).Select(l => StatusLineRow(l, font, t.Text, scale)));
+                if (dots) rows.Add(HoppingDotsRow(wrapped[^1], font, t.Text, scale, fx));
+            }
         }
         if (waiverName != null) { rows.Add(Spacer(8 * scale)); rows.Add(WaiverRow(waiverName, t, scale, fx)); }
-        AddNotes(rows);
-        AddStatsButtons(rows);
+        // The thanks line and the notes, then the stats button.
+        if (thanks != null) { rows.Add(Spacer(12 * scale)); rows.Add(ThanksRow(thanks, fonts.Tiny, t, fx)); }
+        rows.AddRange(NoteRows(notes, fonts, t, scale, inner));
+        if (offer)
+        {
+            rows.Add(Spacer(12 * scale));
+            rows.Add(PanelButtonRow(stats.Open ? AdviceText.HideStatsLabel : AdviceText.ShowStatsLabel, stats.Hovered, hits, 0, t, scale));
+        }
         return Compose(rows, view, CompactWidth(t), t, scale);
     }
 
