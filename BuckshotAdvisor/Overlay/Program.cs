@@ -70,7 +70,7 @@ internal static class Program
 
         // The panel window itself.
         using var form = new OverlayForm(startedByGame: splash);
-        if (splash && LiveMode.PhaseStatus("Splash") is { } splashLine) form.ShowStatus(splashLine); // before the window exists: just sets it
+        if (splash && StatusText.PhaseStatus("Splash") is { } splashLine) form.ShowStatus(splashLine); // before the window exists: just sets it
         IDisposable? source = null;
         // Pick the mode from the first argument (default: the demo).
         string mode = args.Length > 0 ? args[0] : "--demo";
@@ -199,12 +199,12 @@ internal static class Program
         CashOut(1_120_000, true, null),
         // Know When To Quit, on the between-round statuses: at the run's start, after round 1, after
         // round 2; lacking, then unanswered.
-        Status(LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(false)),
-        Status(LiveMode.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(null)),
-        Status(LiveMode.PhaseStatus("RoundWon", 1)!, Achievements.KnowWhenToQuitNote(false, 1)),
-        Status(LiveMode.PhaseStatus("RoundWon", 1)!, Achievements.KnowWhenToQuitNote(null, 1)),
-        Status(LiveMode.PhaseStatus("RoundWon", 2)!, Achievements.KnowWhenToQuitNote(false, 2)),
-        Status(LiveMode.PhaseStatus("RoundWon", 2)!, Achievements.KnowWhenToQuitNote(null, 2)),
+        Status(StatusText.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(false)),
+        Status(StatusText.PhaseStatus("Rounds")!, Achievements.KnowWhenToQuitNote(null)),
+        Status(StatusText.PhaseStatus("RoundWon", 1)!, Achievements.KnowWhenToQuitNote(false, 1)),
+        Status(StatusText.PhaseStatus("RoundWon", 1)!, Achievements.KnowWhenToQuitNote(null, 1)),
+        Status(StatusText.PhaseStatus("RoundWon", 2)!, Achievements.KnowWhenToQuitNote(false, 2)),
+        Status(StatusText.PhaseStatus("RoundWon", 2)!, Achievements.KnowWhenToQuitNote(null, 2)),
         // The player's turns: each hint, then with no answers.
         Turn(Table(3, 2, lastRound: true), [], Lacks(Achievements.BronzeGates)),
         Turn(Table(3, 2, lastRound: true), [], Unknown),
@@ -226,7 +226,7 @@ internal static class Program
 
     // Shows the status and note the advisor would show for this phase.
     private static Action<OverlayForm> Note(PhaseMessage phase, string? name = null) =>
-        Status(LiveMode.PhaseStatus(phase.Phase)!, Achievements.Note(phase), name);
+        Status(StatusText.PhaseStatus(phase.Phase)!, Achievements.Note(phase), name);
 
     // The double or nothing screen with what cashing out now would pay, and whether it was doubled.
     private static Action<OverlayForm> CashOut(long cash, bool doubled, Dictionary<string, bool>? answers) =>
@@ -295,7 +295,7 @@ internal static class Program
     /// <summary>Types MOTH on the waiver and deletes it again, a letter a second, round and round.</summary>
     private static void StartWaiverDemo(OverlayForm form) => StartBackground("waiver demo", () =>
     {
-        string status = LiveMode.PhaseStatus("Waiver")!;
+        string status = StatusText.PhaseStatus("Waiver")!;
         string[] steps = ["", "M", "MO", "MOT", "MOTH", "MOT", "MO", "M"];
         for (int i = 0; ; i = (i + 1) % steps.Length)
         {

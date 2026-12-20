@@ -12,27 +12,10 @@ public static class GameFolderMemory
     public static string FilePath { get; set; } = Path.Combine(AdvisorData.Folder, "game-folder.txt");
 
     // Writes the folder path to the file.
-    public static void Save(string gameFolder)
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, gameFolder);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* only a convenience */ }
-    }
+    public static void Save(string gameFolder) => AdvisorData.WriteText(FilePath, gameFolder);
 
     /// <summary>The saved folder, or null if there is none or it no longer holds the game.</summary>
-    public static string? Load()
-    {
-        try
-        {
-            // Nothing saved yet.
-            if (!File.Exists(FilePath)) return null;
-            string folder = File.ReadAllText(FilePath).Trim();
-            // Only trust it if the game's exe is still there.
-            return File.Exists(Path.Combine(folder, BridgeInstaller.ExeName)) ? folder : null;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
-    }
+    public static string? Load() =>
+        // Only trust it if the game's exe is still there.
+        AdvisorData.ReadText(FilePath) is { } folder && File.Exists(Path.Combine(folder, BridgeInstaller.ExeName)) ? folder : null;
 }

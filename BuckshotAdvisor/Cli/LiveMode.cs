@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using BuckshotAdvisor.Core;
 using BuckshotAdvisor.Core.Bridge;
 using BuckshotAdvisor.Core.Overlay;
+using static BuckshotAdvisor.Core.Overlay.StatusText;
 
 namespace BuckshotAdvisor.Cli;
 
@@ -24,35 +25,24 @@ public sealed class LiveMode(IAdviceSink sink)
     public const int SolveBudgetMs = 1500;
     private const int DealerTurnBudgetMs = 300; // the dealer's turn card: he acts again within a second or two
 
-    /// <summary>
-    /// Runs the "why" for each advice off the listener's thread, so the next game message isn't
-    /// held up. Tests swap in a synchronous runner.
-    /// </summary>
-    public Action<Action> RunInBackground { get; init; } = work => Task.Run(work);
-
     // Every message and switch is handled under this lock, one at a time.
     private readonly object _gate = new();
     private KnowledgeTracker _tracker = new();                  // what the player can see
     private KnowledgeTracker _cheatTracker = new(cheat: true);  // the same, plus the real shell order
     private bool _cheat;            // cheat mode is on: advise from _cheatTracker
-    private bool _oldBridge;        // the game's bridge is older than cheat mode (protocol < 4)
-    private bool _sendsAchievements; // the game's bridge says which achievements the player has (protocol 9)
-    private bool _quitAtStake;      // went again over 1,000,000: dying this run unlocks Know When To Quit
-    private bool? _hasQuit;         // and whether Steam says they have it (null: it didn't answer)
-    private bool _sendsTurnAchievements; // the bridge also says which of the shotgun's achievements the player has (protocol 10)
-    private readonly Dictionary<string, bool> _achieved = []; // every answer Steam gave, by id (see RememberAchieved)
-    private readonly HashSet<Item> _usedThisTurn = []; // as the game counts them for its achievements
-    private bool _sendsUsedCount;   // the bridge says when the game starts the player's count over (protocol 11)
-    private bool _turnHadUsedCount; // the player's last turn message carried that count (the game may lack it)
+    private int? _bridgeVersion;    // the protocol the game's bridge said hello with (null: no hello yet)
+    private readonly AchievementWatch _achievements = new(); // Steam's answers, and what the notes go by
     // The last "shells don't add up" reason shown, so it's shown once.
     private string? _lastProblem;
     // Key of the position whose advice is on screen (null when a status is up).
     private UInt128? _lastAdvised;
     private EarlySolve? _early;     // the player's next position, searched ahead of their turn
+    private CancellationTokenSource? _whyCancel; // the reasons being worked out now, if any
     private bool _atTable = true; // until the bridge says otherwise
     private bool _waitForLoad;     // a phase is on screen: whatever advice was current is stale
     private bool _matchEnded;      // its status stays up while the game changes scenes
     private bool _afterRoundWon;   // the next item box is the first of a new round
+    private int _statusCount;      // statuses shown so far, so a delayed change knows nothing came since
     private int _flash;            // the flash on screen (0: none); a later one cancels its end
     // Counts flashes, so each one can tell whether a later one replaced it.
     private int _flashCount;
@@ -64,43 +54,30 @@ public sealed class LiveMode(IAdviceSink sink)
     private string? _boxStatus;      // the item box's line while it is on screen: the picks go under it
     private string _picks = "";      // items taken from the box so far, "1/4"
     private string? _lastPhase;      // the last phase: a GOD right after the box is the form pulled from it (GodHumWanted)
+    private bool _typedGodHummed;    // GOD typed on the waiver already hummed once this session
     private bool _warnedGameUpdated; // the game-updated pop-up has been put up this session (see CompatMessage)
     private int _replayLeft;         // messages still to come of the bridge's replay (see ReplayMessage)
     private string? _endStatus;      // the "Lost"/"Ending" status with its recap, shown again if a reconnect re-sends the phase
     private MatchStats? _endStats;   // and its detailed stats, if any
     private bool _replaySeenBefore;  // that replay is of a load this session already counted in the recap
-
-    public const string WaitingForGame = "Waiting for the game to start...";
-
-    /// <summary>The main menu's status.</summary>
-    public const string MenuStatus = "Waiting for a singleplayer game...";
-
-    /// <summary>The small line under the splash, thanking the player (see <see cref="SplashStatus"/>).</summary>
-    public const string ThanksLine = "Thanks for using Buckshot Advisor.";
+    // What the dealer did this load that could tell him the chambered shell (see DealerMayKnowShell).
+    // Public moves only: the player sees him use these items too. Neither touches the advice, which
+    // models the dealer's knowledge itself (Rules, DealerPolicy).
+    private bool _dealerSawShell; // he used a magnifier or an inverter on the shell now chambered
+    private bool _dealerPhoned;   // he used a burner phone at some point this load
 
     /// <summary>
-    /// The splash: the maker's name on its own prompt line, "Loading..." on the next, and
-    /// <see cref="ThanksLine"/> marked to go small and pulsing under them.
+    /// Cheat mode was switched on while the panel showed a position: the shell order the bridge sends
+    /// in answer redoes it (once), so the switch changes the numbers on screen without waiting for the
+    /// player's or the dealer's next move.
     /// </summary>
-    public const string SplashStatus = "Buckshot Advisor by Møth.\nLoading...\n" + AdviceText.ThanksMark + ThanksLine;
+    private bool _redoOnOrder;
 
     /// <summary>
-    /// Whether <paramref name="status"/> means no match is on: the main menu, or no game at the
-    /// table (left mid-match, or the game is gone). An achievement note may follow on its own lines.
+    /// Runs the "why" for each advice off the listener's thread, so the next game message isn't
+    /// held up. Tests swap in a synchronous runner.
     /// </summary>
-    public static bool IsOutOfMatch(string status) =>
-        status.StartsWith(MenuStatus, StringComparison.Ordinal) || status.StartsWith(WaitingForGame, StringComparison.Ordinal);
-
-    /// <summary>The start of the statuses for the player shot down, the match lost and the dealer beaten.</summary>
-    public const string DiedStatus = "Shot down", LostStatus = "The dealer got you this time.", WonStatus = "You beat the dealer. Nice.";
-
-    /// <summary>
-    /// Whether <paramref name="status"/> ends the play at the table: the player shot down (before the
-    /// defibrillator), the match lost, or the dealer beaten. The next advice starts it again.
-    /// </summary>
-    public static bool EndsPlay(string status) =>
-        status.StartsWith(DiedStatus, StringComparison.Ordinal) || status.StartsWith(LostStatus, StringComparison.Ordinal)
-        || status.StartsWith(WonStatus, StringComparison.Ordinal);
+    public Action<Action> RunInBackground { get; init; } = work => Task.Run(work);
 
     /// <summary>The first bridge protocol that can send the real shell order (see <see cref="ShellsMessage"/>).</summary>
     public const int CheatBridgeVersion = 4;
@@ -114,9 +91,6 @@ public sealed class LiveMode(IAdviceSink sink)
     public const int TurnAchievementBridgeVersion = 10;
     /// <summary>The bridge's turn message also says how many items the game counts as used this turn (protocol 11).</summary>
     public const int UsedCountBridgeVersion = 11;
-
-    /// <summary>Shown when cheat mode is on but the game still has a bridge from before it.</summary>
-    public const string OldBridgeStatus = "Cheat mode needs the newer game bridge. Run the advisor's setup again, then restart the game.";
 
     /// <summary>
     /// Sends a message to the game's bridge (the cheat switch); false when no game is connected.
@@ -135,10 +109,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public void SetBlind(bool on)
     {
-        lock (_gate)
-        {
-            _recap.OnBlind(on);
-        }
+        lock (_gate) _recap.OnBlind(on);
     }
 
     /// <summary>"New load" with its shell counts, which the game shows too, so blind mode keeps them.</summary>
@@ -164,7 +135,8 @@ public sealed class LiveMode(IAdviceSink sink)
             _recap.OnCheat(on);
             _lastProblem = Active.OutOfSyncReason;
             _redoOnOrder = false;
-            if (on && _oldBridge) { ShowStatus(OldBridgeStatus); return; }
+            // The game's bridge is older than cheat mode.
+            if (on && _bridgeVersion < CheatBridgeVersion) { ShowStatus(OldBridgeStatus); return; }
             // A status is up (between loads, a phase, a flash's end): the next turn brings the advice.
             if (_lastAdvised == null) return;
             // The bridge answers at once with the real shells: redo it then, not now and again then.
@@ -173,23 +145,13 @@ public sealed class LiveMode(IAdviceSink sink)
         }
     }
 
-    /// <summary>
-    /// Cheat mode was switched on while the panel showed a position: the shell order the bridge sends
-    /// in answer redoes it (once), so the switch changes the numbers on screen without waiting for the
-    /// player's or the dealer's next move.
-    /// </summary>
-    private bool _redoOnOrder;
-
     /// <summary>The position on the panel, worked out again: the dealer's turn card or the player's advice.</summary>
     private void RedoPosition()
     {
-        _lastAdvised = null;
-        CancelWhy();
+        ClearAdvice();
         if (DealersTurnInPlay()) ShowDealerTurn();
         else ShowAdvice();
     }
-
-    private bool _typedGodHummed; // GOD typed on the waiver already hummed once this session
 
     /// <summary>
     /// The GOD hum: always for the rare form pulled from the item box, but for GOD typed on the
@@ -206,83 +168,10 @@ public sealed class LiveMode(IAdviceSink sink)
     }
 
     /// <summary>
-    /// On the way to the table: <see cref="SeatStatus"/> first, then after <see cref="SeatWalkTime"/>
-    /// just <see cref="SeatSettledStatus"/> until the waiver is offered.
+    /// On the way to the table: <see cref="StatusText.SeatStatus"/> first, then after this just
+    /// <see cref="StatusText.SeatSettledStatus"/> until the waiver is offered.
     /// </summary>
-    public const string SeatStatus = "Steady your nerves.\nWalking to the table...";
-    public const string SeatSettledStatus = "Steady your nerves.";
     public static readonly TimeSpan SeatWalkTime = TimeSpan.FromSeconds(5.5);
-
-    /// <summary>What to say at the first item box of a new round.</summary>
-    public const string FirstBoxStatus = "Take your items from the box.";
-
-    /// <summary>
-    /// What to show for each step of the intro and the match (see <see cref="PhaseMessage"/>), or
-    /// null when there is nothing to say: at "Table" the advice takes over, and unknown names are
-    /// skipped. <paramref name="round"/> is the round on the game's indicator, when the phase has one.
-    /// </summary>
-    public static string? PhaseStatus(string? phase, int? round = null) => phase switch
-    {
-        "Splash" => SplashStatus,
-        "Menu" => MenuStatus,
-        "Door" => "Get yourself ready, then go through the door.",
-        "Pills" => "Take the pills or not, get yourself ready, then go through the door.",
-        "Revived" => round is { } n
-            ? $"The defibrillator brought you back. Move through the door for another go at round {n}."
-            : "The defibrillator brought you back. Go through the door.",
-        "Hallway" => "Build up some courage, then go through the next door.",
-        "Seat" => SeatStatus,
-        "WaiverOffered" => "Pick up the waiver.",
-        "Waiver" => "Sign the waiver.",
-        "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
-        "Rounds" => "Looking at the rounds and health...", // the counter shows the round, then the charges
-        "Charges" => "Checking the health...", // the camera on the counter: your look, like the opening one
-        "Items" => "New items. Take your items from the box.",
-        "ItemsFull" => "Out of space. The rest stays in the box.",
-        "Loading" => "The dealer is loading the shotgun...",
-        "Reload" => "Out of shells. A new load is coming...",
-        "FinalRound" => "Final round. At 2 health or less the defibrillator is cut: no more healing.",
-        "RoundWon" => round is { } n and >= 1 and <= 2
-            ? $"Round {n} won. On to round {n + 1}."
-            : "Round won. On to the next one.",
-        "Died" => round is { } n
-            ? $"{DiedStatus} in round {n}. The defibrillator will bring you back."
-            : $"{DiedStatus}. The defibrillator will bring you back.",
-        "Lost" => LostStatus,
-        "Won" => WonStatus,
-        "DoubleOrNothing" => "Double or nothing? Your call.",
-        "CashOut" => "Open the briefcase to take the cash.",
-        "Savor" => "Savor it.",
-        "Ending" => "You made it out with the cash. Well played.",
-        _ => null,
-    };
-
-    /// <summary>
-    /// The achievement note for this step (see <see cref="Achievements"/>). After going again from
-    /// double or nothing over 1,000,000: Know When To Quit at the run's first step and after each
-    /// round won but the last, until the run is over.
-    /// </summary>
-    private string? AchievementNote(PhaseMessage phase, string? before)
-    {
-        // On the double or nothing screen: note whether Know When To Quit is at stake.
-        if (phase.Phase == "DoubleOrNothing")
-        {
-            _quitAtStake = Achievements.KnowWhenToQuitAtStake(phase);
-            _hasQuit = phase.Has(Achievements.KnowWhenToQuit);
-            return Achievements.Note(phase);
-        }
-        // Nothing at stake: just the phase's own note.
-        if (!_quitAtStake) return Achievements.Note(phase);
-        if (before == "DoubleOrNothing")
-        {
-            // Cashed out instead: nothing at stake.
-            if (phase.Phase is "CashOut" or "Savor" or "Ending" or "Menu") { _quitAtStake = false; return null; }
-            return Achievements.KnowWhenToQuitNote(_hasQuit);
-        }
-        // The run is over: nothing at stake any more.
-        if (phase.Phase is "Won" or "Lost" or "Died" or "Ending" or "Menu") _quitAtStake = false;
-        return phase.Phase == "RoundWon" ? Achievements.KnowWhenToQuitNote(_hasQuit, phase.Round) : null;
-    }
 
     /// <summary>Phases after which the game changes scene: their status stays up meanwhile.</summary>
     private static bool EndsTheMatch(string phase) => phase is "Died" or "Lost" or "Ending";
@@ -290,15 +179,7 @@ public sealed class LiveMode(IAdviceSink sink)
     /// <summary>Phases that come after the load they belong to, so its advice is still to come.</summary>
     private static bool KeepsTheLoad(string phase) => phase is "Loading" or "Table";
 
-    /// <summary>Flashed for <see cref="FlashTime"/> after a shot went the unlikely way.</summary>
-    public const string LuckyStatus = AdviceText.LuckyFlash;
-    public const string UnluckyStatus = AdviceText.UnluckyFlash;
-    public const string DealerLuckyStatus = AdviceText.DealerLuckyFlash;
-    public const string DealerUnluckyStatus = AdviceText.DealerUnluckyFlash;
-
-    /// <summary>How unlikely the result of a shot must have been to earn a flash (3 in 10 or less).</summary>
-    public const double FlashAtMost = 0.3;
-
+    /// <summary>How long a luck flash (see <see cref="StatusText.LuckFor"/>) stays up after a shot went the unlikely way.</summary>
     public static readonly TimeSpan FlashTime = TimeSpan.FromSeconds(2);
 
     /// <summary>
@@ -307,30 +188,6 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public Action<TimeSpan, Action> Schedule { get; init; } =
         (delay, work) => Task.Delay(delay).ContinueWith(_ => work(), TaskScheduler.Default);
-
-    /// <summary>
-    /// "Lucky." / "Unlucky." (or "Dealer got ..." for his shots) for a shot whose result had at most
-    /// <see cref="FlashAtMost"/> chance, from the public chance the chambered shell was live just
-    /// before it. Good for the shooter: live at the other side, blank at themselves.
-    /// </summary>
-    public static string? LuckFor(ShotMessage shot, double chanceLive)
-    {
-        // Chance of what actually happened.
-        bool live = shot.Result == Shell.Live;
-        double chance = live ? chanceLive : 1 - chanceLive;
-        if (chance <= 0 || chance > FlashAtMost) return null; // 0: the shells don't add up
-        // Good for the shooter: live at the other side, or blank at themselves.
-        bool good = live == (shot.Target != shot.Shooter);
-        return shot.Shooter == Side.Player
-            ? good ? LuckyStatus : UnluckyStatus
-            : good ? DealerLuckyStatus : DealerUnluckyStatus;
-    }
-
-    // What the dealer did this load that could tell him the chambered shell (see DealerMayKnowShell).
-    // Public moves only: the player sees him use these items too. Neither touches the advice, which
-    // models the dealer's knowledge itself (Rules, DealerPolicy).
-    private bool _dealerSawShell; // he used a magnifier or an inverter on the shell now chambered
-    private bool _dealerPhoned;   // he used a burner phone at some point this load
 
     /// <summary>
     /// True when the dealer may have known the chambered shell, so his shot was no gamble and gets
@@ -342,7 +199,7 @@ public sealed class LiveMode(IAdviceSink sink)
     ///   shell it was is his secret, so any of his later shots this load may be informed. In a normal
     ///   match the game's dealer never uses what his phone told him, so it doesn't count there.
     /// A dealer that knew from the counts alone (all live, all blank, the last shell) shot at 0% or
-    /// 100%, which <see cref="LuckFor"/> never flashes anyway.
+    /// 100%, which <see cref="StatusText.LuckFor"/> never flashes anyway.
     /// </summary>
     private bool DealerMayKnowShell(bool doubleOrNothing) => _dealerSawShell || (doubleOrNothing && _dealerPhoned);
 
@@ -386,9 +243,7 @@ public sealed class LiveMode(IAdviceSink sink)
         await using var listener = new BridgeListener(port);
 
         // Send everything to both when there's an overlay.
-        IAdviceSink sink = window != null ? new MultiAdviceSink(console, window) : console;
-
-        Connect(sink, listener, console, window);
+        var sink = Connect(listener, console, window);
 
         // Start listening; a busy port means another advisor is already running.
         try { listener.Start(); }
@@ -401,18 +256,13 @@ public sealed class LiveMode(IAdviceSink sink)
         console.ShowStatus(window is { Problem: null }
             ? "Buckshot Advisor is running. Ctrl+Alt+Q (or Ctrl+C here) to quit."
             : "Buckshot Advisor is running. Ctrl+C to quit.");
-        sink.ShowStatus(WaitingForGame);
-        BrainWarmUp.Start(); // the panel is up; the brain gets ready while the game starts
+        ShowFirstStatus(sink, WaitingForGame);
 
         // Wait until Ctrl+C or Ctrl+Alt+Q.
-        var quit = new TaskCompletionSource();
-        Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.TrySetResult(); };
+        var quit = new TaskCompletionSource<bool>();
+        QuitOnCtrlC(quit, true);
         // Ctrl+Alt+Q on the overlay quits everything, not just the window.
-        if (window != null)
-        {
-            window.QuitByUser += () => quit.TrySetResult();
-            if (window.WasQuitByUser) quit.TrySetResult();
-        }
+        QuitWithOverlay(window, quit, true);
         await quit.Task;
         Console.WriteLine("Buckshot Advisor closed.");
         return 0;
@@ -437,6 +287,36 @@ public sealed class LiveMode(IAdviceSink sink)
             cheatSwitch.BlindSwitched += live.SetBlind;
         }
         return live;
+    }
+
+    /// <summary>
+    /// <see cref="Connect(IAdviceSink, BridgeListener, IAdviceSink, ICheatSwitch?)"/> with everything
+    /// sent to the console and, when there is one, the overlay <paramref name="window"/>. Returns that sink.
+    /// </summary>
+    internal static IAdviceSink Connect(BridgeListener listener, ConsoleAdviceSink console, OverlayProcessSink? window)
+    {
+        IAdviceSink sink = window != null ? new MultiAdviceSink(console, window) : console;
+        Connect(sink, listener, console, window);
+        return sink;
+    }
+
+    /// <summary>Puts up the panel's first status; the brain then warms up while the game starts (see <see cref="BrainWarmUp"/>).</summary>
+    internal static void ShowFirstStatus(IAdviceSink sink, string status)
+    {
+        sink.ShowStatus(status);
+        BrainWarmUp.Start();
+    }
+
+    /// <summary>Completes <paramref name="quit"/> with <paramref name="reason"/> on Ctrl+C in the console.</summary>
+    internal static void QuitOnCtrlC<T>(TaskCompletionSource<T> quit, T reason) =>
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.TrySetResult(reason); };
+
+    /// <summary>Completes <paramref name="quit"/> with <paramref name="reason"/> once the player quits the overlay with Ctrl+Alt+Q (or already has).</summary>
+    internal static void QuitWithOverlay<T>(OverlayProcessSink? window, TaskCompletionSource<T> quit, T reason)
+    {
+        if (window == null) return;
+        window.QuitByUser += () => quit.TrySetResult(reason);
+        if (window.WasQuitByUser) quit.TrySetResult(reason);
     }
 
     /// <summary>
@@ -483,126 +363,131 @@ public sealed class LiveMode(IAdviceSink sink)
         // Count down the replayed messages.
         bool replayed = _replayLeft > 0;
         if (replayed) _replayLeft--;
-        // The game's volume: pass it to the overlay's sounds.
-        if (message is VolumeMessage volume)
+        switch (message)
         {
-            sink.SetVolume(volume.Level);
-            return;
-        }
-        if (message is CompatMessage compat)
-        {
-            // Before the table gate: the bridge checks the game's scripts at the main menu. The
-            // pop-up comes once per session, however often the bridge (re)connects and says it.
-            if (compat.Missing.Count > 0 && !_warnedGameUpdated)
-            {
-                _warnedGameUpdated = true;
-                sink.ShowGameUpdated(compat.Missing);
-            }
-            return;
-        }
-        if (message is HelloMessage hello)
-        {
-            // "unsupported" means no singleplayer table: the main menu, or multiplayer. Forget the
-            // last match and ignore what follows (the bridge replays that old match after it) until
-            // a singleplayer table appears.
-            bool atTable = hello.Mode == "singleplayer";
-            // A new connection starts fair: tell this bridge again that cheat mode is on.
-            _oldBridge = hello.Version < CheatBridgeVersion;
-            _sendsAchievements = hello.Version >= AchievementBridgeVersion;
-            _sendsTurnAchievements = hello.Version >= TurnAchievementBridgeVersion;
-            _sendsUsedCount = hello.Version >= UsedCountBridgeVersion;
-            if (_cheat) SendToGame(new CheatMessage(true));
-            if (!atTable && _atTable)
-            {
-                _tracker = new KnowledgeTracker();
-                _cheatTracker = new KnowledgeTracker(cheat: true);
-                _lastAdvised = null;
-                CancelWhy();
-                _lastProblem = null;
-                // Left mid-match (quit to the menu): that match's recap is dropped, so it doesn't
-                // add to the next one. After a death the match goes on after the revive: keep it.
-                if (!_matchEnded) _recap.Take();
-                // After a death or the ending the game passes through scenes with no table: keep
-                // saying what happened rather than "waiting".
-                if (!_matchEnded) ShowStatus(WaitingForGame);
-            }
-            _atTable = atTable;
-            return;
-        }
-        // Where the player is in the intro or the match.
-        if (message is PhaseMessage phase)
-        {
-            string? before = _lastPhase;
-            _lastPhase = phase.Phase;
-            RememberAchieved(phase.Achieved);
-            // A reconnect re-sends the phase on screen. The recap was taken the first time, so taking
-            // it again would come back empty: show the same status and stats again instead.
-            if (_matchEnded && phase.Phase == before && phase.Phase is "Lost" or "Ending" && _endStatus is { } end)
-            {
-                ShowStatus(end);
-                if (_endStats is { } again) Show(() => sink.ShowMatchStats(again), adds: true);
-                return;
-            }
-            // The main menu always means the match is over: one left during the death scene (whose
-            // "unsupported" hello keeps the recap for the revive) must not add to the next one.
-            if (phase.Phase == "Menu") _recap.Take();
-            // Checked before the "unsupported" gate: the first step happens on the main menu.
-            // The first box of a new round gets its own words; later boxes are "new items". The
-            // last round's warning and the health counter come between the win and its box.
-            bool firstBox = _afterRoundWon && phase.Phase is "Items" or "ItemsFull" or "God";
-            _afterRoundWon = phase.Phase == "RoundWon" || firstBox
-                || (_afterRoundWon && phase.Phase is "FinalRound" or "Rounds");
-            // Where the last move's win chance ended up, for the detailed stats.
-            if (phase.Phase is "RoundWon" or "Won") _recap.OnRoundEnd(won: true);
-            else if (phase.Phase is "Died" or "Lost") _recap.OnRoundEnd(won: false);
-            // Show the phase's status (the first box of a round gets its own words).
-            if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is { } status)
-            {
-                // Add any achievement note under it.
-                if (_sendsAchievements) status = AdviceText.WithNote(status, AchievementNote(phase, before));
-                MatchStats? stats = null;
-                // The match is over: add the recap.
-                if (phase.Phase is "Lost" or "Ending")
-                {
-                    if (_recap.Take(out stats) is { } recap) status += " " + recap;
-                    (_endStatus, _endStats) = (status, stats);
-                }
-                // The waiver and the box get extra lines under the status.
-                if (phase.Phase == "Waiver") ShowWaiver(status);
-                else if (phase.Phase == "Items") ShowBox(status);
-                else ShowStatus(status);
-                if (phase.Phase == "Seat") SettleSeat(status);
-                // With the recap: the button for the detailed stats window. Gone with the next status.
-                if (stats != null) Show(() => sink.ShowMatchStats(stats), adds: true);
-                if (phase.Phase == "God" && GodHumWanted(fromBox: before is "Items" or "ItemsFull"))
-                    sink.PlayCue(SoundCue.God);
-                // The round, the match or the load is over: so is its advice. Not while the dealer
-                // loads the shells just counted: their advice comes with the player's turn.
-                if (!KeepsTheLoad(phase.Phase)) _waitForLoad = true;
-                _matchEnded = EndsTheMatch(phase.Phase);
-            }
-            return;
-        }
-        if (message is NameMessage name)
-        {
-            // Each letter typed on the waiver fills the next slot under "Sign the waiver.".
-            _waiverName = name.Name;
-            if (_waiverStatus is { } waiver) ShowWaiver(waiver);
-            return;
-        }
-        if (message is PicksMessage picks)
-        {
-            // Each item taken counts up under the box line. When the box goes away (no count any
-            // more) the items are down: "Hold on..." until the game moves on.
-            bool boxGone = picks.Picks == "" && _picks != "";
-            _picks = picks.Picks ?? ""; // a malformed message may carry none
-            if (boxGone && _boxStatus != null) ShowStatus(HoldOnStatus);
-            else if (_boxStatus is { } box) ShowBox(box);
-            return;
+            // The game's volume: pass it to the overlay's sounds.
+            case VolumeMessage volume: sink.SetVolume(volume.Level); return;
+            case CompatMessage compat: OnCompat(compat); return;
+            case HelloMessage hello: OnHello(hello); return;
+            // Where the player is in the intro or the match.
+            case PhaseMessage phase: OnPhase(phase); return;
+            case NameMessage name: OnName(name); return;
+            case PicksMessage picks: OnPicks(picks); return;
         }
         // Everything below is about the table: ignore it while not at one.
-        if (!_atTable) return;
+        if (_atTable) OnTable(message, replayed);
+    }
 
+    private void OnCompat(CompatMessage compat)
+    {
+        // Before the table gate: the bridge checks the game's scripts at the main menu. The
+        // pop-up comes once per session, however often the bridge (re)connects and says it.
+        if (compat.Missing.Count > 0 && !_warnedGameUpdated)
+        {
+            _warnedGameUpdated = true;
+            sink.ShowGameUpdated(compat.Missing);
+        }
+    }
+
+    private void OnHello(HelloMessage hello)
+    {
+        // "unsupported" means no singleplayer table: the main menu, or multiplayer. Forget the
+        // last match and ignore what follows (the bridge replays that old match after it) until
+        // a singleplayer table appears.
+        bool atTable = hello.Mode == "singleplayer";
+        // A new connection starts fair: tell this bridge again that cheat mode is on.
+        _bridgeVersion = hello.Version;
+        if (_cheat) SendToGame(new CheatMessage(true));
+        if (!atTable && _atTable)
+        {
+            _tracker = new KnowledgeTracker();
+            _cheatTracker = new KnowledgeTracker(cheat: true);
+            ClearAdvice();
+            _lastProblem = null;
+            if (!_matchEnded)
+            {
+                // Left mid-match (quit to the menu): that match's recap is dropped, so it doesn't
+                // add to the next one. After a death the match goes on after the revive: keep it.
+                _recap.Take();
+                // After a death or the ending the game passes through scenes with no table: keep
+                // saying what happened rather than "waiting".
+                ShowStatus(WaitingForGame);
+            }
+        }
+        _atTable = atTable;
+    }
+
+    private void OnPhase(PhaseMessage phase)
+    {
+        string? before = _lastPhase;
+        _lastPhase = phase.Phase;
+        _achievements.Remember(phase.Achieved);
+        // A reconnect re-sends the phase on screen. The recap was taken the first time, so taking
+        // it again would come back empty: show the same status and stats again instead.
+        if (_matchEnded && phase.Phase == before && phase.Phase is "Lost" or "Ending" && _endStatus is { } end)
+        {
+            ShowStatus(end);
+            if (_endStats is { } again) Show(() => sink.ShowMatchStats(again), adds: true);
+            return;
+        }
+        // The main menu always means the match is over: one left during the death scene (whose
+        // "unsupported" hello keeps the recap for the revive) must not add to the next one.
+        if (phase.Phase == "Menu") _recap.Take();
+        // Checked before the "unsupported" gate: the first step happens on the main menu.
+        // The first box of a new round gets its own words; later boxes are "new items". The
+        // last round's warning and the health counter come between the win and its box.
+        bool firstBox = _afterRoundWon && phase.Phase is "Items" or "ItemsFull" or "God";
+        _afterRoundWon = phase.Phase == "RoundWon" || firstBox
+            || (_afterRoundWon && phase.Phase is "FinalRound" or "Rounds");
+        // Where the last move's win chance ended up, for the detailed stats.
+        if (phase.Phase is "RoundWon" or "Won") _recap.OnRoundEnd(won: true);
+        else if (phase.Phase is "Died" or "Lost") _recap.OnRoundEnd(won: false);
+        // Show the phase's status (the first box of a round gets its own words).
+        if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is not { } status) return;
+        // Add any achievement note under it.
+        if (_bridgeVersion >= AchievementBridgeVersion) status = AdviceText.WithNote(status, _achievements.PhaseNote(phase, before));
+        MatchStats? stats = null;
+        // The match is over: add the recap.
+        if (phase.Phase is "Lost" or "Ending")
+        {
+            if (_recap.Take(out stats) is { } recap) status += " " + recap;
+            (_endStatus, _endStats) = (status, stats);
+        }
+        // The waiver and the box get extra lines under the status.
+        if (phase.Phase == "Waiver") ShowWaiver(status);
+        else if (phase.Phase == "Items") ShowBox(status);
+        else ShowStatus(status);
+        if (phase.Phase == "Seat") SettleSeat(status);
+        // With the recap: the button for the detailed stats window. Gone with the next status.
+        if (stats != null) Show(() => sink.ShowMatchStats(stats), adds: true);
+        if (phase.Phase == "God" && GodHumWanted(fromBox: before is "Items" or "ItemsFull"))
+            sink.PlayCue(SoundCue.God);
+        // The round, the match or the load is over: so is its advice. Not while the dealer
+        // loads the shells just counted: their advice comes with the player's turn.
+        if (!KeepsTheLoad(phase.Phase)) _waitForLoad = true;
+        _matchEnded = EndsTheMatch(phase.Phase);
+    }
+
+    private void OnName(NameMessage name)
+    {
+        // Each letter typed on the waiver fills the next slot under "Sign the waiver.".
+        _waiverName = name.Name;
+        if (_waiverStatus is { } waiver) ShowWaiver(waiver);
+    }
+
+    private void OnPicks(PicksMessage picks)
+    {
+        // Each item taken counts up under the box line. When the box goes away (no count any
+        // more) the items are down: "Hold on..." until the game moves on.
+        bool boxGone = picks.Picks == "" && _picks != "";
+        _picks = picks.Picks ?? ""; // a malformed message may carry none
+        if (boxGone && _boxStatus != null) ShowStatus(HoldOnStatus);
+        else if (_boxStatus is { } box) ShowBox(box);
+    }
+
+    /// <summary>A message about the table: the trackers, the recap, the luck flashes and the panel.</summary>
+    private void OnTable(BridgeMessage message, bool replayed)
+    {
         // The odds the player shot at, before the shot is counted. Not InPlay(): the new health of
         // a killing shot comes before it.
         // A dealer that may have known the shell (see DealerMayKnowShell) didn't get lucky: he knew.
@@ -613,9 +498,7 @@ public sealed class LiveMode(IAdviceSink sink)
             ? LuckFor(shot, _tracker.State.ChanceCurrentLive())
             : null;
         WatchDealerKnowledge(message);
-        TrackItemsThisTurn(message);
-        // The turn says what Steam knows now, before its advice is shown.
-        if (message is TurnMessage turn) RememberAchieved(turn.Achieved);
+        _achievements.Track(message, bridgeCounts: _bridgeVersion >= UsedCountBridgeVersion);
 
         // A health drop in a state line is a shot about to be reported (its line follows), not news.
         bool hpDropped = message is StateMessage hp && (hp.PlayerHp < Active.State.PlayerHp || hp.DealerHp < Active.State.DealerHp);
@@ -676,51 +559,6 @@ public sealed class LiveMode(IAdviceSink sink)
         if (!replayed || _replayLeft == 0) StartEarlySolve();
     }
 
-    /// <summary>
-    /// Keeps Steam's answers. One the player has stays had: an answer from earlier (a turn replayed
-    /// after a reconnect) can't take it back.
-    /// </summary>
-    private void RememberAchieved(IReadOnlyDictionary<string, bool>? answers)
-    {
-        foreach (var (id, has) in answers ?? new Dictionary<string, bool>())
-            if (has || !_achieved.ContainsKey(id)) _achieved[id] = has;
-    }
-
-    /// <summary>
-    /// The kinds of item the player used this turn, as the game counts them for its achievements
-    /// (RoundManager.playerCurrentTurnItemArray: what adrenaline steals counts too). It starts over
-    /// with each load. From a bridge that sends the game's own count (protocol 11), it starts over
-    /// when that count is back to 0, so a turn kept after shooting a cuffed dealer goes by what the
-    /// game does. From an older bridge, or when the player's last turn came without the count (the
-    /// game's field is missing): with each shot that ends the player's turn, as a guess; a blank at
-    /// themselves keeps it.
-    /// </summary>
-    private void TrackItemsThisTurn(BridgeMessage message)
-    {
-        switch (message)
-        {
-            // A new load: always a fresh start.
-            case LoadMessage:
-                _usedThisTurn.Clear();
-                break;
-            // The item the player used, and the one adrenaline stole with it.
-            case ItemMessage { By: Side.Player } item:
-                _usedThisTurn.Add(item.Item);
-                if (item.Stolen is { } stolen) _usedThisTurn.Add(stolen);
-                break;
-            // The player's turn, with the game's own count when the bridge sends it: 0 means the
-            // game started a new turn, anything else that it carried on from the last one.
-            case TurnMessage { Side: Side.Player } turn:
-                _turnHadUsedCount = turn.UsedThisTurn != null;
-                if (turn.UsedThisTurn == 0) _usedThisTurn.Clear();
-                break;
-            // No count to go by: guess from the shot.
-            case ShotMessage shot when !(_sendsUsedCount && _turnHadUsedCount) && !(shot.Shooter == Side.Player && shot.Target == Side.Player && shot.Result == Shell.Blank):
-                _usedThisTurn.Clear();
-                break;
-        }
-    }
-
     /// <summary>A search started before the player's turn, for the position it was started on.</summary>
     private sealed record EarlySolve(UInt128 Key, Solver Solver, Task<List<MoveValue>> Moves);
 
@@ -733,10 +571,8 @@ public sealed class LiveMode(IAdviceSink sink)
     private void StartEarlySolve()
     {
         // Only when it will be the player's turn with shells left.
-        if (!InPlay() || Active.State.Remaining == 0 || Active.State.Turn != Side.Player) return;
-        var state = Active.State.Clone();
-        state.Normalize();
-        var key = state.Key();
+        if (!PlayersTurnInPlay()) return;
+        var (state, key) = Position();
         // Already advised, or already being searched.
         if (key == _lastAdvised || _early?.Key == key) return;
 
@@ -767,6 +603,14 @@ public sealed class LiveMode(IAdviceSink sink)
         return (solver.Analyze(state, SolveBudgetMs), solver);
     }
 
+    /// <summary>The position as the active tracker sees it, normalized, with its key.</summary>
+    private (GameState State, UInt128 Key) Position()
+    {
+        var state = Active.State.Clone();
+        state.Normalize();
+        return (state, state.Key());
+    }
+
     /// <summary>
     /// A load is being played and both are alive. The bridge sends the new health before the shot
     /// that changed it, so a killing shot never reads as the next turn.
@@ -777,19 +621,26 @@ public sealed class LiveMode(IAdviceSink sink)
     /// <summary>The dealer is playing a load: his turn card is (or is about to be) on the panel.</summary>
     private bool DealersTurnInPlay() => InPlay() && Active.State.Turn == Side.Dealer && Active.State.Remaining > 0;
 
+    /// <summary>The player is to act on a load with shells left: their advice is (or is about to be) on the panel.</summary>
+    private bool PlayersTurnInPlay() => InPlay() && Active.State.Remaining != 0 && Active.State.Turn == Side.Player;
+
+    /// <summary>The advice on screen is gone: forget it, and any reasons still on their way for it.</summary>
+    private void ClearAdvice()
+    {
+        _lastAdvised = null;
+        CancelWhy();
+    }
+
     /// <summary>A status replaces the advice on screen, and any reasons still on their way for it.</summary>
     private void ShowStatus(string status)
     {
         // A status replaces the advice, the waiver and the box.
         _statusCount++;
-        _lastAdvised = null;
-        CancelWhy();
+        ClearAdvice();
         _waiverStatus = null;
         _boxStatus = null;
         Show(() => sink.ShowStatus(status));
     }
-
-    private int _statusCount; // statuses shown so far, so a delayed change knows nothing came since
 
     /// <summary>
     /// <see cref="SeatWalkTime"/> after the walk to the table starts, drops its "Walking to the
@@ -821,17 +672,10 @@ public sealed class LiveMode(IAdviceSink sink)
         _boxStatus = status;
     }
 
-    /// <summary>"1 of 4 picked.", up to "4 of 4 picked.".</summary>
-    public static string BoxProgress(string picked, string allowed) => $"{picked} of {allowed} picked.";
-
-    /// <summary>Once the box is put away, until the game moves on.</summary>
-    public const string HoldOnStatus = "Hold on...";
-
     /// <summary>The waiver's status with the name typed so far in its slots; each letter updates it.</summary>
     private void ShowWaiver(string status)
     {
-        _lastAdvised = null;
-        CancelWhy();
+        ClearAdvice();
         _waiverStatus = status;
         string name = _waiverName;
         Show(() => sink.ShowWaiver(status, name));
@@ -864,11 +708,10 @@ public sealed class LiveMode(IAdviceSink sink)
         int flash = ++_flashCount;
         _flash = flash;
         _held.Clear();
-        _lastAdvised = null;
-        CancelWhy();
+        ClearAdvice();
         sink.ShowStatus(word);
         // The cue is for the player: the dealer's bad luck is good news, so it gets the lucky buzz.
-        sink.PlayCue(word is LuckyStatus or DealerUnluckyStatus ? SoundCue.Lucky : SoundCue.Unlucky);
+        sink.PlayCue(word is AdviceText.LuckyFlash or AdviceText.DealerUnluckyFlash ? SoundCue.Lucky : SoundCue.Unlucky);
         // End the flash after FlashTime and show what came meanwhile.
         Schedule(FlashTime, () =>
         {
@@ -889,9 +732,7 @@ public sealed class LiveMode(IAdviceSink sink)
     private void ShowDealerTurn()
     {
         // The dealer's position as the player sees it.
-        var state = Active.State.Clone();
-        state.Normalize();
-        var key = state.Key();
+        var (state, key) = Position();
         // Already shown for this position.
         if (key == _lastAdvised) return;
 
@@ -910,19 +751,17 @@ public sealed class LiveMode(IAdviceSink sink)
         // Before the first load (the game is starting, or it was already mid-load) there are no
         // shell counts to work from: keep waiting quietly for the next load. Nor once the round
         // is over.
-        if (!InPlay() || Active.State.Remaining == 0 || Active.State.Turn != Side.Player) return;
+        if (!PlayersTurnInPlay()) return;
 
         // The player's position, as the active tracker sees it.
-        var state = Active.State.Clone();
-        state.Normalize();
-        var key = state.Key();
+        var (state, key) = Position();
         if (key == _lastAdvised) return; // same position as the advice already on screen
 
         // Use the early search if it was for this position.
         var (moves, solver) = SolvePlayerTurn(state, key);
         var advice = Advice.From(state, moves, solver);
-        if (_sendsTurnAchievements)
-            advice = advice with { Note = Achievements.TurnNote(state, _usedThisTurn, id => _achieved.TryGetValue(id, out bool has) ? has : null) };
+        if (_bridgeVersion >= TurnAchievementBridgeVersion)
+            advice = advice with { Note = _achievements.TurnNote(state) };
         Show(() => sink.ShowAdvice(advice));
         _lastAdvised = key; // only once it's really on screen, so a failure is retried
         // Note the advised move for the recap, then work out the reasons.
@@ -948,8 +787,6 @@ public sealed class LiveMode(IAdviceSink sink)
         _whyCancel?.Cancel();
         _whyCancel = null;
     }
-
-    private CancellationTokenSource? _whyCancel; // the reasons being worked out now, if any
 
     private void Explain(GameState state, IReadOnlyList<MoveValue> shown, IReadOnlyDictionary<Move, string> labels, UInt128 key, int depth, CancellationToken cancel)
     {

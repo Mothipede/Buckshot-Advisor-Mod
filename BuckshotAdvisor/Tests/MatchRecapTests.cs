@@ -18,8 +18,8 @@ public class MatchRecapTests
         recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 2)); // no advice in between
         recap.OnAdvice(new Move(MoveKind.ShootSelf));
         recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0)); // not followed
-        recap.OnLuck(LiveMode.UnluckyStatus);
-        recap.OnLuck(LiveMode.DealerLuckyStatus);
+        recap.OnLuck(AdviceText.UnluckyFlash);
+        recap.OnLuck(AdviceText.DealerLuckyFlash);
 
         Assert.Equal("Recap: you followed the advice on\u20281 of 2 moves.\n\nYou\nLucky 0\nUnlucky 1\n\nDealer\nLucky 1\nUnlucky 0",
             recap.Take());
@@ -80,8 +80,8 @@ public class MatchRecapTests
         var recap = new MatchRecap();
         recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: "Shoot the dealer", winChance: 0.6);
         recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0)); // followed, unlucky
-        recap.OnLuck(LiveMode.UnluckyStatus);
-        recap.OnLuck(LiveMode.DealerLuckyStatus);                                 // the dealer's turn after it
+        recap.OnLuck(AdviceText.UnluckyFlash);
+        recap.OnLuck(AdviceText.DealerLuckyFlash);                                 // the dealer's turn after it
         recap.OnAdvice(new Move(MoveKind.ShootSelf), label: "Shoot yourself", winChance: 0.4);
         recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));  // ignored
         recap.OnRoundEnd(won: true);
@@ -149,11 +149,11 @@ public class MatchRecapTests
         var recap = new MatchRecap();
         recap.OnAdvice(new Move(MoveKind.ShootOpponent), label: "Shoot the dealer", winChance: 0.6);
         recap.OnAction(new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0));
-        recap.OnLuck(LiveMode.UnluckyStatus);
-        recap.OnLuck(LiveMode.DealerLuckyStatus);
-        recap.OnLuck(LiveMode.DealerUnluckyStatus);
-        recap.OnLuck(LiveMode.DealerLuckyStatus);
-        recap.OnLuck(LiveMode.DealerLuckyStatus);
+        recap.OnLuck(AdviceText.UnluckyFlash);
+        recap.OnLuck(AdviceText.DealerLuckyFlash);
+        recap.OnLuck(AdviceText.DealerUnluckyFlash);
+        recap.OnLuck(AdviceText.DealerLuckyFlash);
+        recap.OnLuck(AdviceText.DealerLuckyFlash);
         recap.OnRoundEnd(won: false);
 
         recap.Take(out var stats);

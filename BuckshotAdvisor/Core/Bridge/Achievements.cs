@@ -195,3 +195,94 @@ public static class Achievements
         return earn.Count == 0 ? null : Compose(new Hint($"Cash out now for {Names(earn)}", unknown, earn.Count));
     }
 }
+
+/// <summary>
+/// What live mode keeps for the achievement notes as the game goes on: Steam's answers, whether
+/// Know When To Quit is at stake in the run, and the items the player used this turn.
+/// </summary>
+public sealed class AchievementWatch
+{
+    private bool _quitAtStake;      // went again over 1,000,000: dying this run unlocks Know When To Quit
+    private bool? _hasQuit;         // and whether Steam says they have it (null: it didn't answer)
+    private readonly Dictionary<string, bool> _achieved = []; // every answer Steam gave, by id (see Remember)
+    private readonly HashSet<Item> _usedThisTurn = []; // as the game counts them for its achievements
+    private bool _turnHadUsedCount; // the player's last turn message carried that count (the game may lack it)
+
+    /// <summary>
+    /// The achievement note for this step (see <see cref="Achievements"/>). After going again from
+    /// double or nothing over 1,000,000: Know When To Quit at the run's first step and after each
+    /// round won but the last, until the run is over.
+    /// </summary>
+    public string? PhaseNote(PhaseMessage phase, string? before)
+    {
+        // On the double or nothing screen: note whether Know When To Quit is at stake.
+        if (phase.Phase == "DoubleOrNothing")
+        {
+            _quitAtStake = Achievements.KnowWhenToQuitAtStake(phase);
+            _hasQuit = phase.Has(Achievements.KnowWhenToQuit);
+            return Achievements.Note(phase);
+        }
+        // Nothing at stake: just the phase's own note.
+        if (!_quitAtStake) return Achievements.Note(phase);
+        if (before == "DoubleOrNothing")
+        {
+            // Cashed out instead: nothing at stake.
+            if (phase.Phase is "CashOut" or "Savor" or "Ending" or "Menu") { _quitAtStake = false; return null; }
+            return Achievements.KnowWhenToQuitNote(_hasQuit);
+        }
+        // The run is over: nothing at stake any more.
+        if (phase.Phase is "Won" or "Lost" or "Died" or "Ending" or "Menu") _quitAtStake = false;
+        return phase.Phase == "RoundWon" ? Achievements.KnowWhenToQuitNote(_hasQuit, phase.Round) : null;
+    }
+
+    /// <summary>The note for the player's turn in <paramref name="state"/> (see <see cref="Achievements.TurnNote"/>).</summary>
+    public string? TurnNote(GameState state) =>
+        Achievements.TurnNote(state, _usedThisTurn, id => _achieved.TryGetValue(id, out bool has) ? has : null);
+
+    /// <summary>
+    /// Keeps Steam's answers. One the player has stays had: an answer from earlier (a turn replayed
+    /// after a reconnect) can't take it back.
+    /// </summary>
+    public void Remember(IReadOnlyDictionary<string, bool>? answers)
+    {
+        foreach (var (id, has) in answers ?? new Dictionary<string, bool>())
+            if (has || !_achieved.ContainsKey(id)) _achieved[id] = has;
+    }
+
+    /// <summary>
+    /// Keeps the kinds of item the player used this turn, as the game counts them for its achievements
+    /// (RoundManager.playerCurrentTurnItemArray: what adrenaline steals counts too). It starts over
+    /// with each load. From a bridge that sends the game's own count (<paramref name="bridgeCounts"/>,
+    /// protocol 11), it starts over when that count is back to 0, so a turn kept after shooting a
+    /// cuffed dealer goes by what the game does. From an older bridge, or when the player's last turn
+    /// came without the count (the game's field is missing): with each shot that ends the player's
+    /// turn, as a guess; a blank at themselves keeps it. A turn also says what Steam knows now.
+    /// </summary>
+    public void Track(BridgeMessage message, bool bridgeCounts)
+    {
+        switch (message)
+        {
+            // A new load: always a fresh start.
+            case LoadMessage:
+                _usedThisTurn.Clear();
+                break;
+            // The item the player used, and the one adrenaline stole with it.
+            case ItemMessage { By: Side.Player } item:
+                _usedThisTurn.Add(item.Item);
+                if (item.Stolen is { } stolen) _usedThisTurn.Add(stolen);
+                break;
+            // The player's turn, with the game's own count when the bridge sends it: 0 means the
+            // game started a new turn, anything else that it carried on from the last one.
+            case TurnMessage { Side: Side.Player } turn:
+                _turnHadUsedCount = turn.UsedThisTurn != null;
+                if (turn.UsedThisTurn == 0) _usedThisTurn.Clear();
+                break;
+            // No count to go by: guess from the shot.
+            case ShotMessage shot when !(bridgeCounts && _turnHadUsedCount) && !(shot.Shooter == Side.Player && shot.Target == Side.Player && shot.Result == Shell.Blank):
+                _usedThisTurn.Clear();
+                break;
+        }
+        // The turn says what Steam knows now, before its advice is shown.
+        if (message is TurnMessage answered) Remember(answered.Achieved);
+    }
+}

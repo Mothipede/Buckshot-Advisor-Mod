@@ -245,7 +245,7 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
             // Remember the newest advice/status and its explanation first, so a window started later
             // (even one that is down right now and not yet due a restart) catches up on this one.
             bool caughtUp = false;
-            if (m != null && line != null)
+            if (m != null)
             {
                 if (m.Type is OverlayMessage.ExplainType or OverlayMessage.StatsType) { _lastExplain = line; caughtUp = true; } // each comes after its main one
                 else if (m.Type is OverlayMessage.AdviceType or OverlayMessage.StatusType) { _lastMain = line; _lastExplain = null; caughtUp = true; }

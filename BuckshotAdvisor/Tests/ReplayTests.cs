@@ -46,7 +46,7 @@ public class ReplayTests
         var (live, sink) = NewLive();
         live.OnMessage(new HelloMessage(7, "singleplayer"));
         Play(live, LoadSoFar);
-        Assert.Single(sink.Status, LiveMode.LuckyStatus);
+        Assert.Single(sink.Status, AdviceText.LuckyFlash);
         int advice = sink.Advice.Count, status = sink.Status.Count;
 
         // The connection drops and comes back: hello, then the load so far again.
@@ -72,7 +72,7 @@ public class ReplayTests
         live.OnMessage(new HelloMessage(7, "singleplayer"));
         live.OnMessage(new ReplayMessage(LoadSoFar.Length));
         Play(live, LoadSoFar);
-        Assert.DoesNotContain(LiveMode.LuckyStatus, sink.Status);
+        Assert.DoesNotContain(AdviceText.LuckyFlash, sink.Status);
 
         // What comes after the replay is shown as usual.
         live.OnMessage(new ShotMessage(Side.Dealer, Side.Dealer, Shell.Blank, 0));

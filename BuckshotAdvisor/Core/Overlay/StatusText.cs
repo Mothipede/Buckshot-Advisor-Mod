@@ -1,0 +1,124 @@
+using BuckshotAdvisor.Core.Bridge;
+
+namespace BuckshotAdvisor.Core.Overlay;
+
+/// <summary>
+/// The statuses live mode puts on the panel between the advice: the intro, the match's steps, its
+/// end, and the luck flashes. Kept here, beside <see cref="AdviceText"/>, so the overlay can tell
+/// them apart without reaching into live mode.
+/// </summary>
+public static class StatusText
+{
+    public const string WaitingForGame = "Waiting for the game to start...";
+
+    /// <summary>The main menu's status.</summary>
+    public const string MenuStatus = "Waiting for a singleplayer game...";
+
+    /// <summary>The small line under the splash, thanking the player (see <see cref="SplashStatus"/>).</summary>
+    public const string ThanksLine = "Thanks for using Buckshot Advisor.";
+
+    /// <summary>
+    /// The splash: the maker's name on its own prompt line, "Loading..." on the next, and
+    /// <see cref="ThanksLine"/> marked to go small and pulsing under them.
+    /// </summary>
+    public const string SplashStatus = "Buckshot Advisor by Møth.\nLoading...\n" + AdviceText.ThanksMark + ThanksLine;
+
+    /// <summary>
+    /// Whether <paramref name="status"/> means no match is on: the main menu, or no game at the
+    /// table (left mid-match, or the game is gone). An achievement note may follow on its own lines.
+    /// </summary>
+    public static bool IsOutOfMatch(string status) =>
+        status.StartsWith(MenuStatus, StringComparison.Ordinal) || status.StartsWith(WaitingForGame, StringComparison.Ordinal);
+
+    /// <summary>The start of the statuses for the player shot down, the match lost and the dealer beaten.</summary>
+    public const string DiedStatus = "Shot down", LostStatus = "The dealer got you this time.", WonStatus = "You beat the dealer. Nice.";
+
+    /// <summary>
+    /// Whether <paramref name="status"/> ends the play at the table: the player shot down (before the
+    /// defibrillator), the match lost, or the dealer beaten. The next advice starts it again.
+    /// </summary>
+    public static bool EndsPlay(string status) =>
+        status.StartsWith(DiedStatus, StringComparison.Ordinal) || status.StartsWith(LostStatus, StringComparison.Ordinal)
+        || status.StartsWith(WonStatus, StringComparison.Ordinal);
+
+    /// <summary>Shown when cheat mode is on but the game still has a bridge from before it.</summary>
+    public const string OldBridgeStatus = "Cheat mode needs the newer game bridge. Run the advisor's setup again, then restart the game.";
+
+    /// <summary>
+    /// On the way to the table: <see cref="SeatStatus"/> first, then after LiveMode.SeatWalkTime just
+    /// <see cref="SeatSettledStatus"/> until the waiver is offered.
+    /// </summary>
+    public const string SeatStatus = "Steady your nerves.\nWalking to the table...";
+    public const string SeatSettledStatus = "Steady your nerves.";
+
+    /// <summary>What to say at the first item box of a new round.</summary>
+    public const string FirstBoxStatus = "Take your items from the box.";
+
+    /// <summary>
+    /// What to show for each step of the intro and the match (see <see cref="PhaseMessage"/>), or
+    /// null when there is nothing to say: at "Table" the advice takes over, and unknown names are
+    /// skipped. <paramref name="round"/> is the round on the game's indicator, when the phase has one.
+    /// </summary>
+    public static string? PhaseStatus(string? phase, int? round = null) => phase switch
+    {
+        "Splash" => SplashStatus,
+        "Menu" => MenuStatus,
+        "Door" => "Get yourself ready, then go through the door.",
+        "Pills" => "Take the pills or not, get yourself ready, then go through the door.",
+        "Revived" => round is { } n
+            ? $"The defibrillator brought you back. Move through the door for another go at round {n}."
+            : "The defibrillator brought you back. Go through the door.",
+        "Hallway" => "Build up some courage, then go through the next door.",
+        "Seat" => SeatStatus,
+        "WaiverOffered" => "Pick up the waiver.",
+        "Waiver" => "Sign the waiver.",
+        "God" => "GOD", // GOD typed on the waiver, or the rare form pulled from the item box
+        "Rounds" => "Looking at the rounds and health...", // the counter shows the round, then the charges
+        "Charges" => "Checking the health...", // the camera on the counter: your look, like the opening one
+        "Items" => "New items. Take your items from the box.",
+        "ItemsFull" => "Out of space. The rest stays in the box.",
+        "Loading" => "The dealer is loading the shotgun...",
+        "Reload" => "Out of shells. A new load is coming...",
+        "FinalRound" => "Final round. At 2 health or less the defibrillator is cut: no more healing.",
+        "RoundWon" => round is { } n and >= 1 and <= 2
+            ? $"Round {n} won. On to round {n + 1}."
+            : "Round won. On to the next one.",
+        "Died" => round is { } n
+            ? $"{DiedStatus} in round {n}. The defibrillator will bring you back."
+            : $"{DiedStatus}. The defibrillator will bring you back.",
+        "Lost" => LostStatus,
+        "Won" => WonStatus,
+        "DoubleOrNothing" => "Double or nothing? Your call.",
+        "CashOut" => "Open the briefcase to take the cash.",
+        "Savor" => "Savor it.",
+        "Ending" => "You made it out with the cash. Well played.",
+        _ => null,
+    };
+
+    /// <summary>"1 of 4 picked.", up to "4 of 4 picked.".</summary>
+    public static string BoxProgress(string picked, string allowed) => $"{picked} of {allowed} picked.";
+
+    /// <summary>Once the box is put away, until the game moves on.</summary>
+    public const string HoldOnStatus = "Hold on...";
+
+    /// <summary>How unlikely the result of a shot must have been to earn a flash (3 in 10 or less).</summary>
+    public const double FlashAtMost = 0.3;
+
+    /// <summary>
+    /// "Lucky." / "Unlucky." (or "Dealer got ..." for his shots) for a shot whose result had at most
+    /// <see cref="FlashAtMost"/> chance, from the public chance the chambered shell was live just
+    /// before it. Good for the shooter: live at the other side, blank at themselves.
+    /// </summary>
+    public static string? LuckFor(ShotMessage shot, double chanceLive)
+    {
+        // Chance of what actually happened.
+        bool live = shot.Result == Shell.Live;
+        double chance = live ? chanceLive : 1 - chanceLive;
+        if (chance <= 0 || chance > FlashAtMost) return null; // 0: the shells don't add up
+        // Good for the shooter: live at the other side, or blank at themselves.
+        bool good = live == (shot.Target != shot.Shooter);
+        return shot.Shooter == Side.Player
+            ? good ? AdviceText.LuckyFlash : AdviceText.UnluckyFlash
+            : good ? AdviceText.DealerLuckyFlash : AdviceText.DealerUnluckyFlash;
+    }
+}

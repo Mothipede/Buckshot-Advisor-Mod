@@ -21,6 +21,24 @@ public static class AdvisorData
     /// <summary>The log a session started by the game writes instead of its hidden console.</summary>
     public static string SessionLogPath => Path.Combine(Folder, "session.log");
 
+    /// <summary>A small file kept here, trimmed; null when it's missing or can't be read.</summary>
+    public static string? ReadText(string path)
+    {
+        try { return File.Exists(path) ? File.ReadAllText(path).Trim() : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>Writes a small file kept here, making its folder first; failing is fine, it's only a convenience.</summary>
+    public static void WriteText(string path, string text)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* only a convenience */ }
+    }
+
     /// <summary>
     /// Deletes the folder and everything in it. False when something in it couldn't be deleted (a
     /// session still running holds session.log open); the rest is gone either way. True when it
