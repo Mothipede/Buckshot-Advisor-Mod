@@ -746,9 +746,14 @@ internal static class OverlayPainter
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(InfoWidth, t, scale);
         var rows = new List<Row>();
-        // A section's heading, a size up from the lines under it, a little room under it.
+        // A section's heading, a size up from the lines under it, over a very faint dotted line, then
+        // a little room (the hotkeys' lines are big enough to need none).
         using var headingFont = t.FontAt(16, scale);
-        void Heading(string text) { rows.Add(TextRow(Caps(t, text), headingFont, t.Text)); rows.Add(Spacer(2 * scale)); }
+        void Heading(string text, float room = 2)
+        {
+            rows.Add(UnderlinedRow(Caps(t, text), headingFont, t.Text, t, scale, alpha: 60));
+            rows.Add(Spacer(room * scale));
+        }
         // The reasons for the current advice, when they've arrived.
         if (why is { Count: > 0 })
         {
@@ -782,7 +787,7 @@ internal static class OverlayPainter
             rows.Add(Spacer((term != null ? 7 : 5) * scale));
         }
         rows.Add(Divider(t, scale));
-        Heading("Hotkeys");
+        Heading("Hotkeys", room: 0);
         RectangleF modeSwitch = default;
         foreach (var (keys, what) in AdviceText.Hotkeys)
             rows.Add(keys == AdviceText.ModeHotkey // the mode key shows which mode is on instead of its text
@@ -979,7 +984,7 @@ internal static class OverlayPainter
         float leftWidth = Math.Max(1, width - rw - 4);
         // As tall as the lines the move wraps onto: the measured height can run a little past them,
         // which pushed the % below their middle.
-        measure.MeasureString(left, font, new SizeF((int)leftWidth, 10_000), Wrapped, out _, out int lines);
+        measure.MeasureString(Blanked(left), font, new SizeF((int)leftWidth, 10_000), Wrapped, out _, out int lines);
         float textH = Math.Max(1, lines) * font.GetHeight(96f);
         float gap = font.GetHeight(96f) * 0.45f; // space after each entry, so every % plainly belongs to its move
         return new(textH + gap, (g, r) =>
@@ -1005,7 +1010,7 @@ internal static class OverlayPainter
     private static float WrappedHeight(string text, Font font, float width)
     {
         using var measure = Measurer();
-        return measure.MeasureString(text, font, (int)width, Wrapped).Height;
+        return measure.MeasureString(Blanked(text), font, (int)width, Wrapped).Height; // as drawn: an arrow borrowed from another font would make the line taller
     }
 
     // ---- crisp text ----
@@ -1034,45 +1039,51 @@ internal static class OverlayPainter
         return (half ? MathF.Floor(at) + 0.5f : MathF.Round(at)) - offset;
     }
 
-    // Draws a line of text on the pixel grid (see CrispY), with VT323's tilde drawn by hand where it's needed.
+    // Draws a line of text on the pixel grid (see CrispY), with VT323's tilde and the arrow drawn by hand where they're needed.
     private static void Text(Graphics g, string s, Font font, Brush brush, float x, float y, StringFormat? format = null)
     {
         y = CrispY(g, y);
-        if (HasTilde(s, format)) { g.DrawString(s.Replace('~', ' '), font, brush, x, y, format); DrawTildes(g, s, font, brush, x, y, format); }
+        if (HasHandDrawn(s, format)) { g.DrawString(Blanked(s), font, brush, x, y, format); DrawHandDrawn(g, s, font, brush, x, y, format); }
         else g.DrawString(s, font, brush, x, y, format);
     }
 
-    // VT323's "~" is a small squiggle up high that doesn't read as a tilde. In left-aligned text it is
-    // drawn by hand instead, in its own slot: the font is monospaced, so a space in its place keeps
-    // every other letter where it was.
-    private static bool HasTilde(string s, StringFormat? format) =>
-        s.Contains('~') && (format?.Alignment ?? StringAlignment.Near) == StringAlignment.Near;
+    // VT323's "~" is a small squiggle up high that doesn't read as a tilde, and it has no "→" at all
+    // (GDI+ borrows another font's, blurred and off the line). In left-aligned text both are drawn by
+    // hand instead, in their own slot: the font is monospaced, so a space in its place keeps every
+    // other letter where it was.
+    private static bool HasHandDrawn(string s, StringFormat? format) =>
+        s.AsSpan().IndexOfAny('~', '→') >= 0 && (format?.Alignment ?? StringAlignment.Near) == StringAlignment.Near;
+
+    // The line with each hand-drawn character's slot left empty (a no-break space, so a wrap never lands there).
+    private static string Blanked(string s) => s.Replace('~', ' ').Replace('→', '\u00A0');
 
     /// <summary>
-    /// A plain tilde, the wave most fonts draw, in each "~"'s slot of <paramref name="s"/> drawn at
-    /// (<paramref name="x"/>, <paramref name="y"/>) with <paramref name="format"/>. In the font's own
-    /// style: whole-pixel blocks two rows tall, each row as thick as the letters' strokes, centred in
-    /// the letter's slot and on the middle of the small letters.
+    /// A plain tilde (the wave most fonts draw) in each "~"'s slot of <paramref name="s"/>, and an arrow in
+    /// each "→"'s, drawn at (<paramref name="x"/>, <paramref name="y"/>) with <paramref name="format"/>. In the
+    /// font's own style: whole-pixel blocks, each row as thick as the letters' strokes, centred in the
+    /// letter's slot and on the middle of the small letters.
     /// </summary>
-    private static void DrawTildes(Graphics g, string s, Font font, Brush brush, float x, float y, StringFormat? format)
+    private static void DrawHandDrawn(Graphics g, string s, Font font, Brush brush, float x, float y, StringFormat? format)
     {
         // Where letters start: past the side padding the format adds (none when typographic), one advance each.
         float pad = SidePad(g, font, format ?? StringFormat.GenericDefault);
         float advance = g.MeasureString("xx", font, PointF.Empty, Typographic).Width - g.MeasureString("x", font, PointF.Empty, Typographic).Width;
         var small = Ink("x", font);
         int row = Math.Max(1, (int)(font.Size / 14)); // a stroke's thickness: 1px at the panel's sizes, more for big text
+        bool wide = advance >= 8;
         // The wave, top row then bottom row, turned half round it reads the same: up from the left, down, up to the right.
-        string top = advance >= 8 ? ".XXX...X" : ".XX..X", bottom = advance >= 8 ? "X...XXX." : "X..XX.";
-        int width = top.Length;
-        int y0 = (int)MathF.Round(y + small.Top + small.Height / 2f - row);
-        for (int i = s.IndexOf('~'); i >= 0; i = s.IndexOf('~', i + 1))
+        string[] tilde = wide ? [".XXX...X", "X...XXX."] : [".XX..X", "X..XX."];
+        // The arrow: its shaft on the middle row, the head's two strokes meeting at its tip.
+        string[] arrow = wide ? ["....X..", ".....X.", "XXXXXXX", ".....X.", "....X.."] : ["...X.", "XXXXX", "...X."];
+        for (int i = s.AsSpan().IndexOfAny('~', '→'); i >= 0; i = s.IndexOfAny(['~', '→'], i + 1))
         {
+            var shape = s[i] == '~' ? tilde : arrow;
+            int width = shape[0].Length;
             int left = (int)MathF.Round(x + pad + advance * i + (advance - width) / 2);
-            for (int c = 0; c < width; c++)
-            {
-                if (top[c] == 'X') g.FillRectangle(brush, left + c, y0, 1, row);
-                if (bottom[c] == 'X') g.FillRectangle(brush, left + c, y0 + row, 1, row);
-            }
+            int y0 = (int)MathF.Round(y + small.Top + small.Height / 2f - shape.Length * row / 2f);
+            for (int r = 0; r < shape.Length; r++)
+                for (int c = 0; c < width; c++)
+                    if (shape[r][c] == 'X') g.FillRectangle(brush, left + c, y0 + r * row, 1, row);
         }
     }
 
@@ -1091,10 +1102,10 @@ internal static class OverlayPainter
             top = align == StringAlignment.Center ? box.Y + (box.Height - h) / 2 : box.Bottom - h;
         }
         box.Offset(0, CrispY(g, top) - top);
-        if (HasTilde(s, format) && align == StringAlignment.Near)
+        if (HasHandDrawn(s, format) && align == StringAlignment.Near)
         {
-            g.DrawString(s.Replace('~', ' '), font, brush, box, format);
-            DrawTildes(g, s, font, brush, box.X, box.Y, format);
+            g.DrawString(Blanked(s), font, brush, box, format);
+            DrawHandDrawn(g, s, font, brush, box.X, box.Y, format);
         }
         else g.DrawString(s, font, brush, box, format);
     }
@@ -1115,7 +1126,7 @@ internal static class OverlayPainter
         for (int i = 0; rest.Length > 0; i++)
         {
             // How much of the rest GDI+ puts on its first line, in this width.
-            g.MeasureString(rest, font, new SizeF(r.Width, line * 1.5f), FirstLine, out int fitted, out _);
+            g.MeasureString(Blanked(rest), font, new SizeF(r.Width, line * 1.5f), FirstLine, out int fitted, out _); // as drawn (see Blanked)
             if (fitted <= 0) fitted = rest.Length; // nothing fits: draw it anyway, as DrawString would
             string taken = rest[..fitted], shown = taken.TrimEnd(' ', '\r', '\n');
             float y = r.Y + MathF.Round(i * line);
@@ -1389,8 +1400,8 @@ internal static class OverlayPainter
         return path;
     }
 
-    /// <summary>A line of text with a faint dotted line under it, as long as the text.</summary>
-    private static Row UnderlinedRow(string text, Font font, Color color, OverlayTheme t, float scale)
+    /// <summary>A line of text with a faint dotted line under it, as long as the text (<paramref name="alpha"/>: how faint).</summary>
+    private static Row UnderlinedRow(string text, Font font, Color color, OverlayTheme t, float scale, int alpha = 110)
     {
         float h = font.GetHeight(96f), gap = 3 * scale;
         // The dotted line runs as far as the text does.
@@ -1399,7 +1410,7 @@ internal static class OverlayPainter
         {
             using var brush = new SolidBrush(color);
             Text(g, text, font, brush, new RectangleF(r.X, r.Y, r.Width, h), OneLine);
-            using var pen = new Pen(Color.FromArgb(110, t.Dim), 1 * scale) { DashPattern = [1, 2] };
+            using var pen = new Pen(Color.FromArgb(alpha, t.Dim), 1 * scale) { DashPattern = [1, 2] };
             float y = MathF.Round(r.Y + h) + 0.5f; // on a whole pixel row, just under the letters
             g.DrawLine(pen, r.X, y, r.X + width, y);
         });
