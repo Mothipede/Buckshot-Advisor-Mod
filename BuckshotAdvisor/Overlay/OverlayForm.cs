@@ -158,7 +158,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private const int GlowSpeed = 2;
     private const float GlowLow = 0.53f;
     private const float GlowFadePerMs = (1 - GlowLow) / (BloomPulse.LaterPulseMs / 2f / GlowSpeed);
-    private const int StatsWheelRows = 3; // table lines the stats window scrolls per notch of the wheel
+    private const int StatsWheelRows = 1; // table lines the stats window scrolls per notch of the wheel: one, so none is skipped
     private const int HoverTickMs = 35;   // the closest two hover ticks may come
 
     /// <param name="startedByGame">The game started the advisor (the overlay opened with --splash).</param>
@@ -339,7 +339,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             if (place.ScrollArea.IsEmpty) return;
             if (pressed) grab = ScrollThumb.Grab(p.Y, ScrollThumb.Rect(place.ScrollArea, place.ScrollTop, place.From, place.To, scale));
             float from = ScrollThumb.FromAt(p.Y, grab, place.ScrollArea, place.ScrollTop, place.To - place.From, scale);
-            view.FirstRow = Math.Max(0, (int)Math.Round(from * stats.Moves.Count)); // the painter keeps it within the table
+            view.FirstRow = Math.Max(0, (int)Math.Round(from * place.Rows)); // the game on show's lines; the painter keeps it within the table
         }) { HomeArea = StatsHomeArea, Zoom = NoticeZoom };
         // A tiny tap each time the hover lands on another move, on the trace or in the table. Only on
         // a change of move, and never closer together than HoverTickMs, so a quick sweep stays a patter.

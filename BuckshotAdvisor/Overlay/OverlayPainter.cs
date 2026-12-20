@@ -44,10 +44,11 @@ internal sealed class StatsView
 /// which on the tab is the whole tab, then the table's scroll strip, empty when it all fits), and
 /// which of them are those. <see cref="Move"/> says which move a zone stands for, -1 for none. <see cref="ScrollArea"/>, from
 /// <see cref="ScrollTop"/>, is where the table's thumb runs (see <see cref="ScrollThumb"/>). <see cref="MaxFirst"/>
-/// is the furthest first line the table scrolls to: 0 when it all fits, or on the tab.
+/// is the furthest first line the table scrolls to: 0 when it all fits, or on the tab. <see cref="Rows"/> is
+/// how many lines the table has: the moves of the game on show, not the whole run.
 /// </summary>
 internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int Minimize, int Scroll, RectangleF ScrollArea = default, float ScrollTop = 0, float From = 0, float To = 1,
-    int MaxFirst = 0, GameStrip Games = default)
+    int MaxFirst = 0, GameStrip Games = default, int Rows = 0)
 {
     /// <summary>The game a zone is the button of (a double or nothing run), -1 for the rest.</summary>
     public int Game(int zone) => Games.Count > 1 && zone >= Games.First && zone < Games.First + Games.Count ? zone - Games.First : -1;
@@ -1806,7 +1807,7 @@ internal static class OverlayPainter
                 DrawMoveTip(g, hovered, moves[hovered], MoveTipWidthFor(g, moves, t, fonts, scale), near, besideLine: true, bounds, t, fonts, scale);
             }
         }
-        layout = new StatsLayout(hits, button, minimize, scroll, scrollArea, scrollArea.Y, n == 0 ? 0 : (float)first / n, n == 0 ? 1 : (float)(first + shown) / n, maxFirst, strip);
+        layout = new StatsLayout(hits, button, minimize, scroll, scrollArea, scrollArea.Y, n == 0 ? 0 : (float)first / n, n == 0 ? 1 : (float)(first + shown) / n, maxFirst, strip, n);
         return image;
     }
 
