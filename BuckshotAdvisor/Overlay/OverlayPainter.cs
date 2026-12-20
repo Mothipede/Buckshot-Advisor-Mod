@@ -2305,6 +2305,16 @@ internal static class OverlayPainter
         return new PanelImage(bmp, tab: false, bolts) { Tips = mark is { } m ? [m] : [] };
     }
 
+    /// <summary>A transparent bitmap and its Graphics, smoothing shapes: for a frame, a screen or a board.</summary>
+    internal static Bitmap Blank(int width, int height, out Graphics g)
+    {
+        var bmp = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
+        g = Graphics.FromImage(bmp);
+        g.Clear(Color.Transparent);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        return bmp;
+    }
+
     // A blank, transparent, smoothly drawn bitmap and its Graphics.
     private static Bitmap NewCanvas(int width, int height, out Graphics g)
     {

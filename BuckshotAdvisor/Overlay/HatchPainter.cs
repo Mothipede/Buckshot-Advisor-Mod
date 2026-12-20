@@ -109,11 +109,9 @@ internal static class HatchPainter
         var key = (size, right, on, scale, t);
         if (_still != null && _stillKey == key) return _still;
         _still?.Dispose();
-        _still = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), PixelFormat.Format32bppPArgb);
+        _still = OverlayPainter.Blank(Math.Max(1, size.Width), Math.Max(1, size.Height), out var graphics);
         _stillKey = key;
-        using var g = Graphics.FromImage(_still);
-        g.Clear(Color.Transparent);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var g = graphics;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
         // The board: a rounded green rectangle with traces and parts clipped inside it.

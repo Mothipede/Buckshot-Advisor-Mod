@@ -628,10 +628,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     {
         // Draw the frame and screen, then the content on top.
         size = new Size(Math.Max(1, size.Width), Math.Max(1, size.Height));
-        var frame = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
-        using var g = Graphics.FromImage(frame);
-        g.Clear(Color.Transparent);
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var frame = OverlayPainter.Blank(size.Width, size.Height, out var graphics);
+        using var g = graphics;
         g.DrawImageUnscaled(Chrome(size, _panel!.Tab), 0, 0);
         // Minimized tab: just the content and its pulsing hint, and the refresh's glow as it appears
         // (too small for the jitter and the lines).
@@ -703,13 +701,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // Same size, tab state and screws as last time: reuse it.
         if (_chrome != null && _chromeKey == (size, tab, _hatch.Version)) return _chrome;
         _chrome?.Dispose();
-        _chrome = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
-        using (var g = Graphics.FromImage(_chrome))
-        {
-            g.Clear(Color.Transparent);
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            OverlayPainter.DrawChrome(g, size, tab, DpiScale);
-        }
+        _chrome = OverlayPainter.Blank(size.Width, size.Height, out var g);
+        using (g) OverlayPainter.DrawChrome(g, size, tab, DpiScale);
         _chromeKey = (size, tab, _hatch.Version);
         return _chrome;
     }

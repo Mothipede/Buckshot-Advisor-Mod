@@ -184,11 +184,8 @@ internal sealed class NoticeWindow : LayeredForm
         // The frame and screen, drawn once per size.
         if (_chrome == null)
         {
-            _chrome = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
-            using var cg = Graphics.FromImage(_chrome);
-            cg.Clear(Color.Transparent);
-            cg.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            OverlayPainter.DrawChrome(cg, size, _content.Tab, DpiScale, screwAngles: ScrewAngles);
+            _chrome = OverlayPainter.Blank(size.Width, size.Height, out var cg);
+            using (cg) OverlayPainter.DrawChrome(cg, size, _content.Tab, DpiScale, screwAngles: ScrewAngles);
         }
         _frame ??= new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
         // Each frame: the frame, then the content, then the hover box and scan bar.

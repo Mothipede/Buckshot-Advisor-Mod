@@ -207,11 +207,9 @@ internal sealed class HatchStage : LayeredForm
         if (box.Width <= 0 || box.Height <= 0) return;
 
         // Draw the frame on a transparent bitmap the size of the box.
-        using var frame = new Bitmap(box.Width, box.Height, PixelFormat.Format32bppPArgb);
-        using (var g = Graphics.FromImage(frame))
+        using var frame = OverlayPainter.Blank(box.Width, box.Height, out var g);
+        using (g)
         {
-            g.Clear(Color.Transparent);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.Bilinear;
             g.TranslateTransform(-box.X, -box.Y);
             // The panel: rotate its picture about its centre, faded by _fade.
