@@ -234,7 +234,7 @@ internal static class OverlayPainter
         // Pick what to paint for the current view.
         var t = Theme;
         if (view.Minimized) return PaintTab(t, scale);
-        if (view.Info) return PaintInfo(view, t, scale, advice != null && !view.Blind ? why : null); // blind: no reasons, they name the moves
+        if (view.Info) return PaintInfo(view, t, scale, advice != null && !view.Blind ? why : null, optimized: fx.Still); // blind: no reasons, they name the moves
         // The moving bits are kept apart, so the window can move just them each frame (see PanelImage.Animate).
         var live = new LiveParts();
         fx = fx with { Live = live };
@@ -695,7 +695,7 @@ internal static class OverlayPainter
     /// The info view: why each move of the current advice gets its win chance (when the explanations
     /// have arrived), then what the numbers mean in general (<see cref="AdviceText.HowItWorks"/>).
     /// </summary>
-    public static PanelImage PaintInfo(PanelView view, OverlayTheme t, float scale, IReadOnlyList<MoveExplanation>? why = null)
+    public static PanelImage PaintInfo(PanelView view, OverlayTheme t, float scale, IReadOnlyList<MoveExplanation>? why = null, bool optimized = false)
     {
         // Fonts at this scale, and the info view's inner width.
         using var fonts = new Fonts(t, scale);
@@ -740,7 +740,9 @@ internal static class OverlayPainter
         rows.Add(TextRow(Caps(t, "Hotkeys"), fonts.Body, t.Text));
         rows.Add(Spacer(2 * scale));
         foreach (var (keys, what) in AdviceText.Hotkeys)
-            rows.Add(SplitRow("- " + keys, what, fonts.Body, Color.FromArgb(204, t.Text), t.Dim)); // a dash and 20% dimmer, apart from the heading
+            rows.Add(keys == AdviceText.ModeHotkey // the mode key shows which mode is on instead of its text
+                ? ModeSwitchRow("- " + keys, optimized, fonts.Body, Color.FromArgb(204, t.Text), t, scale)
+                : SplitRow("- " + keys, what, fonts.Body, Color.FromArgb(204, t.Text), t.Dim)); // a dash and 20% dimmer, apart from the heading
         rows.Add(Spacer(5 * scale));
         rows.Add(Divider(t, scale));
         // Centred between the two lines (or the line and the bottom), with the gap a heading has under
@@ -843,6 +845,42 @@ internal static class OverlayPainter
             else Text(g, text, font, brush, x, y, Typographic);
         });
     }
+
+    /// <summary>
+    /// The mode hotkey's line: the keys on the left, and on the right one small switch with the two
+    /// modes side by side, the one that's on lit like a lit button. Painted with the rest of the info
+    /// view, which paints again when the mode changes, so it never moves on its own.
+    /// </summary>
+    private static Row ModeSwitchRow(string keys, bool optimized, Font font, Color keysColor, OverlayTheme t, float scale) =>
+        new(font.GetHeight(96f), (g, r) =>
+        {
+            using (var kb = new SolidBrush(keysColor)) Text(g, keys, font, kb, r, OneLine);
+            using var small = new Font(t.Font, 13 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+            string[] names = [Caps(t, AdviceText.OriginalMode), Caps(t, AdviceText.OptimizedMode)];
+            var inks = names.Select(n => Ink(n, small)).ToArray();
+            // Each half fits its word with a little room either side; the switch sits at the right edge, centred on
+            // the line and 1px lower, so it lines up with the keys' letters (VT323 sits high in its line).
+            float pad = 5 * scale, height = MathF.Min(r.Height - 2 * scale, Ink("H", small).Height + 7 * scale);
+            float[] widths = [inks[0].Width + 2 * pad, inks[1].Width + 2 * pad];
+            var whole = new RectangleF(r.Right - widths[0] - widths[1], r.Y + (r.Height - height) / 2 + 1 * scale, widths[0] + widths[1], height);
+            int on = optimized ? 1 : 0;
+            var lit = new RectangleF(whole.X + (on == 1 ? widths[0] : 0), whole.Y, widths[on], height);
+            using var off = new SolidBrush(t.ChargeOff);
+            using var bright = new SolidBrush(t.Text);
+            using var edge = new Pen(Color.FromArgb(150, t.Dim), 1 * scale);
+            using (var path = Rounded(whole, 3 * scale)) { g.FillPath(off, path); }
+            using (var path = Rounded(lit, 3 * scale)) g.FillPath(bright, path);
+            using (var path = Rounded(whole, 3 * scale)) g.DrawPath(edge, path);
+            // The words: dark on the lit half, dim on the other, centred on the switch's middle by their ink.
+            using var dark = new SolidBrush(t.Screen);
+            using var dim = new SolidBrush(t.Dim);
+            float middle = whole.Y + height / 2, x = whole.X;
+            for (int i = 0; i < 2; i++)
+            {
+                Text(g, names[i], small, i == on ? dark : dim, x + pad - inks[i].Left, MathF.Round(middle - (inks[i].Top + inks[i].Height / 2)), Typographic);
+                x += widths[i];
+            }
+        });
 
     /// <summary>Text on the left and on the right of one line, e.g. a move and its win chance.</summary>
     private static Row SplitRow(string left, string right, Font font, Color leftColor, Color rightColor) =>
