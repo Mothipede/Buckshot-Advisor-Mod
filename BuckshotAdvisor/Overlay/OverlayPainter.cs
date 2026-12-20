@@ -1540,10 +1540,10 @@ internal static class OverlayPainter
         // Only the one font it needs (drawn every frame while the box shows): the title bar's a size smaller, else the small rows'.
         using var font = t.FontAt(spot.Header ? 10 : 12, scale);
         string text = Caps(t, spot.Text);
-        // Size the box to the text (plus a colour dot when there is one).
+        // Size the box to the text (plus a colour dot at each end when there is one, TipDotGap from the text).
         var size = g.MeasureString(text, font);
-        float dot = spot.Dot == null ? 0 : 5 * scale;
-        float pad = (spot.Header ? 5 : 6) * scale, w = size.Width + dot + 2 * pad - 2 * scale, h = size.Height + pad; // 2px off the right: MeasureString leaves room after the text
+        float dot = spot.Dot == null ? 0 : 5 * scale, dotGap = spot.Dot == null ? 0 : TipDotGap * scale;
+        float pad = (spot.Header ? 5 : 6) * scale, w = size.Width + 2 * (dot + dotGap) + 2 * pad - 2 * scale, h = size.Height + pad; // 2px off the right: MeasureString leaves room after the text
         // Centred under the spot, kept on the screen; above it if there's no room below.
         float x = Math.Clamp(at.X + at.Width / 2 - w / 2, bounds.Left, Math.Max(bounds.Left, bounds.Right - w));
         float below = at.Bottom + 4 * scale;
@@ -1555,12 +1555,17 @@ internal static class OverlayPainter
         if (spot.Dot is { } color)
         {
             using var mark = new SolidBrush(color);
-            g.FillEllipse(mark, box.X + pad - 1 * scale, box.Y + h / 2 - dot / 2 - 1 * scale, dot, dot);
+            float dy = box.Y + h / 2 - dot / 2 - 1 * scale;
+            g.FillEllipse(mark, box.X + pad - 1 * scale, dy, dot, dot);
+            g.FillEllipse(mark, box.Right - pad - dot + 1 * scale, dy + 1 * scale, dot, dot); // the same at the other end, a pixel lower to look level with the first
         }
-        float tx = box.X + pad + (dot > 0 ? dot : -1 * scale);
+        float tx = box.X + pad + (dot > 0 ? dot + dotGap : -1 * scale);
         Text(g, text, font, ink, tx, box.Y + pad / 2 + (spot.Header ? 1.5f : 2) * scale); // VT323 sits high in its line: down to the box's middle
         g.TextRenderingHint = hint;
     }
+
+    /// <summary>Room between a hover box's colour dots and its text, in 96-dpi pixels.</summary>
+    private const float TipDotGap = 3;
 
     /// <summary>A hover box's rounded, nearly opaque background and its edge.</summary>
     private static void DrawTipBox(Graphics g, RectangleF box, OverlayTheme t, float scale)
