@@ -1,5 +1,4 @@
 using System.Text;
-using BuckshotAdvisor.Cli;
 using BuckshotAdvisor.Core;
 using BuckshotAdvisor.Core.Bridge;
 using BuckshotAdvisor.Core.Overlay;
