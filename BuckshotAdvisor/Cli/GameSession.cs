@@ -50,7 +50,7 @@ public static class GameSession
 
         // Started by the game, it is on its opening logo: the panel opens on the splash line straight
         // away, before the game's bridge has even connected (it then says where the game really is).
-        string firstStatus = game != null ? LiveMode.PhaseStatus("Splash")! : LiveMode.WaitingForGame;
+        string firstStatus = game != null ? StatusText.PhaseStatus("Splash")! : StatusText.WaitingForGame;
         // Open the overlay window.
         using var window = OverlayProcessSink.Start(splash: game != null);
         if (window.Problem is { } problem)

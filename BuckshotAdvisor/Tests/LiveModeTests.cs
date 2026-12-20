@@ -97,7 +97,7 @@ public class LiveModeTests
         int shown = sink.Waiver.Count;
         live.OnMessage(new NameMessage(""));
         Assert.Equal(shown, sink.Waiver.Count);
-        Assert.Equal(LiveMode.PhaseStatus("Rounds"), sink.Status[^1]);
+        Assert.Equal(StatusText.PhaseStatus("Rounds"), sink.Status[^1]);
     }
 
     // The name message survives the trip from the bridge to the overlay.
@@ -277,7 +277,7 @@ public class LiveModeTests
         live.OnMessage(PlayerTurn);
 
         Assert.Single(sink.Advice);
-        Assert.Equal(LiveMode.WaitingForGame, sink.Status[^1]);
+        Assert.Equal(StatusText.WaitingForGame, sink.Status[^1]);
 
         // A new singleplayer game advises again.
         live.OnMessage(new HelloMessage(1, "singleplayer"));
@@ -295,10 +295,10 @@ public class LiveModeTests
         var live = NewLive(sink);
         live.OnMessage(new HelloMessage(2, "unsupported"));
         live.OnMessage(new PhaseMessage("Splash"));
-        Assert.Equal(LiveMode.SplashStatus, sink.Status[^1]);
-        Assert.Equal(("Buckshot Advisor by Møth.\nLoading...", LiveMode.ThanksLine), AdviceText.SplitThanks(sink.Status[^1]));
+        Assert.Equal(StatusText.SplashStatus, sink.Status[^1]);
+        Assert.Equal(("Buckshot Advisor by Møth.\nLoading...", StatusText.ThanksLine), AdviceText.SplitThanks(sink.Status[^1]));
         live.OnMessage(new PhaseMessage("Menu"));
-        Assert.Equal(LiveMode.MenuStatus, sink.Status[^1]);
+        Assert.Equal(StatusText.MenuStatus, sink.Status[^1]);
     }
 
     // Each intro phase shows its status line, up to the first turn.
@@ -311,7 +311,7 @@ public class LiveModeTests
         // The main menu says hello "unsupported"; its phase must still get through.
         live.OnMessage(new HelloMessage(2, "unsupported"));
         live.OnMessage(new PhaseMessage("Splash"));
-        Assert.Equal(LiveMode.SplashStatus, sink.Status[^1]);
+        Assert.Equal(StatusText.SplashStatus, sink.Status[^1]);
         live.OnMessage(new PhaseMessage("Menu"));
         Assert.Equal("Waiting for a singleplayer game...", sink.Status[^1]);
 
@@ -367,7 +367,7 @@ public class LiveModeTests
         live.OnMessage(new PhaseMessage(phase!));
 
         Assert.Empty(sink.Status);
-        Assert.Null(LiveMode.PhaseStatus(phase));
+        Assert.Null(StatusText.PhaseStatus(phase));
     }
 
     // Phase messages don't change the tracked game.
@@ -430,9 +430,9 @@ public class LiveModeTests
         var live = NewLive(sink, flashEnds: later);
         live.OnMessage(new HelloMessage(2, "singleplayer"));
         live.OnMessage(new PhaseMessage("Seat"));
-        Assert.Equal(LiveMode.SeatStatus, sink.Status[^1]);
+        Assert.Equal(StatusText.SeatStatus, sink.Status[^1]);
         later.ForEach(work => work()); // SeatWalkTime later
-        Assert.Equal(LiveMode.SeatSettledStatus, sink.Status[^1]);
+        Assert.Equal(StatusText.SeatSettledStatus, sink.Status[^1]);
 
         // The waiver came first: the walking line doesn't come back over it.
         later.Clear();
@@ -480,7 +480,7 @@ public class LiveModeTests
             "The dealer is loading the shotgun...",
             "Round 1 won. On to round 2.",
             "Looking at the rounds and health...",
-            LiveMode.FirstBoxStatus,
+            StatusText.FirstBoxStatus,
             "New load: 1 live, 2 blank.",
             "The dealer is loading the shotgun...",
         }, sink.Status);
@@ -596,7 +596,7 @@ public class LiveModeTests
             new HelloMessage(2, "unsupported")); // the game moves on to its last scene
 
         Assert.Equal("The dealer got you this time.", sink.Status[^1]);
-        Assert.DoesNotContain(LiveMode.WaitingForGame, sink.Status);
+        Assert.DoesNotContain(StatusText.WaitingForGame, sink.Status);
     }
 
     // The first item box of a round says to take your items.
@@ -618,9 +618,9 @@ public class LiveModeTests
         {
             "Round 1 won. On to round 2.",
             "Looking at the rounds and health...",
-            LiveMode.FirstBoxStatus,
+            StatusText.FirstBoxStatus,
             "GOD",
-            LiveMode.FirstBoxStatus,
+            StatusText.FirstBoxStatus,
             "Out of shells. A new load is coming...",
             "New items. Take your items from the box.",
         }, sink.Status);
@@ -647,9 +647,9 @@ public class LiveModeTests
             "Out of space. The rest stays in the box.",
             "Checking the health...",
             "Round 1 won. On to round 2.",
-            LiveMode.FirstBoxStatus,
+            StatusText.FirstBoxStatus,
             "Out of space. The rest stays in the box.",
-            LiveMode.FirstBoxStatus, // still the first box of the round
+            StatusText.FirstBoxStatus, // still the first box of the round
         }, sink.Status);
     }
 
@@ -715,7 +715,7 @@ public class LiveModeTests
         {
             "New load: 2 live, 1 blank.",
             "Round 1 won. On to round 2.",
-            LiveMode.FirstBoxStatus,
+            StatusText.FirstBoxStatus,
             "New load: 1 live, 1 blank.",
             "The dealer is loading the shotgun...",
             "Out of shells. A new load is coming...",
@@ -724,7 +724,7 @@ public class LiveModeTests
             "The dealer is loading the shotgun...",
             "Round 2 won. On to round 3.",
             "Final round. At 2 health or less the defibrillator is cut: no more healing.",
-            LiveMode.FirstBoxStatus,
+            StatusText.FirstBoxStatus,
         }, sink.Status);
     }
 
@@ -761,7 +761,7 @@ public class LiveModeTests
             "Savor it.",
             "You made it out with the cash. Well played. Recap: you followed the advice on\u20281 of 1 moves."
                 + "\n\nYou\nLucky 0\nUnlucky 0\n\nDealer\nLucky 0\nUnlucky 0",
-            LiveMode.MenuStatus,
+            StatusText.MenuStatus,
         }, sink.Status);
         Assert.Single(sink.Advice);
     }
@@ -782,9 +782,9 @@ public class LiveModeTests
             new PhaseMessage("DoubleOrNothing", Cash: cash, Achieved: achieved),
             new PhaseMessage("CashOut"));
 
-        string ask = LiveMode.PhaseStatus("DoubleOrNothing")!;
+        string ask = StatusText.PhaseStatus("DoubleOrNothing")!;
         Assert.Equal(AdviceText.WithNote(ask, note), sink.Status[^2]);
-        Assert.Equal(LiveMode.PhaseStatus("CashOut"), sink.Status[^1]); // gone with the next step
+        Assert.Equal(StatusText.PhaseStatus("CashOut"), sink.Status[^1]); // gone with the next step
     }
 
     // Going again over a million warns that "Know When To Quit" is at stake.
@@ -802,11 +802,11 @@ public class LiveModeTests
             new PhaseMessage("Won"));
 
         string quit = "\"Know When To Quit\".\n(Steam achievement)";
-        Assert.Equal(AdviceText.WithNote(LiveMode.PhaseStatus("Rounds")!, "Lose a round for " + quit), sink.Status[^5]);
-        Assert.Equal(LiveMode.PhaseStatus("Items"), sink.Status[^4]);
-        Assert.Equal(AdviceText.WithNote(LiveMode.PhaseStatus("RoundWon", 1)!, "Lose round 2 for " + quit), sink.Status[^3]);
-        Assert.Equal(AdviceText.WithNote(LiveMode.PhaseStatus("RoundWon", 2)!, "Lose round 3 for " + quit), sink.Status[^2]);
-        Assert.Equal(LiveMode.PhaseStatus("Won"), sink.Status[^1]);
+        Assert.Equal(AdviceText.WithNote(StatusText.PhaseStatus("Rounds")!, "Lose a round for " + quit), sink.Status[^5]);
+        Assert.Equal(StatusText.PhaseStatus("Items"), sink.Status[^4]);
+        Assert.Equal(AdviceText.WithNote(StatusText.PhaseStatus("RoundWon", 1)!, "Lose round 2 for " + quit), sink.Status[^3]);
+        Assert.Equal(AdviceText.WithNote(StatusText.PhaseStatus("RoundWon", 2)!, "Lose round 3 for " + quit), sink.Status[^2]);
+        Assert.Equal(StatusText.PhaseStatus("Won"), sink.Status[^1]);
     }
 
     // Cashing out over a million puts no achievement at risk.
@@ -819,7 +819,7 @@ public class LiveModeTests
             new PhaseMessage("DoubleOrNothing", Cash: 1_120_000, Doubled: true, Achieved: answers),
             new PhaseMessage("CashOut"),
             new PhaseMessage("RoundWon", 1));
-        Assert.Equal(LiveMode.PhaseStatus("RoundWon", 1), sink.Status[^1]);
+        Assert.Equal(StatusText.PhaseStatus("RoundWon", 1), sink.Status[^1]);
     }
 
     // A bridge too old to read achievements gives no notes.
@@ -953,7 +953,7 @@ public class LiveModeTests
     public void NoAchievementNotesFromABridgeThatCantTell()
     {
         var (sink, _) = Play(new HelloMessage(8, "singleplayer"), new PhaseMessage("Hallway"));
-        Assert.Equal(LiveMode.PhaseStatus("Hallway"), sink.Status[^1]);
+        Assert.Equal(StatusText.PhaseStatus("Hallway"), sink.Status[^1]);
     }
 
     // An achievement unlocked during the phase removes its note.
@@ -965,7 +965,7 @@ public class LiveModeTests
             new PhaseMessage("Hallway", Achieved: new Dictionary<string, bool> { [Achievements.SoakItIn] = false }),
             new PhaseMessage("Hallway", Achieved: new Dictionary<string, bool> { [Achievements.SoakItIn] = true }));
 
-        string hallway = LiveMode.PhaseStatus("Hallway")!;
+        string hallway = StatusText.PhaseStatus("Hallway")!;
         Assert.Equal(AdviceText.WithNote(hallway, "Stay a minute for \"Soak It In\".\n(Steam achievement)"), sink.Status[^2]);
         Assert.Equal(hallway, sink.Status[^1]);
     }
@@ -994,7 +994,7 @@ public class LiveModeTests
     [InlineData("Revived", null, "The defibrillator brought you back. Go through the door.")]
     [InlineData("Door", 1, "Get yourself ready, then go through the door.")]
     public void RoundNumbersAreOptional(string phase, int? round, string status) =>
-        Assert.Equal(status, LiveMode.PhaseStatus(phase, round));
+        Assert.Equal(status, StatusText.PhaseStatus(phase, round));
 
     // Every phase's line reads like a friend talking, not a program.
     [Fact]
@@ -1005,7 +1005,7 @@ public class LiveModeTests
         foreach (var phase in phases)
         foreach (int? round in new int?[] { null, 1 })
         {
-            var status = LiveMode.PhaseStatus(phase, round);
+            var status = StatusText.PhaseStatus(phase, round);
             Assert.NotNull(status);
             Assert.DoesNotMatch(@"\b(I|I'm|I've|we|AI|bot|advisor)\b|!", status);
             Assert.Equal(status.Trim(), status);
@@ -1071,23 +1071,23 @@ public class LiveModeTests
     [InlineData(Side.Dealer, Shell.Blank, 0.2, null)]       // the likely result
     [InlineData(Side.Dealer, Shell.Live, 0.0, null)]        // impossible: the shells don't add up
     public void LuckIsAnUnlikelyResultOfThePlayersShot(Side target, Shell result, double chanceLive, string? word) =>
-        Assert.Equal(word, LiveMode.LuckFor(new ShotMessage(Side.Player, target, result, 0), chanceLive));
+        Assert.Equal(word, StatusText.LuckFor(new ShotMessage(Side.Player, target, result, 0), chanceLive));
 
     // The dealer's unlikely shots flash too.
     [Fact]
     public void TheDealersUnlikelyShotsFlashToo()
     {
-        Assert.Equal(LiveMode.DealerLuckyStatus, LiveMode.LuckFor(new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1), 0.1));
-        Assert.Equal(LiveMode.DealerUnluckyStatus, LiveMode.LuckFor(new ShotMessage(Side.Dealer, Side.Dealer, Shell.Live, 1), 0.2));
-        Assert.Null(LiveMode.LuckFor(new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1), 0.5));
+        Assert.Equal(AdviceText.DealerLuckyFlash, StatusText.LuckFor(new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1), 0.1));
+        Assert.Equal(AdviceText.DealerUnluckyFlash, StatusText.LuckFor(new ShotMessage(Side.Dealer, Side.Dealer, Shell.Live, 1), 0.2));
+        Assert.Null(StatusText.LuckFor(new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1), 0.5));
     }
 
     // Luck flashes don't lock the panel; only GOD does.
     [Fact]
     public void OnlyGodLocksThePanel()
     {
-        Assert.DoesNotContain(LiveMode.LuckyStatus, PanelViewLock.FlashStatuses);
-        Assert.DoesNotContain(LiveMode.DealerUnluckyStatus, PanelViewLock.FlashStatuses);
+        Assert.DoesNotContain(AdviceText.LuckyFlash, PanelViewLock.FlashStatuses);
+        Assert.DoesNotContain(AdviceText.DealerUnluckyFlash, PanelViewLock.FlashStatuses);
     }
 
     // An unlucky shot flashes, then the next advice shows.
@@ -1167,7 +1167,7 @@ public class LiveModeTests
         // The new health comes before the shot, and with it whether this is double or nothing.
         var health = new StateMessage(3, 4, 4, new(), new(), false, false, false, DoubleOrNothing: doubleOrNothing);
         var (sink, _) = Play([new HelloMessage(2, "singleplayer"), .. beforeTheShot, health, DealerHitsPlayer]);
-        return sink.Status.Contains(LiveMode.DealerLuckyStatus);
+        return sink.Status.Contains(AdviceText.DealerLuckyFlash);
     }
 
     // A dealer who hits on long odds without looking got lucky.
@@ -1226,7 +1226,7 @@ public class LiveModeTests
         var (sink, _) = Play(new HelloMessage(2, "singleplayer"), Load(1, 4, 4, 4),
             new ItemMessage(Side.Dealer, Item.MagnifyingGlass), PlayerTurn,
             Health(3, 4), new ShotMessage(Side.Player, Side.Player, Shell.Live, 1));
-        Assert.Contains(LiveMode.UnluckyStatus, sink.Status);
+        Assert.Contains(AdviceText.UnluckyFlash, sink.Status);
     }
 
     // The recap doesn't count dealer luck that wasn't luck.
@@ -1254,7 +1254,7 @@ public class LiveModeTests
         var (sink, live) = Play(new HelloMessage(2, "singleplayer"), new PhaseMessage("Items"), new PicksMessage("1/2"), new PicksMessage("2/2"));
         Assert.Equal("New items. Take your items from the box.\n2 of 2 picked.", sink.Status[^1]); // the last one still in hand
         live.OnMessage(new PicksMessage("")); // put down, the box goes away
-        Assert.Equal(LiveMode.HoldOnStatus, sink.Status[^1]);
+        Assert.Equal(StatusText.HoldOnStatus, sink.Status[^1]);
     }
 
     // Quitting to the menu mid-match shows no recap.

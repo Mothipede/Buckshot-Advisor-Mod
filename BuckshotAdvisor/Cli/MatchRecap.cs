@@ -123,10 +123,10 @@ public sealed class MatchRecap
         if (_moves.Count > 0 && _moves[^1].After == null) _moves[^1].Luck.Add(LuckLabel(word));
         switch (word)
         {
-            case LiveMode.LuckyStatus: _lucky++; break;
-            case LiveMode.UnluckyStatus: _unlucky++; break;
-            case LiveMode.DealerLuckyStatus: _dealerLucky++; break;
-            case LiveMode.DealerUnluckyStatus: _dealerUnlucky++; break;
+            case AdviceText.LuckyFlash: _lucky++; break;
+            case AdviceText.UnluckyFlash: _unlucky++; break;
+            case AdviceText.DealerLuckyFlash: _dealerLucky++; break;
+            case AdviceText.DealerUnluckyFlash: _dealerUnlucky++; break;
         }
     }
 
@@ -157,10 +157,10 @@ public sealed class MatchRecap
 
     private static string LuckLabel(string word) => word switch
     {
-        LiveMode.LuckyStatus => "Lucky",
-        LiveMode.UnluckyStatus => "Unlucky",
-        LiveMode.DealerLuckyStatus => "Dealer lucky",
-        LiveMode.DealerUnluckyStatus => "Dealer unlucky",
+        AdviceText.LuckyFlash => "Lucky",
+        AdviceText.UnluckyFlash => "Unlucky",
+        AdviceText.DealerLuckyFlash => "Dealer lucky",
+        AdviceText.DealerUnluckyFlash => "Dealer unlucky",
         _ => word,
     };
 

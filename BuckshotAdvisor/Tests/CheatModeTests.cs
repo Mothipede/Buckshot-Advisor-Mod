@@ -300,7 +300,7 @@ public class CheatModeTests
         var (live, sink, _) = NewLive();
         live.OnMessage(new HelloMessage(3, "singleplayer"));
         live.SetCheat(true);
-        Assert.Equal(LiveMode.OldBridgeStatus, sink.Status[^1]);
+        Assert.Equal(StatusText.OldBridgeStatus, sink.Status[^1]);
     }
 
     // Plays one advised shot at the dealer, followed.
@@ -366,14 +366,14 @@ public class CheatModeTests
         live.OnMessage(new TurnMessage(Side.Player));
         live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0)); // 80% blank: likely anyway
         live.OnMessage(new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1));  // 25% live: lucky, if it weren't seen
-        Assert.DoesNotContain(sink.Status, s => s is LiveMode.LuckyStatus or LiveMode.UnluckyStatus);
+        Assert.DoesNotContain(sink.Status, s => s is AdviceText.LuckyFlash or AdviceText.UnluckyFlash);
         Assert.Empty(sink.Cues);
 
         live.OnMessage(Load(1, 4));
         live.OnMessage(Order(L, B, B, B, B));
         live.OnMessage(new TurnMessage(Side.Dealer));
         live.OnMessage(new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1)); // 20%: the dealer got lucky
-        Assert.Contains(LiveMode.DealerLuckyStatus, sink.Status);
+        Assert.Contains(AdviceText.DealerLuckyFlash, sink.Status);
         Assert.Equal([SoundCue.Unlucky], sink.Cues);
     }
 }
