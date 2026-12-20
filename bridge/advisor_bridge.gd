@@ -918,9 +918,8 @@ func _match_phase() -> String:
 			return "RoundWon"
 		if _saw_cash_lid and not _cash_lid_open():
 			return "Ending" if _congrats_shown() else "Savor"
-		var brief = _rm.get("brief")
-		if _cash_lid_open() or (is_instance_valid(brief) \
-				and (_allowed(brief.get("intbranch_L")) or _allowed(brief.get("intbranch_R")))):
+		if _cash_lid_open() or _allowed(_dig(_rm, ["brief", "intbranch_L"])) \
+				or _allowed(_dig(_rm, ["brief", "intbranch_R"])):
 			return "CashOut"
 		if _allowed(_rm.get("intbranch_yes")):
 			return "DoubleOrNothing"
@@ -976,8 +975,7 @@ func _camera_socket() -> String:
 
 # EndingManager.label_congrats: the congratulations screen after the zoom on the cash.
 func _congrats_shown() -> bool:
-	var ending = _dig(_rm, ["brief", "ending"])
-	return is_instance_valid(ending) and _shown(ending.get("label_congrats"))
+	return _shown(_dig(_rm, ["brief", "ending", "label_congrats"]))
 
 
 # "Items", or "God" while the rare form from the item box is in the player's hands
@@ -1024,9 +1022,8 @@ func _batch_index() -> int:
 
 # Came back to the table after dying in round 1 or 2.
 func _revived() -> bool:
-	var data = _rm.get("playerData")
-	return is_instance_valid(data) and data.get("playerEnteringFromDeath") == true \
-		and data.get("enteringFromTrueDeath") != true
+	return _dig(_rm, ["playerData", "playerEnteringFromDeath"]) == true \
+		and _dig(_rm, ["playerData", "enteringFromTrueDeath"]) != true
 
 
 # Double or nothing is unlocked (IntroManager.allowingPills: the save's pills file exists, not after
