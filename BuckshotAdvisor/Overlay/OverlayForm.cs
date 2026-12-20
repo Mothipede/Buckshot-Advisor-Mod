@@ -1055,6 +1055,16 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         return -1;
     }
 
+    /// <summary>True when <paramref name="p"/> is on the info view's mode switch.</summary>
+    private bool OverModeSwitch(Point p)
+    {
+        if (_panel == null || _view.Minimized || !_view.Info || _view.Locked || _panel.ModeSwitch.IsEmpty) return false;
+        if (p.Y < OverlayPainter.HeaderHeight(DpiScale)) return false; // the title bar stays put over the scrolled rows
+        var r = _panel.ModeSwitch;
+        r.Inflate(3 * DpiScale, 3 * DpiScale); // a little slack, like the buttons
+        return r.Contains(new PointF(p.X, p.Y + ShownScroll)); // the rows under the title bar scroll
+    }
+
     /// <summary>The scrolled panel's thumb as drawn now: the screen it runs in, where it starts, and the part in view.</summary>
     private (RectangleF Screen, float Top, float From, float To) ThumbPlace()
     {
@@ -1111,6 +1121,13 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                 Render(Animate.Change);
                 return;
         }
+        // The info view's mode switch: the same as Ctrl+Alt+E.
+        if (OverModeSwitch(e.Location))
+        {
+            _sound.Play(SoundCue.Button);
+            TogglePerformance();
+            return;
+        }
         // The title bar's buttons.
         var button = ButtonAt(e.Location);
         if (button != null) _sound.Play(SoundCue.Button);
@@ -1139,7 +1156,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         base.OnMouseMove(e);
         if (_thumbGrab != null) { DragThumb(e.Y); return; }
         // Hand cursor over anything clickable.
-        bool clickable = _hatch.BoardShown ? OverSwitch(e.Location) || OverPutBack(e.Location) : ButtonAt(e.Location) != null || ScrewAt(e.Location) != null || StatsButtonAt(e.Location) >= 0;
+        bool clickable = _hatch.BoardShown ? OverSwitch(e.Location) || OverPutBack(e.Location) : ButtonAt(e.Location) != null || ScrewAt(e.Location) != null || StatsButtonAt(e.Location) >= 0 || OverModeSwitch(e.Location);
         Cursor = clickable ? Cursors.Hand : Cursors.Default;
         // Light the stats button while the mouse is on it.
         bool onStats = !_hatch.BoardShown && StatsButtonAt(e.Location) >= 0;
@@ -1150,6 +1167,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         object? target = _hatch.BoardShown ? null
             : ButtonAt(e.Location) is { } b ? b
             : StatsButtonAt(e.Location) is var s and >= 0 ? (object)("stats", s)
+            : OverModeSwitch(e.Location) ? "mode"
             : tip >= 0 ? (object)("tip", tip) : null;
         if (Equals(target, _hoverTarget)) return;
         _hoverTarget = target;

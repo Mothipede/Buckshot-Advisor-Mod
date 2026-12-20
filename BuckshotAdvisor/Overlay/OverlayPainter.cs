@@ -147,6 +147,8 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     public bool Tab { get; } = tab;
     /// <summary>The detailed stats button under the recap (show, or hide while open), where it is on <see cref="Content"/>.</summary>
     public RectangleF[] StatsButtons { get; init; } = [];
+    /// <summary>The info view's mode switch, where it is on <see cref="Content"/>: a click switches the mode, like Ctrl+Alt+E. Empty elsewhere.</summary>
+    public RectangleF ModeSwitch { get; set; }
     /// <summary>A tab's "click to open", left off <see cref="Content"/>: drawn each frame by <see cref="OverlayPainter.DrawTabHint"/>, pulsing.</summary>
     public TabHint? Hint { get; init; }
     /// <summary>The spots with hover boxes (shells, health, win meter, update mark), where they are on <see cref="Content"/>.</summary>
@@ -781,9 +783,10 @@ internal static class OverlayPainter
         }
         rows.Add(Divider(t, scale));
         Heading("Hotkeys");
+        RectangleF modeSwitch = default;
         foreach (var (keys, what) in AdviceText.Hotkeys)
             rows.Add(keys == AdviceText.ModeHotkey // the mode key shows which mode is on instead of its text
-                ? ModeSwitchRow("- " + keys, optimized, fonts.Body, Color.FromArgb(204, t.Text), t, scale)
+                ? ModeSwitchRow("- " + keys, optimized, fonts.Body, Color.FromArgb(204, t.Text), t, scale, at => modeSwitch = at)
                 : SplitRow("- " + keys, what, fonts.Body, Color.FromArgb(204, t.Text), t.Dim)); // a dash and 20% dimmer, apart from the heading
         rows.Add(Spacer(5 * scale));
         rows.Add(Divider(t, scale));
@@ -796,7 +799,9 @@ internal static class OverlayPainter
             rows.Add(Divider(t, scale));
             rows.Add(ItalicParagraph(AdviceText.ScrewsHint, fonts.Small, t.Dim, inner, centered: true));
         }
-        return Compose(rows, view, InfoWidth, t, scale);
+        var image = Compose(rows, view, InfoWidth, t, scale);
+        image.ModeSwitch = modeSwitch; // known once the rows are drawn
+        return image;
     }
 
     /// <summary>
@@ -890,9 +895,10 @@ internal static class OverlayPainter
     /// <summary>
     /// The mode hotkey's line: the keys on the left, and on the right one small switch with the two
     /// modes side by side, the one that's on lit like a lit button. Painted with the rest of the info
-    /// view, which paints again when the mode changes, so it never moves on its own.
+    /// view, which paints again when the mode changes, so it never moves on its own. Where the switch
+    /// went goes to <paramref name="placed"/>: it can be clicked.
     /// </summary>
-    private static Row ModeSwitchRow(string keys, bool optimized, Font font, Color keysColor, OverlayTheme t, float scale) =>
+    private static Row ModeSwitchRow(string keys, bool optimized, Font font, Color keysColor, OverlayTheme t, float scale, Action<RectangleF> placed) =>
         new(font.GetHeight(96f), (g, r) =>
         {
             using (var kb = new SolidBrush(keysColor)) Text(g, keys, font, kb, r, OneLine);
@@ -904,6 +910,7 @@ internal static class OverlayPainter
             float pad = 5 * scale, height = MathF.Min(r.Height - 2 * scale, Ink("H", small).Height + 7 * scale);
             float[] widths = [inks[0].Width + 2 * pad, inks[1].Width + 2 * pad];
             var whole = new RectangleF(r.Right - widths[0] - widths[1], r.Y + (r.Height - height) / 2 + 1 * scale, widths[0] + widths[1], height);
+            placed(whole);
             int on = optimized ? 1 : 0;
             var lit = new RectangleF(whole.X + (on == 1 ? widths[0] : 0), whole.Y, widths[on], height);
             using var off = new SolidBrush(t.ChargeOff);
