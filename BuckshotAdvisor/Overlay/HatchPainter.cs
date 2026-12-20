@@ -216,7 +216,7 @@ internal static class HatchPainter
     /// </summary>
     private static void DrawSwitch(Graphics g, RectangleF r, float lever, float scale, OverlayTheme t, float pulse)
     {
-        using var small = new Font(OverlayTheme.Roulette.Font, 10 * OverlayTheme.Roulette.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var small = OverlayTheme.Roulette.FontAt(10, scale);
         using var silk = new SolidBrush(Silk);
 
         // Legs and their pads first, so the body sits on them.
@@ -309,7 +309,7 @@ internal static class HatchPainter
                    Color.FromArgb(255, 95, 95, 94), LinearGradientMode.Vertical))
             g.FillEllipse(capFill, c);
 
-        using var small = new Font(OverlayTheme.Roulette.Font, 10 * OverlayTheme.Roulette.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var small = OverlayTheme.Roulette.FontAt(10, scale);
         float h = small.GetHeight(96f);
         GlowingText(g, "PUT IT BACK", small, new PointF(r.Right + 6 * scale, r.Y + (r.Height - h) / 2), t, pulse, scale);
     }
@@ -353,7 +353,7 @@ internal static class HatchPainter
     /// <summary>A couple of chips, some passives and the board's name, on the side away from the switch.</summary>
     private static void DrawParts(Graphics g, Size size, bool right, float scale)
     {
-        using var font = new Font(OverlayTheme.Roulette.Font, 10 * OverlayTheme.Roulette.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var font = OverlayTheme.Roulette.FontAt(10, scale);
         using var silk = new SolidBrush(Silk);
         float side = right ? Margin * scale : size.Width - Margin * scale - 70 * scale; // the chips' column
         float y = size.Height * 0.42f;
@@ -438,10 +438,9 @@ internal static class HatchPainter
         public LabelFonts(float scale)
         {
             var t = OverlayTheme.Roulette;
-            Font Make(float px) => new(t.Font, px * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-            Title = Make(17);
-            Body = Make(12);
-            Note = Make(11);
+            Title = t.FontAt(17, scale);
+            Body = t.FontAt(12, scale);
+            Note = t.FontAt(11, scale);
         }
 
         public void Dispose() { Title.Dispose(); Body.Dispose(); Note.Dispose(); }

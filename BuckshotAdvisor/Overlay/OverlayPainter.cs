@@ -428,7 +428,7 @@ internal static class OverlayPainter
         new(PopupButtonHeight * scale, (g, r) =>
         {
             // The button's text, padded on both sides and centred in the row.
-            using var font = new Font(t.Font, 14 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+            using var font = t.FontAt(14, scale);
             string shown = Caps(t, label);
             float w = g.MeasureString(shown, font).Width + 24 * scale;
             hits[index] = new RectangleF(r.X + (r.Width - w) / 2, r.Y, w, r.Height);
@@ -716,7 +716,7 @@ internal static class OverlayPainter
         rows.Add(Spacer(2 * scale));
         // Each point: what it explains as a small label, between the heading and the text in size and
         // brightness, then the explanation dim beneath it, so the list scans.
-        using var labelFont = new Font(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var labelFont = t.FontAt(11, scale);
         var labelColor = Blend(t.Dim, t.Text, 0.6f); // dimmer than the hotkeys, brighter than the text
         foreach (var (term, text) in AdviceText.HowItWorks)
         {
@@ -764,7 +764,7 @@ internal static class OverlayPainter
     {
         // Small padding inside the frame.
         float inset = t.HasFrame ? TabInset * scale : 0, pad = 6 * scale;
-        using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var font = t.FontAt(12, scale);
         string label = Caps(t, name), colon = ": ", hint = Caps(t, "click to open");
         using var measure = Measurer();
         using var typographic = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
@@ -1481,7 +1481,7 @@ internal static class OverlayPainter
         var hint = g.TextRenderingHint;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         // Only the one font it needs (drawn every frame while the box shows): the title bar's a size smaller, else the small rows'.
-        using var font = new Font(t.Font, (spot.Header ? 10 : 12) * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var font = t.FontAt(spot.Header ? 10 : 12, scale);
         string text = Caps(t, spot.Text);
         // Size the box to the text (plus a colour dot when there is one).
         var size = g.MeasureString(text, font);
@@ -1835,7 +1835,7 @@ internal static class OverlayPainter
     /// <summary>A title-bar button drawn like the panel's (see DrawTitleBar): filled with the text colour while <paramref name="lit"/>.</summary>
     private static void DrawTitleButton(Graphics g, RectangleF r, string label, bool lit, OverlayTheme t, float scale)
     {
-        using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var font = t.FontAt(12, scale);
         using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         using var path = Rounded(r, 3 * scale);
         using var fill = new SolidBrush(lit ? t.Text : t.ChargeOff);
@@ -2420,7 +2420,7 @@ internal static class OverlayPainter
     {
         // The panel's name, top left.
         HoverSpot? markTip = null;
-        using var font = new Font(t.Font, 12 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var font = t.FontAt(12, scale);
         using var dim = new SolidBrush(t.Dim);
         float after = g.MeasureString(Caps(t, "Buckshot advisor"), font).Width + 4 * scale;
         // The name on a faint band, like blind mode's stretch of the stats graph, only quieter: the
@@ -2505,8 +2505,7 @@ internal static class OverlayPainter
     }
 
     // The RIGGED tag's font, a size under the title bar's.
-    private static Font RiggedTagFont(OverlayTheme t, float scale) =>
-        new(t.Font, 11 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+    private static Font RiggedTagFont(OverlayTheme t, float scale) => t.FontAt(11, scale);
 
     /// <summary>
     /// The mute button's speaker: a small box and cone, with two sound waves beside it, or a cross
@@ -2573,7 +2572,7 @@ internal static class OverlayPainter
     private static float DrawVersion(Graphics g, string label, Font nameFont, Brush brush, float x, float y, OverlayTheme t, float scale)
     {
         const float Slant = 0.2f;
-        using var font = new Font(t.Font, 9 * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var font = t.FontAt(9, scale);
         var size = g.MeasureString(label, font);
         // Share the name's baseline: the smaller font sits lower by the difference in ascent.
         float drop = Ascent(nameFont) - Ascent(font);
@@ -2922,13 +2921,12 @@ internal static class OverlayPainter
         public Fonts(OverlayTheme t, float scale)
         {
             // Sizes are in pixels at 100%, scaled by the theme and the screen.
-            Font Make(float px) => new(t.Font, px * t.FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
-            Head = Make(20);
-            Big = Make(30);
-            Body = Make(14);
-            Small = Make(12);
-            Count = Make(10.5f);
-            Tiny = Make(9);
+            Head = t.FontAt(20, scale);
+            Big = t.FontAt(30, scale);
+            Body = t.FontAt(14, scale);
+            Small = t.FontAt(12, scale);
+            Count = t.FontAt(10.5f, scale);
+            Tiny = t.FontAt(9, scale);
         }
 
         public void Dispose() { Head.Dispose(); Big.Dispose(); Body.Dispose(); Small.Dispose(); Count.Dispose(); Tiny.Dispose(); }

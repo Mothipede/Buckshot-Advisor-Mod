@@ -20,6 +20,8 @@ internal sealed record OverlayTheme
     public required FontFamily Font { get; init; }
     /// <summary>Font sizes are multiplied by this (pixel fonts like VT323 read small).</summary>
     public float FontScale { get; init; } = 1f;
+    /// <summary>The theme's font at <paramref name="px"/> pixels at 100%, scaled by the theme and the screen.</summary>
+    public Font FontAt(float px, float scale) => new(Font, px * FontScale * scale, FontStyle.Regular, GraphicsUnit.Pixel);
     /// <summary>Show the headline and labels in capitals.</summary>
     public bool Capitals { get; init; }
 
