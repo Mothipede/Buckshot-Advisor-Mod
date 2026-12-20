@@ -32,7 +32,7 @@ internal enum ScrewTurn { None, Turned, Out, PlateHangs, PlateFalls }
 /// corners: 0 top left, 1 top right, 2 bottom left, 3 bottom right.
 ///
 /// Who does what: <c>OverlayForm</c> takes the clicks (<c>TurnScrew</c>, <c>TurnPivot</c>,
-/// <c>FlipSwitch</c>, <c>PutBack</c>) and draws the board (<see cref="HatchPainter"/>); the loose
+/// <c>Flip</c> for the switch and the put-back button) and draws the board (<see cref="HatchPainter"/>); the loose
 /// parts fly on <see cref="HatchStage"/> (<see cref="SwingingPlate"/>, <see cref="FallingScrew"/>).
 /// The switch writes a cheat line on the overlay's standard output; the advisor
 /// (<c>OverlayProcessSink.CheatSwitched</c> → <c>LiveMode.SetCheat</c>) tells the game's bridge,
