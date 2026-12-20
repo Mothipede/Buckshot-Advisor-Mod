@@ -225,7 +225,7 @@ public static class Explainer
     private static string MoveName(Move m, Side turn)
     {
         string name = Recommender.Describe(m, turn);
-        // Describe already says who "the opponent" is.
+        // Describe already names the other side: "the dealer", or "you" on his turn.
         if (turn == Side.Player) return name;
         name = name.Replace("yourself", "himself");
         return "Dealer: " + char.ToLowerInvariant(name[0]) + name[1..];

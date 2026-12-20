@@ -6,8 +6,9 @@ public static class Odds
     /// <summary>How close to 0 or 1 a chance must be to count as certain, and only then read 0% or 100%.</summary>
     public const double Sure = 1e-9;
 
-    // A chance close enough to 1 (or 0) to count as a certain win (or loss).
+    /// <summary>A chance close enough to 1 to count as a certain win (see <see cref="Sure"/>).</summary>
     public static bool IsSureWin(double p) => p >= 1 - Sure;
+    /// <summary>A chance close enough to 0 to count as a certain loss.</summary>
     public static bool IsSureLoss(double p) => p <= Sure;
 
     /// <summary>

@@ -145,7 +145,7 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     public Size Size => Content.Size;
     /// <summary>The minimized tab, which has a slimmer frame and no screws.</summary>
     public bool Tab { get; } = tab;
-    /// <summary>The detailed stats button under the recap (show, or hide while open), where it is on <see cref="Content"/>.</summary>
+    /// <summary>The detailed stats button under the recap (show, hide while open, or maximize while tucked away), where it is on <see cref="Content"/>.</summary>
     public RectangleF[] StatsButtons { get; init; } = [];
     /// <summary>The info view's mode switch, where it is on <see cref="Content"/>: a click switches the mode, like Ctrl+Alt+E. Empty elsewhere.</summary>
     public RectangleF ModeSwitch { get; set; }
@@ -361,8 +361,8 @@ internal static class OverlayPainter
 
     private static PanelImage PaintStatusRows(string status, PanelView view, OverlayTheme t, float scale, Effects fx, string? waiverName, StatsButtons stats, out RectangleF[] statsHits)
     {
-        // Under the recap: one button that shows the stats window, or hides it while it is open;
-        // lit under the mouse, like the window's Taller/Shorter.
+        // Under the recap: one button that shows the stats window, hides it while it is open, or
+        // maximizes it while it is tucked into its tab; lit under the mouse, like the window's Taller/Shorter.
         // Under the recap: offer the stats button, unless the panel is locked.
         bool offer = stats.Offered && !view.Locked;
         var hits = new RectangleF[offer ? 1 : 0];
@@ -430,9 +430,8 @@ internal static class OverlayPainter
         }
         else
         {
-            // Wrapped by hand, line by line, so the dots can hop at the end of each line that has them.
+            // Wrapped by hand, line by line, so the dots can hop at the end of each line that ends in "...".
             var font = fonts.Body;
-            // Line by line, so the dots can hop at the end of each line that ends in "...".
             foreach (string line in status.Split('\n'))
             {
                 bool dots = EndsInDots(line);
@@ -774,7 +773,7 @@ internal static class OverlayPainter
         }
         // Then the general help, blind mode, and the hotkeys.
         Heading("How the numbers work");
-        // Each point: what it explains as a small label, as big as the text but brighter, then the
+        // Each point: what it explains as a label, the same size as the text but brighter, then the
         // explanation dim beneath it, so the list scans.
         using var labelFont = t.FontAt(12, scale);
         var labelColor = Blend(t.Dim, t.Text, 0.6f); // dimmer than the hotkeys, brighter than the text
@@ -2488,7 +2487,10 @@ internal static class OverlayPainter
         return new PanelImage(bmp, tab: false, bolts) { Tips = mark is { } m ? [m] : [] };
     }
 
-    /// <summary>A transparent bitmap and its Graphics, smoothing shapes: for a frame, a screen or a board.</summary>
+    /// <summary>
+    /// A transparent bitmap and its Graphics, smoothing shapes: for a frame, a screen or a board.
+    /// Unlike <see cref="NewCanvas"/>, the Graphics isn't set up for the panel's text.
+    /// </summary>
     internal static Bitmap Blank(int width, int height, out Graphics g)
     {
         var bmp = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
@@ -2498,7 +2500,8 @@ internal static class OverlayPainter
         return bmp;
     }
 
-    // A blank, transparent, smoothly drawn bitmap and its Graphics.
+    // A blank, transparent bitmap (at least 1x1) and its Graphics, set up for the panel's content and
+    // text as CanvasGraphics does.
     private static Bitmap NewCanvas(int width, int height, out Graphics g)
     {
         var bmp = new Bitmap(Math.Max(1, width), Math.Max(1, height), PixelFormat.Format32bppPArgb);

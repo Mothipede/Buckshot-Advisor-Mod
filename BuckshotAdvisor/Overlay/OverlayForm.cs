@@ -32,7 +32,10 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// launch. The pop-ups take turns: never two on screen at once.
 /// At the end of a match the recap gets a button that opens the detailed stats window (a
 /// <see cref="NoticeWindow"/> with the match's moves, see <see cref="OverlayPainter.PaintMatchStats"/>) in
-/// the middle of the screen; while it is open the same button hides it. It goes with the recap. <see cref="ShowAdvice"/>,
+/// the middle of the screen; while it is open the same button hides it, and while it is tucked into its tab
+/// the button maximizes it. A double or nothing run shows one game at a time, picked with the window's game
+/// buttons under its title. It goes with the recap. The info view's mode switch can be clicked, like
+/// Ctrl+Alt+E. <see cref="ShowAdvice"/>,
 /// <see cref="ShowStatus(string)"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
 internal sealed class OverlayForm : LayeredForm, IAdviceSink
@@ -383,7 +386,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             else
             {
                 view.Minimized = !view.Minimized;
-                if (!IsDisposed && _panel != null) BeginInvoke(() => Render(Animate.Change)); // the panel's button reads Show while it is tucked away
+                if (!IsDisposed && _panel != null) BeginInvoke(() => Render(Animate.Change)); // the panel's button reads Maximize while it is tucked away
             }
         };
         // Closed: forget it, and redraw the panel's button.
@@ -441,8 +444,9 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         timer.Start();
     }
 
-    /// <summary>The stats window is open and not tucked into its tab: the panel's button reads Hide.</summary>
+    /// <summary>The stats window is open but tucked into its tab: the panel's button reads Maximize.</summary>
     private bool StatsWindowTucked => _statsWindow is { IsDisposed: false } && _statsView is { Minimized: true };
+    /// <summary>The stats window is open and not tucked into its tab: the panel's button reads Hide.</summary>
     private bool StatsWindowInSight => _statsWindow is { IsDisposed: false } && _statsView is not { Minimized: true };
 
     private void CloseStatsWindow()

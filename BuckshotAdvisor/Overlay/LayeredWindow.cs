@@ -5,8 +5,8 @@ using static BuckshotAdvisor.Overlay.NativeMethods;
 namespace BuckshotAdvisor.Overlay;
 
 /// <summary>
-/// Puts a picture on a layered window with per-pixel alpha: the overlay panel, and the stage the
-/// cheat hatch's falling screws and swinging panel are drawn on. Fully clear pixels let clicks
+/// Puts a picture on a layered window with per-pixel alpha (see <see cref="LayeredForm"/>): the overlay
+/// panel, its pop-ups, and the stage the cheat hatch's falling screws and swinging panel are drawn on. Fully clear pixels let clicks
 /// through to the game underneath.
 /// A window that presents a picture every frame keeps one of these: its drawing buffer (a memory
 /// DC with a DIB section selected into it) is made once and only made again when the size changes.
