@@ -424,19 +424,19 @@ func _update_game_nodes(delta: float) -> void:
 	_spawner = _node(rm.get("shellSpawner"))
 	_items = _node(rm.get("itemManager"))
 	_ai = _node(rm.get("dealerAI"))
-	_interaction = _node(_items.get("interaction")) if _items else null
+	_interaction = _node(_dig(_items, ["interaction"]))
 	var phone: Node = found.get("res://scripts/BurnerPhone.gd", [null])[0]
-	_dialogue = _node(phone.get("dia")) if phone else null
+	_dialogue = _node(_dig(phone, ["dia"]))
 	_examiners.assign(found.get("res://scripts/ShellExamine.gd", []))
 
 	# Shots: the shotgun animation says who shoots whom, before the shell fires. The player's and
 	# the dealer's scripts each hold a reference to it; connect to both in case they differ.
 	for source in [_ai, found.get("res://scripts/ShotgunShooting.gd", [null])[0]]:
-		var anim = source.get("animator_shotgun") if is_instance_valid(source) else null
+		var anim = _dig(source, ["animator_shotgun"])
 		if anim is AnimationPlayer and not anim.animation_started.is_connected(_on_shotgun_animation):
 			anim.animation_started.connect(_on_shotgun_animation)
 	# The player's hands say which item the player is using (beer, magnifier, phone).
-	var hands = _interaction.get("animator_playerHands") if _interaction else null
+	var hands = _dig(_interaction, ["animator_playerHands"])
 	if hands is AnimationPlayer and not hands.animation_started.is_connected(_on_player_hands_animation):
 		hands.animation_started.connect(_on_player_hands_animation)
 
@@ -594,11 +594,7 @@ func _shell_left() -> void:
 		return  # not a shot or a beer: the game clearing the gun for the next round
 
 	# A beer racked it out. The ejected shell is drawn in its colour.
-	var manager: Node = null
-	if _beer_by == "Player" and is_instance_valid(_interaction):
-		manager = _node(_interaction.get("shellEject_player"))
-	elif _beer_by == "Dealer" and is_instance_valid(_ai):
-		manager = _node(_ai.get("shellEject_dealer"))
+	var manager := _node(_dig(_interaction, ["shellEject_player"]) if _beer_by == "Player" else _dig(_ai, ["shellEject_dealer"]))
 	_send({"type": "eject", "by": _beer_by, "result": _ejected_colour(manager)})
 	_beer_by = ""
 
@@ -696,7 +692,7 @@ func _medicine_done() -> void:
 func _read_table() -> void:
 	_on_table = {}
 	_inventory = {"Player": {}, "Dealer": {}}
-	var parent = _items.get("itemSpawnParent") if is_instance_valid(_items) else null
+	var parent = _dig(_items, ["itemSpawnParent"])
 	if not (parent is Node):
 		return
 	var in_hand = _items.get("activeItem")  # an item the player is still carrying from the briefcase
@@ -732,7 +728,7 @@ func _watch_reveals(delta: float) -> void:
 	# The phone: its message on screen, matched against every message it could show.
 	if _await_phone > 0.0:
 		_await_phone -= delta
-		var label = _dialogue.get("dialogueUI") if is_instance_valid(_dialogue) else null
+		var label = _dig(_dialogue, ["dialogueUI"])
 		if label is Label and label.visible and _phone_texts.has(label.text):
 			var found: Array = _phone_texts[label.text]
 			_send({"type": "reveal", "position": found[0], "shell": found[1], "source": "BurnerPhone"})
@@ -971,7 +967,7 @@ func _shells_phase() -> String:
 	_box_full = false
 	if _desk_since_load:
 		return "Table"
-	var anim = _spawner.get("anim_compartment") if is_instance_valid(_spawner) else null
+	var anim = _dig(_spawner, ["anim_compartment"])
 	if anim is AnimationPlayer and anim.assigned_animation == "hide shells":
 		return "Loading"
 	return ""
@@ -979,15 +975,13 @@ func _shells_phase() -> String:
 
 # CameraManager.activeSocket: where RoundManager last sent the camera (BeginLerp), or "".
 func _camera_socket() -> String:
-	var camera = _rm.get("camera")
-	var socket = camera.get("activeSocket") if is_instance_valid(camera) else null
+	var socket = _dig(_rm, ["camera", "activeSocket"])
 	return socket if socket is String else ""
 
 
 # EndingManager.label_congrats: the congratulations screen after the zoom on the cash.
 func _congrats_shown() -> bool:
-	var brief = _rm.get("brief")
-	var ending = brief.get("ending") if is_instance_valid(brief) else null
+	var ending = _dig(_rm, ["brief", "ending"])
 	return is_instance_valid(ending) and _shown(ending.get("label_congrats"))
 
 
@@ -998,10 +992,10 @@ func _congrats_shown() -> bool:
 # fills the eighth slot leaves nothing in the box, so that box stays "Items". Once full, a box stays
 # full until it is put away, even if the refused grab is counted as a pick.
 func _items_phase() -> String:
-	var god = _items.get("speaker_god") if is_instance_valid(_items) else null
+	var god = _dig(_items, ["speaker_god"])
 	if god is AudioStreamPlayer2D and god.playing:
 		return "God"
-	var used = _items.get("numberOfOccupiedGrids") if is_instance_valid(_items) else null
+	var used = _dig(_items, ["numberOfOccupiedGrids"])
 	if used is int and used >= PLAYER_SLOTS and (_box_full or _picks_left()):
 		_box_full = true
 		return "ItemsFull"
@@ -1012,7 +1006,7 @@ func _items_phase() -> String:
 # round hands out (RoundClass.numberOfItemsToGrab). True when the game doesn't say.
 func _picks_left() -> bool:
 	var allowed := _box_allowance()
-	var picked = _items.get("numberOfItemsGrabbed") if is_instance_valid(_items) else null
+	var picked = _dig(_items, ["numberOfItemsGrabbed"])
 	return allowed <= 0 or not (picked is int) or picked < allowed
 
 
@@ -1029,14 +1023,12 @@ func _box_allowance() -> int:
 
 # The cash briefcase's lid can be opened.
 func _cash_lid_open() -> bool:
-	var brief = _rm.get("brief")
-	return is_instance_valid(brief) and _allowed(brief.get("intbranch_lid"))
+	return _allowed(_dig(_rm, ["brief", "intbranch_lid"]))
 
 
 # Which round of three (0-2) the game is on.
 func _batch_index() -> int:
-	var data = _rm.get("playerData")
-	var index = data.get("currentBatchIndex") if is_instance_valid(data) else null
+	var index = _dig(_rm, ["playerData", "currentBatchIndex"])
 	return index if index is int else 0
 
 
@@ -1060,42 +1052,30 @@ func _pills_offered() -> bool:
 # Out of the restroom: IntroManager.Interaction_BathroomDoor plays "camera exit bathroom" and the
 # camera stays there until Interaction_BackroomDoor plays "camera enter backroom".
 func _in_hallway() -> bool:
-	var camera = _intro.get("animator_camera") if is_instance_valid(_intro) else null
+	var camera = _dig(_intro, ["animator_camera"])
 	return camera is AnimationPlayer and camera.assigned_animation == "camera exit bathroom"
 
 
 # The backroom door can be clicked.
 func _backroom_door_open() -> bool:
-	return is_instance_valid(_intro) and _allowed(_intro.get("intbranch_backroomdoor"))
+	return _allowed(_dig(_intro, ["intbranch_backroomdoor"]))
 
 
 # The waiver is picked up: the name machine is on screen.
 func _waiver_picked_up(through_backroom_door: bool) -> bool:
-	var signature = _signature(through_backroom_door)
-	if signature == null:
-		return false
-	return _shown(signature.get("btnParent_signature")) or _shown(signature.get("parent_signatureMachineMainParent"))
+	return through_backroom_door and (_shown(_dig(_rm, ["sign", "btnParent_signature"])) \
+		or _shown(_dig(_rm, ["sign", "parent_signatureMachineMainParent"])))
 
 
-# The waiver lies on the table and can be clicked to pick it up.
+# The waiver lies on the table and can be clicked to pick it up. Like _waiver_picked_up, only once
+# the player is past the backroom door, in case the scene leaves any of the waiver's parts on.
 func _waiver_offered(through_backroom_door: bool) -> bool:
-	var signature = _signature(through_backroom_door)
-	return signature != null and _allowed(signature.get("intrbranch_waiver"))
-
-
-# The waiver's script (RoundManager.sign), only once the player is past the backroom door, in case
-# the scene leaves any of its parts on.
-func _signature(through_backroom_door: bool):
-	if not through_backroom_door:
-		return null
-	var signature = _rm.get("sign")
-	return signature if is_instance_valid(signature) else null
+	return through_backroom_door and _allowed(_dig(_rm, ["sign", "intrbranch_waiver"]))
 
 
 # The name on the waiver machine so far (SignatureManager.letterArray), lower case.
 func _typed_name() -> String:
-	var signature = _rm.get("sign")
-	var letters = signature.get("letterArray") if is_instance_valid(signature) else null
+	var letters = _dig(_rm, ["sign", "letterArray"])
 	if not (letters is Array):
 		return ""
 	var typed := ""
@@ -1111,9 +1091,8 @@ func _typed_name() -> String:
 # sent again (see _update_connection).
 func _watch_name() -> void:
 	# The name, only while the machine is up.
-	var signature = _rm.get("sign")
 	var typed := ""
-	if is_instance_valid(signature) and _shown(signature.get("parent_signatureMachineMainParent")):
+	if _shown(_dig(_rm, ["sign", "parent_signatureMachineMainParent"])):
 		typed = _typed_name()
 	if typed == _waiver_name:
 		return
@@ -1142,14 +1121,12 @@ func _watch_picks() -> void:
 
 # The player has signed the waiver (PlayerData.hasSignedWaiver).
 func _waiver_signed() -> bool:
-	var data = _rm.get("playerData")
-	return is_instance_valid(data) and data.get("hasSignedWaiver") == true
+	return _dig(_rm, ["playerData", "hasSignedWaiver"]) == true
 
 
 # The item briefcase is out on the table.
 func _briefcase_out() -> bool:
-	var compartment = _items.get("comp") if is_instance_valid(_items) else null
-	var anim = compartment.get("animator_briefcase") if is_instance_valid(compartment) else null
+	var anim = _dig(_items, ["comp", "animator_briefcase"])
 	return is_instance_valid(anim) and anim is AnimationPlayer and anim.assigned_animation == "show briefcase"
 
 
@@ -1318,9 +1295,18 @@ func _shown(node) -> bool:
 
 # --- small helpers ---------------------------------------------------------------------------
 
+# obj.a.b... for the fields given, each read only from a live object; null once one isn't.
+func _dig(obj, fields: Array):
+	for field in fields:
+		if not is_instance_valid(obj):
+			return null
+		obj = obj.get(field)
+	return obj
+
+
 # ShellSpawner.sequenceArray (the shells in the gun), or null.
 func _sequence():
-	return _spawner.get("sequenceArray") if is_instance_valid(_spawner) else null
+	return _dig(_spawner, ["sequenceArray"])
 
 
 # How many shells are in the gun.
@@ -1364,7 +1350,7 @@ func _check_fields() -> void:
 	var items := _node(_rm.get("itemManager"))
 	var nodes := {
 		"RoundManager": _rm, "ShellSpawner": _node(_rm.get("shellSpawner")), "ItemManager": items,
-		"ItemInteraction": _node(items.get("interaction")) if items else null,
+		"ItemInteraction": _node(_dig(items, ["interaction"])),
 		"DealerIntelligence": _node(_rm.get("dealerAI")),
 	}
 	_round_checked = false  # RoundClass waits for the first load, see _check_round
