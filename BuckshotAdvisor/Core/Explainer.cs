@@ -31,8 +31,7 @@ public static class Explainer
     private static Explanation Explain(GameState state, Move move, Func<GameState, double> valueOf)
     {
         // Work on a normalised copy so the caller's state is untouched.
-        var s = state.Clone();
-        s.Normalize();
+        var s = state.Normalized();
 
         // Merge outcomes by what they look like, keeping first-seen order.
         var groups = new List<(string? Label, string Effect, double P, double Weighted)>();
@@ -87,9 +86,9 @@ public static class Explainer
     {
         // e.g. "3 of 5 shells are live".
         string shells = $"{s.Live} of {s.Remaining} shells are live";
-        if (total >= 1 - 1e-9)
+        if (Odds.IsSureWin(total))
             return $"This can't lose: the dealer is on {s.DealerHp} HP and {shells}, so however the shells and his choices fall, he runs out of HP before you lose your {s.PlayerHp}.";
-        if (total <= 1e-9)
+        if (Odds.IsSureLoss(total))
             return $"Nothing wins here: you're on {s.PlayerHp} HP and {shells}, so however the shells fall, you run out of HP first.";
         return null;
     }
@@ -110,8 +109,7 @@ public static class Explainer
         // Cancelling stops the search where it is: the game has moved on and the reasons are stale.
         var solver = new Solver();
         using var stop = cancel.Register(solver.Stop);
-        var s = state.Clone();
-        s.Normalize();
+        var s = state.Normalized();
         solver.Analyze(s.Clone(), depth: Math.Max(1, depth));
         cancel.ThrowIfCancellationRequested();
         var why = ranked.Take(count).Select(m => ExplainAtDepth(s, solver, m.Move, solver.DepthReached)).ToList();

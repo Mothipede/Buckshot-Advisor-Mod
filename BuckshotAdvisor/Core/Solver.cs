@@ -12,6 +12,9 @@ public enum MoveKind { ShootSelf, ShootOpponent, UseItem }
 /// </summary>
 public readonly record struct Move(MoveKind Kind, Item? Item = null, Item? Stolen = null, bool WithSaw = false, bool WithCuffs = false, bool WithSmoke = false)
 {
+    /// <summary>Nothing rides along with it: no saw, cuffs or spare cigarette.</summary>
+    public bool IsPlain => !WithSaw && !WithCuffs && !WithSmoke;
+
     // Readable text for the move, e.g. "Use Handcuffs, then shoot the opponent".
     public override string ToString()
     {
@@ -297,7 +300,7 @@ public sealed class Solver
         // The mover's tray and the other side's tray.
         var mine = s.ItemsOf(s.Turn);
         var theirs = s.ItemsOf(Rules.Other(s.Turn));
-        return mine[(int)Item.Cigarettes] > 0 && s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn)
+        return mine[(int)Item.Cigarettes] > 0 && Rules.IsUseful(s, Item.Cigarettes)
                && mine[(int)Item.ExpiredMedicine] == 0
                && mine[(int)Item.Adrenaline] == 0 && theirs[(int)Item.Adrenaline] == 0;
     }
@@ -307,10 +310,7 @@ public sealed class Solver
     {
         // Find the cigarette move; nothing to do if it's missing or already first.
         int i = ranked.FindIndex(m => m.Move.Kind == MoveKind.UseItem && m.Move.Item == Item.Cigarettes);
-        if (i <= 0) return;
-        var smoke = ranked[i];
-        ranked.RemoveAt(i);
-        ranked.Insert(0, smoke);
+        if (i > 0) Recommender.MoveTo(ranked, i, 0);
     }
 
     /// <summary>

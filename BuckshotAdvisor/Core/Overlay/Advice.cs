@@ -88,14 +88,14 @@ public sealed record Advice
     {
         // Only a plain shot by the player on a known blank counts.
         if (s.Turn != Side.Player || s.ChanceCurrentLive() != 0
-            || m is not { Kind: MoveKind.ShootSelf or MoveKind.ShootOpponent, WithSaw: false, WithCuffs: false, WithSmoke: false }) return false;
+            || m is not { Kind: MoveKind.ShootSelf or MoveKind.ShootOpponent, IsPlain: true }) return false;
         // The last shell: nobody moves after it, so the target doesn't matter.
         if (s.Remaining == 1) return true;
         // Otherwise only a cuffed dealer makes the turn not matter.
         if (!s.DealerCuffed) return false;
         // Win chance of a plain shot of this kind, or null if it isn't in the list.
         double? Plain(MoveKind k) => ranked.Where(v => v.Move == new Move(k)).Select(v => (double?)v.WinChance).FirstOrDefault();
-        return Plain(MoveKind.ShootSelf) is double self && Plain(MoveKind.ShootOpponent) is double dealer && Math.Abs(self - dealer) < 1e-9;
+        return Plain(MoveKind.ShootSelf) is double self && Plain(MoveKind.ShootOpponent) is double dealer && Math.Abs(self - dealer) < Odds.Sure;
     }
 
     /// <summary>Builds the overlay's view of a solved position, in the order <see cref="Recommender"/> advises.</summary>

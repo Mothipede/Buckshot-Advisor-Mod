@@ -11,21 +11,17 @@ public static class Rules
     {
         // Pointless when the counts already settle the chambered shell.
         Item.MagnifyingGlass => s.Remaining > 0 && s.ChanceCurrentLive() is > 0 and < 1,
-        // Only worth smoking when it actually heals.
-        Item.Cigarettes => s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn),
+        // Only worth smoking when it actually heals. At full HP medicine's heal does nothing and the 50%
+        // chance of losing 1 HP remains: strictly worse than waiting.
+        Item.Cigarettes or Item.ExpiredMedicine => s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn),
         // Racking a known blank on your own turn does what shooting yourself does (pop it, keep the turn)
         // but costs the beer. Unless a handsaw is primed: the beer keeps it primed, the blank would waste it.
         Item.Beer => s.Remaining > 0 && (s.Known[0] != ShellKnowledge.Blank || s.SawActive),
-        // A second saw can't stack, so only when none is primed.
-        Item.Handsaw => !s.SawActive,
-        // Cuffs only work if the other side isn't already cuffed (or still wearing them).
-        Item.Handcuffs => !s.IsCuffed(Other(s.Turn)) && !s.CuffsOn,
         // The phone only helps if some later shell is still unknown and could be either type.
         Item.BurnerPhone => AnyUnknownAfterCurrent(s) && UnknownShellsAreMixed(s),
-        // Any shell in the chamber can be flipped.
-        Item.Inverter => s.Remaining > 0,
-        // At full HP the heal does nothing and the 50% chance of losing 1 HP remains: strictly worse than waiting.
-        Item.ExpiredMedicine => s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn),
+        // A second saw can't stack, cuffs only work if the other side isn't already cuffed (or still
+        // wearing them), and any shell in the chamber can be flipped: whenever the game allows it.
+        Item.Handsaw or Item.Handcuffs or Item.Inverter => CanUse(s, item),
         // Adrenaline and anything else isn't a move by itself.
         _ => false,
     };
@@ -49,11 +45,9 @@ public static class Rules
     /// <summary>True when the shells the player hasn't identified could still be either type.</summary>
     private static bool UnknownShellsAreMixed(GameState s)
     {
-        // Live shells left minus the ones already known.
-        int unknownLive = s.Live - s.KnownLiveCount();
-        // Same for blanks.
-        int unknownBlank = s.Blank - s.KnownBlankCount();
-        return unknownLive > 0 && unknownBlank > 0;
+        // Live shells not yet placed, and how many of the unplaced shells are blank.
+        s.CountUnknown(out int unknownLive, out int unknownCount);
+        return unknownLive > 0 && unknownCount - unknownLive > 0;
     }
 
     // True when some shell after the chambered one is still unidentified.

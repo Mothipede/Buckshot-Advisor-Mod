@@ -155,6 +155,14 @@ public sealed class GameState
     /// </summary>
     internal GameState ShallowClone() => new(this);
 
+    /// <summary>A fully independent, normalised copy (see <see cref="Normalize"/>); this state is untouched.</summary>
+    public GameState Normalized()
+    {
+        var c = Clone();
+        c.Normalize();
+        return c;
+    }
+
     /// <summary>
     /// Makes sure Known has one entry per remaining shell, and that in the final round a side on 2 HP
     /// counts as cut (1 HP): the game can show 2 for a moment before the wire is cut.
