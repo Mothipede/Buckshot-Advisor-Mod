@@ -576,12 +576,12 @@ func _send_load() -> void:
 	# cuffs or a sawn-off barrel carried over from the last load: send the whole table again right
 	# after it (_observe runs _watch_state after _watch_shells, in this same frame).
 	_last_state = ""
-	_send({
+	var message := {
 		"type": "load", "live": int(current.get("amountLive")), "blank": int(current.get("amountBlank")),
-		"playerHp": _hp("Player"), "dealerHp": _hp("Dealer"), "maxHp": _max_hp(),
-		"playerItems": _inventory.get("Player", {}), "dealerItems": _inventory.get("Dealer", {}),
 		"itemsPerBox": _box_allowance(),  # this load's box, which the next load repeats
-	})
+	}
+	message.merge(_hp_and_items())
+	_send(message)
 
 
 # A shell left the gun: settle a pending shot, or report a beer's ejected shell.
@@ -757,16 +757,25 @@ func _state_message() -> Dictionary:
 	# The game keeps "cuffed" true during the skipped turn too; the advisor wants "will skip next turn".
 	var player_cuffed := bool(_rm.get("playerCuffed")) and not bool(_rm.get("playerAboutToBreakFree"))
 	var dealer_cuffed := bool(_rm.get("dealerCuffed")) and not (is_instance_valid(_ai) and bool(_ai.get("dealerAboutToBreakFree")))
-	return {
-		"type": "state", "playerHp": _hp("Player"), "dealerHp": _hp("Dealer"), "maxHp": _max_hp(),
-		"playerItems": _inventory.get("Player", {}), "dealerItems": _inventory.get("Dealer", {}),
-		"playerCuffed": player_cuffed, "dealerCuffed": dealer_cuffed,
+	var state := {
+		"type": "state", "playerCuffed": player_cuffed, "dealerCuffed": dealer_cuffed,
 		"playerCuffsOn": bool(_rm.get("playerCuffed")), "dealerCuffsOn": bool(_rm.get("dealerCuffed")),
 		"sawActive": bool(_rm.get("barrelSawedOff")),
 		# Double or nothing: its dealer shoots by the shell counts instead of a coin flip.
 		"doubleOrNothing": _rm.get("endless") == true,
 		# The final round of a normal match: at 2 HP or less a side's wire is cut and it can't heal.
 		"suddenDeath": _batch_index() == LAST_ROUND and _rm.get("endless") != true,
+	}
+	state.merge(_hp_and_items())
+	return state
+
+
+# Both sides' HP and items, in the load and state lines (JSON.stringify sorts the keys, so where
+# they are merged in doesn't change the line).
+func _hp_and_items() -> Dictionary:
+	return {
+		"playerHp": _hp("Player"), "dealerHp": _hp("Dealer"), "maxHp": _max_hp(),
+		"playerItems": _inventory.get("Player", {}), "dealerItems": _inventory.get("Dealer", {}),
 	}
 
 
