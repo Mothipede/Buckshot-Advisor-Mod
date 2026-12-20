@@ -198,23 +198,23 @@ public static class AppFolder
         return all;
     }
 
-    /// <summary>The advisor's processes (session, overlay, launcher) running from <paramref name="folder"/>.</summary>
-    public static List<Process> RunningFrom(string folder)
+    /// <summary>True when one of the advisor's processes (session, overlay, launcher) is running from <paramref name="folder"/>.</summary>
+    public static bool IsRunningFrom(string folder)
     {
-        var found = new List<Process>();
+        bool found = false;
         foreach (string name in ProcessNames)
             foreach (var p in Process.GetProcessesByName(name))
-            {
-                // Skip ourselves.
-                if (p.Id == Environment.ProcessId) continue;
-                string? path = null;
-                // Reading another process's path can fail; then it's skipped.
-                try { path = p.MainModule?.FileName; }
-                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
-                // Keep the ones running from this folder.
-                if (path != null && SameFolder(Path.GetDirectoryName(path)!, folder)) found.Add(p);
-                else p.Dispose();
-            }
+                using (p)
+                {
+                    // Skip ourselves.
+                    if (p.Id == Environment.ProcessId) continue;
+                    string? path = null;
+                    // Reading another process's path can fail; then it's skipped.
+                    try { path = p.MainModule?.FileName; }
+                    catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+                    // Look for one running from this folder.
+                    if (path != null && SameFolder(Path.GetDirectoryName(path)!, folder)) found = true;
+                }
         return found;
     }
 
@@ -237,8 +237,7 @@ public static class AppFolder
             using var _ = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             return false;
         }
-        catch (IOException) { return true; }
-        catch (UnauthorizedAccessException) { return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
     }
 
     private static void RemoveEmptyFolders(string root)

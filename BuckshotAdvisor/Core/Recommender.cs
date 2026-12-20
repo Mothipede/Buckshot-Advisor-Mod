@@ -29,15 +29,14 @@ public static partial class Recommender
         // The best win chance on offer.
         double best = ranked.Max(m => m.WinChance);
         // A normalised copy, so the live chance is right.
-        var normal = state.Clone();
-        normal.Normalize();
+        var normal = state.Normalized();
         double chance = normal.ChanceCurrentLive();
 
         // A certain win: take the line that ends it soonest. Every 100% line wins on paper, but the
         // shortest leaves the least to go wrong on the way (a miscount, a misclick).
         // A look that keeps the win certain goes first all the same: acting on a seen shell beats a
         // line that only wins on paper. On a known blank the sure line is to shoot yourself.
-        if (best >= 1 - 1e-9)
+        if (Odds.IsSureWin(best))
         {
             // Sure wins that stay sure even if the dealer plays perfectly go ahead of ones that only
             // win against the dealer we expect; the rules below then choose among them.
@@ -46,15 +45,15 @@ public static partial class Recommender
                 ranked = ranked.OrderBy(m => sturdy.Contains(m.Move) ? 0 : 1).ToList();
             bool Sturdy(Move m) => sturdy == null || sturdy.Contains(m);
             // Look for a magnifier or phone move that still wins for sure and would teach something.
-            int look = ranked.FindIndex(m => m.WinChance >= 1 - 1e-9 && m.Move.Item is Item.MagnifyingGlass or Item.BurnerPhone
-                                             && IsLook(m.Move, m.Move.Item.Value) && LookHelps(state, m.Move.Item.Value) && Sturdy(m.Move));
+            int look = ranked.FindIndex(m => Odds.IsSureWin(m.WinChance) && m.Move is { Kind: MoveKind.UseItem, Item: Item.MagnifyingGlass or Item.BurnerPhone }
+                                             && Rules.IsUseful(normal, m.Move.Item.Value) && Sturdy(m.Move));
             if (look >= 0) MoveTo(ranked, look, 0);
             else if (FastestSureKill(normal, ranked) is int kill and >= 0) MoveTo(ranked, kill, 0);
             // Known blank: shoot yourself rather than the dealer.
             if (chance == 0 && ranked[0].Move.Kind == MoveKind.ShootOpponent)
             {
-                int self = ranked.FindIndex(m => m.Move.Kind == MoveKind.ShootSelf && !m.Move.WithCuffs && !m.Move.WithSaw && !m.Move.WithSmoke);
-                if (self > 0 && ranked[self].WinChance >= 1 - 1e-9 && Sturdy(ranked[self].Move)) MoveTo(ranked, self, 0);
+                int self = ranked.FindIndex(m => m.Move.Kind == MoveKind.ShootSelf && m.Move.IsPlain);
+                if (self > 0 && Odds.IsSureWin(ranked[self].WinChance) && Sturdy(ranked[self].Move)) MoveTo(ranked, self, 0);
             }
             return WithBestShotShown(SmokeFirst(normal, ranked, best));
         }
@@ -63,8 +62,9 @@ public static partial class Recommender
         bool looked = false, cuffed = false;
         foreach (var item in new[] { Item.MagnifyingGlass, Item.BurnerPhone })
         {
-            int i = ranked.FindIndex(m => IsLook(m.Move, item));
-            if (i < 0 || ranked[i].WinChance < best - NearTie || !LookHelps(state, item)) continue;
+            // Only recommend looking when there is something to learn.
+            int i = ranked.FindIndex(m => m.Move.Kind == MoveKind.UseItem && m.Move.Item == item);
+            if (i < 0 || ranked[i].WinChance < best - NearTie || !Rules.IsUseful(normal, item)) continue;
             MoveTo(ranked, i, 0);
             looked = true;
             break;
@@ -93,8 +93,8 @@ public static partial class Recommender
         {
             // The shot a player would take on this known shell.
             var natural = chance == 0 ? MoveKind.ShootSelf : MoveKind.ShootOpponent;
-            int j = ranked.FindIndex(m => m.Move.Kind == natural && !m.Move.WithCuffs && !m.Move.WithSaw && !m.Move.WithSmoke);
-            if (j > 0 && ranked[j].WinChance >= ranked[0].WinChance - 1e-9) MoveTo(ranked, j, 0);
+            int j = ranked.FindIndex(m => m.Move.Kind == natural && m.Move.IsPlain);
+            if (j > 0 && ranked[j].WinChance >= ranked[0].WinChance - Odds.Sure) MoveTo(ranked, j, 0);
         }
 
         return WithBestShotShown(SmokeFirst(normal, ranked, best));
@@ -107,7 +107,7 @@ public static partial class Recommender
     private static List<MoveValue> SmokeFirst(GameState s, List<MoveValue> ranked, double best)
     {
         // Full health (or a cut wire): smoking can't heal, so leave the order alone.
-        if (s.PlayerHp >= s.MaxHp || s.CannotHeal(Side.Player)) return ranked;
+        if (!Rules.IsUseful(s, Item.Cigarettes)) return ranked;
         int cig = ranked.FindIndex(m => m.Move.Kind == MoveKind.UseItem && m.Move.Item == Item.Cigarettes);
         if (cig > 0 && ranked[cig].WinChance >= best - NearTie) MoveTo(ranked, cig, 0);
         return ranked;
@@ -141,13 +141,13 @@ public static partial class Recommender
     /// </summary>
     private static HashSet<Move>? SturdySureWins(GameState s, List<MoveValue> ranked)
     {
-        var sure = ranked.Where(m => m.WinChance >= 1 - 1e-9).Select(m => m.Move).ToHashSet();
+        var sure = ranked.Where(m => Odds.IsSureWin(m.WinChance)).Select(m => m.Move).ToHashSet();
         if (sure.Count < 2) return null;
         var solver = new Solver { Dealer = DealerModel.Perfect };
         var worst = solver.Analyze(s.Clone(), SturdyBudgetMs);
         // Only trust a worst case searched to the end of the load.
         if (!solver.Exact) return null;
-        var sturdy = worst.Where(m => m.WinChance >= 1 - 1e-9 && sure.Contains(m.Move)).Select(m => m.Move).ToHashSet();
+        var sturdy = worst.Where(m => Odds.IsSureWin(m.WinChance) && sure.Contains(m.Move)).Select(m => m.Move).ToHashSet();
         return sturdy.Count > 0 && sturdy.Count < sure.Count ? sturdy : null;
     }
 
@@ -166,7 +166,7 @@ public static partial class Recommender
         int budget = 20_000; // positions; the search is a tie-break, never worth a slow answer
         // Try 1 move, then 2, ... so the shortest kill wins.
         for (int steps = 1; steps <= MaxKillSteps; steps++)
-            for (int i = 0; i < ranked.Count && ranked[i].WinChance >= 1 - 1e-9; i++)
+            for (int i = 0; i < ranked.Count && Odds.IsSureWin(ranked[i].WinChance); i++)
                 if (KillsWithin(s, ranked[i].Move, steps, steps, ref budget))
                     return FewestSlowMoves(s, ranked, steps, i);
         return -1;
@@ -179,9 +179,8 @@ public static partial class Recommender
     /// </summary>
     public static bool BeerOrInverterTie(GameState state, IReadOnlyList<MoveValue> ranked)
     {
-        var s = state.Clone();
-        s.Normalize();
-        if (s.Turn != Side.Player || s.ChanceCurrentLive() != 0 || ranked.Count < 2 || ranked[0].WinChance < 1 - 1e-9) return false;
+        var s = state.Normalized();
+        if (s.Turn != Side.Player || s.ChanceCurrentLive() != 0 || ranked.Count < 2 || !Odds.IsSureWin(ranked[0].WinChance)) return false;
         var beer = new Move(MoveKind.UseItem, Item.Beer);
         var inverter = new Move(MoveKind.UseItem, Item.Inverter);
         var top = ranked[0].Move;
@@ -209,7 +208,7 @@ public static partial class Recommender
         int budget = 20_000;
         // The kill already found has at most `steps` slow moves; try every lower count first.
         for (int slow = 1; slow < steps; slow++)
-            for (int i = 0; i < ranked.Count && ranked[i].WinChance >= 1 - 1e-9; i++)
+            for (int i = 0; i < ranked.Count && Odds.IsSureWin(ranked[i].WinChance); i++)
                 if (KillsWithin(s, ranked[i].Move, steps, slow, ref budget)) return i;
         return found;
     }
@@ -257,7 +256,7 @@ public static partial class Recommender
     }
 
     // Moves one entry from one position to another.
-    private static void MoveTo(List<MoveValue> ranked, int from, int to)
+    internal static void MoveTo(List<MoveValue> ranked, int from, int to)
     {
         var m = ranked[from];
         ranked.RemoveAt(from);
@@ -302,25 +301,6 @@ public static partial class Recommender
 
     /// <summary>An item's name with spaces: "Magnifying Glass", "Expired Medicine".</summary>
     public static string Name(Item item) => CamelGap().Replace(item.ToString(), " ");
-
-    private static bool IsLook(Move m, Item item) => m.Kind == MoveKind.UseItem && m.Item == item;
-
-    // Only recommend looking when there is something to learn.
-    private static bool LookHelps(GameState s, Item item)
-    {
-        s = s.Clone();
-        s.Normalize();
-        if (item == Item.MagnifyingGlass)
-        {
-            double live = s.ChanceCurrentLive();
-            return live > 0 && live < 1;
-        }
-        // Burner phone: shows one of the later shells, which only teaches you something when the
-        // shells you can't see aren't all the same.
-        int unknownLive = s.Live - s.KnownLiveCount();
-        int unknownBlank = s.Blank - s.KnownBlankCount();
-        return unknownLive > 0 && unknownBlank > 0 && s.Known.Skip(1).Any(k => k == ShellKnowledge.Unknown);
-    }
 
     // Matches the point between a lowercase and an uppercase letter.
     [GeneratedRegex("(?<=[a-z])(?=[A-Z])")]

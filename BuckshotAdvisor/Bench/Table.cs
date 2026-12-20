@@ -85,11 +85,25 @@ public sealed class Table
         {
             // An unknown inverted shell is counted as its ORIGINAL type (see GameState.CurrentInverted).
             v.CurrentInverted = true;
-            if (Truth.Known[0] == ShellKnowledge.Live) { v.Live--; v.Blank++; }
-            else { v.Blank--; v.Live++; }
+            v.Recount(Truth.Known[0] != ShellKnowledge.Live);
         }
         v.DealerKnowsCurrent = _dealerKnows.Length > 0 && _dealerKnows[0];
         return v;
+    }
+
+    /// <summary>
+    /// One option drawn at random, weighted by its chance, with a single <see cref="Random.NextDouble"/>;
+    /// the last one when rounding leaves the weights a hair short of 1.
+    /// </summary>
+    public static T Draw<T>(Random rng, IReadOnlyList<(double P, T Option)> options)
+    {
+        double r = rng.NextDouble(), acc = 0;
+        foreach (var (p, option) in options)
+        {
+            acc += p;
+            if (r < acc) return option;
+        }
+        return options[^1].Option;
     }
 
     /// <summary>Plays one move by the side whose turn it is.</summary>
@@ -102,15 +116,7 @@ public sealed class Table
         bool dealerWasSure = actor == Side.Dealer && item == Item.Inverter && DealerPolicy.KnowsShell(DealerView());
 
         // Pick one outcome at random, weighted by its chance.
-        var outcomes = Rules.Apply(Truth, m);
-        double r = _rng.NextDouble(), acc = 0;
-        var next = outcomes[^1].S;
-        foreach (var (p, s) in outcomes)
-        {
-            acc += p;
-            if (r < acc) { next = s; break; }
-        }
-        Truth = next.Clone();
+        Truth = Draw(_rng, Rules.Apply(Truth, m)).Clone();
         // The real dealer's look stays with the real shell; Rules only tracks it for the player's model.
         Truth.DealerKnowsCurrent = false;
 

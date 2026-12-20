@@ -73,7 +73,6 @@ public sealed record OverlayMessage
         // never take a line (or the flash's end, which shows its held lines) down with it.
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        WriteIndented = false,
     };
 
     /// <summary>One line of JSON, no trailing newline.</summary>

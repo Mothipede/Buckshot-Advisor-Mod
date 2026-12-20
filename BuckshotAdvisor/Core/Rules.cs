@@ -11,21 +11,17 @@ public static class Rules
     {
         // Pointless when the counts already settle the chambered shell.
         Item.MagnifyingGlass => s.Remaining > 0 && s.ChanceCurrentLive() is > 0 and < 1,
-        // Only worth smoking when it actually heals.
-        Item.Cigarettes => s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn),
+        // Only worth smoking when it actually heals. At full HP medicine's heal does nothing and the 50%
+        // chance of losing 1 HP remains: strictly worse than waiting.
+        Item.Cigarettes or Item.ExpiredMedicine => s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn),
         // Racking a known blank on your own turn does what shooting yourself does (pop it, keep the turn)
         // but costs the beer. Unless a handsaw is primed: the beer keeps it primed, the blank would waste it.
         Item.Beer => s.Remaining > 0 && (s.Known[0] != ShellKnowledge.Blank || s.SawActive),
-        // A second saw can't stack, so only when none is primed.
-        Item.Handsaw => !s.SawActive,
-        // Cuffs only work if the other side isn't already cuffed (or still wearing them).
-        Item.Handcuffs => !s.IsCuffed(Other(s.Turn)) && !s.CuffsOn,
         // The phone only helps if some later shell is still unknown and could be either type.
         Item.BurnerPhone => AnyUnknownAfterCurrent(s) && UnknownShellsAreMixed(s),
-        // Any shell in the chamber can be flipped.
-        Item.Inverter => s.Remaining > 0,
-        // At full HP the heal does nothing and the 50% chance of losing 1 HP remains: strictly worse than waiting.
-        Item.ExpiredMedicine => s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn),
+        // A second saw can't stack, cuffs only work if the other side isn't already cuffed (or still
+        // wearing them), and any shell in the chamber can be flipped: whenever the game allows it.
+        Item.Handsaw or Item.Handcuffs or Item.Inverter => CanUse(s, item),
         // Adrenaline and anything else isn't a move by itself.
         _ => false,
     };
@@ -49,11 +45,9 @@ public static class Rules
     /// <summary>True when the shells the player hasn't identified could still be either type.</summary>
     private static bool UnknownShellsAreMixed(GameState s)
     {
-        // Live shells left minus the ones already known.
-        int unknownLive = s.Live - s.KnownLiveCount();
-        // Same for blanks.
-        int unknownBlank = s.Blank - s.KnownBlankCount();
-        return unknownLive > 0 && unknownBlank > 0;
+        // Live shells not yet placed, and how many of the unplaced shells are blank.
+        s.CountUnknown(out int unknownLive, out int unknownCount);
+        return unknownLive > 0 && unknownCount - unknownLive > 0;
     }
 
     // True when some shell after the chambered one is still unidentified.
@@ -113,7 +107,7 @@ public static class Rules
         if (s.CurrentInverted && s.Known[0] == ShellKnowledge.Unknown)
         {
             // Counts still hold the original type, which is the opposite of what fires.
-            if (live) { n.Blank--; n.Live++; } else { n.Live--; n.Blank++; }
+            n.Recount(live);
         }
         // Once the type is settled the pending flip is used up.
         n.CurrentInverted = false;
@@ -189,7 +183,7 @@ public static class Rules
     }
 
     // Hands the turn over, unless the next side is cuffed.
-    private static void PassTurn(GameState n)
+    internal static void PassTurn(GameState n)
     {
         var next = Other(n.Turn);
         if (n.IsCuffed(next))
@@ -275,25 +269,15 @@ public static class Rules
                     bool wasLive = DealerPolicy.DealerChanceLive(n) >= 1;
                     n.Known = (ShellKnowledge[])n.Known.Clone();
                     // Counts hold the original type (an earlier, unknown inversion is folded in first).
-                    if (n.CurrentInverted) { if (wasLive) { n.Blank--; n.Live++; } else { n.Live--; n.Blank++; } }
+                    if (n.CurrentInverted) n.Recount(wasLive);
                     n.CurrentInverted = false;
                     n.Known[0] = wasLive ? ShellKnowledge.Live : ShellKnowledge.Blank;
                 }
                 if (n.Turn == Side.Dealer && n.Known[0] != ShellKnowledge.Unknown && DealerPolicy.KnowsShell(n))
                     n.DealerKnowsCurrent = true;
-                // Flip the shell: a known type just swaps, an unknown one is marked as flipped.
-                switch (n.Known[0])
-                {
-                    case ShellKnowledge.Live:
-                        n.Known = (ShellKnowledge[])n.Known.Clone();
-                        n.Known[0] = ShellKnowledge.Blank; n.Live--; n.Blank++;
-                        break;
-                    case ShellKnowledge.Blank:
-                        n.Known = (ShellKnowledge[])n.Known.Clone();
-                        n.Known[0] = ShellKnowledge.Live; n.Blank--; n.Live++;
-                        break;
-                    default: n.CurrentInverted = !n.CurrentInverted; break;
-                }
+                // Flip the shell: a known type just swaps (on its own copy of Known), an unknown one is marked as flipped.
+                if (n.Known[0] != ShellKnowledge.Unknown) n.Known = (ShellKnowledge[])n.Known.Clone();
+                n.FlipCurrent();
                 return [(1, n)];
 
             case Item.ExpiredMedicine:

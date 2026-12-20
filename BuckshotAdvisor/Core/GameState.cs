@@ -155,6 +155,14 @@ public sealed class GameState
     /// </summary>
     internal GameState ShallowClone() => new(this);
 
+    /// <summary>A fully independent, normalised copy (see <see cref="Normalize"/>); this state is untouched.</summary>
+    public GameState Normalized()
+    {
+        var c = Clone();
+        c.Normalize();
+        return c;
+    }
+
     /// <summary>
     /// Makes sure Known has one entry per remaining shell, and that in the final round a side on 2 HP
     /// counts as cut (1 HP): the game can show 2 for a moment before the wire is cut.
@@ -188,6 +196,27 @@ public sealed class GameState
         int hp = Math.Clamp(HpOf(s) + delta, 0, MaxHp);
         if (SuddenDeath && hp is 1 or 2) hp = 1; // the wire is cut
         if (s == Side.Player) PlayerHp = hp; else DealerHp = hp;
+    }
+
+    /// <summary>
+    /// The chambered shell turned out to be the other type than counted (an inverter): it now counts
+    /// as live when <paramref name="asLive"/>, as blank otherwise.
+    /// </summary>
+    public void Recount(bool asLive)
+    {
+        if (asLive) { Blank--; Live++; } else { Live--; Blank++; }
+    }
+
+    /// <summary>
+    /// An inverter on the chambered shell: a known type swaps (Known is changed in place, so the caller
+    /// must own it), an unknown one is marked as flipped.
+    /// </summary>
+    internal void FlipCurrent()
+    {
+        if (Known[0] == ShellKnowledge.Unknown) { CurrentInverted = !CurrentInverted; return; }
+        bool nowLive = Known[0] == ShellKnowledge.Blank;
+        Known[0] = nowLive ? ShellKnowledge.Live : ShellKnowledge.Blank;
+        Recount(nowLive);
     }
 
     public bool IsCuffed(Side s) => s == Side.Player ? PlayerCuffed : DealerCuffed;

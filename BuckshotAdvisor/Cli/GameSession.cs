@@ -1,13 +1,8 @@
 using System.Diagnostics;
 using System.Net.Sockets;
-using System.Runtime.InteropServices;
 using BuckshotAdvisor.Core.Bridge;
 using BuckshotAdvisor.Core.Overlay;
 using BuckshotAdvisor.Installer;
-
-// Windows DLLs that P/Invoke loads come from System32 only, never from the app's own folder first,
-// so a stray DLL of the same name next to the exe (say winmm.dll or dwmapi.dll) is never loaded.
-[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace BuckshotAdvisor.Cli;
 
@@ -55,25 +50,22 @@ public static class GameSession
 
         // Started by the game, it is on its opening logo: the panel opens on the splash line straight
         // away, before the game's bridge has even connected (it then says where the game really is).
-        string firstStatus = game != null ? LiveMode.PhaseStatus("Splash")! : LiveMode.WaitingForGame;
+        string firstStatus = game != null ? StatusText.PhaseStatus("Splash")! : StatusText.WaitingForGame;
         // Open the overlay window.
         using var window = OverlayProcessSink.Start(splash: game != null);
         if (window.Problem is { } problem)
             console.ShowStatus($"No overlay: {problem}");
         // Everything is sent to both the console and the overlay.
-        IAdviceSink sink = new MultiAdviceSink(console, window);
-
         // The cheat switch too: the overlay's screws, and the game told to send the real shells.
-        LiveMode.Connect(sink, listener, console, window);
-        sink.ShowStatus(firstStatus);
+        var sink = LiveMode.Connect(listener, console, window);
         // The panel is up; the brain isn't needed until the first load, so it warms up meanwhile.
-        BrainWarmUp.Start();
+        LiveMode.ShowFirstStatus(sink, firstStatus);
         // An overlay that crashed comes back within a couple of seconds, showing what it showed.
         using var keepAlive = new Timer(_ => window.KeepRunning(), null, 2000, 2000);
 
         // Completed with the reason the session ends.
         var quit = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.TrySetResult("Ctrl+C"); };
+        LiveMode.QuitOnCtrlC(quit, "Ctrl+C");
         // Started by hand (the shortcut) rather than by the game: end with the game all the same,
         // once it has been seen running.
         _ = Task.Run(async () =>
@@ -88,8 +80,7 @@ public static class GameSession
         });
         // Ctrl+Alt+Q on the overlay quits everything; an overlay that closed any other way is
         // reopened with the next update (see OverlayProcessSink).
-        window.QuitByUser += () => quit.TrySetResult("Ctrl+Alt+Q");
-        if (window.WasQuitByUser) quit.TrySetResult("Ctrl+Alt+Q");
+        LiveMode.QuitWithOverlay(window, quit, "Ctrl+Alt+Q");
 
         // Wait until one of the reasons above happens.
         string why = await quit.Task;
@@ -141,39 +132,5 @@ public static class GameSession
             return writer;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
-    }
-}
-
-/// <summary>The few Win32 calls the launcher needs.</summary>
-internal static class Native
-{
-    // Windows calls for finding and hiding the console window.
-    [DllImport("kernel32.dll")]
-    private static extern uint GetConsoleProcessList([Out] uint[] processes, uint count);
-
-    [DllImport("kernel32.dll")]
-    private static extern IntPtr GetConsoleWindow();
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ShowWindow(IntPtr window, int command);
-
-    /// <summary>
-    /// True when no other process shares our console: we were started by a double-click or by the
-    /// game, not typed into a terminal (where the shell shares it). Windows only.
-    /// </summary>
-    public static bool OwnsConsoleAlone()
-    {
-        if (!OperatingSystem.IsWindows()) return false;
-        // Only we are attached to the console.
-        try { return GetConsoleProcessList(new uint[4], 4) == 1; }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { return false; }
-    }
-
-    public static void HideConsole()
-    {
-        // Hide the console window if there is one.
-        IntPtr window = GetConsoleWindow();
-        if (window != IntPtr.Zero) ShowWindow(window, 0); // SW_HIDE
     }
 }

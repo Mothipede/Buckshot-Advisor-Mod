@@ -12,6 +12,9 @@ public enum MoveKind { ShootSelf, ShootOpponent, UseItem }
 /// </summary>
 public readonly record struct Move(MoveKind Kind, Item? Item = null, Item? Stolen = null, bool WithSaw = false, bool WithCuffs = false, bool WithSmoke = false)
 {
+    /// <summary>Nothing rides along with it: no saw, cuffs or spare cigarette.</summary>
+    public bool IsPlain => !WithSaw && !WithCuffs && !WithSmoke;
+
     // Readable text for the move, e.g. "Use Handcuffs, then shoot the opponent".
     public override string ToString()
     {
@@ -297,7 +300,7 @@ public sealed class Solver
         // The mover's tray and the other side's tray.
         var mine = s.ItemsOf(s.Turn);
         var theirs = s.ItemsOf(Rules.Other(s.Turn));
-        return mine[(int)Item.Cigarettes] > 0 && s.HpOf(s.Turn) < s.MaxHp && !s.CannotHeal(s.Turn)
+        return mine[(int)Item.Cigarettes] > 0 && Rules.IsUseful(s, Item.Cigarettes)
                && mine[(int)Item.ExpiredMedicine] == 0
                && mine[(int)Item.Adrenaline] == 0 && theirs[(int)Item.Adrenaline] == 0;
     }
@@ -307,11 +310,22 @@ public sealed class Solver
     {
         // Find the cigarette move; nothing to do if it's missing or already first.
         int i = ranked.FindIndex(m => m.Move.Kind == MoveKind.UseItem && m.Move.Item == Item.Cigarettes);
-        if (i <= 0) return;
-        var smoke = ranked[i];
-        ranked.RemoveAt(i);
-        ranked.Insert(0, smoke);
+        if (i > 0) Recommender.MoveTo(ranked, i, 0);
     }
+
+    // Whether an item rides along with a shot: both ways, or only without it.
+    private static readonly bool[] WithOrWithout = [false, true], WithoutOnly = [false];
+
+    // The shots LegalMoves lists for each choice of riding items, in this order.
+    private static readonly Move[] Shots =
+    [
+        new(MoveKind.ShootOpponent),
+        new(MoveKind.ShootOpponent, WithSaw: true),
+        new(MoveKind.ShootSelf),
+        // Sawing a shot at yourself only spends the saw, which is worth it when the other side
+        // could otherwise steal it with adrenaline (denial).
+        new(MoveKind.ShootSelf, WithSaw: true),
+    ];
 
     /// <summary>
     /// The moves worth searching for the side to play. With <paramref name="forceObvious"/> a move that
@@ -340,26 +354,17 @@ public sealed class Solver
         // when the other side could steal it with adrenaline.
         bool canSmokeSpare = mine[(int)Item.Cigarettes] > 0 && theirs[(int)Item.Adrenaline] > 0 && !Rules.IsUseful(s, Item.Cigarettes);
         // Try every combination of riding items: with/without the spare smoke and the cuffs.
-        foreach (bool smoke in canSmokeSpare ? new[] { false, true } : [false])
-        foreach (bool cuff in canCuff ? new[] { false, true } : [false])
+        foreach (bool smoke in canSmokeSpare ? WithOrWithout : WithoutOnly)
+        foreach (bool cuff in canCuff ? WithOrWithout : WithoutOnly)
+        foreach (var plain in Shots)
         {
-            foreach (var shot in new[]
-            {
-                new Move(MoveKind.ShootOpponent, WithCuffs: cuff, WithSmoke: smoke),
-                new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: cuff, WithSmoke: smoke),
-                new Move(MoveKind.ShootSelf, WithCuffs: cuff, WithSmoke: smoke),
-                // Sawing a shot at yourself only spends the saw, which is worth it when the other side
-                // could otherwise steal it with adrenaline (denial).
-                new Move(MoveKind.ShootSelf, WithSaw: true, WithCuffs: cuff, WithSmoke: smoke),
-            })
-            {
-                // No saw to use: skip the sawed versions.
-                if (shot.WithSaw && !canSaw) continue;
-                // Sawing yourself only makes sense to keep the saw from being stolen.
-                if (shot is { Kind: MoveKind.ShootSelf, WithSaw: true } && theirs[(int)Item.Adrenaline] == 0) continue;
-                // Skip shots that another shot always matches or beats.
-                if (!MoveFilter.IsDominated(s, shot)) yield return shot;
-            }
+            var shot = plain with { WithCuffs = cuff, WithSmoke = smoke };
+            // No saw to use: skip the sawed versions.
+            if (shot.WithSaw && !canSaw) continue;
+            // Sawing yourself only makes sense to keep the saw from being stolen.
+            if (shot is { Kind: MoveKind.ShootSelf, WithSaw: true } && theirs[(int)Item.Adrenaline] == 0) continue;
+            // Skip shots that another shot always matches or beats.
+            if (!MoveFilter.IsDominated(s, shot)) yield return shot;
         }
 
         // An item whose effect does nothing now can still be worth using up when the other side holds

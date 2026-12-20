@@ -29,20 +29,14 @@ public static class MoveFilter
 
         // Chance the chambered shell is live, and who is who.
         double pLive = s.ChanceCurrentLive();
-        var me = s.Turn;
-        var them = Rules.Other(me);
+        var them = Rules.Other(s.Turn);
         bool atSelf = m.Kind == MoveKind.ShootSelf;
-        bool lastShell = s.Remaining == 1;
 
-        if (lastShell)
-        {
-            // One shell left means its type is known from the counts (pLive is 0 or 1), the gun is empty after
-            // this shot, and nobody moves again. Shoot a live at the opponent, a blank at yourself, and spend
-            // nothing extra.
-            if (m.WithCuffs || m.WithSmoke || (m.WithSaw && pLive == 0)) return true;
-            if (pLive == 1 && atSelf) return true;
-            if (pLive == 0 && !atSelf) return true;
-        }
+        // One shell left means its type is known from the counts (pLive is 0 or 1), the gun is empty after
+        // this shot, and nobody moves again. Shoot a live at the opponent, a blank at yourself, and spend
+        // nothing extra.
+        if (s.Remaining == 1 && (m.WithCuffs || m.WithSmoke || (m.WithSaw && pLive == 0) || (atSelf ? pLive == 1 : pLive == 0)))
+            return true;
 
         // A blank at yourself keeps your turn, so cuffs (or a spare cigarette) now do nothing that the
         // same on your next shot can't do.
@@ -61,10 +55,6 @@ public static class MoveFilter
         // (The solver only offers a saw on a shot at yourself while the opponent holds adrenaline, to
         // deny it.) A saw only helps a live shot at the opponent that wouldn't kill anyway. On a sure blank, or an opponent on 1 HP, it's just a spent item, which is
         // safe to call worse only while the opponent can't steal it.
-        if (m.WithSaw && s.ItemsOf(them)[(int)Item.Adrenaline] == 0)
-        {
-            if (pLive == 0 || s.HpOf(them) <= 1) return true;
-        }
-        return false;
+        return m.WithSaw && s.ItemsOf(them)[(int)Item.Adrenaline] == 0 && (pLive == 0 || s.HpOf(them) <= 1);
     }
 }

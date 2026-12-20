@@ -48,10 +48,13 @@ public sealed class BridgeInstaller
     public string LauncherPath => Path.Combine(GameFolder, LauncherFileName);
 
     /// <summary>The override.cfg line that makes Godot load the bridge ("*" = add it as a node).</summary>
-    public string AutoloadLine => $"{AutoloadName}=\"*{ScriptPath.Replace('\\', '/')}\"";
+    public string AutoloadLine => AutoloadEntry(AutoloadName, ScriptPath);
 
     /// <summary>The override.cfg line that makes Godot load the launcher.</summary>
-    public string LauncherAutoloadLine => $"{LauncherAutoloadName}=\"*{LauncherPath.Replace('\\', '/')}\"";
+    public string LauncherAutoloadLine => AutoloadEntry(LauncherAutoloadName, LauncherPath);
+
+    // An [autoload] line for the script at path, with Godot's forward slashes.
+    private static string AutoloadEntry(string name, string path) => $"{name}=\"*{path.Replace('\\', '/')}\"";
 
     // Installed means our install record is in the game folder.
     public bool IsInstalled => File.Exists(RecordPath);
@@ -285,7 +288,7 @@ public static class OverrideCfg
     public static string SetAutoload(string cfg, string key, string line)
     {
         // Work line by line, ignoring the final empty line.
-        var lines = cfg.Length == 0 ? new List<string>() : cfg.Replace("\r\n", "\n").Split('\n').ToList();
+        var lines = cfg.Length == 0 ? new List<string>() : Lines(cfg);
         if (lines.Count > 0 && lines[^1] == "") lines.RemoveAt(lines.Count - 1);
 
         var (section, end, existing) = FindAutoload(lines, key);
@@ -293,14 +296,10 @@ public static class OverrideCfg
         if (section < 0)
         {
             if (lines.Count > 0) lines.Add("");
-            lines.Add("[autoload]");
-            lines.Add("");
-            lines.Add(line);
-            return string.Join("\n", lines) + "\n";
+            lines.AddRange(["[autoload]", "", line]);
         }
-
         // Replace our old line, or add it to the section.
-        if (existing >= 0) lines[existing] = line;
+        else if (existing >= 0) lines[existing] = line;
         else
         {
             // Add after the section's last non-blank line.
@@ -316,7 +315,7 @@ public static class OverrideCfg
     {
         if (cfg.Length == 0) return cfg;
         // Find our line and take it out.
-        var lines = cfg.Replace("\r\n", "\n").Split('\n').ToList();
+        var lines = Lines(cfg);
         int existing = FindAutoload(lines, key).Existing;
         if (existing < 0) return cfg;
         lines.RemoveAt(existing);
@@ -325,7 +324,7 @@ public static class OverrideCfg
 
     /// <summary>True when <paramref name="cfg"/> has an [autoload] section, empty or not.</summary>
     public static bool HasAutoloadSection(string cfg) =>
-        cfg.Replace("\r\n", "\n").Split('\n').Any(l => l.Trim() == "[autoload]");
+        FindSection(Lines(cfg)).Section >= 0;
 
     /// <summary>
     /// Returns <paramref name="cfg"/> without its [autoload] section if that holds nothing but blank
@@ -333,13 +332,11 @@ public static class OverrideCfg
     /// </summary>
     public static string RemoveEmptyAutoloadSection(string cfg)
     {
-        var lines = cfg.Replace("\r\n", "\n").Split('\n').ToList();
-        int section = lines.FindIndex(l => l.Trim() == "[autoload]");
+        var lines = Lines(cfg);
+        // The section and where it ends (the next header, or the end of the file).
+        var (section, end) = FindSection(lines);
         if (section < 0) return cfg;
-        // Where the section ends (the next header, or the end of the file).
-        int end = lines.FindIndex(section + 1, l => l.TrimStart().StartsWith('['));
-        bool last = end < 0;
-        if (last) end = lines.Count;
+        bool last = end == lines.Count;
         // Leave it alone if anything is still in it.
         for (int i = section + 1; i < end; i++)
             if (!string.IsNullOrWhiteSpace(lines[i])) return cfg;
@@ -363,12 +360,21 @@ public static class OverrideCfg
     private static (int Section, int End, int Existing) FindAutoload(List<string> lines, string key)
     {
         // The section header, where the section ends, and our key's line.
-        int section = lines.FindIndex(l => l.Trim() == "[autoload]");
-        if (section < 0) return (-1, -1, -1);
-        int end = lines.FindIndex(section + 1, l => l.TrimStart().StartsWith('['));
-        if (end < 0) end = lines.Count;
-        return (section, end, lines.FindIndex(section + 1, end - section - 1, l => IsKey(l, key)));
+        var (section, end) = FindSection(lines);
+        return (section, end, section < 0 ? -1 : lines.FindIndex(section + 1, end - section - 1, l => IsKey(l, key)));
     }
+
+    /// <summary>Line indexes of the [autoload] header and the first line past its section; (-1, -1) with no section.</summary>
+    private static (int Section, int End) FindSection(List<string> lines)
+    {
+        int section = lines.FindIndex(l => l.Trim() == "[autoload]");
+        if (section < 0) return (-1, -1);
+        int end = lines.FindIndex(section + 1, l => l.TrimStart().StartsWith('['));
+        return (section, end < 0 ? lines.Count : end);
+    }
+
+    // The lines of a cfg, whatever its line endings.
+    private static List<string> Lines(string cfg) => cfg.Replace("\r\n", "\n").Split('\n').ToList();
 
     private static bool IsKey(string line, string key)
     {

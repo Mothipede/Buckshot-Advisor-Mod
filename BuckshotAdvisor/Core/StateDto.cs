@@ -83,7 +83,8 @@ public sealed class StateDto
         return s;
     }
 
-    private static int[] ToCounts(Dictionary<Item, int>? items)
+    // An item -> count map as a count array (also used for the bridge's trays).
+    internal static int[] ToCounts(Dictionary<Item, int>? items)
     {
         // One slot per item kind, 0 for anything missing from the map.
         var counts = new int[GameState.ItemKinds];

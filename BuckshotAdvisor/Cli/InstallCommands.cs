@@ -68,9 +68,7 @@ public static class InstallCommands
 
         const string closeGame = "Close Buckshot Roulette (and the advisor's overlay), then run this again.";
         // Can't overwrite files the running advisor is using.
-        var running = AppFolder.RunningFrom(target);
-        foreach (var p in running) p.Dispose();
-        if (running.Count > 0)
+        if (AppFolder.IsRunningFrom(target))
         {
             Console.Error.WriteLine($"The advisor is running from {target}, so it can't be updated now.");
             Console.Error.WriteLine(closeGame);
@@ -107,26 +105,26 @@ public static class InstallCommands
             // own app folder and data, so a portable install doesn't stay behind; 1 as the bridge
             // itself wasn't touched.
             Console.WriteLine("The game wasn't found, so the bridge couldn't be removed from it.");
-            RemoveAppFolder();
-            RemoveData();
-            return 1;
         }
-        try
+        else
         {
-            // Take the bridge out of the game.
-            installer.Uninstall();
+            try
+            {
+                // Take the bridge out of the game.
+                installer.Uninstall();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"Couldn't uninstall: {e.Message}");
+                return 1;
+            }
+            Console.WriteLine($"Removed the bridge from {installer.GameFolder}; the game's files are as they were.");
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine($"Couldn't uninstall: {e.Message}");
-            return 1;
-        }
-        Console.WriteLine($"Removed the bridge from {installer.GameFolder}; the game's files are as they were.");
         RemoveAppFolder();
         // Last: the remembered game folder and the session log. Only once the bridge is out, as the
         // remembered folder is what finds a game outside Steam for another try.
         RemoveData();
-        return 0;
+        return installer == null ? 1 : 0;
     }
 
     /// <summary>Deletes %LocalAppData%\BuckshotAdvisor (see <see cref="AdvisorData"/>), or says what's in use.</summary>
@@ -149,9 +147,7 @@ public static class InstallCommands
             return;
         }
         // Or one the game's session is running from.
-        var running = AppFolder.RunningFrom(target);
-        foreach (var p in running) p.Dispose();
-        if (running.Count > 0)
+        if (AppFolder.IsRunningFrom(target))
         {
             Console.WriteLine($"The advisor is still running from {target}; delete that folder once the game is closed.");
             return;

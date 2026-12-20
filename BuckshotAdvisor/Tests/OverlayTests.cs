@@ -11,14 +11,14 @@ public class OverlayTests
     [Fact]
     public void LuckFlashesTakeTheStatsLuckColoursWithOnlyYourLuckyGlowing()
     {
-        Assert.Equal((true, true), AdviceText.LuckFlash(LiveMode.LuckyStatus));
-        Assert.Equal((true, false), AdviceText.LuckFlash(LiveMode.DealerUnluckyStatus));
-        Assert.Equal((false, false), AdviceText.LuckFlash(LiveMode.UnluckyStatus));
-        Assert.Equal((false, false), AdviceText.LuckFlash(LiveMode.DealerLuckyStatus));
+        Assert.Equal((true, true), AdviceText.LuckFlash(AdviceText.LuckyFlash));
+        Assert.Equal((true, false), AdviceText.LuckFlash(AdviceText.DealerUnluckyFlash));
+        Assert.Equal((false, false), AdviceText.LuckFlash(AdviceText.UnluckyFlash));
+        Assert.Equal((false, false), AdviceText.LuckFlash(AdviceText.DealerLuckyFlash));
         Assert.Null(AdviceText.LuckFlash("Recap: you followed the advice on\u20283 of 4 moves."));
         // As the panel paints them: ForDisplay drops the full stop first.
-        Assert.Equal((true, true), AdviceText.LuckFlash(AdviceText.ForDisplay(LiveMode.LuckyStatus)));
-        Assert.Equal((false, false), AdviceText.LuckFlash(AdviceText.ForDisplay(LiveMode.DealerLuckyStatus)));
+        Assert.Equal((true, true), AdviceText.LuckFlash(AdviceText.ForDisplay(AdviceText.LuckyFlash)));
+        Assert.Equal((false, false), AdviceText.LuckFlash(AdviceText.ForDisplay(AdviceText.DealerLuckyFlash)));
     }
 
     // Hovering a shell on the panel names it.
@@ -303,7 +303,7 @@ public class OverlayTests
         var state = StateDto.Parse(Example);
         var solver = new Solver();
         var ranked = Recommender.Rank(state, solver.Analyze(state, 200));
-        var why = MoveExplanation.From(Explainer.ExplainTop(state, solver, ranked, 2, 100), state.Turn);
+        var why = MoveExplanation.From(Explainer.ExplainTop(state, ranked, 2, solver.DepthReached), state.Turn);
         var advice = Advice.From(state, ranked, solver);
 
         Assert.Equal(advice.Best!.Move, why[0].Move); // the overlay matches them up by the best move

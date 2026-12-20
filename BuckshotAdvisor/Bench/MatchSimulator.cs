@@ -26,30 +26,18 @@ public sealed record MatchResult(bool Won, int[] RoundAttempts, int[] RoundWins,
 /// Not modelled, because the game's data for them isn't in its scripts: the campaign's own fixed shell
 /// counts per load (the random rule above is used for every load) and any per-item limits on draws.
 /// </summary>
-public sealed class MatchSimulator
+/// <param name="rng">Draws the health, the shells, the items and the dealer's random choices.</param>
+/// <param name="advisor">Picks the player's move from the player's view.</param>
+/// <param name="onPlayerPosition">Sees every position where the player is to move (for sampling).</param>
+/// <param name="cheat">The player plays with cheat mode on: it sees every shell (see <see cref="Table.CheatView"/>).</param>
+public sealed class MatchSimulator(Random rng, Func<GameState, Move> advisor, Action<GameState>? onPlayerPosition = null, bool cheat = false)
 {
     // Tray size on each side, and every item kind.
     private const int MaxSlots = 8;
     private static readonly Item[] Kinds = Enum.GetValues<Item>();
 
-    // Random numbers, how the player picks moves, and the optional sampling hook.
-    private readonly Random _rng;
-    private readonly Func<GameState, Move> _advisor;
-    private readonly Action<GameState>? _onPlayerPosition;
-    private readonly bool _cheat;
+    // Player moves made so far in the match.
     private int _playerMoves;
-
-    /// <param name="rng">Draws the health, the shells, the items and the dealer's random choices.</param>
-    /// <param name="advisor">Picks the player's move from the player's view.</param>
-    /// <param name="onPlayerPosition">Sees every position where the player is to move (for sampling).</param>
-    /// <param name="cheat">The player plays with cheat mode on: it sees every shell (see <see cref="Table.CheatView"/>).</param>
-    public MatchSimulator(Random rng, Func<GameState, Move> advisor, Action<GameState>? onPlayerPosition = null, bool cheat = false)
-    {
-        _cheat = cheat;
-        _rng = rng;
-        _advisor = advisor;
-        _onPlayerPosition = onPlayerPosition;
-    }
 
     /// <summary>The advisor's pick, as the live overlay shows it: the solver's ranking, then the recommender's.</summary>
     public static Move AdvisorPick(GameState view, int budgetMs)
@@ -93,7 +81,7 @@ public sealed class MatchSimulator
     }
 
     private bool PlayDoubleOrNothingRound() =>
-        PlayRound(_rng.Next(2, 5), () => _rng.Next(2, 6), doubleOrNothing: true, suddenDeath: false);
+        PlayRound(rng.Next(2, 5), () => rng.Next(2, 6), doubleOrNothing: true, suddenDeath: false);
 
     /// <summary>Plays loads until one side is out of health. True when the player won.</summary>
     private bool PlayRound(int hp, Func<int> itemsPerLoad, bool doubleOrNothing, bool suddenDeath)
@@ -115,9 +103,9 @@ public sealed class MatchSimulator
             carry.ItemsPerBox = count;
 
             // Load 2 to 8 shells, half of them live (at least one).
-            int total = _rng.Next(2, 9);
+            int total = rng.Next(2, 9);
             int live = Math.Max(1, total / 2);
-            var table = new Table(carry, live, total - live, _rng);
+            var table = new Table(carry, live, total - live, rng);
             PlayLoad(table);
             // Someone died: the round is over.
             carry = table.Truth;
@@ -133,7 +121,7 @@ public sealed class MatchSimulator
         for (int i = 0; i < count && tray.Sum() < MaxSlots; i++)
         {
             Item item;
-            do item = Kinds[_rng.Next(Kinds.Length)];
+            do item = Kinds[rng.Next(Kinds.Length)];
             while (noSaw && item == Item.Handsaw);
             tray[(int)item]++;
         }
@@ -148,22 +136,15 @@ public sealed class MatchSimulator
             // Player's turn: the advisor picks from what the player sees.
             if (table.Truth.Turn == Side.Player)
             {
-                var view = _cheat ? table.CheatView() : table.PlayerView();
-                _onPlayerPosition?.Invoke(view.Clone());
-                move = _advisor(view);
+                var view = cheat ? table.CheatView() : table.PlayerView();
+                onPlayerPosition?.Invoke(view.Clone());
+                move = advisor(view);
                 _playerMoves++;
             }
             else
             {
                 // Dealer's turn: draw one of its policy's moves by chance.
-                var choices = DealerPolicy.Choose(table.DealerView());
-                move = choices[^1].M;
-                double r = _rng.NextDouble(), acc = 0;
-                foreach (var (p, m) in choices)
-                {
-                    acc += p;
-                    if (r < acc) { move = m; break; }
-                }
+                move = Table.Draw(rng, DealerPolicy.Choose(table.DealerView()));
             }
             table.Play(move);
         }

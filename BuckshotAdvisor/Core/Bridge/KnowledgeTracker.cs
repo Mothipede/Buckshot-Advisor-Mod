@@ -100,8 +100,8 @@ public sealed class KnowledgeTracker(bool cheat = false)
             PlayerHp = m.PlayerHp,
             DealerHp = m.DealerHp,
             MaxHp = m.MaxHp,
-            PlayerItems = ToCounts(m.PlayerItems),
-            DealerItems = ToCounts(m.DealerItems),
+            PlayerItems = StateDto.ToCounts(m.PlayerItems),
+            DealerItems = StateDto.ToCounts(m.DealerItems),
             Turn = Side.Player, // the player always acts first after the dealer loads
             DoubleOrNothing = State.DoubleOrNothing, // the mode lasts the whole match
             SuddenDeath = State.SuddenDeath,
@@ -119,8 +119,8 @@ public sealed class KnowledgeTracker(bool cheat = false)
         State.PlayerHp = m.PlayerHp;
         State.DealerHp = m.DealerHp;
         State.MaxHp = m.MaxHp;
-        State.PlayerItems = ToCounts(m.PlayerItems);
-        State.DealerItems = ToCounts(m.DealerItems);
+        State.PlayerItems = StateDto.ToCounts(m.PlayerItems);
+        State.DealerItems = StateDto.ToCounts(m.DealerItems);
         State.PlayerCuffed = m.PlayerCuffed;
         State.DealerCuffed = m.DealerCuffed;
         // Cuffs still on after the skipped turn: whoever moves can't cuff again until they come off.
@@ -134,7 +134,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
     {
         // Inventories come from the next snapshot; only effects that matter before it are applied.
         // An adrenaline steal acts as the stolen item.
-        Item used = m.Item == Item.Adrenaline && m.Stolen is { } stolen ? stolen : m.Item;
+        Item used = m.Used;
         if (used == Item.Handsaw) State.SawActive = true;
         if (used == Item.Handcuffs) State.SetCuffed(Rules.Other(m.By), true);
         // Cheat mode: the dealer now knows the chambered shell, until it leaves the gun. (In fair
@@ -150,11 +150,9 @@ public sealed class KnowledgeTracker(bool cheat = false)
 
         // Same turn rule as Rules.Shoot: a blank on yourself keeps the turn.
         bool keepTurn = m.Result == Shell.Blank && m.Shooter == m.Target;
-        if (keepTurn) { State.Turn = m.Shooter; return; }
+        State.Turn = m.Shooter;
         // Otherwise the turn passes, unless the other side is cuffed.
-        var next = Rules.Other(m.Shooter);
-        if (State.IsCuffed(next)) { State.SetCuffed(next, false); State.CuffsOn = true; State.Turn = m.Shooter; }
-        else { State.Turn = next; State.CuffsOn = false; }
+        if (!keepTurn) Rules.PassTurn(State);
     }
 
     private void Eject(EjectMessage m)
@@ -214,8 +212,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
         if (m.Position == 0 && State.CurrentInverted)
         {
             // We now see the real (post-inverter) type, so recount it as that type (as Rules does).
-            if (m.Shell == Shell.Live) { State.Blank--; State.Live++; }
-            else { State.Live--; State.Blank++; }
+            State.Recount(m.Shell == Shell.Live);
             State.CurrentInverted = false;
         }
         // Record what the player saw.
@@ -229,15 +226,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
         if (State.Remaining == 0) { Desync("inverter used on an empty gun"); return; }
 
         // Known shells just swap type; an unknown one is marked as flipped.
-        switch (State.Known[0])
-        {
-            case ShellKnowledge.Live:
-                State.Known[0] = ShellKnowledge.Blank; State.Live--; State.Blank++; break;
-            case ShellKnowledge.Blank:
-                State.Known[0] = ShellKnowledge.Live; State.Blank--; State.Live++; break;
-            default:
-                State.CurrentInverted = !State.CurrentInverted; break;
-        }
+        State.FlipCurrent();
     }
 
     private void CheckKnownFitsCounts()
@@ -254,13 +243,4 @@ public sealed class KnowledgeTracker(bool cheat = false)
 
     // Bridge Shell -> solver ShellKnowledge.
     private static ShellKnowledge ToKnowledge(Shell s) => s == Shell.Live ? ShellKnowledge.Live : ShellKnowledge.Blank;
-
-    private static int[] ToCounts(Dictionary<Item, int>? items)
-    {
-        // One slot per item kind, 0 for anything missing from the map.
-        var counts = new int[GameState.ItemKinds];
-        if (items != null)
-            foreach (var (item, n) in items) counts[(int)item] = n;
-        return counts;
-    }
 }
