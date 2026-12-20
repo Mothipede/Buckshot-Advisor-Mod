@@ -194,15 +194,16 @@ internal sealed class NoticeWindow : LayeredForm
             g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
             g.DrawImageUnscaled(_chrome, 0, 0);
             g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
+            // How far the screen is through switching on, and its glow.
+            long t = _clock.ElapsedMilliseconds - _refreshStart;
+            var refresh = _refresh;
+            float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
             // A minimized tab: content as is, with its pulsing hint.
             if (_content.Tab)
             {
                 g.DrawImageUnscaled(_content.Content, 0, 0);
                 if (_content.Hint is { } hint) OverlayPainter.DrawTabHint(g, hint, OverlayForm.TabPulse(), DpiScale);
                 // As it appears, the refresh's glow only: the tab is too small for the jitter and the lines.
-                long t = _clock.ElapsedMilliseconds - _refreshStart;
-                var refresh = _refresh;
-                float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
                 var screen = Rectangle.Round(OverlayPainter.ScreenRect(size, true, DpiScale));
                 if (glow > 0) RefreshEffect.DrawBloom(_frame, g, screen, OverlayPainter.ScreenRadius(screen, DpiScale), glow);
                 if (refresh != null && refresh.Done(t)) StopRefresh();
@@ -215,9 +216,6 @@ internal sealed class NoticeWindow : LayeredForm
                 g.DrawImage(_content.Content, new Rectangle(Point.Empty, size), 0, 0, size.Width, size.Height, GraphicsUnit.Pixel, fade);
                 var screen = OverlayPainter.ScreenRect(size, false, DpiScale);
                 // While the screen switches on: the glow, and the hover box only once it has settled.
-                long t = _clock.ElapsedMilliseconds - _refreshStart;
-                var refresh = _refresh;
-                float glow = refresh != null ? RefreshJitter.Glow(t) : 0;
                 if (glow > 0) RefreshEffect.DrawBloom(_frame, g, Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
                 if (_tip >= 0 && _tip < _content.Tips.Count && (refresh?.Settled(t) ?? true))
                     OverlayPainter.DrawHoverTip(g, _content.Tips[_tip].Box, _content.Tips[_tip], screen, DpiScale);
@@ -355,6 +353,12 @@ internal sealed class NoticeWindow : LayeredForm
         // Hand cursor over anything clickable; repaint when the hovered item changes.
         int hover = ButtonAt(e.Location);
         Cursor = hover >= 0 && (!_zones || _isButton(hover)) ? Cursors.Hand : Cursors.Default;
+        SetHover(hover);
+    }
+
+    /// <summary>Another button or zone under the mouse (-1: none): said, and painted lit.</summary>
+    private void SetHover(int hover)
+    {
         if (hover == _hover) return;
         _hover = hover;
         Hovered?.Invoke(hover);
@@ -378,11 +382,7 @@ internal sealed class NoticeWindow : LayeredForm
     private void Rehover()
     {
         // Find what's under the mouse now.
-        int hover = ButtonAt(PointToClient(MousePosition));
-        if (hover == _hover) return;
-        _hover = hover;
-        Hovered?.Invoke(hover);
-        Repaint();
+        SetHover(ButtonAt(PointToClient(MousePosition)));
     }
 
     /// <summary>The title-bar hover spot under <paramref name="p"/> (window pixels), or -1. The title bar never scrolls.</summary>
@@ -400,10 +400,7 @@ internal sealed class NoticeWindow : LayeredForm
         base.OnMouseLeave(e);
         // The mouse left: clear the hover box and the hovered item.
         if (_tip >= 0) { _tip = -1; Present(); }
-        if (_hover < 0) return;
-        _hover = -1;
-        Hovered?.Invoke(-1);
-        Repaint();
+        SetHover(-1);
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
