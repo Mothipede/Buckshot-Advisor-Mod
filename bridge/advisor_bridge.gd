@@ -561,14 +561,11 @@ func _watch_cheat() -> void:
 
 
 func _send_load() -> void:
-	# The game's rounds, and which one is being played.
-	var rounds = _rm.get("roundArray")
-	var index = _rm.get("currentRound")
-	if not (rounds is Array) or not (index is int) or index >= rounds.size() or rounds[index] == null:
+	# The round being played (RoundClass): the counts the game announces at load.
+	var current = _current_round()
+	if current == null:
 		return
-	var current = rounds[index]  # RoundClass: the counts the game announces at load
 	_check_round(current)
-	var per_box = current.get("numberOfItemsToGrab")  # this load's box, which the next load repeats
 	_read_table()
 	_pending_shot = {}
 	_beer_by = ""
@@ -581,7 +578,7 @@ func _send_load() -> void:
 		"type": "load", "live": int(current.get("amountLive")), "blank": int(current.get("amountBlank")),
 		"playerHp": _hp("Player"), "dealerHp": _hp("Dealer"), "maxHp": _max_hp(),
 		"playerItems": _inventory.get("Player", {}), "dealerItems": _inventory.get("Dealer", {}),
-		"itemsPerBox": int(per_box) if per_box is int else 0,
+		"itemsPerBox": _box_allowance(),  # this load's box, which the next load repeats
 	})
 
 
@@ -1014,13 +1011,8 @@ func _picks_left() -> bool:
 
 # How many items the round hands out from the box (RoundClass.numberOfItemsToGrab), or 0 if unknown.
 func _box_allowance() -> int:
-	var rounds = _rm.get("roundArray")
-	var current = _rm.get("currentRound")
-	if rounds is Array and current is int and current >= 0 and current < rounds.size() and rounds[current] != null:
-		var allowed = rounds[current].get("numberOfItemsToGrab")
-		if allowed is int:
-			return allowed
-	return 0
+	var allowed = _dig(_current_round(), ["numberOfItemsToGrab"])
+	return allowed if allowed is int else 0
 
 
 # The cash briefcase's lid can be opened.
@@ -1330,10 +1322,21 @@ func _hp(side: String) -> int:
 
 # The starting HP of this match (the first round's), or the higher HP if unknown.
 func _max_hp() -> int:
-	var rounds = _rm.get("roundArray")
-	if rounds is Array and rounds.size() > 0 and rounds[0] != null:
-		return int(rounds[0].get("startingHealth"))
+	var first = _round_at(0)
+	if first != null:
+		return int(first.get("startingHealth"))
 	return max(_hp("Player"), _hp("Dealer"))
+
+
+# The settings (RoundClass) of the game's round at index in RoundManager.roundArray, or null.
+func _round_at(index):
+	var rounds = _rm.get("roundArray")
+	return rounds[index] if rounds is Array and index is int and index >= 0 and index < rounds.size() else null
+
+
+# The settings of the round being played (RoundManager.currentRound), or null.
+func _current_round():
+	return _round_at(_rm.get("currentRound"))
 
 
 # --- game compatibility (see REQUIRED_SCRIPTS / REQUIRED_FIELDS) ------------------------------------
