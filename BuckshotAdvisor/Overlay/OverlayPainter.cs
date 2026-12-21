@@ -2547,12 +2547,24 @@ internal static class OverlayPainter
     /// <paramref name="screws"/> the frame has none: the game-updated pop-up, whose corners hide nothing.
     /// </summary>
     /// <param name="screwAngles">For a pop-up: its screws at these angles, for show (the panel's turn and come out).</param>
-    /// <param name="wiggle">The panel's screw twitching under the mouse, and how far it is turned off its angle (see <see cref="ScrewWiggle"/>).</param>
-    public static void DrawChrome(Graphics g, Size size, bool tab, float scale, bool screws = true, float[]? screwAngles = null, (int Screw, float Degrees) wiggle = default)
+    /// <param name="leaveOutScrew">The panel's screw twitching under the mouse (see <see cref="ScrewWiggle"/>), left
+    /// off so the frame can be kept while <see cref="DrawPanelScrew"/> draws that one screw each frame; -1 for none.</param>
+    public static void DrawChrome(Graphics g, Size size, bool tab, float scale, bool screws = true, float[]? screwAngles = null, int leaveOutScrew = -1)
     {
         var t = Theme;
-        if (t.HasFrame) DrawFrame(g, new RectangleF(0, 0, size.Width, size.Height), t, scale, screws: screws && !tab, screwAngles, wiggle);
+        if (t.HasFrame) DrawFrame(g, new RectangleF(0, 0, size.Width, size.Height), t, scale, screws: screws && !tab, screwAngles, leaveOutScrew);
         DrawScreen(g, ScreenRect(size, tab, scale), t, scale);
+    }
+
+    /// <summary>
+    /// One of the panel's screws, turned <paramref name="degreesOff"/> off its angle: the twitching one
+    /// (see <see cref="ScrewWiggle"/>), drawn over a frame made without it. Nothing if it is out.
+    /// </summary>
+    public static void DrawPanelScrew(Graphics g, Size size, int screw, float degreesOff, float scale)
+    {
+        var t = Theme;
+        if (!t.HasFrame || Screws.IsOut(screw)) return;
+        DrawScrew(g, ScrewCentres(size, scale)[screw], Screws.Angle(screw) + degreesOff, t, scale);
     }
 
     /// <summary>
@@ -2957,8 +2969,9 @@ internal static class OverlayPainter
     /// <summary>
     /// A scuffed gun-metal box with a flathead screw in each corner, slots turned every which way. The
     /// panel's screws, the ones that come out, have screwdriver scratches around them; a pop-up's don't.
+    /// Screw <paramref name="leaveOut"/> (the twitching one) is left off; its scratches stay.
     /// </summary>
-    private static void DrawFrame(Graphics g, RectangleF r, OverlayTheme t, float scale, bool screws = true, float[]? screwAngles = null, (int Screw, float Degrees) wiggle = default)
+    private static void DrawFrame(Graphics g, RectangleF r, OverlayTheme t, float scale, bool screws = true, float[]? screwAngles = null, int leaveOut = -1)
     {
         // The rounded metal box with a light-to-dark gradient and a thin edge.
         using var path = Rounded(r, 9 * scale);
@@ -2981,7 +2994,7 @@ internal static class OverlayPainter
             DrawScratches(g, i, c, t, scale);
             g.Clip = clip;
             if (Screws.IsOut(i)) DrawScrewHole(g, c, t, scale);
-            else DrawScrew(g, c, Screws.Angle(i) + (wiggle.Screw == i ? wiggle.Degrees : 0), t, scale);
+            else if (i != leaveOut) DrawScrew(g, c, Screws.Angle(i), t, scale);
         }
     }
 

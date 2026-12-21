@@ -23,7 +23,7 @@ public static class MoveFilter
         if (m.Kind == MoveKind.UseItem)
         {
             // Racking the last shell just spends the beer: shooting it is at least as good
-            // (the last shell's type is always settled by the counts, see LastShell below).
+            // (the last shell's type is always settled by the counts, see the one-shell case below).
             return m.Item == Item.Beer && s.Remaining == 1;
         }
 

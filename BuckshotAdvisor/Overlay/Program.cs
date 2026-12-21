@@ -7,6 +7,7 @@ namespace BuckshotAdvisor.Overlay;
 
 // Usage:
 //   BuckshotAdvisor.Overlay --stdin        advice as JSON lines on standard input (how the advisor runs it)
+// Debug builds only (previews; a release build has --stdin and --splash alone):
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
 //   BuckshotAdvisor.Overlay --file s.json  shows a state file and its reasons (the info view), re-solved whenever the file changes
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
@@ -41,6 +42,7 @@ internal static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
+#if DEBUG
         // "--theme plain" (anywhere) switches back to the original flat panel.
         int themeAt = Array.IndexOf(args, "--theme");
         if (themeAt >= 0)
@@ -63,6 +65,7 @@ internal static class Program
         }
         var panelCell = Cell("--cell");
         var statsCell = Cell("--stats-cell");
+#endif
 
         // "--splash" (the advisor adds it when the game started it): open on the splash line instead
         // of the usual "waiting" one, so the first frame is already the one the game is at.
@@ -73,11 +76,16 @@ internal static class Program
         using var form = new OverlayForm(startedByGame: splash);
         if (splash && StatusText.PhaseStatus("Splash") is { } splashLine) form.ShowStatus(splashLine); // before the window exists: just sets it
         IDisposable? source = null;
+#if DEBUG
         // Pick the mode from the first argument (default: the demo).
         string mode = args.Length > 0 ? args[0] : "--demo";
+#else
+        string mode = args.Length > 0 ? args[0] : "";
+#endif
         switch (mode)
         {
             case "--stdin": form.Shown += (_, _) => StartStdin(form); break;
+#if DEBUG
             case "--demo": form.Shown += (_, _) => StartDemo(form); break;
             case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form, args.Length > 1 ? args[1] : ""); break;
             case "--popups-demo": form.Shown += (_, _) => { form.ShowModOutdated(new Version(9, 9, 9)); form.Post(OverlayMessage.GameUpdated()); }; break;
@@ -116,7 +124,13 @@ internal static class Program
             default:
                 MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --notes-demo 1-41 | --waiver-demo | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
                 return 1;
+#else
+            default:
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay --stdin (the advisor starts it this way)", "Buckshot Advisor overlay");
+                return 1;
+#endif
         }
+#if DEBUG
         if (rigged) form.Shown += (_, _) => form.Post(OverlayMessage.ForCheat(true));
         if (panelCell is var (slot, of)) form.PlaceInGrid(slot, of);
         if (statsCell is var (statsSlot, statsOf) && mode == "--stats-demo")
@@ -124,6 +138,7 @@ internal static class Program
             form.PlaceStatsInGrid(statsSlot, statsOf);
             form.Shown += (_, _) => form.OpenStats(); // after the demo's own Shown: its stats are in
         }
+#endif
         // Run the window until it closes.
         using (source) Application.Run(form);
         // Tells the advisor the player asked to quit, so it stops too instead of reopening the window.
@@ -152,6 +167,7 @@ internal static class Program
         form.CloseSoon();
     });
 
+#if DEBUG
     /// <summary>Shows each example for 3 s, round and round. Each is solved once and then reused.</summary>
     private static void StartDemo(OverlayForm form) => StartBackground("overlay demo", () =>
     {
@@ -495,11 +511,13 @@ internal static class Program
         form.Shown += (_, _) => debounce.Change(0, Timeout.Infinite);
         return new Disposables(watcher, debounce);
     }
+#endif
 
     // Runs work on a background thread that won't keep the app open.
     private static void StartBackground(string name, Action work) =>
         new Thread(() => work()) { IsBackground = true, Name = name }.Start();
 
+#if DEBUG
     private sealed class Disposables(params IDisposable[] items) : IDisposable
     {
         public void Dispose() { foreach (var d in items) d.Dispose(); }
@@ -533,4 +551,5 @@ internal static class Program
           "dealerItems": { "Handsaw": 1, "MagnifyingGlass": 1 }, "turn": "Dealer" }
         """,
     ];
+#endif
 }

@@ -37,6 +37,39 @@ public class BridgeMessageTests
         Assert.NotNull(error);
     }
 
+    // Just past what the game can have: a ninth shell, a ninth item of a kind, a negative shell or
+    // item count, health the solver can't store, a ninth shell in the cheat order, an item number that
+    // names no item.
+    [Theory]
+    [InlineData("""{"type":"load","live":5,"blank":4,"playerHp":4,"dealerHp":4,"maxHp":4,"playerItems":{},"dealerItems":{}}""")]
+    [InlineData("""{"type":"load","live":9,"blank":0,"playerHp":4,"dealerHp":4,"maxHp":4,"playerItems":{},"dealerItems":{}}""")]
+    [InlineData("""{"type":"load","live":-1,"blank":3,"playerHp":4,"dealerHp":4,"maxHp":4,"playerItems":{},"dealerItems":{}}""")]
+    [InlineData("""{"type":"load","live":3,"blank":2,"playerHp":4,"dealerHp":4,"maxHp":4,"playerItems":{"Beer":9},"dealerItems":{}}""")]
+    [InlineData("""{"type":"load","live":3,"blank":2,"playerHp":4,"dealerHp":4,"maxHp":4,"playerItems":{},"dealerItems":{"Handsaw":-1}}""")]
+    [InlineData("""{"type":"load","live":3,"blank":2,"playerHp":4,"dealerHp":4,"maxHp":4,"playerItems":{},"dealerItems":{},"itemsPerBox":9}""")]
+    [InlineData("""{"type":"state","playerHp":16,"dealerHp":4,"maxHp":4,"playerItems":{},"dealerItems":{},"playerCuffed":false,"dealerCuffed":false,"sawActive":false}""")]
+    [InlineData("""{"type":"shells","order":["Live","Live","Live","Live","Blank","Blank","Blank","Blank","Blank"]}""")]
+    [InlineData("""{"type":"load","live":3,"blank":2,"playerHp":4,"dealerHp":4,"maxHp":4,"playerItems":{"99":1},"dealerItems":{}}""")]
+    public void CountsPastTheGamesLimitsAreBadLines(string line)
+    {
+        Assert.False(BridgeJson.TryParse(line, out var message, out var error));
+        Assert.Null(message);
+        Assert.NotNull(error);
+    }
+
+    // The game's own largest table still reads: a full eight-shell load, eight of one item, a full
+    // box, and a side shown just below 0 health for a moment.
+    [Theory]
+    [InlineData("""{"type":"load","live":4,"blank":4,"playerHp":6,"dealerHp":6,"maxHp":6,"playerItems":{"Beer":8},"dealerItems":{},"itemsPerBox":8}""")]
+    [InlineData("""{"type":"load","live":8,"blank":0,"playerHp":2,"dealerHp":2,"maxHp":2,"playerItems":{},"dealerItems":{}}""")]
+    [InlineData("""{"type":"state","playerHp":-1,"dealerHp":4,"maxHp":4,"playerItems":{},"dealerItems":{},"playerCuffed":false,"dealerCuffed":false,"sawActive":false}""")]
+    [InlineData("""{"type":"shells","order":["Live","Live","Live","Live","Blank","Blank","Blank","Blank"]}""")]
+    public void TheGamesLargestCountsStillParse(string line)
+    {
+        Assert.True(BridgeJson.TryParse(line, out var message, out var error), error);
+        Assert.NotNull(message);
+    }
+
     // "type" can be anywhere in the object.
     [Fact]
     public void TypeFieldDoesNotHaveToComeFirst()

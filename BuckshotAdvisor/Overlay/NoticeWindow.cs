@@ -137,7 +137,7 @@ internal sealed class NoticeWindow : LayeredForm
 
     /// <summary>
     /// The theme changed (cheat mode on or off): the pop-up is painted in its new colours and fades
-    /// in out of the dark, like the panel after the switch.
+    /// in out of the dark, like the panel after the switch (in performance mode, it's just there).
     /// </summary>
     public void Retheme()
     {
@@ -234,12 +234,13 @@ internal sealed class NoticeWindow : LayeredForm
                 fade.SetColorMatrix(new ColorMatrix { Matrix33 = OverlayForm.NextFlicker() });
                 g.DrawImage(_content.Content, new Rectangle(Point.Empty, size), 0, 0, size.Width, size.Height, GraphicsUnit.Pixel, fade);
                 var screen = OverlayPainter.ScreenRect(size, false, DpiScale);
-                // While the screen switches on: the glow, and the hover box only once it has settled.
+                // While the screen switches on: its glow.
                 if (glow > 0) RefreshEffect.DrawBloom(_frame, g, Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
                 // The buttons glowing under the mouse, or fading after it.
                 _glow.Advance(_clock.ElapsedMilliseconds);
                 foreach (var (button, amount) in _glow.Glowing)
                     if (button < _buttons.Length) OverlayPainter.DrawHoverLift(g, _buttons[button], amount, DpiScale);
+                // The hover box, only once the screen has settled.
                 if (_tip >= 0 && _tip < _content.Tips.Count && (refresh?.Settled(t) ?? true))
                     OverlayPainter.DrawHoverTip(g, _content.Tips[_tip].Box, _content.Tips[_tip], screen, DpiScale);
                 if (!OverlayForm.Performance) OverlayPainter.DrawScanBar(g, screen, (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);

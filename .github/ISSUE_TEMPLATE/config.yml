@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Download the latest release
+    url: https://github.com/alexmartheze/Buckshot-Advisor-Mod/releases/latest
+    about: Get the installer or the portable zip.

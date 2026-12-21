@@ -148,9 +148,8 @@ internal sealed record OverlayTheme
 internal static class EmbeddedFonts
 {
     // The collection must outlive every Font made from it, and GDI+ reads the font memory lazily,
-    // so both are kept for the life of the process.
+    // so both are kept for the life of the process (the memory is never freed).
     private static readonly PrivateFontCollection Collection = new();
-    private static IntPtr _memory;
 
     public static FontFamily? Vt323 { get; } = Load("VT323-Regular.ttf", "VT323");
 
@@ -167,9 +166,9 @@ internal static class EmbeddedFonts
             // Copy the font bytes into memory that stays put, then add it to the collection.
             var bytes = new byte[stream.Length];
             stream.ReadExactly(bytes);
-            _memory = Marshal.AllocCoTaskMem(bytes.Length);
-            Marshal.Copy(bytes, 0, _memory, bytes.Length);
-            Collection.AddMemoryFont(_memory, bytes.Length);
+            var memory = Marshal.AllocCoTaskMem(bytes.Length);
+            Marshal.Copy(bytes, 0, memory, bytes.Length);
+            Collection.AddMemoryFont(memory, bytes.Length);
             // By name: the collection holds every embedded font.
             return Collection.Families.FirstOrDefault(f => f.Name == family);
         }

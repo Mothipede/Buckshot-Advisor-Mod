@@ -44,25 +44,23 @@ internal sealed class SoundOut : IDisposable
 
     /// <summary>
     /// Plays <paramref name="cue"/> over what's left of the sound playing now; with
-    /// <paramref name="afterMs"/>, after it instead, that many milliseconds after it ends; with
     /// <paramref name="inMs"/>, over it but that many milliseconds from now. With <paramref name="then"/>,
     /// that cue follows it <paramref name="thenGapMs"/> after it ends, in the same go: a second Play
     /// straight after would restart the sound and could repeat the start of the first.
     /// </summary>
-    public void Play(SoundCue cue, int? afterMs = null, int inMs = 0, SoundCue? then = null, int thenGapMs = 0)
+    public void Play(SoundCue cue, int inMs = 0, SoundCue? then = null, int thenGapMs = 0)
     {
         if (cue == SoundCue.Popup && !_volumeHeard) { _earlyPopup.Hold(_clock.ElapsedMilliseconds); return; } // the mod-update pop-up can beat the volume
         if ((Muted && cue != SoundCue.God) || Volume < 0.01) return;
         int take = Random.Shared.Next(Sounds.Variants(cue)); // a few cues have two takes, for variety
-        // How far into the current sound we are, in samples.
+        // The new sound, with the one that follows it (if any) joined on after its gap.
         var next = Sounds.Samples(cue, take, Volume);
         if (then is { } after)
             next = Sounds.Append(next, 0, Sounds.Samples(after, Random.Shared.Next(Sounds.Variants(after)), Volume), thenGapMs * Sounds.SampleRate / 1000);
-        // Mix the new sound over the rest of the old one if it's still going, or queue it after.
+        // Mix the new sound over the rest of the old one if it's still going: how far into it we are, in samples.
         int played = Sounds.SamplesPlayed(_clock.ElapsedMilliseconds - _startedMs);
         var samples = inMs > 0 ? Sounds.Mix(_samples, played, next, inMs * Sounds.SampleRate / 1000)
             : played >= _samples.Length ? next
-            : afterMs is { } gap ? Sounds.Append(_samples, played, next, gap * Sounds.SampleRate / 1000)
             : Sounds.Mix(_samples, played, next);
         // Stop the old one and start the new.
         Stop();
