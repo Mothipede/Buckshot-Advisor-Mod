@@ -338,7 +338,7 @@ internal sealed class HoverGlow<T> where T : notnull
     public const float Low = 0.53f;
     /// <summary>
     /// How much of the glow a fading button loses each millisecond: the fade out takes half the time
-    /// than the swell takes to dim.
+    /// it would at the speed the swell dims.
     /// </summary>
     public const float FadePerMs = (1 - Low) / (BloomPulse.LaterPulseMs / 2f / Speed) / 0.5f;
 
