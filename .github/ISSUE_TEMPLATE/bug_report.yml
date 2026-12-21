@@ -1,0 +1,36 @@
+name: Bug report
+description: Something in the mod doesn't work or gives wrong advice
+labels: [bug]
+body:
+  - type: input
+    id: mod-version
+    attributes:
+      label: Mod version
+      description: Shown on the overlay's panel, for example 1.6.6
+    validations:
+      required: true
+  - type: input
+    id: game-version
+    attributes:
+      label: Game version
+      description: Buckshot Roulette's version, from the game's main menu
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Game mode
+      options:
+        - Normal
+        - Double or nothing
+        - Not in a match (install, start-up, menus)
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead. A screenshot of the overlay helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      description: The table at that moment (shells, items, health) if it's about the advice.
