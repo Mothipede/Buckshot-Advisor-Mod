@@ -66,8 +66,9 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// <summary>Frame times: smooth during a transition, slow for the steady glow and flicker.</summary>
     private const int FastFrameMs = 15, IdleFrameMs = 70;
     /// <summary>
-    /// Performance mode's frame times: half as many while the box glides to a new size, and at rest only a
-    /// check now and then that the panel is still where it should be (nothing moves, so nothing is drawn).
+    /// Performance mode's frame times: about half as many during the few transitions it still has (it has
+    /// no glide, refresh or glow), and at rest only a check now and then that the panel is still where it
+    /// should be (nothing moves, so nothing is drawn).
     /// </summary>
     private const int LiteFastFrameMs = 33, LiteRestMs = 250;
 
@@ -94,7 +95,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private (Size Size, bool Tab, int Screws, int LeftOut) _chromeKey;
     // Whether the flickering last charge was lit on the previous frame.
     private bool _lastChargeOn = true;
-    private bool _statsHover;         // the mouse is on the show/hide stats button: it is lit
+    private bool _statsHover;         // performance mode: the mouse is on the show/hide stats button, so it is lit (otherwise it glows, see _hoverGlow)
     private int _hoverTip = -1;       // the hover spot under the mouse (shell, health, meter, update mark), its box shown, -1 for none
     private object? _hoverTarget;     // what the mouse is over that ticks: a button, the stats button or a hover spot
     private long _lastHoverTick = -HoverTickMs;
@@ -170,10 +171,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private System.Windows.Forms.Timer? _gameAnim; // its game buttons fading or blooming, while they are
     private long _gameFadeStart = -GameFadeMs, _gameHoverStart; // when the last game was picked, and the mouse came onto a game button
     private const int GameFadeMs = 140; // a game button's light handing over, outside performance mode
-    // A game button's glow under the mouse, outside performance mode: the panel buttons' slow swells at
-    // this many times their speed, between this share of the full glow and all of it. Once the mouse
-    // leaves, it fades from wherever it was to nothing, a little quicker than it dims.
-    // The same glow every other button gets under the mouse (see HoverGlow).
+    // A game button's glow under the mouse, outside performance mode: the same glow every other button
+    // gets (see HoverGlow). The panel buttons' slow swells at this many times their speed, between this
+    // share of the full glow and all of it; once the mouse leaves, it fades from wherever it was to
+    // nothing, twice as quickly as it dims.
     private const int GlowSpeed = HoverGlow<int>.Speed;
     private const float GlowLow = HoverGlow<int>.Low;
     private const float GlowFadePerMs = HoverGlow<int>.FadePerMs;
@@ -613,7 +614,6 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// </summary>
     private void Render(Animate animate = Animate.None)
     {
-        // First show: no glide, just appear.
         if (!IsHandleCreated || !Visible) return; // redrawn when shown again
         bool wasShown = _panel != null;
         Repaint();
@@ -621,7 +621,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // finish, gliding to the new size, rather than cutting it off.
         bool refreshing = _refresh is { } playing && !playing.Done(_clock.ElapsedMilliseconds - _animStart);
         if (animate == Animate.None && wasShown && refreshing) { Tick(); return; }
-        // Performance mode: no glide and no flare either, the new size is just there.
+        // No animation asked for, the first show, or performance mode: no glide and no flare, the new
+        // size is just there.
         if (animate == Animate.None || !wasShown || Performance)
         {
             _animStart = -1_000_000;
@@ -1148,6 +1149,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     {
         base.OnMouseDown(e);
         // The put-back button goes in as it's pressed and stays in while held; letting go flips (see OnMouseUp).
+        // Not while its cap is still on its way back out from the last press.
         if (e.Button == MouseButtons.Left && _hatch.BoardShown && OverPutBack(e.Location) && _clock.ElapsedMilliseconds >= _putBackOutAt)
         {
             _putBackHeld = true;
@@ -1456,9 +1458,11 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// <summary>
     /// The switch: cheat mode flips at once and the advisor is told on standard output (it answers
     /// with the same, which changes nothing). Then the lever moves, the board goes dark and the panel
-    /// fades back in (see <see cref="TickBoard"/>).
+    /// fades back in (see <see cref="TickBoard"/>); in performance mode the lever jumps over and the
+    /// panel is back at once, with no dark and no fade.
     /// With <paramref name="putBack"/>, the put-back button instead, for a look behind the panel without
     /// changing anything: the same fade through the dark, and the panel comes back in the mode it was in.
+    /// Its flip and its release click wait <paramref name="releaseInMs"/>, until the cap starts back out.
     /// </summary>
     private void Flip(bool putBack, int releaseInMs = 0)
     {
@@ -1487,7 +1491,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     /// <summary>
     /// One frame of the board: still while the panel hangs or is gone; after a flip, the lever moves,
-    /// then the board (and a hanging panel) go dark, and the panel is put back together to fade in.
+    /// then the board (and a hanging panel) go dark, and the panel is put back together to fade in. In
+    /// performance mode the panel is put back as soon as the flip starts, and an unchanged board isn't drawn again.
     /// </summary>
     private void TickBoard()
     {
@@ -1495,14 +1500,15 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         bool flipping = _hatch.Phase == HatchPhase.Flipping;
         long now = _clock.ElapsedMilliseconds;
         long t = flipping ? Math.Max(0, now - _flipStart) : 0;
-        // The lever slides over (unless putting back; optimised, it jumps straight there), then the board darkens.
+        // The lever slides over (unless putting back; in performance mode it jumps straight there), then the board darkens.
         float lever = flipping && !_puttingBack ? Lerp(_leverFrom, 1 - _leverFrom, Performance ? 1 : RefreshJitter.Ease(t / (float)LeverMs)) : _cheat ? 1 : 0;
-        // Optimised, no dark either: the panel is put back as soon as the flip starts.
+        // In performance mode, no dark either: the panel is put back as soon as the flip starts.
         float dark = !flipping ? 0 : Performance ? (now >= _flipStart ? 1 : 0) : Math.Clamp((t - LeverMs - HoldMs) / (float)DarkMs, 0, 1);
 
         if (flipping && dark >= 1)
         {
-            // Dark: put the panel back together and let it fade in, in its new colours.
+            // Dark: put the panel back together and let it fade in, in its new colours (in performance
+            // mode it's just there).
             _stage?.Clear();
             _hatch.Reassemble();
             _fadeInStart = _clock.ElapsedMilliseconds;
@@ -1519,14 +1525,14 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // The words on the switch and the button breathe like the charges, so they read as the parts to click.
         float pulse = Performance ? 1f : (float)Pulse(_clock.Elapsed.TotalSeconds);
         // The put-back button's cap, 0 out to 1 all the way in: it goes in as it's pressed, stays in
-        // while held (and at least PutBackMinHoldMs), then springs back out. Optimised, it doesn't
+        // while held (and at least PutBackMinHoldMs), then springs back out. In performance mode it doesn't
         // move at all (its clicks still play).
         float cap = Performance ? 0
             : _putBackHeld ? Math.Clamp((now - _putBackInAt) / (float)CapInMs, 0, 1)
             : now < _putBackOutAt ? 1
             : 1 - Math.Clamp((now - _putBackOutAt) / (float)CapOutMs, 0, 1);
         bool capMoving = !Performance && (cap is > 0 and < 1 || now < _putBackOutAt + CapOutMs);
-        // Optimised, nothing on the board moves at rest: it is only drawn again when it changes or has to move.
+        // In performance mode nothing on the board moves at rest: it is only drawn again when it changes or has to move.
         var key = (wasOn, lever, OverlayPainter.Theme, _boardSize, CornerPosition(_boardSize), DpiScale);
         if (Performance && !flipping && _boardPresented == key)
         {

@@ -387,6 +387,6 @@ internal sealed class ScrewWiggle
         return Degrees * MathF.Exp(-t / DecayMs) * MathF.Sin(2 * MathF.PI * t / PeriodMs);
     }
 
-    /// <summary>Stops it at once (the screw was clicked, or the panel moved).</summary>
+    /// <summary>Stops it at once (the screw was clicked).</summary>
     public void Stop() => Screw = -1;
 }

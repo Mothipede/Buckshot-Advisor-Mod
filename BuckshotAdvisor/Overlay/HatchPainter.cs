@@ -8,8 +8,8 @@ namespace BuckshotAdvisor.Overlay;
 /// <summary>
 /// Draws what is behind the panel once its screws are out (see <see cref="CheatHatch"/>): a green
 /// circuit board with copper traces, chips and solder pads, and the cheat switch soldered onto it.
-/// The switch's words sit on their own clean label, so the board never crowds the text: the terminal
-/// look stops at the panel, and this is the machine underneath it.
+/// The switch's words are scrawled on a sticky note taped to the board, so the board never crowds the
+/// text: the terminal look stops at the panel, and this is the machine underneath it.
 ///
 /// Like <see cref="OverlayPainter"/>, it knows nothing about windows. All sizes are in 96-DPI pixels
 /// times <c>scale</c>. The switch and its label go on the side away from the screw the panel hangs
@@ -20,8 +20,8 @@ internal static class HatchPainter
     // MinWidth is the panel's own width: the label, a gap and the chips' column (70) between the margins.
     private const float MinWidth = 320, Margin = 16, SwitchWidth = 56, SwitchHeight = 22;
 
-    // Board colours: the green solder mask, a gradient from top to bottom.
-    private static readonly Color BoardGreen = Color.FromArgb(255, 14, 60, 34); // one flat colour, no bands
+    // Board colours: the green solder mask, one flat colour with no bands.
+    private static readonly Color BoardGreen = Color.FromArgb(255, 14, 60, 34);
     private static readonly Color Trace = Color.FromArgb(255, 34, 104, 56);       // copper under the green solder mask
     private static readonly Color Copper = Color.FromArgb(255, 206, 160, 78);     // bare pads, the mounting rings
     private static readonly Color Silk = Color.FromArgb(255, 232, 232, 220);      // the white silkscreen print
@@ -72,13 +72,13 @@ internal static class HatchPainter
     /// <param name="size">The board's size in pixels, the panel's own.</param>
     /// <param name="right">The switch sits on the right, away from the screw the panel hangs from.</param>
     /// <param name="on">Cheat mode as it is now; the title offers the other way.</param>
-    /// <param name="lever">Runs 0 (off) to 1 (on) and moves the switch's knob.</param>
+    /// <param name="lever">Runs 0 (off) to 1 (on) and tips the switch's paddle from left to right.</param>
     /// <param name="scale">The display's scale (1 at 96 dpi).</param>
     /// <param name="t">The theme to paint in.</param>
     /// <param name="press">How far the put-back button's cap is pushed in, 0 (out) to 1 (all the way).</param>
     /// <param name="pulse">How bright the words on the parts you can click glow now, 0 to 1: they
     /// breathe like the charges, so they stand out from the rest of the board.</param>
-    /// <param name="plain">Optimised mode: the same parts, without the LED glint (the form doesn't animate them).</param>
+    /// <param name="plain">Performance mode: the same parts, without the LED glint (the form doesn't animate them).</param>
     public static Bitmap Paint(Size size, bool right, bool on, float lever, float scale, OverlayTheme t, float press = 0, float pulse = 0, bool plain = false)
     {
         // Start from the cached still part of the board.
@@ -189,9 +189,9 @@ internal static class HatchPainter
 
     /// <summary>
     /// The label as a sticky note, pale yellow and a little crooked, held on by a strip of masking
-    /// tape across its top that is a little wider than it. The title is scrawled on the tape in
-    /// marker (red when it would turn cheat mode on, black when it would turn it off); what it does
-    /// and the note are scrawled on the paper in black.
+    /// tape across its top that is a little wider than it. The tape always reads ENABLE CHEAT MODE in
+    /// red marker; with cheat mode on, a second, shorter strip is stuck over ENABLE with DISABLE on it
+    /// in black. What it does and the note are scrawled on the paper in black.
     /// </summary>
     private static void DrawStickyNote(Graphics g, RectangleF r, bool on, float scale)
     {
@@ -344,7 +344,7 @@ internal static class HatchPainter
 
     /// <summary>
     /// The cheat switch soldered to the board on two gold legs, with a red LED that lights when it
-    /// is on: a toggle whose lever tips from OFF to ON (the same toggle in optimised mode, just not animated).
+    /// is on: a toggle whose lever tips from OFF to ON (the same toggle in performance mode, just not animated).
     /// </summary>
     private static void DrawSwitch(Graphics g, RectangleF r, float lever, float scale, OverlayTheme t, float pulse, bool plain)
     {
@@ -360,7 +360,7 @@ internal static class HatchPainter
         g.FillRectangle(pad, r.X + 4 * scale - leg, legY, leg, 3 * scale);
         g.FillRectangle(pad, r.Right - 4 * scale, legY, leg, 3 * scale);
 
-        // The same toggle in both modes; optimised, the form just doesn't animate it.
+        // The same toggle in both modes; in performance mode the form just doesn't animate it.
         LightSwitch(g, r, Math.Clamp(lever, 0, 1) * 2 - 1, scale); // -1 off (leaning left) to 1 on (leaning right)
 
         // Silkscreen around it: OFF on its left and ON on its right, level with it and glowing; the
@@ -422,12 +422,14 @@ internal static class HatchPainter
         using (var path = OverlayPainter.Rounded(Box(30, 16), 2 * k))
         using (var rim = new SolidBrush(Color.FromArgb(255, 60, 60, 64))) g.FillPath(rim, path);
         var hole = Box(24, 10);
+        // The hole's width and height in units; the barrel's radius is half the width.
         float hw = 24, hh = 10, R = hw / 2;
         using (var path = OverlayPainter.Rounded(hole, 1.2f * k))
         using (var dark = new SolidBrush(Color.FromArgb(255, 4, 4, 5))) g.FillPath(dark, path);
 
         // The barrel, inside the hole: brightest at the paddle's base, which turns with it.
         float a = s; // the paddle's tilt, in radians
+        // Where the paddle's base is across the hole (0 to 1), for the bright band; kept off the very ends.
         float bx0 = cx + (float)Math.Sin(a) * hw * 0.5f * k;
         float bp = Math.Clamp((bx0 - hole.X) / hole.Width, 0.08f, 0.92f);
         var clip = g.Clip;
@@ -451,6 +453,8 @@ internal static class HatchPainter
             g.FillRectangle(round, hole);
         }
         // Its ridges, spaced out from the paddle's base as they are from each other.
+        // hb is the paddle's half-thickness as an angle round the barrel: the ridges are that far apart,
+        // starting one step past the paddle's edge, and fade as they turn away towards the hole's edges.
         // One dark and one light pen for all of them, recoloured for each ridge as it fades.
         float hb = (hh * 0.72f / 2 * 0.85f) / R;
         using (var darkLine = new Pen(Color.Black, 0.55f * k))
@@ -472,15 +476,25 @@ internal static class HatchPainter
         using (var holeEdge = new Pen(Color.FromArgb(153, 0, 0, 0), 0.8f * k)) g.DrawPath(holeEdge, path);
 
         // The paddle: a short, thick block out of the barrel, in an oblique view from a little below.
+        // The barrel turns about an upright axis. A point on the paddle is (rr, ss, yy): rr out from the
+        // axis along the paddle (towards the viewer when it stands straight, sideways as it tips), ss
+        // across its thickness (-1 to 1) and yy up the axis. K lifts the parts nearer the viewer a
+        // little on screen (the view from below); L sets the paddle's length.
         const float K = 0.075f, L = 19;
+        // Rb is where it leaves the barrel, Lp how far it sticks out from there, h its half-thickness,
+        // and w0 and w1 its half-height at the base and at the tip: it tapers a little.
         float Rb = R, Lp = L * 0.62f * 1.16f - R * 0.33f, h = hh * 0.72f / 2 * 0.85f, w0 = (hh - 1) / 2, w1 = hh * 0.72f / 2;
         float sinA = (float)Math.Sin(a), cosA = (float)Math.Cos(a);
+        // Across the paddle's thickness (x and towards the viewer), square to its length.
         float tvx = cosA, tvz = -sinA;
+        // Which of its two sides faces the viewer: the one on the side it leans away from.
         int sg = a < 0 ? 1 : -1;
         PointF P(float rr, float ss, float yy) => new(cx + (rr * sinA + ss * h * tvx) * k, cy + (-yy - K * (rr - Rb) * Math.Max(0, cosA)) * k);
         float W(float rr) => w0 + (w1 - w0) * (rr - Rb) / Lp;
         PointF V(float rr, float ss, float ys) => P(rr, ss, ys * W(rr));
         float r0 = Rb, r1 = Rb + Lp;
+        // A face's colour from its normal: lit from the upper left and mostly from the front, never
+        // darker than 62 % of the paddle's off-white.
         Color Shade(float nx, float ny, float nz)
         {
             float d = Math.Max(0, nx * -0.35f + ny * 0.55f + nz * 0.76f), f = 0.62f + 0.4f * d;
@@ -495,6 +509,8 @@ internal static class HatchPainter
         PointF[] side = [V(r0, sg, 1), V(r1, sg, 1), V(r1, sg, -1), V(r0, sg, -1)];
         using (var shadow = new SolidBrush(Color.FromArgb(46, 0, 0, 0)))
             g.FillPolygon(shadow, side.Select(p => new PointF(p.X, p.Y + 0.7f * k)).ToArray());
+        // Its underside (seen from below), the side facing the viewer with a highlight along its top
+        // edge, and its end once it faces the viewer at all.
         Face([V(r0, -1, -1), V(r1, -1, -1), V(r1, 1, -1), V(r0, 1, -1)], Shade(0, -1, 0), 115);
         Face(side, Shade(sg * tvx, 0, sg * tvz), 128);
         using (var hi = new Pen(Color.FromArgb(140, 255, 255, 255), 0.5f * k))
@@ -534,7 +550,7 @@ internal static class HatchPainter
         float leg = 3 * scale;
         foreach (var (x, y) in new[] { (r.Left - leg, r.Top + 2 * scale), (r.Right, r.Top + 2 * scale), (r.Left - leg, r.Bottom - 5 * scale), (r.Right, r.Bottom - 5 * scale) })
             g.FillRectangle(pad, x, y, leg, 3 * scale);
-        RaisedPutBack(g, r, Math.Clamp(press, 0, 1), scale); // optimised, the form keeps it out
+        RaisedPutBack(g, r, Math.Clamp(press, 0, 1), scale); // in performance mode the form keeps it out (press 0)
 
         using var small = OverlayTheme.Roulette.FontAt(10, scale);
         float h = small.GetHeight(96f);
@@ -542,9 +558,8 @@ internal static class HatchPainter
     }
 
     /// <summary>
-    /// A strip of masking tape over rect, in whatever transform is set: ripped ends with uneven
-    /// bites, slightly wavy long edges, a faint shadow, the beige crepe and
-    /// its grit. Seeded by rng, so it looks the same every time.
+    /// A strip of masking tape over <paramref name="tape"/>, in whatever transform is set: ripped ends
+    /// with uneven bites, slightly wavy long edges, a faint shadow, the beige crepe and its grit. Seeded by <paramref name="rng"/>, so it looks the same every time.
     /// </summary>
     private static void MaskingTape(Graphics g, RectangleF tape, float scale, Random rng)
     {
@@ -558,7 +573,7 @@ internal static class HatchPainter
                 bool big = rng.Next(5) == 0;
                 float bite = (big ? 2.2f + rng.NextSingle() * 2.6f : rng.NextSingle() * 1.6f) * scale;
                 outline.Add(new PointF(x - dir * bite, y));
-                if (rng.Next(6) == 0) rng.NextSingle(); // keeps the same tear as before
+                if (rng.Next(6) == 0) rng.NextSingle(); // a draw that is thrown away: removing it would change every tear's shape
                 y += dir * (0.5f + rng.NextSingle() * (big ? 2.4f : 1.4f)) * scale;
             }
             outline.Add(new PointF(x - dir * rng.NextSingle() * 1.2f * scale, end));
@@ -580,7 +595,7 @@ internal static class HatchPainter
             g.FillPolygon(shadow, pts.Select(p => new PointF(p.X + 0.8f * scale, p.Y + 1.2f * scale)).ToArray());
         using (var crepe = new LinearGradientBrush(RectangleF.Inflate(tape, 0, 1), Color.FromArgb(236, 238, 228, 196), Color.FromArgb(236, 216, 204, 164), LinearGradientMode.Vertical))
             g.FillPolygon(crepe, pts);
-       // Grit: uneven translucency, a crease or two, crepe wrinkles and fine grain, inside the tape.
+        // Grit: uneven translucency, a crease or two, crepe wrinkles and fine grain, inside the tape.
         using var tapePath = new GraphicsPath();
         tapePath.AddPolygon(pts);
         var clip = g.Clip;

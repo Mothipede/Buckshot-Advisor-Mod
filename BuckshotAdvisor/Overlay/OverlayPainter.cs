@@ -2969,6 +2969,7 @@ internal static class OverlayPainter
     /// <summary>
     /// A scuffed gun-metal box with a flathead screw in each corner, slots turned every which way. The
     /// panel's screws, the ones that come out, have screwdriver scratches around them; a pop-up's don't.
+    /// Screw <paramref name="leaveOut"/> (the twitching one) is left off; its scratches stay.
     /// </summary>
     private static void DrawFrame(Graphics g, RectangleF r, OverlayTheme t, float scale, bool screws = true, float[]? screwAngles = null, int leaveOut = -1)
     {
