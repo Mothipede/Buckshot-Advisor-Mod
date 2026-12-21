@@ -6,7 +6,7 @@ body:
     id: mod-version
     attributes:
       label: Mod version
-      description: Shown on the overlay's panel, for example 1.6.8. Ctrl+Alt+B in the game fills this form in for you
+      description: Shown on the overlay's panel, for example 1.6.8. Ctrl+Alt+I in the game fills this form in for you
     validations:
       required: true
   - type: input

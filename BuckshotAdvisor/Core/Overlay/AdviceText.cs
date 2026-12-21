@@ -148,7 +148,7 @@ public static class AdviceText
         ("Ctrl+Alt+P", "Move it to the next corner"),
         ("Ctrl+Alt+O", "Hide or show the overlay"),
         (ModeHotkey, "Switch original/optimized mode"),
-        ("Ctrl+Alt+B", "Report a bug"),
+        ("Ctrl+Alt+I", "Report a bug"),
         ("Ctrl+Alt+Q", "Close the advisor"),
     ];
 
@@ -338,7 +338,7 @@ public static class AdviceText
         _ => null,
     };
 
-    // ---- the bug report pop-up (Ctrl+Alt+B) ----
+    // ---- the bug report pop-up (Ctrl+Alt+I) ----
 
     public const string BugReportTitle = "Report a bug";
     /// <summary>The note under the title: what to report here, and what to rule out first.</summary>

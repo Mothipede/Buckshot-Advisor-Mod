@@ -70,7 +70,7 @@ public sealed record Advice
 
     /// <summary>
     /// The whole position the advice is for, items included, as a state file: the bug report
-    /// (Ctrl+Alt+B) puts it in the report, so the table can be rated again. Not shown on the panel.
+    /// (Ctrl+Alt+I) puts it in the report, so the table can be rated again. Not shown on the panel.
     /// </summary>
     public StateDto? State { get; init; }
 

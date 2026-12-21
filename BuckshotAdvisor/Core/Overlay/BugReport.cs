@@ -5,7 +5,7 @@ using BuckshotAdvisor.Installer;
 namespace BuckshotAdvisor.Core.Overlay;
 
 /// <summary>
-/// What the bug report pop-up (Ctrl+Alt+B) sends: it opens the repository's bug form on GitHub with
+/// What the bug report pop-up (Ctrl+Alt+I) sends: it opens the repository's bug form on GitHub with
 /// its fields filled in from the URL. Nothing is sent from here: the player reads the form in the
 /// browser and submits it themselves. The session log and the other mods go in only when ticked.
 /// </summary>
@@ -48,7 +48,7 @@ public sealed record BugReport
         string note = Clean(Note);
         string title = note.Length == 0 ? "Bug report from the overlay" : Shorten(note.Replace('\n', ' '), 70);
         string What() => (note.Length > 0 ? note : "_Describe what you saw, and what you expected instead._")
-                         + "\n\n_Sent from the overlay's bug report (Ctrl+Alt+B)._";
+                         + "\n\n_Sent from the overlay's bug report (Ctrl+Alt+I)._";
         string url = $"{NewIssuePage}?template={Template}"
                      + Field("title", title)
                      + Field("mod-version", Version ?? "development build")

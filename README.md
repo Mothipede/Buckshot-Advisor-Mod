@@ -95,7 +95,7 @@ tampered with. To stay safe:
 | `Ctrl+Alt+P` | Move it to the next corner |
 | `Ctrl+Alt+O` | Hide or show the overlay (while it's hidden, the other hotkeys do nothing) |
 | `Ctrl+Alt+E` | Switch between original and optimized mode |
-| `Ctrl+Alt+B` | Report a bug: opens GitHub's bug form with the table filled in. Tick the boxes to add the session log or the other mods found; nothing is sent until you submit it there |
+| `Ctrl+Alt+I` | Report a bug: opens GitHub's bug form with the table filled in. Tick the boxes to add the session log or the other mods found; nothing is sent until you submit it there |
 | `Ctrl+Alt+Q` | Close it until the game's next start |
 | **Speaker** | Mute the mod's sounds |
 | **i** | Explain the moves |

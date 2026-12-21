@@ -43,7 +43,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     // Ids for the five global hotkeys.
     private const int HotkeyToggle = 1, HotkeyCorner = 2, HotkeyQuit = 3, HotkeyPerformance = 4, HotkeyBugReport = 5;
     // Each hotkey's id and its key, with Ctrl+Alt.
-    private static readonly (int Id, Keys Key)[] Hotkeys = [(HotkeyToggle, Keys.O), (HotkeyCorner, Keys.P), (HotkeyQuit, Keys.Q), (HotkeyPerformance, Keys.E), (HotkeyBugReport, Keys.B)];
+    private static readonly (int Id, Keys Key)[] Hotkeys = [(HotkeyToggle, Keys.O), (HotkeyCorner, Keys.P), (HotkeyQuit, Keys.Q), (HotkeyPerformance, Keys.E), (HotkeyBugReport, Keys.I)];
     // Gap from the screen edge, in 96-dpi pixels.
     private const float Margin96 = 16;
     /// <summary>The panel's gap to the screen's corner, every corner alike: tucked in close, as the panel has grown wider.</summary>
@@ -164,8 +164,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private bool _gameUpdatedPutUp, _modOutdatedPutUp;        // each once per overlay: dismissed stays dismissed
     private readonly CancellationTokenSource _closing = new(); // stops the update check if we close first
 
-    // ---- the bug report pop-up (Ctrl+Alt+B), see OpenBugReport ----
-    private NoticeWindow? _bugWindow;   // open until Report, Cancel, Esc or Ctrl+Alt+B again
+    // ---- the bug report pop-up (Ctrl+Alt+I), see OpenBugReport ----
+    private NoticeWindow? _bugWindow;   // open until Report, Cancel, Esc or Ctrl+Alt+I again
     private const int CaretBlinkMs = 530;
     private readonly System.Windows.Forms.Timer _caretBlink = new() { Interval = CaretBlinkMs };
 
@@ -556,7 +556,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         return popup;
     }
 
-    /// <summary>Ctrl+Alt+B: opens the bug report pop-up, or closes it if it is open.</summary>
+    /// <summary>Ctrl+Alt+I: opens the bug report pop-up, or closes it if it is open.</summary>
     private void ToggleBugReport()
     {
         if (_bugWindow is { IsDisposed: false } open) { open.Close(); return; }

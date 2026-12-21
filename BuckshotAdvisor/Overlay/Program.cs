@@ -30,7 +30,7 @@ namespace BuckshotAdvisor.Overlay;
 //   with --stats-demo, --stats-cell N OF opens the stats window too, in cell N of a two-column grid
 //   add --splash to open on the splash line ("by Møth." then "Loading...") rather than "Waiting..."
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too),
-// Ctrl+Alt+E performance mode on or off, Ctrl+Alt+B the bug report pop-up. Hidden with Ctrl+Alt+O, only Ctrl+Alt+O works; hidden because
+// Ctrl+Alt+E performance mode on or off, Ctrl+Alt+I the bug report pop-up. Hidden with Ctrl+Alt+O, only Ctrl+Alt+O works; hidden because
 // the game is minimized or in the background, none of them do.
 internal static class Program
 {

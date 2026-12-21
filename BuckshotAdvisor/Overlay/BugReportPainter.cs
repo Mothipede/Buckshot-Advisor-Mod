@@ -30,7 +30,7 @@ internal static partial class OverlayPainter
     private const int BugBoxLines = 5;
 
     /// <summary>
-    /// The bug report pop-up (Ctrl+Alt+B), in the pop-ups' look: an amber "REPORT A BUG", a note on
+    /// The bug report pop-up (Ctrl+Alt+I), in the pop-ups' look: an amber "REPORT A BUG", a note on
     /// what belongs here, what Report does, a box to type in, a tick box each for the session log and
     /// the mods list (the stats table's tick boxes), and Report on GitHub / Cancel. Its zones are
     /// <see cref="BugTextZone"/> to <see cref="BugCancelZone"/>; a tick box's zone is its whole line and the
