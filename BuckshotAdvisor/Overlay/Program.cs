@@ -12,6 +12,7 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
 //                                          ("--stats-demo mixed": a long match with blind and cheat mode switched on and off at random;
 //                                          "--stats-demo repeats": highs and lows reached again, with cheat mode only, "repeats-blind" with blind mode only and no luck;
+//                                          "starts-high", "starts-low": a match that starts on its high or low, held a move, and gets back to it later;
 //                                          "layout-baseline", "layout-normal", "layout-max": the cheat-only one at the table's
 //                                          baseline (no luck, a three-part move), with a little luck, and with the longest advice and luck;
 //                                          "games", "games-many": a double or nothing run of 3 and of 30 games)
@@ -319,6 +320,8 @@ internal static class Program
             "mixed" => MixedStatsDemo(),
             "repeats" => RepeatsStatsDemo(blind: false),
             "repeats-blind" => RepeatsStatsDemo(blind: true, luck: StatsDemoLuck.None),
+            "starts-high" => StartsStatsDemo(high: true),
+            "starts-low" => StartsStatsDemo(high: false),
             "layout-baseline" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Baseline),
             "layout-normal" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Normal),
             "layout-max" => RepeatsStatsDemo(blind: false, luck: StatsDemoLuck.Max),
@@ -396,6 +399,32 @@ internal static class Program
             };
             return new MoveStat(advice, i != 3, s.Before, s.After, luckHere, Blind: blind && on, Cheat: !blind && on);
         })];
+    }
+
+    /// <summary>
+    /// A match whose first move is on its high (<paramref name="high"/>) or its low: held for a second
+    /// move, then left and come back to later. The start, at the trace's left edge, has no mark; the
+    /// return does.
+    /// </summary>
+    private static MoveStat[] StartsStatsDemo(bool high)
+    {
+        (string Advice, double Before, double After, string? Luck)[] steps =
+        [
+            ("Shoot the dealer", 1, 1, null),
+            ("Shoot the dealer", 1, 0.75, "Dealer lucky"),
+            ("Use the beer", 0.75, 0.5, null),
+            ("Shoot yourself", 0.5, 0.35, "Unlucky"),
+            ("Use the handcuffs", 0.35, 0.6, null),
+            ("Use the handsaw, then shoot the dealer", 0.6, 1, "Lucky"),
+            ("Shoot the dealer", 1, 0.8, null),
+            ("Shoot the dealer", 0.8, 1, null),
+        ];
+        // The low: the same trace upside down, between 20% and 59%, with no luck, and lost at the end (the finish
+        // isn't a move, so its 0% isn't the low).
+        return [.. steps.Select((s, i) => high
+            ? new MoveStat(s.Advice, true, s.Before, s.After, s.Luck)
+            : new MoveStat(s.Advice, true, Low(s.Before), i == steps.Length - 1 ? 0 : Low(s.After)))];
+        static double Low(double chance) => 0.2 + 0.6 * (1 - chance);
     }
 
     private enum StatsDemoLuck { Short, None, Baseline, Normal, Max }

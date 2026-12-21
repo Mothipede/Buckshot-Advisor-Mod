@@ -2442,10 +2442,12 @@ internal static class OverlayPainter
         // A flat trace reads the same high and low: marked once, as the high.
         bool AtBottom(int i) => lowest != highest && IsMove(i) && AdviceText.Percent(points[i].Chance) == lowest;
         var labels = new List<RectangleF>(); // the percentages drawn so far: a mark that would cover one gets its arrow alone
-        for (int i = 0; i < points.Count; i++)
+        // The match's start, at the trace's left edge, is never marked, nor the rest of a stretch that
+        // starts there: only a later return to that high or low gets its arrow.
+        for (int i = 1; i < points.Count; i++)
         {
-            if (AtTop(i) && !(i > 0 && AtTop(i - 1))) Mark(i, above: true);
-            else if (AtBottom(i) && !(i > 0 && AtBottom(i - 1))) Mark(i, above: false);
+            if (AtTop(i) && !AtTop(i - 1)) Mark(i, above: true);
+            else if (AtBottom(i) && !AtBottom(i - 1)) Mark(i, above: false);
         }
         return spot;
 
