@@ -225,6 +225,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // Same advice as on screen: nothing to do.
         if (key == _shownKey) return;
         _shownKey = key;
+        bool wasSplash = Splashing;
         DropStats();
         _view = _viewLock.OnMessage(_view, null);
         _infoBloom.OnNewAdvice(AdviceText.Headline(advice)); // it blooms when the reasons arrive, not before
@@ -241,6 +242,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _newButtons.OnAdvice();
         // Show the new advice; its reasons come later.
         _advice = advice;
+        if (wasSplash) ShowNextNotice(); // the pop-ups held back by the splash
         _explanations = [];
         Render(Animate.Change);
     });
@@ -278,10 +280,15 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _shownKey = null;
         _advice = null;
         _explanations = [];
+        bool wasSplash = Splashing;
         _status = message;
         _waiverName = waiverName;
         Render(typing ? Animate.None : Animate.Change);
+        if (wasSplash && !Splashing) ShowNextNotice(); // the pop-ups held back by the splash
     });
+
+    /// <summary>The splash ("by Møth", the thanks line) is on the panel: no pop-up goes up over it.</summary>
+    private bool Splashing => _advice == null && _status == StatusText.SplashStatus;
 
     /// <summary>Acts on one message from the advisor.</summary>
     public void Post(OverlayMessage m)
@@ -505,7 +512,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// <summary>
     /// Puts up the game-updated pop-up in the middle of the screen, over the game and the panel (which
     /// carries on as usual).
-    /// Once: after Acknowledge it doesn't come back for this overlay. It waits for the start-up release
+    /// Once: after Acknowledge it doesn't come back for this overlay. It waits for the splash and the start-up release
     /// check, and if that finds a newer mod it goes up after the mod-update pop-up is closed (see
     /// <see cref="ShowNextNotice"/>).
     /// </summary>
@@ -833,13 +840,14 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     /// <summary>
     /// Shows the next waiting pop-up once none is up, so two never overlap: nothing before the release
-    /// check is done, then the mod update, the crash and the game warning in that order (<see cref="NoticeOrder{T}"/>). If the overlay is hidden
+    /// check is done or while the splash is on the panel (they wait for the menu's "Waiting for a
+    /// singleplayer game..."), then the mod update, the crash and the game warning in that order (<see cref="NoticeOrder{T}"/>). If the overlay is hidden
     /// right now (game not in front, Ctrl+Alt+O), it shows when the overlay does (see <see cref="ApplyVisibility"/>).
     /// </summary>
     private void ShowNextNotice()
     {
-        // Not while one is up, or before its turn.
-        if (_notice is { IsDisposed: false } || IsDisposed || !_notices.TryNext(out var make)) return;
+        // Not while one is up, during the splash, or before its turn.
+        if (_notice is { IsDisposed: false } || IsDisposed || Splashing || !_notices.TryNext(out var make)) return;
         var popup = make();
         popup.Shown += (_, _) => _sound.Play(SoundCue.Popup); // the first time only, not when it comes back with the overlay
         popup.FormClosed += (_, _) =>
@@ -1310,9 +1318,9 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _tracker ??= new GameWindowTracker(show => { _followShow = show; ApplyVisibility(); }, _startedByGame);
         _tracker.Start();
         CheckForModUpdate(); // once, at the very start
-        // The last session crashed: offer to report it. Only as the game starts the advisor (the
-        // splash), not when an overlay that crashed mid-session is reopened: that crash is asked about
-        // at the next launch.
+        // The last session crashed: offer to report it, once the splash makes way for the menu (see
+        // ShowNextNotice). Only when the game starts the advisor, not when an overlay that crashed
+        // mid-session is reopened: that crash is asked about at the next launch.
         if (_startedByGame) ShowCrashNotice(CrashLog.Read());
     }
 
