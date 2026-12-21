@@ -43,6 +43,9 @@ func _ready() -> void:
 	if scenario.begins_with("box_"):
 		_finish(await _check_box())
 		return
+	if scenario == "state_changes":
+		_finish(await _check_state_changes())
+		return
 
 	# Every other scenario: shells go in, the round is won with them, then a new load.
 	# Load 1: 1 live, 2 blank. The dealer is cuffed and the barrel is sawn off.
@@ -134,6 +137,55 @@ func _check_reconnect() -> String:
 	if replayed != first.slice(0, count) or count != first.size():
 		return "the replay (%d lines) isn't the load so far (%d lines)" % [count, first.size()]
 	return ""
+
+# The table line: one change, one state line, saying it; frames with nothing changed send nothing,
+# and neither does the same items coming back in another order.
+func _check_state_changes() -> String:
+	_set_round(1, 2)
+	spawner.sequenceArray = _shells(["live", "blank", "blank"])
+	await _frames(10)
+	var item_a := _add_item("beer", true)
+	_add_item("handsaw", false)
+	await _frames(10)
+	var changes := [
+		["playerHp", func(): rm.health_player = 3, 3],
+		["dealerHp", func(): rm.health_opponent = 2, 2],
+		["playerCuffed", func(): rm.playerCuffed = true, true],
+		["dealerCuffed", func(): rm.dealerCuffed = true, true],
+		["sawActive", func(): rm.barrelSawedOff = true, true],
+		["doubleOrNothing", func(): rm.endless = true, true],
+		["playerItems", func(): _add_item("beer", true), {"Beer": 2}],
+		["dealerItems", func(): _add_item("cigarettes", false), {"Cigarettes": 1, "Handsaw": 1}],
+		["playerItems", func(): item_a.queue_free(), {"Beer": 1}],  # used: an item line, then the state
+	]
+	for i in changes.size():
+		var change: Array = changes[i]
+		_mark("change %d" % i)
+		change[1].call()
+		await _frames(10)
+		var states := _between("--- change %d" % i, "").filter(func(l): return l.contains("\"type\":\"state\""))
+		if states.size() != 1:
+			return "%d state lines for a change of %s, expected 1" % [states.size(), change[0]]
+		if not states[0].contains("\"%s\":%s" % [change[0], JSON.stringify(change[2])]):
+			return "the state line has the wrong %s: %s" % [change[0], states[0]]
+	# The same items, put back in another order: the table is the same.
+	_mark("reordered")
+	var parent: Node = items.itemSpawnParent
+	parent.move_child(parent.get_child(parent.get_child_count() - 1), 0)
+	await _frames(30)
+	if _between("--- reordered", "").any(func(l): return l.contains("\"type\":\"state\"")):
+		return "a state line for items that only changed order"
+	return ""
+
+# An item on the table, the way the game's are: a holder whose second child names the item and side.
+func _add_item(item: String, player: bool) -> Node:
+	var holder := Node3D.new()
+	items.itemSpawnParent.add_child(holder)
+	holder.add_child(Node.new())
+	var branch: Node = _make("InteractionBranch", holder)
+	branch.itemName = item
+	branch.isPlayerSide = player
+	return holder
 
 # The item box with the player's slots filling up. "ItemsFull" (out of space) only while the box
 # still has items for the player, and then until the box is put away; the picks never go over the

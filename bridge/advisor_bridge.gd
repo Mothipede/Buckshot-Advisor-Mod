@@ -139,8 +139,11 @@ var _shell_count := 0
 var _load_shells = null
 var _on_table := {}           # item node -> [side, item]
 var _inventory := {}          # "Player"/"Dealer" -> { item: count }
-# The last state line sent, so an unchanged one isn't sent again.
-var _last_state := ""
+# The last state message sent, so an unchanged one isn't sent again. Kept as the message itself and
+# compared by value (== on a Dictionary compares contents, nested ones too, in any key order), so a
+# frame where nothing changed costs no JSON text. Its item counts are _inventory's own dictionaries,
+# safe to keep because _read_table makes new ones instead of editing them. Empty: send the next one.
+var _last_state := {}
 # The desk (the player's turn UI) was showing last frame.
 var _desk_visible := false
 
@@ -240,7 +243,7 @@ func _update_connection(delta: float) -> void:
 			# Anything half-sent belonged to the old connection.
 			_outbox.clear()
 			# Reset first, so the new connection starts clean even if a line below fails.
-			_last_state = ""        # resend the current table and turn too
+			_last_state = {}        # resend the current table and turn too
 			_last_sent = {}         # and the picks and the name on the waiver, if one is being typed
 			_desk_visible = false
 			_cheat = false          # a new connection starts fair; the advisor asks again
@@ -446,7 +449,7 @@ func _update_game_nodes(delta: float) -> void:
 	_shell_count = _sequence_size()
 	_load_shells = _sequence()  # shells already in the gun when we arrive aren't a new load
 	_read_table()
-	_last_state = ""
+	_last_state = {}
 	_desk_visible = false
 	_pending_shot = {}
 	_beer_by = ""
@@ -579,7 +582,7 @@ func _send_load() -> void:
 	# The load starts the advisor from a clean slate (KnowledgeTracker.Load), which knows nothing of
 	# cuffs or a sawn-off barrel carried over from the last load: send the whole table again right
 	# after it (_observe runs _watch_state after _watch_shells, in this same frame).
-	_last_state = ""
+	_last_state = {}
 	var message := {
 		"type": "load", "live": int(current.get("amountLive")), "blank": int(current.get("amountBlank")),
 		"itemsPerBox": _box_allowance(),  # this load's box, which the next load repeats
@@ -751,9 +754,8 @@ func _build_phone_texts() -> void:
 # Sends the table (HP, items, cuffs, saw) whenever any of it changes.
 func _watch_state() -> void:
 	var state := _state_message()
-	var line := JSON.stringify(state)
-	if line != _last_state:
-		_last_state = line
+	if state != _last_state:
+		_last_state = state
 		_send(state)
 
 
