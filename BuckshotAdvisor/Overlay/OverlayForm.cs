@@ -73,10 +73,13 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     /// <summary>
     /// Performance mode (Ctrl+Alt+E), the optimized mode: the same panel with the effects that cost frames
-    /// left out. A change just appears (no screen switching on, no glow); nothing flickers, breathes or
-    /// rolls at rest, so nothing is drawn then; a button with something new stays lit instead of pulsing,
-    /// and so do a tab's "click to open", the waiver's next slot and the splash's thanks line; the waiting
-    /// dots rest. Everything still works the same. Every start is in the original mode.
+    /// left out. A change just appears (no screen switching on, no glow, no glide to the new size, no
+    /// flare of the charges); nothing flickers, breathes or rolls at rest, so nothing is drawn then, the
+    /// cheat board included; a button with something new stays lit instead of pulsing, and so do a tab's
+    /// "click to open", the waiver's next slot and the splash's thanks line; the waiting dots rest. A button
+    /// under the mouse just lights, and goes out the moment the mouse leaves. The cheat switch swaps the
+    /// panel at once, and pop-ups appear without fading in. Everything still works the same. Every start
+    /// is in the original mode.
     /// </summary>
     internal static bool Performance { get; private set; }
 
@@ -148,6 +151,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private Size _boardSize;
     private PointF _pivotOnScreen; // the screw the panel hangs on
     private long _flipStart, _fadeInStart;
+    // What the board last showed in performance mode, and where: the same again isn't drawn.
+    private (bool, float, OverlayTheme, Size, Point, float)? _boardPresented;
 
     // ---- sounds, at the game's volume (see SoundOut) ----
     private readonly SoundOut _sound = new() { Muted = MuteMemory.Load() }; // the mute button, as it was left
@@ -167,12 +172,20 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private const int GameFadeMs = 140; // a game button's light handing over, outside performance mode
     // A game button's glow under the mouse, outside performance mode: the panel buttons' slow swells at
     // this many times their speed, between this share of the full glow and all of it. Once the mouse
-    // leaves, it fades from wherever it was to nothing at the speed it dims.
-    private const int GlowSpeed = 2;
-    private const float GlowLow = 0.53f;
-    private const float GlowFadePerMs = (1 - GlowLow) / (BloomPulse.LaterPulseMs / 2f / GlowSpeed);
+    // leaves, it fades from wherever it was to nothing, a little quicker than it dims.
+    // The same glow every other button gets under the mouse (see HoverGlow).
+    private const int GlowSpeed = HoverGlow<int>.Speed;
+    private const float GlowLow = HoverGlow<int>.Low;
+    private const float GlowFadePerMs = HoverGlow<int>.FadePerMs;
     private const int StatsWheelRows = 1; // table lines the stats window scrolls per notch of the wheel: one, so none is skipped
     private const int HoverTickMs = 35;   // the closest two hover ticks may come
+    // Outside performance mode: the title-bar button or stats button under the mouse glows like the
+    // stats window's game buttons, and fades once the mouse leaves (in performance mode the stats
+    // button just lights, see _statsHover). Keyed by the PanelButton, or StatsGlow and the stats button's index.
+    private readonly HoverGlow<object> _hoverGlow = new();
+    private object? _glowTarget; // what is glowing under the mouse now, null for nothing
+    private PanelButton[] _blooming = []; // the buttons blooming this frame: they keep their bloom, without the hover glow
+    private const string StatsGlow = "stats";
 
     /// <param name="startedByGame">The game started the advisor (the overlay opened with --splash).</param>
     public OverlayForm(bool startedByGame = false) : base(noActivateOnClick: true)
@@ -353,7 +366,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             if (pressed) grab = ScrollThumb.Grab(p.Y, ScrollThumb.Rect(place.ScrollArea, place.ScrollTop, place.From, place.To, scale));
             float from = ScrollThumb.FromAt(p.Y, grab, place.ScrollArea, place.ScrollTop, place.To - place.From, scale);
             view.FirstRow = Math.Max(0, (int)Math.Round(from * place.Rows)); // the game on show's lines; the painter keeps it within the table
-        }) { HomeArea = StatsHomeArea, Zoom = NoticeZoom };
+        }) { HomeArea = StatsHomeArea, Zoom = NoticeZoom, GlowsOnHover = i => i == button || i == minimize }; // the game buttons glow their own way
         // A tiny tap each time the hover lands on another move, on the trace or in the table. Only on
         // a change of move, and never closer together than HoverTickMs, so a quick sweep stays a patter.
         // Its Taller/Shorter and minimize buttons tap the same way, like every button.
@@ -608,7 +621,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // finish, gliding to the new size, rather than cutting it off.
         bool refreshing = _refresh is { } playing && !playing.Done(_clock.ElapsedMilliseconds - _animStart);
         if (animate == Animate.None && wasShown && refreshing) { Tick(); return; }
-        if (animate == Animate.None || !wasShown)
+        // Performance mode: no glide and no flare either, the new size is just there.
+        if (animate == Animate.None || !wasShown || Performance)
         {
             _animStart = -1_000_000;
             _shownSize = WindowSize();
@@ -623,8 +637,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             // Planned for the size it glides to, sections and lines alike: going from a tall box to a small one
             // (the advice panel to the waiver), nothing waits on sections below the small box. While the
             // box is still shrinking, the last section reaches down to its bottom (see RefreshEffect).
-            // Performance mode: no refresh, the new picture just appears (the box still glides).
-            _refresh = Performance ? null : RefreshJitter.Plan(WindowSize().Height, 3 * DpiScale, DpiScale, Random.Shared);
+            _refresh = RefreshJitter.Plan(WindowSize().Height, 3 * DpiScale, DpiScale, Random.Shared);
         }
         Tick();
     }
@@ -690,9 +703,12 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         var shown = ShownView;
         var newButtons = NewButtonsBloom.Buttons.Select(b => (b, _newButtons.Amount(b, now, off: !buttonsShown || shown.IsOff(b)))).ToArray();
         bool newButtonsBloom = buttonsShown && NewButtonsBloom.Buttons.Any(b => _newButtons.Waiting(b) && !shown.IsOff(b));
+        // A button that blooms to say it has something keeps its bloom; the hover glow is for the rest.
+        _blooming = [.. NewButtonsBloom.Buttons.Where(b => buttonsShown && _newButtons.Waiting(b) && !shown.IsOff(b)), .. infoBloom ? [PanelButton.Info] : Array.Empty<PanelButton>()];
+        _hoverGlow.Advance(now);
 
         bool moving = t < Math.Max(GlideMs, _refresh?.EndMs ?? 0) || _bloom || _hatch.Phase == HatchPhase.FadingIn
-            || (!Performance && (infoBloom || newButtonsBloom || _wiggle.Active(now)));
+            || (!Performance && (infoBloom || newButtonsBloom || _wiggle.Active(now))) || _hoverGlow.Active;
         // In performance mode the dots rest and the blooms stay lit: nothing moves, so a frame is only
         // drawn when a bloom comes on or goes off, or the panel has to go somewhere else.
         bool animating = moving || (!Performance && (dots || infoBloom || newButtonsBloom));
@@ -705,10 +721,11 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
         using (var frame = ComposeFrame(frameSize, t, bloom, scanBar, infoAmount, newButtons))
         {
-            // Back from the cheat switch: the panel fades in out of the dark.
-            float light = _hatch.Phase == HatchPhase.FadingIn ? RefreshJitter.Ease((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs) : 1;
+            // Back from the cheat switch: the panel fades in out of the dark (in performance mode, it's just there).
+            float light = _hatch.Phase == HatchPhase.FadingIn && !Performance ? RefreshJitter.Ease((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs) : 1;
             Present(frame, CornerPosition(frame.Size), light);
             _presented = (CornerPosition(frame.Size), frame.Size);
+            _boardPresented = null; // the panel is up: the board is drawn afresh when it shows again
             if (_hatch.Phase == HatchPhase.FadingIn && light >= 1) _hatch.Settle();
         }
 
@@ -775,6 +792,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         OverlayPainter.DrawButtonBloom(g, PanelButton.Info, _panel.Size.Width, infoBloom, DpiScale);
         foreach (var (button, amount) in buttonBlooms ?? [])
             OverlayPainter.DrawButtonBloom(g, button, _panel.Size.Width, amount, DpiScale);
+        DrawHoverGlows(g, screen);
         OverlayPainter.DrawBolts(g, _panel.Bolts, bloom, _lastChargeOn, DpiScale);
         // A refresh swells and fades a soft glow on the screen.
         var refresh = _refresh;
@@ -792,6 +810,32 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // The screen switching back on, over everything on it.
         if (refresh != null && !refresh.Done(t)) RefreshEffect.Apply(frame, g, screen, refresh, t, DpiScale);
         return frame;
+    }
+
+    /// <summary>
+    /// The hover glows, outside performance mode: on the title-bar buttons (not one that is blooming),
+    /// and on the stats button, which scrolls with the rows under the title bar.
+    /// </summary>
+    private void DrawHoverGlows(Graphics g, RectangleF screen)
+    {
+        if (!_hoverGlow.Active || _panel == null) return;
+        foreach (var (target, amount) in _hoverGlow.Glowing)
+        {
+            if (target is PanelButton button)
+            {
+                if (!_view.Locked && !ShownView.IsOff(button) && !_blooming.Contains(button))
+                    OverlayPainter.DrawButtonHover(g, button, _panel.Size.Width, amount, DpiScale);
+            }
+            else if (target is (StatsGlow, int i) && i < _panel.StatsButtons.Length && !_view.Info)
+            {
+                var r = _panel.StatsButtons[i];
+                r.Offset(0, -ShownScroll);
+                var clip = g.Clip;
+                g.SetClip(RectangleF.FromLTRB(screen.Left, OverlayPainter.HeaderHeight(DpiScale), screen.Right, screen.Bottom));
+                OverlayPainter.DrawHoverLift(g, r, amount, DpiScale);
+                g.Clip = clip;
+            }
+        }
     }
 
     /// <summary>The frame and screen for a size, kept until the size changes (only during a glide).</summary>
@@ -950,6 +994,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             _statsHover = false;
             _hoverTip = -1;
             _hoverTarget = null;
+            _hoverGlow.Clear();
+            _glowTarget = null;
         }
         _keepScroll = Visible; // back from hiding: everything as it was, the scroll too
         Render();
@@ -1196,9 +1242,12 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // Hand cursor over anything clickable.
         bool clickable = _hatch.BoardShown ? OverSwitch(e.Location) || OverPutBack(e.Location) : ButtonAt(e.Location) != null || ScrewAt(e.Location) != null || StatsButtonAt(e.Location) >= 0 || OverModeSwitch(e.Location);
         Cursor = clickable ? Cursors.Hand : Cursors.Default;
-        // Light the stats button while the mouse is on it.
-        bool onStats = !_hatch.BoardShown && StatsButtonAt(e.Location) >= 0;
+        // Light the stats button while the mouse is on it: in performance mode at once, otherwise with the hover glow.
+        bool onStats = Performance && !_hatch.BoardShown && StatsButtonAt(e.Location) >= 0;
         if (onStats != _statsHover) LightStatsButton(onStats);
+        GlowUnder(_hatch.BoardShown || Performance || _view.Minimized ? null
+            : ButtonAt(e.Location) is { } glowButton ? glowButton
+            : StatsButtonAt(e.Location) is var glowStats and >= 0 ? (StatsGlow, glowStats) : null);
         // Coming onto a screw: it twitches, as if loose (not in performance mode, where nothing moves at rest).
         var screw = _hatch.BoardShown ? null : ScrewAt(e.Location);
         if (screw != _screwUnderMouse)
@@ -1225,8 +1274,22 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _hoverTarget = null;
         _screwUnderMouse = null;
         if (_statsHover) LightStatsButton(false);
+        GlowUnder(null);
         if (_hoverTip < 0) return;
         _hoverTip = -1;
+        Tick();
+    }
+
+    /// <summary>
+    /// The button that should glow under the mouse now (null: none), outside performance mode: a new one
+    /// lights at once and the one left behind fades; the frames run while anything glows.
+    /// </summary>
+    private void GlowUnder(object? target)
+    {
+        if (Equals(target, _glowTarget)) return;
+        _glowTarget = target;
+        if (target != null) _hoverGlow.Hover(target, _clock.ElapsedMilliseconds);
+        else _hoverGlow.Leave();
         Tick();
     }
 
@@ -1429,7 +1492,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         long t = flipping ? Math.Max(0, now - _flipStart) : 0;
         // The lever slides over (unless putting back; optimised, it jumps straight there), then the board darkens.
         float lever = flipping && !_puttingBack ? Lerp(_leverFrom, 1 - _leverFrom, Performance ? 1 : RefreshJitter.Ease(t / (float)LeverMs)) : _cheat ? 1 : 0;
-        float dark = flipping ? Math.Clamp((t - LeverMs - HoldMs) / (float)DarkMs, 0, 1) : 0;
+        // Optimised, no dark either: the panel is put back as soon as the flip starts.
+        float dark = !flipping ? 0 : Performance ? (now >= _flipStart ? 1 : 0) : Math.Clamp((t - LeverMs - HoldMs) / (float)DarkMs, 0, 1);
 
         if (flipping && dark >= 1)
         {
@@ -1457,13 +1521,22 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             : now < _putBackOutAt ? 1
             : 1 - Math.Clamp((now - _putBackOutAt) / (float)CapOutMs, 0, 1);
         bool capMoving = !Performance && (cap is > 0 and < 1 || now < _putBackOutAt + CapOutMs);
+        // Optimised, nothing on the board moves at rest: it is only drawn again when it changes or has to move.
+        var key = (wasOn, lever, OverlayPainter.Theme, _boardSize, CornerPosition(_boardSize), DpiScale);
+        if (Performance && !flipping && _boardPresented == key)
+        {
+            _timer.Interval = LiteRestMs;
+            _timer.Start();
+            return;
+        }
+        _boardPresented = Performance ? key : null;
         using (var board = HatchPainter.Paint(_boardSize, _hatch.SwitchOnRight, wasOn, lever, DpiScale, OverlayPainter.Theme, press: cap, pulse: pulse, plain: Performance))
         {
             // Going dark: fade the board and the hanging panel together.
             if (dark > 0) _stage?.SetFade(1 - dark);
             Present(board, CornerPosition(board.Size), 1 - dark);
         }
-        _timer.Interval = flipping || capMoving ? FastFrameMs : IdleFrameMs; // the pulse keeps it going while the board shows
+        _timer.Interval = flipping || capMoving ? TransitionFrameMs : RestFrameMs; // the pulse keeps it going while the board shows
         _timer.Start();
     }
 
@@ -1568,6 +1641,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     {
         Performance = !Performance;
         BloomRhythm.Steady = Performance;
+        // Hover lights start over in the new mode's way at the next mouse move.
+        _hoverGlow.Clear();
+        _glowTarget = null;
+        _statsHover = false;
         foreach (var window in new[] { _notice, _statsWindow })
             if (window is { IsDisposed: false }) window.ModeChanged();
         if (_hatch.BoardShown || !IsHandleCreated || !Visible) { Tick(); return; } // the board has its own frames; hidden, it shows in the new mode

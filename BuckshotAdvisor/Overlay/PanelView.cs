@@ -325,6 +325,73 @@ internal sealed class NewButtonsBloom
 }
 
 /// <summary>
+/// The glow a button gets under the mouse outside performance mode, as the stats window's game
+/// buttons have it: it lights at once at the top of a swell, then breathes with the panel's later
+/// swells (<see cref="BloomPulse"/>, <see cref="Speed"/> times as fast) between <see cref="Low"/> and
+/// all of its glow. Once the mouse leaves, it fades from wherever it was to nothing, a little quicker than it dims.
+/// One button at a time is under the mouse; any number can still be fading. <see cref="Amount"/> is 0 to 1.
+/// Times are in milliseconds on any steady clock. No WinForms here, so the tests can use it.
+/// </summary>
+internal sealed class HoverGlow<T> where T : notnull
+{
+    public const int Speed = 2;
+    public const float Low = 0.53f;
+    /// <summary>
+    /// How much of the glow a fading button loses each millisecond: the fade out takes half the time
+    /// it would at the speed the swell dims.
+    /// </summary>
+    public const float FadePerMs = (1 - Low) / (BloomPulse.LaterPulseMs / 2f / Speed) / 0.5f;
+
+    private readonly Dictionary<T, float> _glow = [];
+    private bool _over;   // a button is under the mouse
+    private T _on = default!;
+    private long _since, _last;
+
+    /// <summary>Whether anything is glowing or fading: frames are needed while it is.</summary>
+    public bool Active => _over || _glow.Count > 0;
+
+    /// <summary>The mouse is on <paramref name="button"/> now: a new one starts at the top of a swell; the one it left starts fading.</summary>
+    public void Hover(T button, long now)
+    {
+        if (_over && EqualityComparer<T>.Default.Equals(button, _on)) return;
+        if (!Active) _last = now; // nothing was moving: the fades start from here
+        (_over, _on, _since) = (true, button, now);
+        _glow[button] = 1;
+    }
+
+    /// <summary>The mouse is on none of the buttons now: the one it left starts fading.</summary>
+    public void Leave() => _over = false;
+
+    /// <summary>Works out every glow for <paramref name="now"/>: the one under the mouse swells, the rest fade.</summary>
+    public void Advance(long now)
+    {
+        float fade = Math.Max(0, now - _last) * FadePerMs;
+        _last = now;
+        foreach (var button in _glow.Keys.ToArray())
+        {
+            if (_over && EqualityComparer<T>.Default.Equals(button, _on))
+                _glow[button] = Low + (1 - Low) * BloomPulse.Amount(Speed * (now - _since) + BloomPulse.FirstCycleMs + BloomPulse.LaterPulseMs / 2) / BloomPulse.LaterStrength;
+            else if ((_glow[button] -= fade) <= 0)
+                _glow.Remove(button);
+        }
+    }
+
+    /// <summary>How lit <paramref name="button"/> is, 0 to 1, as of the last <see cref="Advance"/>.</summary>
+    public float Amount(T button) => _glow.TryGetValue(button, out float glow) ? glow : 0;
+
+    /// <summary>Everything that is glowing or fading, with how much.</summary>
+    public IEnumerable<KeyValuePair<T, float>> Glowing => _glow;
+
+    /// <summary>Nothing glows any more, at once (performance mode went on, or the window hid).</summary>
+    public void Clear()
+    {
+        _glow.Clear();
+        _over = false;
+        _on = default!;
+    }
+}
+
+/// <summary>
 /// The GOD moment: while the status is exactly one of <see cref="FlashStatuses"/>, the panel is
 /// forced into the locked compact view; the next message puts back the view the player had chosen.
 /// The luck flashes leave the panel and its buttons alone.

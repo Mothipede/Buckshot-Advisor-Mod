@@ -1412,6 +1412,26 @@ internal static class OverlayPainter
         g.FillPath(lift, path);
     }
 
+    /// <summary>
+    /// A title-bar button's glow under the mouse, outside performance mode, drawn each frame over the
+    /// content: <paramref name="amount"/> 0 to 1 (see <see cref="HoverGlow{T}"/>).
+    /// </summary>
+    public static void DrawButtonHover(Graphics g, PanelButton button, int bitmapWidth, float amount, float scale) =>
+        DrawHoverLift(g, ButtonRect(button, bitmapWidth, Theme, scale), amount, scale);
+
+    /// <summary>
+    /// The glow of a button under the mouse, outside performance mode, drawn over it each frame: the
+    /// text colour washed over the button, up to the game buttons' full glow, <paramref name="amount"/> 0 to 1.
+    /// The label is in the text colour too, so it stays as it is.
+    /// </summary>
+    public static void DrawHoverLift(Graphics g, RectangleF r, float amount, float scale)
+    {
+        if (amount <= 0 || r.IsEmpty) return;
+        using var path = Rounded(r, 3 * scale);
+        using var lit = new SolidBrush(Color.FromArgb(Math.Clamp((int)(GlowLift * amount), 0, 255), Theme.Text));
+        g.FillPath(lit, path);
+    }
+
     private static readonly (float Width, int Alpha)[] ButtonBloomHalos = [(7f, 40), (4f, 70), (1.6f, 150)];
 
     /// <summary>A lightning bolt filling the box.</summary>
