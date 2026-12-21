@@ -219,42 +219,54 @@ public static class BridgeJson
         return message;
     }
 
-    // Far above anything the game has (8 shells, a few HP, 8 item slots), so only a line that
-    // didn't come from the game is turned away, before it can make the solver work on a huge table.
-    private const int MaxCount = 64;
+    // The most shells the shotgun holds, and the most items a side's eight table slots (or one box)
+    // can hold: the game never sends more, and GameState.Key only records the first 8 known shells.
+    private const int MaxShells = 8, MaxItems = 8;
+
+    // Health is capped at what GameState.Key can pack (4 bits, as in StateDto and ReloadModel), far
+    // above the game's 2 to 6. A small negative is still let through, as before: the game may hold a
+    // side below 0 for a moment after a sawn-off shot, and a side at 0 or less is never solved.
+    private const int MaxHp = 15;
 
     /// <summary>
-    /// Throws <see cref="JsonException"/> for shell, HP or item counts no game could have. Only their
-    /// size is checked: anything else odd (a negative count) is left to the tracker, as before.
+    /// Throws <see cref="JsonException"/> for shell, HP or item counts no game could have, before they
+    /// reach the solver: more than the shotgun or a side's slots hold, a negative shell or item count,
+    /// an item number that names no item, or health beyond what the solver can store.
     /// </summary>
     private static void CheckRanges(BridgeMessage message)
     {
         switch (message)
         {
             case LoadMessage m:
-                Check(m.Live, m.Blank, m.PlayerHp, m.DealerHp, m.MaxHp, m.ItemsPerBox ?? 0);
-                Check(m.Live + m.Blank);
+                Check(0, MaxShells, m.Live, m.Blank, m.Live + m.Blank);
+                Check(-MaxHp, MaxHp, m.PlayerHp, m.DealerHp, m.MaxHp);
+                Check(0, MaxItems, m.ItemsPerBox ?? 0);
                 CheckItems(m.PlayerItems, m.DealerItems);
                 break;
             case StateMessage m:
-                Check(m.PlayerHp, m.DealerHp, m.MaxHp);
+                Check(-MaxHp, MaxHp, m.PlayerHp, m.DealerHp, m.MaxHp);
                 CheckItems(m.PlayerItems, m.DealerItems);
                 break;
-            case ShellsMessage m: if (m.Order == null || m.Order.Count > MaxCount) throw new JsonException("Too many shells."); break;
+            case ShellsMessage m: if (m.Order == null || m.Order.Count > MaxShells) throw new JsonException("Too many shells."); break;
         }
     }
 
-    private static void Check(params int[] values)
+    private static void Check(int min, int max, params int[] values)
     {
         foreach (int v in values)
-            if (v is < -MaxCount or > MaxCount) throw new JsonException($"A count out of range: {v}.");
+            if (v < min || v > max) throw new JsonException($"A count out of range: {v}.");
     }
 
     private static void CheckItems(params Dictionary<Item, int>?[] sides)
     {
         foreach (var side in sides)
             if (side != null)
-                foreach (int count in side.Values) Check(count);
+                foreach (var (item, count) in side)
+                {
+                    // A number for a name ("99") reads as an item that doesn't exist.
+                    if (!Enum.IsDefined(item)) throw new JsonException($"An unknown item: {(int)item}.");
+                    Check(0, MaxItems, count);
+                }
     }
 
     /// <summary>Like <see cref="Parse"/>, but returns false (with the reason) instead of throwing.</summary>
