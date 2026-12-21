@@ -21,7 +21,7 @@ line of play to the end of the load, and tells you the move most likely to win, 
 | **Luck** | Flags shots that went the unlikely way (3 in 10 or less), for you and the dealer. |
 | **Recap** | After a match: how often you followed the advice, your luck, and a heart-monitor graph of your win chance move by move. |
 | **Updates** | Warns you if a game update breaks what the mod reads, or if a newer mod version is out. |
-| **Bug reports** | `Ctrl+Alt+I` opens a pop-up that fills in GitHub's bug form with the table and the advice. If the advisor crashed last time, a pop-up at the menu offers to report the crash. Nothing is sent until you submit the form on GitHub. |
+| **Bug reports** | `Ctrl+Alt+I` fills in GitHub's bug form with the table and the advice. After a crash, a pop-up at the menu offers to report it. Nothing is sent until you submit it on GitHub. |
 
 <table align="center">
   <tr>
@@ -48,9 +48,8 @@ a count the mod can't know from before it was installed. **Digita, Orava and Kon
 and medicine in one turn) depends on what the item box deals, so it can't be set up.*
 
 The overlay is a defibrillator screen in a gun-metal box: green phosphor, scanlines, shells drawn as
-shells. Everything, sounds included, is made in code with no game assets. It never steals focus (only
-the bug report pop-up takes the keyboard, once you click in its box to type), and its sounds follow
-the game's volume.
+shells. Everything, sounds included, is made in code with no game assets. It never steals focus, except
+the bug report's box once you click it to type, and its sounds follow the game's volume.
 
 ## Install
 
@@ -91,7 +90,7 @@ tampered with. To stay safe:
   `gh attestation verify BuckshotAdvisorSetup.exe --repo alexmartheze/Buckshot-Advisor-Mod`.
 - **Unzip the portable zip into its own, new folder**, not straight into Downloads.
 - The mod never downloads or runs anything from the internet. When it says an update is out, it
-  only opens the Releases page, and a bug or crash report only opens GitHub's bug form in your browser.
+  only opens the Releases page, and a bug or crash report only opens GitHub's form.
 
 ## Hotkeys and buttons
 
@@ -100,10 +99,10 @@ tampered with. To stay safe:
 | `Ctrl+Alt+P` | Move it to the next corner |
 | `Ctrl+Alt+O` | Hide or show the overlay (while it's hidden, the other hotkeys do nothing) |
 | `Ctrl+Alt+E` | Switch between original and optimized mode |
-| `Ctrl+Alt+I` | Report a bug: opens GitHub's bug form with the table filled in. Type what went wrong (optional, up to 300 characters) and tick the boxes to add the session log or the other mods found. Up to 3 reports a match; nothing is sent until you submit it there |
+| `Ctrl+Alt+I` | Report a bug: opens GitHub's bug form with the table filled in. Add a note (up to 300 characters), the session log or the other mods found. 3 reports a match; nothing is sent until you submit it there |
 | `Ctrl+Alt+Q` | Close it until the game's next start |
 | **Speaker** | Mute the mod's sounds |
-| **i** | Explain the moves, and list the hotkeys (click one to use it) |
+| **i** | Explain the moves and list the hotkeys (click one to use it) |
 | **Eye** | Blind mode: hide the moves, keep the odds |
 | **v** / **^** | Expand or collapse the details |
 | **_** | Shrink to a small tab |
