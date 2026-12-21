@@ -15,9 +15,15 @@ public enum SoundCue
     PlateDrop,
     /// <summary>The falling panel leaves the bottom of the screen: a distant steel landing or a heavy thud (one of two).</summary>
     PlateGone,
-    /// <summary>The cheat switch: an arc's crackle.</summary>
+    /// <summary>The cheat switch's lever snapping over: a quick rush into a hard mechanical click (one of two).</summary>
+    SwitchSnap,
+    /// <summary>The cheat switch, just after its snap: an arc's crackle.</summary>
     Switch,
-    /// <summary>The put-back button: a clang played backwards.</summary>
+    /// <summary>The put-back button going in: the rubber cap's soft bump and the steel dome under it snapping flat.</summary>
+    PutBackPress,
+    /// <summary>The put-back button let go: the dome popping back up, a higher, lighter snap.</summary>
+    PutBackRelease,
+    /// <summary>The put-back button, just after its release: a clang played backwards.</summary>
     PutBack,
     /// <summary>
     /// The five title bar buttons (mute, info, eye, expand, minimise), the stats window's show and hide
@@ -60,7 +66,10 @@ public static class Sounds
         [SoundCue.ScrewGone] = ["screw-gone"],
         [SoundCue.PlateDrop] = ["plate-drop"],
         [SoundCue.PlateGone] = ["plate-gone-1", "plate-gone-2"],
+        [SoundCue.SwitchSnap] = ["switch-snap-1", "switch-snap-2"],
         [SoundCue.Switch] = ["switch"],
+        [SoundCue.PutBackPress] = ["put-back-press"],
+        [SoundCue.PutBackRelease] = ["put-back-release"],
         [SoundCue.PutBack] = ["put-back"],
         [SoundCue.Button] = ["button-1", "button-2"],
         [SoundCue.Lucky] = ["lucky"],
@@ -97,6 +106,9 @@ public static class Sounds
     /// <summary>The rate all the sounds are recorded at (mono, 16-bit).</summary>
     public const int SampleRate = 44100;
 
+    /// <summary>How long the switch's crackle fades in over, in milliseconds.</summary>
+    public const int CrackleFadeMs = 12;
+
     /// <summary>A take's samples at <paramref name="volume"/> (0 to 1, the game's volume).</summary>
     public static short[] Samples(SoundCue cue, int variant, double volume)
     {
@@ -108,6 +120,13 @@ public static class Sounds
         var samples = new short[bytes / 2];
         for (int i = 0; i < samples.Length; i++)
             samples[i] = (short)Math.Round((short)(wav[data + 2 * i] | wav[data + 2 * i + 1] << 8) * volume);
+        // The crackle opens on a sharp hit of its own; after the switch's snap that sounded like a
+        // second click, so it fades in over its first CrackleFadeMs instead.
+        if (cue == SoundCue.Switch)
+        {
+            int fade = Math.Min(samples.Length, CrackleFadeMs * SampleRate / 1000);
+            for (int i = 0; i < fade; i++) samples[i] = (short)(samples[i] * i / fade);
+        }
         return samples;
     }
 
@@ -120,22 +139,43 @@ public static class Sounds
 
     /// <summary>
     /// What's left of a sound already playing (from sample <paramref name="playedSoFar"/> on) with a
-    /// new one over it, so a click doesn't cut off the clink before it. Clipped, not wrapped.
+    /// new one over it, so a click doesn't cut off the clink before it. Clipped, not wrapped. With
+    /// <paramref name="offsetSamples"/>, the new one starts that far in, after silence if the playing
+    /// one ends first.
     /// </summary>
-    public static short[] Mix(short[] playing, int playedSoFar, short[] next)
+    public static short[] Mix(short[] playing, int playedSoFar, short[] next, int offsetSamples = 0)
     {
         // How much of the playing sound is still to come.
         playedSoFar = Math.Max(0, playedSoFar);
         int rest = Math.Max(0, playing.Length - playedSoFar);
+        offsetSamples = Math.Max(0, offsetSamples);
         // Long enough for whichever ends last.
-        var mixed = new short[Math.Max(rest, next.Length)];
+        var mixed = new short[Math.Max(rest, offsetSamples + next.Length)];
         for (int i = 0; i < mixed.Length; i++)
         {
             // Add the two together, then clip to the 16-bit range.
-            int sum = (i < rest ? playing[playedSoFar + i] : 0) + (i < next.Length ? next[i] : 0);
+            int j = i - offsetSamples;
+            int sum = (i < rest ? playing[playedSoFar + i] : 0) + (j >= 0 && j < next.Length ? next[j] : 0);
             mixed[i] = (short)Math.Clamp(sum, short.MinValue, short.MaxValue);
         }
         return mixed;
+    }
+
+    /// <summary>
+    /// What's left of a sound already playing (from sample <paramref name="playedSoFar"/> on), then
+    /// <paramref name="gapSamples"/> of silence, then a new one: for a sound that follows another
+    /// rather than landing on top of it, like the switch's crackle after its snap.
+    /// </summary>
+    public static short[] Append(short[] playing, int playedSoFar, short[] next, int gapSamples = 0)
+    {
+        // How much of the playing sound is still to come.
+        playedSoFar = Math.Clamp(playedSoFar, 0, playing.Length);
+        int rest = playing.Length - playedSoFar;
+        gapSamples = Math.Max(0, gapSamples);
+        var joined = new short[rest + gapSamples + next.Length];
+        Array.Copy(playing, playedSoFar, joined, 0, rest);
+        Array.Copy(next, 0, joined, rest + gapSamples, next.Length);
+        return joined;
     }
 
     /// <summary>Samples as a WAV file, for Windows' PlaySound.</summary>

@@ -135,6 +135,14 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private bool _cheat;
     private float _leverFrom;      // the switch's position when it was flipped (1: was on)
     private bool _puttingBack;     // the put-back button, not the switch: the mode stays as it is
+    private bool _putBackHeld;     // the put-back button is held down: its cap stays in until let go
+    private long _putBackInAt;     // when it was pressed
+    private long _putBackOutAt;    // when its cap starts back out (and its release clicks)
+    // The shortest the cap stays in, from press to release click, and how long it takes to go in and out.
+    private const int PutBackMinHoldMs = 150, CapInMs = 40, CapOutMs = 90;
+    // The gaps before the sound that follows a click: the switch's crackle after its snap, the
+    // put-back button's reverse clang after its release.
+    private const int CrackleGapMs = 47, ReverseGapMs = 30;
     private Size _boardSize;
     private PointF _pivotOnScreen; // the screw the panel hangs on
     private long _flipStart, _fadeInStart;
@@ -1083,6 +1091,15 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
+        // The put-back button goes in as it's pressed and stays in while held; letting go flips (see OnMouseUp).
+        if (e.Button == MouseButtons.Left && _hatch.BoardShown && OverPutBack(e.Location) && _clock.ElapsedMilliseconds >= _putBackOutAt)
+        {
+            _putBackHeld = true;
+            _putBackInAt = _clock.ElapsedMilliseconds;
+            _sound.Play(SoundCue.PutBackPress);
+            TickBoard();
+            return;
+        }
         // Only a left press on a panel that scrolls, with the board not showing.
         if (e.Button != MouseButtons.Left || _panel == null || _hatch.BoardShown || _view.Minimized || MaxScroll() <= 0) return;
         var (screen, top, from, to) = ThumbPlace();
@@ -1112,8 +1129,18 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // The board is showing: only its switch and button do anything.
         if (_hatch.BoardShown)
         {
-            if (OverSwitch(e.Location)) Flip(putBack: false);
-            else if (OverPutBack(e.Location)) Flip(putBack: true);
+            if (_putBackHeld)
+            {
+                // The button comes back out, never sooner than PutBackMinHoldMs after it went in (a
+                // quick click still sounds like two clicks); let go off it, that's all it does.
+                _putBackHeld = false;
+                long now = _clock.ElapsedMilliseconds;
+                _putBackOutAt = Math.Max(now, _putBackInAt + PutBackMinHoldMs);
+                int releaseIn = (int)(_putBackOutAt - now);
+                if (OverPutBack(e.Location)) Flip(putBack: true, releaseIn);
+                else { _sound.Play(SoundCue.PutBackRelease, inMs: releaseIn); TickBoard(); }
+            }
+            else if (OverSwitch(e.Location)) Flip(putBack: false);
             return; // nothing else on the board to click
         }
         if (_hatch.Phase == HatchPhase.FadingIn) return;
@@ -1351,11 +1378,18 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// With <paramref name="putBack"/>, the put-back button instead, for a look behind the panel without
     /// changing anything: the same fade through the dark, and the panel comes back in the mode it was in.
     /// </summary>
-    private void Flip(bool putBack)
+    private void Flip(bool putBack, int releaseInMs = 0)
     {
-        // Only while the board shows.
-        if (!_hatch.Flip()) return;
-        _sound.Play(putBack ? SoundCue.PutBack : SoundCue.Switch);
+        // Only while the board shows (the put-back button still clicks back out).
+        if (!_hatch.Flip())
+        {
+            if (putBack) _sound.Play(SoundCue.PutBackRelease, inMs: releaseInMs);
+            return;
+        }
+        // The click, then its sound, each pair in one go so neither click repeats: the button's
+        // release (when its cap comes back out), then the reverse clang; the lever's snap, then the crackle.
+        if (putBack) _sound.Play(SoundCue.PutBackRelease, inMs: releaseInMs, then: SoundCue.PutBack, thenGapMs: ReverseGapMs);
+        else _sound.Play(SoundCue.SwitchSnap, then: SoundCue.Switch, thenGapMs: CrackleGapMs);
         _puttingBack = putBack;
         // Remember where the lever starts, then flip the mode (unless putting back) and tell the advisor.
         _leverFrom = _cheat ? 1 : 0;
@@ -1364,7 +1398,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             _cheat = !_cheat;
             TellAdvisor(OverlayMessage.ForCheat(_cheat));
         }
-        _flipStart = _clock.ElapsedMilliseconds;
+        // The put-back button's flip waits for its cap to start back out.
+        _flipStart = putBack ? Math.Max(_clock.ElapsedMilliseconds, _putBackOutAt) : _clock.ElapsedMilliseconds;
         Tick();
     }
 
@@ -1376,9 +1411,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     {
         // How far into the flip we are.
         bool flipping = _hatch.Phase == HatchPhase.Flipping;
-        long t = flipping ? _clock.ElapsedMilliseconds - _flipStart : 0;
-        // The lever slides over (unless putting back), then the board darkens.
-        float lever = flipping && !_puttingBack ? Lerp(_leverFrom, 1 - _leverFrom, RefreshJitter.Ease(t / (float)LeverMs)) : _cheat ? 1 : 0;
+        long now = _clock.ElapsedMilliseconds;
+        long t = flipping ? Math.Max(0, now - _flipStart) : 0;
+        // The lever slides over (unless putting back; optimised, it jumps straight there), then the board darkens.
+        float lever = flipping && !_puttingBack ? Lerp(_leverFrom, 1 - _leverFrom, Performance ? 1 : RefreshJitter.Ease(t / (float)LeverMs)) : _cheat ? 1 : 0;
         float dark = flipping ? Math.Clamp((t - LeverMs - HoldMs) / (float)DarkMs, 0, 1) : 0;
 
         if (flipping && dark >= 1)
@@ -1399,13 +1435,21 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         bool wasOn = flipping ? _leverFrom > 0.5f : _cheat; // the words stay put until it's dark
         // The words on the switch and the button breathe like the charges, so they read as the parts to click.
         float pulse = Performance ? 1f : (float)Pulse(_clock.Elapsed.TotalSeconds);
-        using (var board = HatchPainter.Paint(_boardSize, _hatch.SwitchOnRight, wasOn, lever, DpiScale, OverlayPainter.Theme, pressed: flipping && _puttingBack, pulse: pulse))
+        // The put-back button's cap, 0 out to 1 all the way in: it goes in as it's pressed, stays in
+        // while held (and at least PutBackMinHoldMs), then springs back out. Optimised, it doesn't
+        // move at all (its clicks still play).
+        float cap = Performance ? 0
+            : _putBackHeld ? Math.Clamp((now - _putBackInAt) / (float)CapInMs, 0, 1)
+            : now < _putBackOutAt ? 1
+            : 1 - Math.Clamp((now - _putBackOutAt) / (float)CapOutMs, 0, 1);
+        bool capMoving = !Performance && (cap is > 0 and < 1 || now < _putBackOutAt + CapOutMs);
+        using (var board = HatchPainter.Paint(_boardSize, _hatch.SwitchOnRight, wasOn, lever, DpiScale, OverlayPainter.Theme, press: cap, pulse: pulse, plain: Performance))
         {
             // Going dark: fade the board and the hanging panel together.
             if (dark > 0) _stage?.SetFade(1 - dark);
             Present(board, CornerPosition(board.Size), 1 - dark);
         }
-        _timer.Interval = flipping ? FastFrameMs : IdleFrameMs; // the pulse keeps it going while the board shows
+        _timer.Interval = flipping || capMoving ? FastFrameMs : IdleFrameMs; // the pulse keeps it going while the board shows
         _timer.Start();
     }
 
