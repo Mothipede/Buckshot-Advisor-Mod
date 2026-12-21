@@ -597,8 +597,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// box is clicked again. When it closes, or is tucked into its tab by its minimize button, the
     /// game gets the keyboard back. Esc closes it too. Closing it with something typed in the box
     /// (Cancel, Esc, Ctrl+Alt+I) asks first, in a pop-up over it.
+    /// Opened from the pop-up after a crash (<paramref name="crashLog"/>), it has a tick box for the
+    /// crashed session's log over the other two, ticked (see <see cref="ShowCrashNotice"/>).
     /// </summary>
-    private void OpenBugReport()
+    private void OpenBugReport(string? crashLog = null)
     {
         // What the report is about, as it is now.
         var advice = _advice;
@@ -612,8 +614,9 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             LogMissing = !File.Exists(BuckshotAdvisor.Installer.AdvisorData.SessionLogPath),
             ModsFound = mods.Count,
             ReportsUsed = _reportsUsed, InMatch = _inMatch,
+            CrashLog = crashLog, Crash = crashLog != null,
         };
-        static bool IsButton(int zone) => zone is OverlayPainter.BugLogZone or OverlayPainter.BugModsZone
+        static bool IsButton(int zone) => zone is OverlayPainter.BugCrashZone or OverlayPainter.BugLogZone or OverlayPainter.BugModsZone
             or OverlayPainter.BugReportZone or OverlayPainter.BugCancelZone or OverlayPainter.BugMinimizeZone;
         float grab = 0; // where the box's scroll thumb is held, from its top
         NoticeWindow window = null!;
@@ -674,6 +677,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         {
             switch (zone)
             {
+                case OverlayPainter.BugCrashZone: view.Crash = !view.Crash; break;
                 case OverlayPainter.BugLogZone: view.Log = !view.Log; break;
                 case OverlayPainter.BugModsZone: view.Mods = !view.Mods; break;
                 case OverlayPainter.BugReportZone:
@@ -685,9 +689,11 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                         Version = AdviceText.VersionLabel(typeof(OverlayForm).Assembly.GetName().Version),
                         Advice = advice, Cheat = cheat, Blind = blind, Performance = performance,
                         Note = view.Text,
+                        CrashLog = view.Crash ? view.CrashLog : null,
                         SessionLog = view.Log ? BugReport.ReadSessionLog() : null,
                         Mods = view.Mods ? mods : null,
                     }.Url());
+                    if (view.Crash && view.CrashLog != null) CrashLog.Forget(); // reported: not asked about again
                     CloseSoon();
                     break;
                 case OverlayPainter.BugCancelZone: AskClose(); break;
@@ -782,6 +788,33 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         };
         _bugWindow = window;
         if (Visible) { window.Show(); window.KeepOnTop(); }
+    }
+
+    /// <summary>
+    /// The pop-up at the launch after a crash (<paramref name="log"/>: the crashed session's log, or
+    /// null for no crash): Yes, report it opens the bug report with the log ticked in it, over the other
+    /// tick boxes; No thanks lets the crash go, so only a new one is asked about. Closing that bug report
+    /// without reporting keeps the crash, for the next launch to ask about again.
+    /// </summary>
+    internal void ShowCrashNotice(string? log)
+    {
+        if (log == null || IsDisposed) return;
+        QueueNotice(NoticeKind.Crash, () => Popup(AdviceText.CrashTitle,
+            (int hover, float scale, out RectangleF[] buttons) => OverlayPainter.PaintCrashNotice(hover, scale, out buttons, NoticeZoom),
+            clicked: button =>
+            {
+                if (button == 1) { CrashLog.Forget(); return; }
+                // Into a bug report that's already open (as it was, typing and all), or a new one.
+                if (_bugWindow is { IsDisposed: false } open && _bugView is { } view)
+                {
+                    view.CrashLog = log;
+                    view.Crash = true;
+                    view.Minimized = false;
+                    open.Repaint();
+                    open.KeepOnTop();
+                }
+                else BeginInvoke(() => OpenBugReport(log)); // once the pop-up has closed
+            }));
     }
 
     private static void OpenInBrowser(string url)
@@ -1277,6 +1310,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _tracker ??= new GameWindowTracker(show => { _followShow = show; ApplyVisibility(); }, _startedByGame);
         _tracker.Start();
         CheckForModUpdate(); // once, at the very start
+        ShowCrashNotice(CrashLog.Read()); // the last session crashed: offer to report it
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)

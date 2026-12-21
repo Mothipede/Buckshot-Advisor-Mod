@@ -1,10 +1,12 @@
 namespace BuckshotAdvisor.Core.Overlay;
 
-/// <summary>The overlay's pop-ups, in the order they go up when both are waiting.</summary>
+/// <summary>The overlay's pop-ups, in the order they go up when several are waiting.</summary>
 public enum NoticeKind
 {
     /// <summary>A newer release of the mod is out (<see cref="ModUpdate"/>): first.</summary>
     ModUpdate,
+    /// <summary>The last session crashed (<see cref="CrashLog"/>): after the mod update, which may already fix it.</summary>
+    Crash,
     /// <summary>The game is newer than the mod (the bridge's CompatMessage): after the mod-update one.</summary>
     GameUpdated,
 }

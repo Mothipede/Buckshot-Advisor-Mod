@@ -107,6 +107,23 @@ public sealed class BugReportTests : IDisposable
         Assert.EndsWith("```", steps);
     }
 
+    // After a crash, the crash log goes in before the session log and gets the room first; the
+    // title says it's a crash when nothing was typed.
+    [Fact]
+    public void ACrashLogGoesInFirstAndKeepsItsEnd()
+    {
+        var session = Enumerable.Range(1, 5000).Select(i => $"[12:00:00] status line number {i}");
+        string crash = "Shoot the dealer\n\nThe overlay crashed at 2026-12-21 21:04:15 (v1.7.0):\nSystem.NullReferenceException: boom\n   at Tick()";
+        var f = Fields(new BugReport { Advice = SomeAdvice(), CrashLog = crash, SessionLog = string.Join("\n", session) }.Url());
+        Assert.Equal("Crash report from the overlay", f["title"]);
+        string steps = f["steps"];
+        Assert.Contains("**Crash log** (the last lines)", steps);
+        Assert.Contains("System.NullReferenceException: boom\n   at Tick()\n```", steps);
+        Assert.True(steps.IndexOf("**Crash log**") < steps.IndexOf("**Session log**"));
+        Assert.Contains("status line number 5000", steps);
+        Assert.Equal("It froze", Fields(new BugReport { CrashLog = crash, Note = "It froze" }.Url())["title"]);
+    }
+
     // Without a log, a link that still runs long (many mods with long names, a note in letters that
     // escape long) is cut at the limit, never inside an escaped letter, so it still reads back.
     [Fact]

@@ -36,7 +36,16 @@ public static class GameSession
         }
 
         using var log = HideConsoleAndLog();
+        // Written to session.log: a crash goes into it, and the log is kept for the next launch to report.
+        CrashLog.Logging = log != null;
+        CrashLog.CatchUnhandled();
+        try { return await RunLoggedAsync(game, port); }
+        catch (Exception e) when (CrashLog.Passing(e)) { throw; } // recorded while the log is still open
+    }
 
+    /// <summary>The session itself, once the log is set up.</summary>
+    private static async Task<int> RunLoggedAsync(Process? game, int port)
+    {
         // Status lines go to the console (or the log file).
         var console = new ConsoleAdviceSink();
         // Listen first: if `live` already has the port, leave without opening a second overlay.

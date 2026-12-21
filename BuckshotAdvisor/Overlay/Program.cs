@@ -18,6 +18,7 @@ namespace BuckshotAdvisor.Overlay;
 //                                          baseline (no luck, a three-part move), with a little luck, and with the longest advice and luck;
 //                                          "games", "games-many": a double or nothing run of 3 and of 30 games)
 //   BuckshotAdvisor.Overlay --popups-demo  the mod update pop-up, then the game update one once it's closed
+//   BuckshotAdvisor.Overlay --crash-demo   the pop-up after a crash, with an example crash log
 //   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 41), placed in cell N of a
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
@@ -40,6 +41,11 @@ internal static class Program
         // Sharp text on high-DPI screens, and the usual WinForms set-up.
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        // An error nothing caught ends the overlay, with its report on the error output, rather than
+        // putting up WinForms' "unhandled exception" box over the game: the advisor writes the report
+        // into the session log, keeps the log for the next launch to offer to report (Core.Overlay.CrashLog),
+        // and reopens the overlay.
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Application.SetCompatibleTextRenderingDefault(false);
 
 #if DEBUG
@@ -90,6 +96,7 @@ internal static class Program
             case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form, args.Length > 1 ? args[1] : ""); break;
             case "--popups-demo": form.Shown += (_, _) => { form.ShowModOutdated(new Version(9, 9, 9)); form.Post(OverlayMessage.GameUpdated()); }; break;
             case "--waiver-demo": form.Shown += (_, _) => StartWaiverDemo(form); break;
+            case "--crash-demo": form.Shown += (_, _) => form.ShowCrashNotice(CrashDemoLog); break;
             case "--alternatives-demo" when args.Length > 1 && args[1] == "7":
                 // The expanded card, then a status with the view still expanded (the button is off), in turn.
                 form.Shown += (_, _) =>
@@ -122,7 +129,7 @@ internal static class Program
                 break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --notes-demo 1-41 | --waiver-demo | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --crash-demo | --notes-demo 1-41 | --waiver-demo | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
                 return 1;
 #else
             default:
@@ -308,6 +315,18 @@ internal static class Program
                 new Achievements.Hint("Saw off the barrel, then shoot yourself with a live round for \"Going Out With Style!\"", Unknown: true)) : null,
         };
     }
+
+    /// <summary>The --crash-demo's crash log: a few status lines, then the overlay's crash.</summary>
+    private const string CrashDemoLog = """
+        Walking to the table...
+        Round 1: 2 live, 2 blank.
+        Shoot the dealer (64.21%)
+
+        The overlay crashed at 2026-12-21 21:04:15 (v1.7.0):
+        Unhandled exception. System.NullReferenceException: Object reference not set to an instance of an object.
+           at BuckshotAdvisor.Overlay.OverlayForm.Tick()
+           at System.Windows.Forms.Timer.OnTick(EventArgs e)
+        """;
 
     /// <summary>Types MOTH on the waiver and deletes it again, a letter a second, round and round.</summary>
     private static void StartWaiverDemo(OverlayForm form) => StartBackground("waiver demo", () =>
