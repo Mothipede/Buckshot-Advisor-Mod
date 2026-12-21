@@ -28,6 +28,8 @@ internal sealed class BugReportView
     /// <summary>Whether the advice on the panel has a table to send, and what was found to tick.</summary>
     public bool HasTable { get; init; }
     public bool LogFound { get; init; }
+    /// <summary>Without <see cref="LogFound"/>: true when there is no log file at all, false when it is there but can't be read.</summary>
+    public bool LogMissing { get; init; }
     public int ModsFound { get; init; }
 
     /// <summary>Reports made this match (outside a match, since the last one), and how many it allows.</summary>
@@ -117,9 +119,13 @@ internal static partial class OverlayPainter
             Spacer(4 * scale),
         };
         // The two tick boxes, each with the line under it. One with nothing to tick is faded, words and all.
-        rows.Add(TickRow(view.LogFound ? (view.Log ? AdviceText.LogIncluded : AdviceText.LogNotIncluded) : AdviceText.NoLog,
-            view.LogFound ? (view.Log ? AdviceText.RemoveLog : AdviceText.AddLog) : AdviceText.NoLogWhy,
-            null, view.Log && view.LogFound, view.LogFound, fonts, t, inner, scale, hits, BugLogZone));
+        // A log that can't be added says why in red under its faded box: not found, or found but unreadable.
+        rows.Add(view.LogFound
+            ? TickRow(view.Log ? AdviceText.LogIncluded : AdviceText.LogNotIncluded, view.Log ? AdviceText.RemoveLog : AdviceText.AddLog,
+                null, view.Log, true, fonts, t, inner, scale, hits, BugLogZone)
+            : TickRow(view.LogMissing ? AdviceText.NoLog : AdviceText.LogUnreadable,
+                view.LogMissing ? AdviceText.LogMissingWarning : AdviceText.LogUnreadableWarning,
+                view.LogMissing ? AdviceText.NoLogWhy : null, false, false, fonts, t, inner, scale, hits, BugLogZone, warning: true));
         rows.Add(Spacer(6 * scale));
         rows.Add(TickRow(view.ModsFound > 0 ? (view.Mods ? AdviceText.ModsIncluded : AdviceText.ModsNotIncluded) : AdviceText.NoMods,
             view.ModsFound > 0 ? AdviceText.ModsHint(view.Mods, view.ModsFound) : null,
@@ -295,9 +301,10 @@ internal static partial class OverlayPainter
     /// <summary>
     /// A tick box with its label beside it (bright when ticked, dim when not), then a dim line under
     /// the label (what a click does) and a dim bracketed line under that, if any. A box with nothing to
-    /// tick (<paramref name="enabled"/> false) is drawn faded, and its words just as faded. Its zone is the whole of it.
+    /// tick (<paramref name="enabled"/> false) is drawn faded, and its words just as faded, except a
+    /// <paramref name="warning"/> hint, which is red: why it can't be ticked. Its zone is the whole of it.
     /// </summary>
-    private static Row TickRow(string label, string? hint, string? aside, bool on, bool enabled, Fonts fonts, OverlayTheme t, float width, float scale, RectangleF[] hits, int zone)
+    private static Row TickRow(string label, string? hint, string? aside, bool on, bool enabled, Fonts fonts, OverlayTheme t, float width, float scale, RectangleF[] hits, int zone, bool warning = false)
     {
         float line = fonts.Body.GetHeight(96f), small = fonts.Small.GetHeight(96f);
         float box = MathF.Round(line - 6 * scale), gap = 8 * scale, indent = box + gap;
@@ -311,8 +318,14 @@ internal static partial class OverlayPainter
             using var ink = new SolidBrush(!enabled ? OffInk(t) : on ? t.Text : t.Dim);
             Text(g, Caps(t, label), fonts.Body, ink, new RectangleF(r.X + indent, r.Y, r.Width - indent, line), OneLine);
             using var dim = new SolidBrush(enabled ? t.Dim : OffInk(t));
+            using var red = new SolidBrush(t.Bad);
             float y = r.Y + line;
-            foreach (string l in hintLines.Concat(asideLines))
+            foreach (string l in hintLines)
+            {
+                Text(g, l, fonts.Small, warning ? red : dim, new RectangleF(r.X + indent, y, r.Width - indent, small), OneLine);
+                y += small;
+            }
+            foreach (string l in asideLines)
             {
                 Text(g, l, fonts.Small, dim, new RectangleF(r.X + indent, y, r.Width - indent, small), OneLine);
                 y += small;

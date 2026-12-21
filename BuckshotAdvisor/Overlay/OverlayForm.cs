@@ -593,7 +593,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// Unlike the other pop-ups, a click on it takes the keyboard, so the box can be typed in once it
     /// is clicked: the arrows, Home, End and a click in the box move the caret (Ctrl jumps by words, or
     /// to either end), Backspace and Delete take out a character (Ctrl+Backspace a word), Enter starts
-    /// a new line, Ctrl+V pastes, and the wheel scrolls it. A click anywhere else on it, its scroll bar included, stops the typing until the
+    /// a new line, and the wheel scrolls it. Nothing can be pasted in: every report is typed. A click anywhere else on it, its scroll bar included, stops the typing until the
     /// box is clicked again. When it closes, or is tucked into its tab by its minimize button, the
     /// game gets the keyboard back. Esc closes it too. Closing it with something typed in the box
     /// (Cancel, Esc, Ctrl+Alt+I) asks first, in a pop-up over it.
@@ -607,7 +607,9 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         var view = _bugView = new BugReportView
         {
             HasTable = advice?.State != null,
-            LogFound = BugReport.ReadSessionLog() != null, // there and readable, so a tick does add it
+            // Offered only when it is there and can be read, so a tick does add it; otherwise a red line says why not.
+            LogFound = BugReport.ReadSessionLog() != null,
+            LogMissing = !File.Exists(BuckshotAdvisor.Installer.AdvisorData.SessionLogPath),
             ModsFound = mods.Count,
             ReportsUsed = _reportsUsed, InMatch = _inMatch,
         };
@@ -740,7 +742,6 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                 case '\b': Edited(TypingBox.Backspace(view.Text, at)); break;
                 case '\u007f': Edited(TypingBox.BackspaceWord(view.Text, at)); break; // Ctrl+Backspace: the word before
                 case '\r': Edited(TypingBox.Insert(view.Text, at, "\n", BugReport.MaxNoteLength)); break; // Enter: a new line
-                case '\u0016': Edited(TypingBox.Insert(view.Text, at, PastedText(), BugReport.MaxNoteLength)); break; // Ctrl+V
                 default: if (!char.IsControl(c)) Edited(TypingBox.Insert(view.Text, at, c.ToString(), BugReport.MaxNoteLength)); break;
             }
         };
@@ -781,16 +782,6 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         };
         _bugWindow = window;
         if (Visible) { window.Show(); window.KeepOnTop(); }
-    }
-
-    /// <summary>
-    /// The text on the clipboard, or "" when there is none or another program has the clipboard open
-    /// (Windows then refuses it, and the paste just does nothing).
-    /// </summary>
-    private static string PastedText()
-    {
-        try { return Clipboard.ContainsText() ? Clipboard.GetText() : ""; }
-        catch (System.Runtime.InteropServices.ExternalException) { return ""; }
     }
 
     private static void OpenInBrowser(string url)

@@ -350,6 +350,11 @@ public static class AdviceText
     public const string LogIncluded = "Session log included", LogNotIncluded = "Session log not included", NoLog = "No session log found";
     public const string AddLog = "Click to add this game's advice and status lines.", RemoveLog = "Click to remove this game's advice and status lines.";
     public const string NoLogWhy = "(It's written when the game starts the advisor.)";
+    /// <summary>The bug report's session log line when the log is there but empty or can't be read (another program has it locked).</summary>
+    public const string LogUnreadable = "Session log can't be read";
+    /// <summary>The red warning under a session log box that can't be ticked: why it can't go in.</summary>
+    public const string LogMissingWarning = "Couldn't find this game's session log, so it can't be added.";
+    public const string LogUnreadableWarning = "Couldn't read this game's session log, so it can't be added.";
     public const string ModsIncluded = "Mods list included", ModsNotIncluded = "Mods list not included", NoMods = "No other mods found";
     /// <summary>The line under the mods list's box: click to add or remove the mods found.</summary>
     public static string ModsHint(bool included, int count) =>

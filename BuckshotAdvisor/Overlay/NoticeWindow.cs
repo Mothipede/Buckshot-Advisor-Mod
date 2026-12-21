@@ -42,7 +42,7 @@ internal sealed class NoticeWindow : LayeredForm
 
     /// <summary>
     /// A window that takes typing (see the constructor) got a character while it had the keyboard:
-    /// letters as typed, and the control characters for Backspace ('\b'), Ctrl+Backspace, Enter ('\r'), Esc and Ctrl+V.
+    /// letters as typed, and the control characters for Backspace ('\b'), Ctrl+Backspace, Enter ('\r') and Esc.
     /// </summary>
     public event Action<char>? Typed;
     /// <summary>
