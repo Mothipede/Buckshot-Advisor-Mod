@@ -5,10 +5,9 @@ line of play to the end of the load, and tells you the move most likely to win, 
 
 *By Møth.* Single player, Steam version, Windows.
 
-```
-> SHOOT YOURSELF, THEN USE HANDSAW, THEN SHOOT THE DEALER        WIN 82.0 %
-  Next shell: 32 % live   [?][L][?]
-```
+<p align="center">
+  <img src="docs/images/hero-new-advice.gif" width="420" alt="The overlay: Hold on..., then the advice switches on: Use Handsaw, then shoot the dealer, 73% chance to win">
+</p>
 
 ## What it does
 
@@ -22,6 +21,23 @@ line of play to the end of the load, and tells you the move most likely to win, 
 | **Luck** | Flags shots that went the unlikely way (3 in 10 or less), for you and the dealer. |
 | **Recap** | After a match: how often you followed the advice, your luck, and a heart-monitor graph of your win chance move by move. |
 | **Updates** | Warns you if a game update breaks what the mod reads, or if a newer mod version is out. |
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/images/expand-alternatives.gif" width="380" alt="The expanded panel with the alternative moves"><br><sub><b>v</b>: the alternatives</sub></td>
+    <td align="center"><img src="docs/images/why-info.gif" width="380" alt="The info view explaining each move"><br><sub><b>i</b>: why, move by move</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/blind-mode.gif" width="380" alt="Blind mode: win chance and shells, no moves"><br><sub>Blind mode: odds only</sub></td>
+    <td align="center"><img src="docs/images/dealers-turn.gif" width="380" alt="The dealer's turn with your win chance"><br><sub>Between turns</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/images/match-recap.gif" width="380" alt="The end-of-match recap"><br><sub>The recap</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/images/match-stats.gif" width="760" alt="Detailed match stats with the win-chance trace"><br><sub>Detailed match stats</sub></td>
+  </tr>
+</table>
 
 *Two of the game's 16 achievements get no hints. **Overdose** (take the pills 10 times) would just be
 a count the mod can't know from before it was installed. **Digita, Orava and Koni** (cigarettes, beer
