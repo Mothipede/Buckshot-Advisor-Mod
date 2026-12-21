@@ -346,7 +346,7 @@ public static class AdviceText
     public const string BugReportWithTable = "Opens a bug report on GitHub with this table filled in: the shells, both sides' items and health, and the advice.";
     public const string BugReportNoTable = "Opens a bug report on GitHub. You're not in a match, so there's no table to fill in.";
     public const string BugReportBoxLabel = "What went wrong? (optional)";
-    public const string BugReportBoxHint = "Click here to type, or write it on GitHub...";
+    public const string BugReportBoxHint = "Click to type, or write it on GitHub";
     public const string LogIncluded = "Session log included", LogNotIncluded = "Session log not included", NoLog = "No session log found";
     public const string AddLog = "Click to add this game's advice and status lines.", RemoveLog = "Click to remove this game's advice and status lines.";
     public const string NoLogWhy = "(It's written when the game starts the advisor.)";
