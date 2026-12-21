@@ -107,21 +107,21 @@ public sealed class BugReportTests : IDisposable
         Assert.EndsWith("```", steps);
     }
 
-    // After a crash, the crash log goes in before the session log and gets the room first; the
-    // title says it's a crash when nothing was typed.
+    // A crash report has the crash log alone, cut from the top to fit, under a crash title.
     [Fact]
-    public void ACrashLogGoesInFirstAndKeepsItsEnd()
+    public void ACrashReportHasTheCrashLogAlone()
     {
-        var session = Enumerable.Range(1, 5000).Select(i => $"[12:00:00] status line number {i}");
-        string crash = "Shoot the dealer\n\nThe overlay crashed at 2026-12-21 21:04:15 (v1.7.0):\nSystem.NullReferenceException: boom\n   at Tick()";
-        var f = Fields(new BugReport { Advice = SomeAdvice(), CrashLog = crash, SessionLog = string.Join("\n", session) }.Url());
+        var lines = Enumerable.Range(1, 5000).Select(i => $"[12:00:00] status line number {i}");
+        string crash = string.Join("\n", lines) + "\n\nThe overlay crashed at 2026-12-21 21:04:15 (v1.7.0):\nSystem.NullReferenceException: boom\n   at Tick()";
+        string url = new BugReport { Version = "v1.7.0", CrashLog = crash }.Url();
+        Assert.True(url.Length <= BugReport.MaxUrlLength, $"{url.Length}");
+        var f = Fields(url);
         Assert.Equal("Crash report from the overlay", f["title"]);
+        Assert.Contains("crash pop-up", f["what-happened"]);
         string steps = f["steps"];
-        Assert.Contains("**Crash log** (the last lines)", steps);
-        Assert.Contains("System.NullReferenceException: boom\n   at Tick()\n```", steps);
-        Assert.True(steps.IndexOf("**Crash log**") < steps.IndexOf("**Session log**"));
-        Assert.Contains("status line number 5000", steps);
-        Assert.Equal("It froze", Fields(new BugReport { CrashLog = crash, Note = "It froze" }.Url())["title"]);
+        Assert.StartsWith("**Crash log** (the last lines)", steps);
+        Assert.EndsWith("System.NullReferenceException: boom\n   at Tick()\n```", steps);
+        Assert.DoesNotContain("Cheat mode", steps);
     }
 
     // Without a log, a link that still runs long (many mods with long names, a note in letters that

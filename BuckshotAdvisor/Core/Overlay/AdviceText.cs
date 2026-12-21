@@ -375,7 +375,4 @@ public static class AdviceText
     public const string CrashTitle = "It crashed last time";
     public const string CrashText = "The advisor seems to have crashed last time. Do you want to report this crash?";
     public const string ReportCrashLabel = "Yes, report it", NoThanksLabel = "No thanks";
-    /// <summary>The bug report's tick box for the crashed session's log, over the other two.</summary>
-    public const string CrashLogIncluded = "Crash log included", CrashLogNotIncluded = "Crash log not included";
-    public const string AddCrashLog = "Click to add the log of the game that crashed.", RemoveCrashLog = "Click to remove the log of the game that crashed.";
 }

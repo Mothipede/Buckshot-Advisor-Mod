@@ -11,14 +11,6 @@ internal sealed class BugReportView
     public string Text { get; set; } = "";
     /// <summary>The caret: a gap between characters, 0 to the text's length (more: at the end).</summary>
     public int At { get; set; } = int.MaxValue;
-    /// <summary>
-    /// The log of the session that crashed last time, in a report opened from the crash pop-up
-    /// (OverlayForm.ShowCrashNotice): its tick box goes over the other two. Null otherwise: a report
-    /// opened with Ctrl+Alt+I never has one.
-    /// </summary>
-    public string? CrashLog { get; set; }
-    /// <summary>The crash log goes into the report: ticked as the crash pop-up opens it.</summary>
-    public bool Crash { get; set; }
     /// <summary>The session log and the mods list go into the report (both start unticked).</summary>
     public bool Log { get; set; }
     public bool Mods { get; set; }
@@ -52,7 +44,7 @@ internal sealed class BugReportView
     /// Something to send (some text typed, or a box ticked) and a report left this match. Without,
     /// Report is greyed out.
     /// </summary>
-    public bool CanReport => ReportsUsed < ReportsAllowed && (HasNote || (Crash && CrashLog != null) || (Log && LogFound) || (Mods && ModsFound > 0));
+    public bool CanReport => ReportsUsed < ReportsAllowed && (HasNote || (Log && LogFound) || (Mods && ModsFound > 0));
 
     // ---- the box's layout, from the last paint (the keys and the mouse move the caret by it) ----
 
@@ -76,7 +68,7 @@ internal sealed class BugReportView
 internal static partial class OverlayPainter
 {
     /// <summary>The bug report pop-up's zones, in the order its painter gives them.</summary>
-    public const int BugTextZone = 0, BugLogZone = 1, BugModsZone = 2, BugReportZone = 3, BugCancelZone = 4, BugScrollZone = 5, BugMinimizeZone = 6, BugCrashZone = 7;
+    public const int BugTextZone = 0, BugLogZone = 1, BugModsZone = 2, BugReportZone = 3, BugCancelZone = 4, BugScrollZone = 5, BugMinimizeZone = 6;
 
     /// <summary>The box's height in lines of its font: longer text scrolls.</summary>
     public const int BugBoxLines = 5;
@@ -89,14 +81,14 @@ internal static partial class OverlayPainter
     /// what belongs here, what Report does, a box to type in, a tick box each for the session log and
     /// the mods list (the stats table's tick boxes), and Report to GitHub repo / Cancel; a minimize
     /// button in the title bar, like the stats window's, tucks it into a tab. Its zones are
-    /// <see cref="BugTextZone"/> to <see cref="BugCrashZone"/>; a tick box's zone is its whole line
+    /// <see cref="BugTextZone"/> to <see cref="BugMinimizeZone"/>; a tick box's zone is its whole line
     /// and the hint under it; one that can't be used (nothing to tick, nothing to report) is empty.
     /// <paramref name="hover"/> lights the button under the mouse (-1: none).
     /// </summary>
     public static PanelImage PaintBugReport(BugReportView view, int hover, float scale, out RectangleF[] zones, float zoom = 1)
     {
         var t = Theme;
-        var hits = new RectangleF[8];
+        var hits = new RectangleF[7];
         // Minimized: just the tab, which opens it again.
         if (view.Minimized)
         {
@@ -126,13 +118,6 @@ internal static partial class OverlayPainter
             }),
             Spacer(4 * scale),
         };
-        // After a crash, the crash log's tick box first, over the others.
-        if (view.CrashLog != null)
-        {
-            rows.Add(TickRow(view.Crash ? AdviceText.CrashLogIncluded : AdviceText.CrashLogNotIncluded, view.Crash ? AdviceText.RemoveCrashLog : AdviceText.AddCrashLog,
-                null, view.Crash, true, fonts, t, inner, scale, hits, BugCrashZone));
-            rows.Add(Spacer(6 * scale));
-        }
         // The two tick boxes, each with the line under it. One with nothing to tick is faded, words and all.
         // A log that can't be added says why in red under its faded box: not found, or found but unreadable.
         rows.Add(view.LogFound
