@@ -150,11 +150,12 @@ internal static partial class OverlayPainter
                 DrawButton(g, at, labels[i], fonts.Body, hover == BugReportZone + i, t, scale, down: 1 * scale);
             }
         }));
-        // Under Report, centred on it, small and dim: how many of the match's reports are used.
+        // Under Report, centred on it, small and dim (red once they are all used): how many of the match's reports are used.
         rows.Add(Spacer(4 * scale));
         rows.Add(new(fonts.Tiny.GetHeight(96f), (g, r) =>
         {
-            using var dim = new SolidBrush(t.Dim);
+            // All used: red, so it's clear why Report is greyed out.
+            using var dim = new SolidBrush(view.ReportsUsed >= view.ReportsAllowed ? t.Bad : t.Dim);
             Text(g, Caps(t, AdviceText.ReportsUsed(view.ReportsUsed, view.ReportsAllowed, view.InMatch)), fonts.Tiny, dim, r with { X = reportMiddle - r.Width / 2 }, CenteredLine);
         }));
         var image = Compose(rows, new PanelView(Locked: true), BugPopupWidth, t, scale, titleScale: scale / zoom);
