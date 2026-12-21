@@ -106,6 +106,9 @@ public static class Sounds
     /// <summary>The rate all the sounds are recorded at (mono, 16-bit).</summary>
     public const int SampleRate = 44100;
 
+    /// <summary>How long the switch's crackle fades in over, in milliseconds.</summary>
+    public const int CrackleFadeMs = 12;
+
     /// <summary>A take's samples at <paramref name="volume"/> (0 to 1, the game's volume).</summary>
     public static short[] Samples(SoundCue cue, int variant, double volume)
     {
@@ -117,6 +120,13 @@ public static class Sounds
         var samples = new short[bytes / 2];
         for (int i = 0; i < samples.Length; i++)
             samples[i] = (short)Math.Round((short)(wav[data + 2 * i] | wav[data + 2 * i + 1] << 8) * volume);
+        // The crackle opens on a sharp hit of its own; after the switch's snap that sounded like a
+        // second click, so it fades in over its first CrackleFadeMs instead.
+        if (cue == SoundCue.Switch)
+        {
+            int fade = Math.Min(samples.Length, CrackleFadeMs * SampleRate / 1000);
+            for (int i = 0; i < fade; i++) samples[i] = (short)(samples[i] * i / fade);
+        }
         return samples;
     }
 
@@ -129,19 +139,23 @@ public static class Sounds
 
     /// <summary>
     /// What's left of a sound already playing (from sample <paramref name="playedSoFar"/> on) with a
-    /// new one over it, so a click doesn't cut off the clink before it. Clipped, not wrapped.
+    /// new one over it, so a click doesn't cut off the clink before it. Clipped, not wrapped. With
+    /// <paramref name="offsetSamples"/>, the new one starts that far in, after silence if the playing
+    /// one ends first.
     /// </summary>
-    public static short[] Mix(short[] playing, int playedSoFar, short[] next)
+    public static short[] Mix(short[] playing, int playedSoFar, short[] next, int offsetSamples = 0)
     {
         // How much of the playing sound is still to come.
         playedSoFar = Math.Max(0, playedSoFar);
         int rest = Math.Max(0, playing.Length - playedSoFar);
+        offsetSamples = Math.Max(0, offsetSamples);
         // Long enough for whichever ends last.
-        var mixed = new short[Math.Max(rest, next.Length)];
+        var mixed = new short[Math.Max(rest, offsetSamples + next.Length)];
         for (int i = 0; i < mixed.Length; i++)
         {
             // Add the two together, then clip to the 16-bit range.
-            int sum = (i < rest ? playing[playedSoFar + i] : 0) + (i < next.Length ? next[i] : 0);
+            int j = i - offsetSamples;
+            int sum = (i < rest ? playing[playedSoFar + i] : 0) + (j >= 0 && j < next.Length ? next[j] : 0);
             mixed[i] = (short)Math.Clamp(sum, short.MinValue, short.MaxValue);
         }
         return mixed;

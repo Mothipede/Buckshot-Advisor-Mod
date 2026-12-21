@@ -25,6 +25,21 @@ public class SoundTests
             }
     }
 
+    // The switch's crackle fades in, so after the snap only one click is heard; the rest is as recorded.
+    [Fact]
+    public void TheCrackleFadesInSoTheSnapIsTheOnlyClick()
+    {
+        var wav = Sounds.Original(SoundCue.Switch, 0);
+        var crackle = Sounds.Samples(SoundCue.Switch, 0, 1);
+        int fade = Sounds.CrackleFadeMs * Sounds.SampleRate / 1000;
+        int data = System.Text.Encoding.ASCII.GetString(wav).IndexOf("data", 12) + 8;
+        int raw(int i) => (short)(wav[data + 2 * i] | wav[data + 1 + 2 * i] << 8);
+        int loudestRaw = Enumerable.Range(0, fade).Max(i => Math.Abs(raw(i)));
+        int loudestNow = crackle.Take(fade / 4).Max(x => Math.Abs((int)x));
+        Assert.True(loudestNow < loudestRaw / 3, $"{loudestNow} vs {loudestRaw}");
+        Assert.Equal(raw(fade + 10), crackle[fade + 10]);
+    }
+
     // The game's volume scales the samples.
     [Fact]
     public void TheGamesVolumeScalesTheSamples()
@@ -71,6 +86,16 @@ public class SoundTests
         Assert.Equal(new short[] { 300, 400, 0, 0, 0, 10, 20 }, Sounds.Append(playing, 2, next, 3));
         Assert.Equal(new short[] { 0, 10, 20 }, Sounds.Append(playing, 9, next, 1)); // already over: only the gap is left
         Assert.Equal(new short[] { 100, 200, 300, 400, 10, 20 }, Sounds.Append(playing, -5, next, -2));
+    }
+
+    // A sound can start a little later, over the last one or after silence once it ends.
+    [Fact]
+    public void ALaterSoundStartsAtItsOffset()
+    {
+        short[] playing = [100, 200, 300, 400], next = [10, 20];
+        Assert.Equal(new short[] { 300, 410, 20 }, Sounds.Mix(playing, 2, next, 1));
+        Assert.Equal(new short[] { 300, 400, 0, 10, 20 }, Sounds.Mix(playing, 2, next, 3));
+        Assert.Equal(new short[] { 0, 0, 10, 20 }, Sounds.Mix(playing, 9, next, 2)); // already over: silence, then it
     }
 
     // The game's volume reaches the overlay.

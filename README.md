@@ -257,4 +257,5 @@ packaging/       the installer and release build
 
 [GNU GPL v3.0](LICENSE): use, change and share it freely, as long as what you share stays open under
 the same license and keeps the credit. Copyright © 2026 Møth. The VT323 font is under the SIL Open
-Font License. Buckshot Roulette belongs to its developers.
+Font License and the Rock Salt font under the Apache License 2.0. Buckshot Roulette belongs to its
+developers.

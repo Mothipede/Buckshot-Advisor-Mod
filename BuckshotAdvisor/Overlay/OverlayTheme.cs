@@ -152,9 +152,12 @@ internal static class EmbeddedFonts
     private static readonly PrivateFontCollection Collection = new();
     private static IntPtr _memory;
 
-    public static FontFamily? Vt323 { get; } = Load("VT323-Regular.ttf");
+    public static FontFamily? Vt323 { get; } = Load("VT323-Regular.ttf", "VT323");
 
-    private static FontFamily? Load(string resource)
+    /// <summary>Rock Salt (Apache 2.0, see Fonts/RockSalt-LICENSE.txt): the scrawl on the cheat board's sticky note.</summary>
+    public static FontFamily? RockSalt { get; } = Load("RockSalt-Regular.ttf", "Rock Salt");
+
+    private static FontFamily? Load(string resource, string family)
     {
         try
         {
@@ -167,7 +170,8 @@ internal static class EmbeddedFonts
             _memory = Marshal.AllocCoTaskMem(bytes.Length);
             Marshal.Copy(bytes, 0, _memory, bytes.Length);
             Collection.AddMemoryFont(_memory, bytes.Length);
-            return Collection.Families.FirstOrDefault();
+            // By name: the collection holds every embedded font.
+            return Collection.Families.FirstOrDefault(f => f.Name == family);
         }
         catch (Exception e) when (e is IOException or ArgumentException or ExternalException)
         {

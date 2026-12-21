@@ -16,6 +16,9 @@
   <ItemGroup>
     <EmbeddedResource Include="Fonts/VT323-Regular.ttf" LogicalName="VT323-Regular.ttf" />
     <None Include="Fonts/VT323-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Rock Salt (Apache License 2.0, see Fonts/RockSalt-LICENSE.txt): the cheat board's sticky note. -->
+    <EmbeddedResource Include="Fonts/RockSalt-Regular.ttf" LogicalName="RockSalt-Regular.ttf" />
+    <None Include="Fonts/RockSalt-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
