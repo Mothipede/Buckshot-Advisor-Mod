@@ -82,6 +82,21 @@ internal sealed class NoticeWindow : LayeredForm
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public float Zoom { get; init; } = 1f;
 
+    /// <summary>
+    /// Which buttons get the hover glow outside performance mode (see <see cref="HoverGlow{T}"/>) instead of
+    /// being painted lit. Null: every button (on a window with zones, the ones <c>isButton</c> names).
+    /// In performance mode, and on a tab, the button under the mouse is just painted lit.
+    /// </summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Func<int, bool>? GlowsOnHover { get; init; }
+
+    // The hover glows, outside performance mode.
+    private readonly HoverGlow<int> _glow = new();
+
+    /// <summary>Whether <paramref name="button"/> glows under the mouse rather than being painted lit.</summary>
+    private bool Glows(int button) =>
+        !OverlayForm.Performance && button >= 0 && _content is not { Tab: true } && (GlowsOnHover ?? (i => !_zones || _isButton(i)))(button);
+
     /// <summary>The screen area it opens in the middle of, until dragged. Null: the main screen.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public Func<Rectangle>? HomeArea { get; init; }
@@ -112,7 +127,7 @@ internal sealed class NoticeWindow : LayeredForm
         // Paint the content again, and rebuild the frame if the size changed.
         bool wasTab = _content?.Tab ?? false;
         _content?.Dispose();
-        _content = _paint(_hover, DpiScale, out _buttons);
+        _content = _paint(Glows(_hover) ? -1 : _hover, DpiScale, out _buttons); // a glowing button is lit over the frame instead
         if (_chrome?.Size != _content.Size) DropFrames();
         // The screen switches on at the first show and into or out of its tab (the tab only glows).
         if (!_shownBefore || wasTab != _content.Tab) StartRefresh();
@@ -150,19 +165,23 @@ internal sealed class NoticeWindow : LayeredForm
     /// <summary>Performance mode went on or off (Ctrl+Alt+E): the frames carry on at the new mode's pace.</summary>
     public void ModeChanged()
     {
+        _glow.Clear();
         _timer.Interval = _refresh != null ? OverlayForm.TransitionFrameMs : OverlayForm.RestFrameMs;
-        Present();
+        Repaint(); // the button under the mouse is painted lit in performance mode, and glows outside it
+        if (Glows(_hover)) _glow.Hover(_hover, _clock.ElapsedMilliseconds);
     }
 
     /// <summary>
     /// A tick: the next frame. In performance mode nothing moves at rest, so it is only drawn while the
-    /// screen switches on or fades in, or when the window has to go somewhere else.
+    /// screen switches on, or when the window has to go somewhere else.
     /// </summary>
     private void NextFrame()
     {
-        bool still = OverlayForm.Performance && _refresh == null && _clock.ElapsedMilliseconds - _fadeInStart >= FadeInMs;
+        bool still = OverlayForm.Performance && _refresh == null;
         if (still && _content != null && _presentedAt == Place(_content.Size)) return;
         Present();
+        // Smooth frames while the screen switches on or a button glows; otherwise the rest pace.
+        _timer.Interval = _refresh != null || _glow.Active ? OverlayForm.TransitionFrameMs : OverlayForm.RestFrameMs;
     }
 
     private void DropFrames()
@@ -217,6 +236,10 @@ internal sealed class NoticeWindow : LayeredForm
                 var screen = OverlayPainter.ScreenRect(size, false, DpiScale);
                 // While the screen switches on: the glow, and the hover box only once it has settled.
                 if (glow > 0) RefreshEffect.DrawBloom(_frame, g, Rectangle.Round(screen), OverlayPainter.ScreenRadius(screen, DpiScale), glow);
+                // The buttons glowing under the mouse, or fading after it.
+                _glow.Advance(_clock.ElapsedMilliseconds);
+                foreach (var (button, amount) in _glow.Glowing)
+                    if (button < _buttons.Length) OverlayPainter.DrawHoverLift(g, _buttons[button], amount, DpiScale);
                 if (_tip >= 0 && _tip < _content.Tips.Count && (refresh?.Settled(t) ?? true))
                     OverlayPainter.DrawHoverTip(g, _content.Tips[_tip].Box, _content.Tips[_tip], screen, DpiScale);
                 if (!OverlayForm.Performance) OverlayPainter.DrawScanBar(g, screen, (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);
@@ -226,8 +249,8 @@ internal sealed class NoticeWindow : LayeredForm
         }
         var at = Place(size);
         _presentedAt = at;
-        // Fade in from dark after a theme change.
-        float light = Math.Clamp((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs, 0, 1);
+        // Fade in from dark after a theme change (in performance mode, it's just there).
+        float light = OverlayForm.Performance ? 1 : Math.Clamp((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs, 0, 1);
         if (light < 1)
         {
             using var dark = OverlayForm.Darken(_frame, RefreshJitter.Ease(light)); // eases out, like the panel's
@@ -293,6 +316,7 @@ internal sealed class NoticeWindow : LayeredForm
         _pressed = _dragging = false;
         _zoneDrag = -1;
         if (_hover >= 0) { _hover = -1; Hovered?.Invoke(-1); }
+        _glow.Clear();
         _content?.Dispose();
         _content = null;
         DropFrames();
@@ -361,6 +385,10 @@ internal sealed class NoticeWindow : LayeredForm
     {
         if (hover == _hover) return;
         _hover = hover;
+        // Outside performance mode a button glows, and the one left behind fades: smooth frames till they're done.
+        if (Glows(hover)) _glow.Hover(hover, _clock.ElapsedMilliseconds);
+        else _glow.Leave();
+        if (_glow.Active) _timer.Interval = OverlayForm.TransitionFrameMs;
         Hovered?.Invoke(hover);
         Repaint();
     }
