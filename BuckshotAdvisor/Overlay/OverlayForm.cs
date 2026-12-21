@@ -1077,6 +1077,15 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                 r.Offset(0, -ShownScroll);
                 var clip = g.Clip;
                 g.SetClip(RectangleF.FromLTRB(screen.Left, OverlayPainter.HeaderHeight(DpiScale), screen.Right, screen.Bottom));
+                // The mode switch on the Ctrl+Alt+E line is its own button: the line's glow goes behind it, leaving it as it looks.
+                if (target is (HotkeyGlow, _) && !_panel.ModeSwitch.IsEmpty && _panel.ModeSwitch.IntersectsWith(spot.Value))
+                {
+                    var under = _panel.ModeSwitch;
+                    under.Offset(0, -ShownScroll);
+                    using var path = OverlayPainter.Rounded(under, 3 * DpiScale);
+                    using var hole = new Region(path);
+                    g.ExcludeClip(hole);
+                }
                 OverlayPainter.DrawHoverLift(g, r, amount, DpiScale);
                 g.Clip = clip;
             }

@@ -56,11 +56,11 @@ public sealed class BugReportTests : IDisposable
     [Fact]
     public void TheLinkFillsInTheBugForm()
     {
-        var report = new BugReport { Version = "v1.6.8", Advice = SomeAdvice(), Cheat = true, Note = "It said shoot myself" };
+        var report = new BugReport { Version = "v1.7.0", Advice = SomeAdvice(), Cheat = true, Note = "It said shoot myself" };
         string url = report.Url();
         Assert.StartsWith(BugReport.NewIssuePage + "?template=bug_report.yml&", url);
         var f = Fields(url);
-        Assert.Equal("v1.6.8", f["mod-version"]);
+        Assert.Equal("v1.7.0", f["mod-version"]);
         Assert.Equal("Normal", f["mode"]);
         Assert.Equal("It said shoot myself", f["title"]);
         Assert.StartsWith("It said shoot myself", f["what-happened"]);
@@ -89,7 +89,7 @@ public sealed class BugReportTests : IDisposable
     [Fact]
     public void NoTableOutsideAMatch()
     {
-        var f = Fields(new BugReport { Version = "v1.6.8" }.Url());
+        var f = Fields(new BugReport { Version = "v1.7.0" }.Url());
         Assert.Contains("there's no table", f["steps"]);
         Assert.Equal("Bug report from the overlay", f["title"]);
     }

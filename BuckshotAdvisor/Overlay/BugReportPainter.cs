@@ -129,6 +129,7 @@ internal static partial class OverlayPainter
         // Report is greyed out and takes no hover or click.
         string[] labels = [Caps(t, AdviceText.ReportLabel), Caps(t, AdviceText.CancelLabel)];
         bool canReport = view.CanReport;
+        float reportMiddle = 0; // across, for the line under it
         rows.Add(new(PopupButtonHeight * scale, (g, r) =>
         {
             var widths = labels.Select(l => g.MeasureString(l, fonts.Body).Width + 24 * scale).ToArray();
@@ -137,17 +138,18 @@ internal static partial class OverlayPainter
             {
                 var at = new RectangleF(x, r.Y, widths[i], r.Height);
                 x += widths[i] + PopupButtonGap * scale;
+                if (i == 0) reportMiddle = at.X + at.Width / 2;
                 if (i == 0 && !canReport) { DrawOffButton(g, at, labels[i], fonts.Body, t, scale, down: 1 * scale); continue; }
                 hits[BugReportZone + i] = at;
                 DrawButton(g, at, labels[i], fonts.Body, hover == BugReportZone + i, t, scale, down: 1 * scale);
             }
         }));
-        // Under them, small and dim: how many of the match's reports are used.
+        // Under Report, centred on it, small and dim: how many of the match's reports are used.
         rows.Add(Spacer(4 * scale));
         rows.Add(new(fonts.Tiny.GetHeight(96f), (g, r) =>
         {
             using var dim = new SolidBrush(t.Dim);
-            Text(g, Caps(t, AdviceText.ReportsUsed(view.ReportsUsed, view.ReportsAllowed, view.InMatch)), fonts.Tiny, dim, r, CenteredLine);
+            Text(g, Caps(t, AdviceText.ReportsUsed(view.ReportsUsed, view.ReportsAllowed, view.InMatch)), fonts.Tiny, dim, r with { X = reportMiddle - r.Width / 2 }, CenteredLine);
         }));
         var image = Compose(rows, new PanelView(Locked: true), BugPopupWidth, t, scale, titleScale: scale / zoom);
         // The title bar's minimize button, like the stats window's: at the panel's size, in the same corner of the zoomed frame.

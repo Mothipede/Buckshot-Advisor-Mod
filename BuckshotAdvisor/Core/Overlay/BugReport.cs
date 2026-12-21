@@ -30,7 +30,7 @@ public sealed record BugReport
     /// </summary>
     public const int MaxPerMatch = 3;
 
-    /// <summary>The mod's version as the panel shows it ("v1.6.8"), or null for a development build.</summary>
+    /// <summary>The mod's version as the panel shows it ("v1.7.0"), or null for a development build.</summary>
     public string? Version { get; init; }
     /// <summary>The advice on the panel when the report was made, with its table; null outside a match.</summary>
     public Advice? Advice { get; init; }
