@@ -830,6 +830,9 @@ internal static partial class OverlayPainter
         }
         var image = Compose(rows, view, InfoWidth, t, scale);
         image.ModeSwitch = modeSwitch; // known once the rows are drawn
+        // Each line reaches down to the next: rows can sit a pixel apart once on whole pixels.
+        for (int i = 0; i + 1 < hotkeyLines.Count; i++)
+            hotkeyLines[i] = hotkeyLines[i] with { At = RectangleF.FromLTRB(hotkeyLines[i].At.Left, hotkeyLines[i].At.Top, hotkeyLines[i].At.Right, hotkeyLines[i + 1].At.Top) };
         image.HotkeyLines = hotkeyLines;
         return image;
     }
