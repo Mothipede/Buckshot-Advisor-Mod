@@ -38,6 +38,7 @@ line of play to the end of the load, and tells you the move most likely to win, 
   <tr>
     <td align="center" colspan="2"><img src="docs/images/match-stats.gif" width="760" alt="Detailed match stats with the win-chance trace"><br><sub>Detailed match stats</sub></td>
   </tr>
+  <!-- The bug report pop-up's GIF goes here: docs/images/bug-report.gif, width="380", in its own row like the recap's. -->
 </table>
 
 *Two of the game's 16 achievements get no hints. **Overdose** (take the pills 10 times) would just be
