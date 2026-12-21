@@ -91,7 +91,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     // How long the charges take to breathe once, and the scan bar to roll down.
     private const double PulseSeconds = 2.6, ScanBarSeconds = 7;
     private Bitmap? _chrome; // frame and screen for the current size, drawn once per size
-    private (Size Size, bool Tab, int Screws, float Wiggle) _chromeKey;
+    private (Size Size, bool Tab, int Screws, int LeftOut) _chromeKey;
     // Whether the flickering last charge was lit on the previous frame.
     private bool _lastChargeOn = true;
     private bool _statsHover;         // the mouse is on the show/hide stats button: it is lit
@@ -746,7 +746,12 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         size = new Size(Math.Max(1, size.Width), Math.Max(1, size.Height));
         var frame = OverlayPainter.Blank(size.Width, size.Height, out var graphics);
         using var g = graphics;
-        g.DrawImageUnscaled(Chrome(size, _panel!.Tab), 0, 0);
+        // A screw twitching under the mouse (original mode only): the frame is kept without it, and it
+        // is drawn here, turned off its angle. Worked out once, so the two always agree.
+        long now = _clock.ElapsedMilliseconds;
+        int twitching = !_panel!.Tab && _wiggle.Active(now) ? _wiggle.Screw : -1;
+        g.DrawImageUnscaled(Chrome(size, _panel.Tab, twitching), 0, 0);
+        if (twitching >= 0) OverlayPainter.DrawPanelScrew(g, size, twitching, _wiggle.Offset(now), DpiScale);
         // Minimized tab: just the content and its pulsing hint, and the refresh's glow as it appears
         // (too small for the jitter and the lines).
         if (_panel.Tab)
@@ -839,16 +844,16 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     }
 
     /// <summary>The frame and screen for a size, kept until the size changes (only during a glide).</summary>
-    private Bitmap Chrome(Size size, bool tab)
+    /// <param name="leaveOut">The screw twitching under the mouse, left off (ComposeFrame draws it each frame, turned
+    /// a little off its angle, so the frame itself is kept while it twitches); -1 for none.</param>
+    private Bitmap Chrome(Size size, bool tab, int leaveOut)
     {
-        // A screw twitching under the mouse is turned a little off its angle (only for a moment).
-        var wiggle = (_wiggle.Screw, _wiggle.Offset(_clock.ElapsedMilliseconds));
         // Same size, tab state and screws as last time: reuse it.
-        var key = (size, tab, _hatch.Version, wiggle.Item2);
+        var key = (size, tab, _hatch.Version, leaveOut);
         if (_chrome != null && _chromeKey == key) return _chrome;
         _chrome?.Dispose();
         _chrome = OverlayPainter.Blank(size.Width, size.Height, out var g);
-        using (g) OverlayPainter.DrawChrome(g, size, tab, DpiScale, wiggle: wiggle);
+        using (g) OverlayPainter.DrawChrome(g, size, tab, DpiScale, leaveOutScrew: leaveOut);
         _chromeKey = key;
         return _chrome;
     }
