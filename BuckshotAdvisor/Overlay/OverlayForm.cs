@@ -844,12 +844,15 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         }
     }
 
-    /// <summary>The frame and screen for a size, kept until the size changes (only during a glide).</summary>
+    /// <summary>
+    /// The frame and screen for a size, kept until the size changes (only during a glide), a screw
+    /// comes out, or a screw starts or stops twitching.
+    /// </summary>
     /// <param name="leaveOut">The screw twitching under the mouse, left off (ComposeFrame draws it each frame, turned
     /// a little off its angle, so the frame itself is kept while it twitches); -1 for none.</param>
     private Bitmap Chrome(Size size, bool tab, int leaveOut)
     {
-        // Same size, tab state and screws as last time: reuse it.
+        // Same size, tab state, screws and twitching screw as last time: reuse it.
         var key = (size, tab, _hatch.Version, leaveOut);
         if (_chrome != null && _chromeKey == key) return _chrome;
         _chrome?.Dispose();

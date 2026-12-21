@@ -58,7 +58,7 @@ public class HoverGlowTests
     public void FadesTwiceAsQuicklyAsItDims()
     {
         float atDimmingSpeed = BloomPulse.LaterPulseMs / 2f / HoverGlow<int>.Speed / (1 - HoverGlow<int>.Low);
-        Assert.Equal(0.5f * atDimmingSpeed, 1 / HoverGlow<int>.FadePerMs, 1);
+        Assert.Equal(1 / HoverGlow<int>.FadePerMs, 0.5f * atDimmingSpeed, 1);
     }
 
     // Onto another button: the new one lights at once while the old one fades.
