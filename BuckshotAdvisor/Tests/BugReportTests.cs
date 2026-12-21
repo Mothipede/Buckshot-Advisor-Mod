@@ -107,6 +107,24 @@ public sealed class BugReportTests : IDisposable
         Assert.EndsWith("```", steps);
     }
 
+    // Without a log, a link that still runs long (many mods with long names, a note in letters that
+    // escape long) is cut at the limit, never inside an escaped letter, so it still reads back.
+    [Fact]
+    public void ALongLinkWithoutALogIsCutBetweenLetters()
+    {
+        var mods = Enumerable.Range(1, BugReport.MaxMods).Select(i => $"{i} {new string('ü', 40)} (in the mods folder)").ToList();
+        for (int shift = 0; shift < 9; shift++) // the cut lands on each byte of an escape in turn
+        {
+            string note = new string('x', shift) + new string('€', BugReport.MaxNoteLength - shift);
+            string url = new BugReport { Advice = SomeAdvice(), Note = note, Mods = mods }.Url();
+            Assert.True(url.Length <= BugReport.MaxUrlLength, $"{url.Length}");
+            Assert.InRange(url.Length, BugReport.MaxUrlLength - 9, BugReport.MaxUrlLength);
+            string steps = Fields(url)["steps"];
+            Assert.DoesNotMatch("%[0-9A-F]", steps[^12..]); // no escape left half done at the cut
+            Assert.DoesNotContain('\uFFFD', steps);           // and no letter cut between its bytes
+        }
+    }
+
     // A short log goes in whole.
     [Fact]
     public void AShortLogGoesInWhole()

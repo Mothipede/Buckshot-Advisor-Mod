@@ -76,8 +76,27 @@ public sealed record BugReport
             else steps += "\n\n**Session log**: too long for the link; it's at %LocalAppData%\\BuckshotAdvisor\\session.log.";
         }
         url += Field("steps", steps);
-        return url.Length <= MaxUrlLength ? url : url[..MaxUrlLength]; // never reached: everything but the log is short
+        return Fit(url);
     }
+
+    // Without the log, a link only runs long with a long list of mods with long names and a note
+    // typed in letters that escape to many characters each. Then it is cut at the limit, never inside
+    // an escape ("%E2%80" of "%E2%80%99"): the end of the box is lost, but GitHub still reads the link.
+    private static string Fit(string url)
+    {
+        if (url.Length <= MaxUrlLength) return url;
+        int cut = MaxUrlLength;
+        // Not inside one "%XX".
+        if (url[cut - 1] == '%') cut -= 1;
+        else if (url[cut - 2] == '%') cut -= 2;
+        // Not between the bytes of one letter: back while the next "%XX" carries on the one before it.
+        while (cut >= 3 && url[cut - 3] == '%' && IsContinuation(url, cut)) cut -= 3;
+        return url[..cut];
+    }
+
+    // A "%XX" at that index that is a UTF-8 byte carrying on a letter (%80 to %BF).
+    private static bool IsContinuation(string url, int at) =>
+        at + 2 < url.Length && url[at] == '%' && "89AB".Contains(url[at + 1]);
 
     /// <summary>The "how to make it happen again" box: the table and the state file, then the modes and the mods.</summary>
     public string Steps()

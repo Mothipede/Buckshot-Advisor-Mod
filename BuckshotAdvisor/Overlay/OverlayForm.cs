@@ -263,8 +263,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // A letter typed on the waiver lands in its slot at once, like a key strike: no print-in.
         bool typing = sameStatus && waiverName != null && _waiverName != null;
         if (!sameStatus) DropStats(); // a new status: the recap's stats are gone with it
-        if (StatusText.IsOutOfMatch(message)) _inMatch = false; // back at the menu, or the game is gone: no match on
-        if (StatusText.IsOutOfMatch(message)) _matchOver = true; // the next match's bug reports start over
+        // Back at the menu, or the game is gone: no match on, and the next match's bug reports start over.
+        if (StatusText.IsOutOfMatch(message)) { _inMatch = false; _matchOver = true; }
         if (StatusText.EndsPlay(message)) _inMatch = false; // shot down, or the dealer beaten: blind mode dulls until the next advice
         // Unlock the GOD view, if it was locked, then show the status.
         _view = _viewLock.OnMessage(_view, message);
@@ -591,8 +591,9 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// typed or ticked, or once <see cref="BugReport.MaxPerMatch"/> reports were made this match, Report
     /// is greyed out.
     /// Unlike the other pop-ups, a click on it takes the keyboard, so the box can be typed in once it
-    /// is clicked: the arrows, Home, End, Delete and a click in the box move the caret, and the wheel
-    /// scrolls it. A click anywhere else on it, its scroll bar included, stops the typing until the
+    /// is clicked: the arrows, Home, End and a click in the box move the caret (Ctrl jumps by words, or
+    /// to either end), Backspace and Delete take out a character (Ctrl+Backspace a word), Enter starts
+    /// a new line, Ctrl+V pastes, and the wheel scrolls it. A click anywhere else on it, its scroll bar included, stops the typing until the
     /// box is clicked again. When it closes, or is tucked into its tab by its minimize button, the
     /// game gets the keyboard back. Esc closes it too. Closing it with something typed in the box
     /// (Cancel, Esc, Ctrl+Alt+I) asks first, in a pop-up over it.
@@ -606,7 +607,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         var view = _bugView = new BugReportView
         {
             HasTable = advice?.State != null,
-            LogFound = File.Exists(BuckshotAdvisor.Installer.AdvisorData.SessionLogPath),
+            LogFound = BugReport.ReadSessionLog() != null, // there and readable, so a tick does add it
             ModsFound = mods.Count,
             ReportsUsed = _reportsUsed, InMatch = _inMatch,
         };
@@ -739,7 +740,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                 case '\b': Edited(TypingBox.Backspace(view.Text, at)); break;
                 case '\u007f': Edited(TypingBox.BackspaceWord(view.Text, at)); break; // Ctrl+Backspace: the word before
                 case '\r': Edited(TypingBox.Insert(view.Text, at, "\n", BugReport.MaxNoteLength)); break; // Enter: a new line
-                case '\u0016': Edited(TypingBox.Insert(view.Text, at, Clipboard.ContainsText() ? Clipboard.GetText() : "", BugReport.MaxNoteLength)); break; // Ctrl+V
+                case '\u0016': Edited(TypingBox.Insert(view.Text, at, PastedText(), BugReport.MaxNoteLength)); break; // Ctrl+V
                 default: if (!char.IsControl(c)) Edited(TypingBox.Insert(view.Text, at, c.ToString(), BugReport.MaxNoteLength)); break;
             }
         };
@@ -780,6 +781,16 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         };
         _bugWindow = window;
         if (Visible) { window.Show(); window.KeepOnTop(); }
+    }
+
+    /// <summary>
+    /// The text on the clipboard, or "" when there is none or another program has the clipboard open
+    /// (Windows then refuses it, and the paste just does nothing).
+    /// </summary>
+    private static string PastedText()
+    {
+        try { return Clipboard.ContainsText() ? Clipboard.GetText() : ""; }
+        catch (System.Runtime.InteropServices.ExternalException) { return ""; }
     }
 
     private static void OpenInBrowser(string url)
@@ -1077,7 +1088,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                 r.Offset(0, -ShownScroll);
                 var clip = g.Clip;
                 g.SetClip(RectangleF.FromLTRB(screen.Left, OverlayPainter.HeaderHeight(DpiScale), screen.Right, screen.Bottom));
-                // The mode switch on the Ctrl+Alt+E line is its own button: the line's glow goes behind it, leaving it as it looks.
+                // The mode switch on the Ctrl+Alt+E line is its own button: the line's glow goes around it, leaving it as it looks.
                 if (target is (HotkeyGlow, _) && !_panel.ModeSwitch.IsEmpty && _panel.ModeSwitch.IntersectsWith(spot.Value))
                 {
                     var under = _panel.ModeSwitch;

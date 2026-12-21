@@ -207,8 +207,9 @@ internal static partial class OverlayPainter
 
     /// <summary>
     /// The box to type in: a dark well with a faint edge (brighter while it has the keyboard), the
-    /// text wrapped in it by words and, in a word too long for a line, by letters, and a blinking
-    /// underscore at the caret. Longer than the box, it scrolls, with a slim scroll bar at its right
+    /// text wrapped in it by words and, in a word too long for a line, by letters, and the caret
+    /// (an underscore after the last letter, a thin upright line between letters), blinking outside
+    /// performance mode. Longer than the box, it scrolls, with a slim scroll bar at its right
     /// like the stats table's. Empty and without the keyboard, a dim hint says to click it.
     /// Puts the caret where the box was pressed (<see cref="BugReportView.ClickAt"/>), and keeps the
     /// caret's line in sight when it moved.
