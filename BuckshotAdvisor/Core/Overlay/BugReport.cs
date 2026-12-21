@@ -140,10 +140,13 @@ public sealed record BugReport
     /// <summary>Typed text as it goes in: control characters out (line breaks kept), trimmed, at most <see cref="MaxNoteLength"/>.</summary>
     public static string Clean(string text)
     {
-        string kept = new(text.Replace("\r\n", "\n").Where(c => c == '\n' || !char.IsControl(c)).ToArray());
-        kept = kept.Trim();
+        string kept = Printable(text).Trim();
         return kept.Length <= MaxNoteLength ? kept : kept[..MaxNoteLength];
     }
+
+    /// <summary>Text without control characters, its line breaks kept (as "\n"): what typing or pasting puts in the box.</summary>
+    public static string Printable(string text) =>
+        new(text.Replace("\r\n", "\n").Where(c => c == '\n' || !char.IsControl(c)).ToArray());
 
     /// <summary>
     /// The session log (see <see cref="AdvisorData.SessionLogPath"/>), or null when there is none or it

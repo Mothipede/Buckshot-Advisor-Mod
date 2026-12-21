@@ -113,6 +113,8 @@ public class TypingBoxTests
         Assert.Equal(("abc", 0), TypingBox.Backspace("abc", 0));
         Assert.Equal(("ab", 2), TypingBox.Delete("abc", 2));
         Assert.Equal(("abc", 3), TypingBox.Delete("abc", 3));
+        Assert.Equal(("ab  ef", 3), TypingBox.BackspaceWord("ab cd ef", 5));
+        Assert.Equal(("ef", 0), TypingBox.BackspaceWord("ab  ef", 4));
     }
 
     [Fact]

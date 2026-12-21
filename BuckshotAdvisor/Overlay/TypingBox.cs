@@ -1,3 +1,5 @@
+using BuckshotAdvisor.Core.Overlay;
+
 namespace BuckshotAdvisor.Overlay;
 
 /// <summary>One line of the typing box: where it starts in the text, and how many characters it shows.</summary>
@@ -109,7 +111,7 @@ internal static class TypingBox
     public static (string Text, int At) Insert(string text, int at, string typed, int max)
     {
         at = Math.Clamp(at, 0, text.Length);
-        string kept = new(typed.Replace("\r\n", "\n").Replace('\r', '\n').Where(c => c == '\n' || !char.IsControl(c)).ToArray());
+        string kept = BugReport.Printable(typed);
         int room = Math.Max(0, max - text.Length);
         if (kept.Length > room) kept = kept[..room];
         return (text[..at] + kept + text[at..], at + kept.Length);
@@ -120,6 +122,14 @@ internal static class TypingBox
     {
         at = Math.Clamp(at, 0, text.Length);
         return at == 0 ? (text, 0) : (text.Remove(at - 1, 1), at - 1);
+    }
+
+    /// <summary>The word before the caret taken out (Ctrl+Backspace).</summary>
+    public static (string Text, int At) BackspaceWord(string text, int at)
+    {
+        at = Math.Clamp(at, 0, text.Length);
+        int from = WordLeft(text, at);
+        return (text[..from] + text[at..], from);
     }
 
     /// <summary>The character after the caret taken out (Delete).</summary>

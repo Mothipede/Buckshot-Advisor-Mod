@@ -737,7 +737,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             switch (c)
             {
                 case '\b': Edited(TypingBox.Backspace(view.Text, at)); break;
-                case '\u007f': Edited((view.Text[..TypingBox.WordLeft(view.Text, at)] + view.Text[at..], TypingBox.WordLeft(view.Text, at))); break; // Ctrl+Backspace: the word before
+                case '\u007f': Edited(TypingBox.BackspaceWord(view.Text, at)); break; // Ctrl+Backspace: the word before
                 case '\r': Edited(TypingBox.Insert(view.Text, at, "\n", BugReport.MaxNoteLength)); break; // Enter: a new line
                 case '\u0016': Edited(TypingBox.Insert(view.Text, at, Clipboard.ContainsText() ? Clipboard.GetText() : "", BugReport.MaxNoteLength)); break; // Ctrl+V
                 default: if (!char.IsControl(c)) Edited(TypingBox.Insert(view.Text, at, c.ToString(), BugReport.MaxNoteLength)); break;

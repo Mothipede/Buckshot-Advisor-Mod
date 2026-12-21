@@ -230,7 +230,6 @@ internal static partial class OverlayPainter
             var area = new RectangleF(box.X + pad, box.Y + pad, box.Width - 2 * pad - room, BugBoxLines * line);
             float advance = g.MeasureString(new string('X', 20), font, PointF.Empty, TypographicLine).Width / 20;
             int columns = Math.Max(1, (int)(area.Width / advance));
-            view.Text ??= "";
             view.At = Math.Clamp(view.At, 0, view.Text.Length);
             string shown = Caps(t, view.Text);
             var lines = view.Lines = TypingBox.Wrap(shown, columns);
