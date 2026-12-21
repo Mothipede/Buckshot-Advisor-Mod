@@ -356,4 +356,11 @@ public static class AdviceText
         $"Click to {(included ? "remove" : "add")} the {(count == 1 ? "other mod" : $"{count} other mods")} found.";
     public const string ModsMaySkip = "(Not every mod can be spotted, so this list may miss some.)";
     public const string ReportLabel = "Report to GitHub repo", CancelLabel = "Cancel";
+    /// <summary>The small line under Report: "(1 of 3 reports used this match)".</summary>
+    public static string ReportsUsed(int used, int allowed, bool inMatch) =>
+        $"({Math.Min(used, allowed)} of {allowed} reports used{(inMatch ? " this match" : "")})";
+    /// <summary>The pop-up that asks before the bug report closes with something typed in it.</summary>
+    public const string BugDiscardTitle = "Close the bug report?";
+    public const string BugDiscardText = "What you typed under \"What went wrong?\" will be lost.";
+    public const string CloseAnywayLabel = "Close anyway", KeepEditingLabel = "Keep editing";
 }

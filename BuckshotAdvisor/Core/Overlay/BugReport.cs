@@ -24,6 +24,12 @@ public sealed record BugReport
     /// <summary>The most the player can type into the pop-up's box.</summary>
     public const int MaxNoteLength = 300;
 
+    /// <summary>
+    /// How many reports the pop-up opens per match (outside a match, until the next one starts), so
+    /// one match can't flood the issues: after that, Report is greyed out.
+    /// </summary>
+    public const int MaxPerMatch = 3;
+
     /// <summary>The mod's version as the panel shows it ("v1.6.8"), or null for a development build.</summary>
     public string? Version { get; init; }
     /// <summary>The advice on the panel when the report was made, with its table; null outside a match.</summary>
@@ -90,7 +96,7 @@ public sealed record BugReport
             }
             sb.AppendLine($"- Advice ({AdviceText.Certainty(a)}):");
             for (int i = 0; i < a.Options.Count; i++)
-                sb.AppendLine($"  {i + 1}. {Odds.Percent(a.Options[i].WinChance, 1)} {a.Options[i].Move}");
+                sb.AppendLine($"  {i + 1}. {Odds.Percent(a.Options[i].WinChance, 2)} {a.Options[i].Move}"); // two decimals: a close tie shows
             if (a.State is { } state)
             {
                 sb.AppendLine();

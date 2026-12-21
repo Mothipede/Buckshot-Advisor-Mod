@@ -14,7 +14,12 @@ internal sealed class BugReportView
     /// <summary>The session log and the mods list go into the report (both start unticked).</summary>
     public bool Log { get; set; }
     public bool Mods { get; set; }
-    /// <summary>The pop-up has the keyboard: what is typed goes into the box, and its caret shows.</summary>
+    /// <summary>
+    /// The box was clicked last, not anywhere else on the pop-up (the scroll bar included): with the
+    /// keyboard, what is typed goes into it. A click anywhere else stops that until the box is clicked again.
+    /// </summary>
+    public bool Focused { get; set; }
+    /// <summary>The pop-up has the keyboard and the box is <see cref="Focused"/>: what is typed goes into the box, and its caret shows.</summary>
     public bool Typing { get; set; }
     /// <summary>The caret's blink: on or off at this moment (always on in performance mode).</summary>
     public bool Caret { get; set; } = true;
@@ -25,8 +30,19 @@ internal sealed class BugReportView
     public bool LogFound { get; init; }
     public int ModsFound { get; init; }
 
-    /// <summary>Something to send: some text typed, or a box ticked. Without, Report is greyed out.</summary>
-    public bool CanReport => BugReport.Clean(Text).Length > 0 || (Log && LogFound) || (Mods && ModsFound > 0);
+    /// <summary>Reports made this match (outside a match, since the last one), and how many it allows.</summary>
+    public int ReportsUsed { get; init; }
+    public int ReportsAllowed { get; init; } = BugReport.MaxPerMatch;
+    public bool InMatch { get; init; }
+
+    /// <summary>Something typed in the box: closing the pop-up would lose it, so it asks first.</summary>
+    public bool HasNote => BugReport.Clean(Text).Length > 0;
+
+    /// <summary>
+    /// Something to send (some text typed, or a box ticked) and a report left this match. Without,
+    /// Report is greyed out.
+    /// </summary>
+    public bool CanReport => ReportsUsed < ReportsAllowed && (HasNote || (Log && LogFound) || (Mods && ModsFound > 0));
 
     // ---- the box's layout, from the last paint (the keys and the mouse move the caret by it) ----
 
@@ -39,6 +55,8 @@ internal sealed class BugReportView
     public bool FollowCaret { get; set; } = true;
     /// <summary>A press in the box, in window pixels: the next paint puts the caret there.</summary>
     public PointF? ClickAt { get; set; }
+    /// <summary>The box's text, less its scroll bar's strip, in window pixels: a press there starts the typing.</summary>
+    public RectangleF TextArea { get; set; }
     /// <summary>The box's scroll bar, for dragging its thumb: where it runs, and the part in sight (0 to 1).</summary>
     public RectangleF ScrollArea { get; set; }
     public float From { get; set; }
@@ -124,6 +142,13 @@ internal static partial class OverlayPainter
                 DrawButton(g, at, labels[i], fonts.Body, hover == BugReportZone + i, t, scale, down: 1 * scale);
             }
         }));
+        // Under them, small and dim: how many of the match's reports are used.
+        rows.Add(Spacer(4 * scale));
+        rows.Add(new(fonts.Tiny.GetHeight(96f), (g, r) =>
+        {
+            using var dim = new SolidBrush(t.Dim);
+            Text(g, Caps(t, AdviceText.ReportsUsed(view.ReportsUsed, view.ReportsAllowed, view.InMatch)), fonts.Tiny, dim, r, CenteredLine);
+        }));
         var image = Compose(rows, new PanelView(Locked: true), BugPopupWidth, t, scale, titleScale: scale / zoom);
         // The title bar's minimize button, like the stats window's: at the panel's size, in the same corner of the zoomed frame.
         using (var g = Graphics.FromImage(image.Content))
@@ -138,6 +163,14 @@ internal static partial class OverlayPainter
         zones = hits;
         return image;
     }
+
+    /// <summary>
+    /// The pop-up that asks before the bug report closes with something typed in its box: closing
+    /// loses it. Its buttons are Close anyway (0) and Keep editing (1).
+    /// </summary>
+    public static PanelImage PaintBugDiscard(int hover, float scale, out RectangleF[] buttons, float zoom = 1) =>
+        PaintNotice(AdviceText.BugDiscardTitle, Theme.Even, AdviceText.BugDiscardText,
+            [AdviceText.CloseAnywayLabel, AdviceText.KeepEditingLabel], hover, scale, out buttons, zoom);
 
     /// <summary>A button that can't be used: its frame and words faded like a tick box with nothing to tick.</summary>
     private static void DrawOffButton(Graphics g, RectangleF r, string label, Font font, OverlayTheme t, float scale, float down = 0)
@@ -216,7 +249,7 @@ internal static partial class OverlayPainter
             view.FollowCaret = false;
             // The box takes presses, except on the scroll bar's strip while there is one.
             var strip = RectangleF.FromLTRB(box.Right - ScrollThumb.Grab96 * scale, box.Top, box.Right, box.Bottom);
-            hits[BugTextZone] = view.MaxTop > 0 ? RectangleF.FromLTRB(box.Left, box.Top, strip.Left, box.Bottom) : box;
+            hits[BugTextZone] = view.TextArea = view.MaxTop > 0 ? RectangleF.FromLTRB(box.Left, box.Top, strip.Left, box.Bottom) : box;
             // Empty, waiting for a click: the hint.
             if (view.Text.Length == 0 && !view.Typing)
             {
@@ -231,12 +264,17 @@ internal static partial class OverlayPainter
                 string text = shown.Substring(lines[i].Start, lines[i].Length).TrimEnd(' ');
                 if (text.Length > 0) Text(g, text, font, ink, area.X, area.Y + MathF.Round((i - view.Top) * line), TypographicLine);
             }
-            // The caret: a thin underscore under the column it is at, while the box has the keyboard.
+            // The caret, while the box has the keyboard: a thin underscore after the last letter, and
+            // between letters a thin upright line, so it is clear the next letter goes in there.
             if (view.Typing && view.Caret && caretLine >= view.Top && caretLine < view.Top + BugBoxLines)
             {
                 float x = MathF.Round(area.X + caretColumn * advance);
-                float y = MathF.Round(area.Y + (caretLine - view.Top) * line + line * 0.82f);
-                g.FillRectangle(ink, x, y, MathF.Max(2, advance - 1 * scale), MathF.Max(1, MathF.Round(1.5f * scale)));
+                float top = area.Y + (caretLine - view.Top) * line;
+                float stroke = MathF.Max(1, MathF.Round(1.5f * scale));
+                if (view.At >= view.Text.Length)
+                    g.FillRectangle(ink, x, MathF.Round(top + line * 0.82f), MathF.Max(2, advance - 1 * scale), stroke);
+                else
+                    g.FillRectangle(ink, MathF.Round(x - stroke / 2), MathF.Round(top + line * 0.1f), stroke, MathF.Round(line * 0.8f));
             }
             // The scroll bar: which part of the text is in sight; the wheel scrolls it, and its thumb can be dragged.
             view.ScrollArea = RectangleF.Empty;
@@ -244,7 +282,7 @@ internal static partial class OverlayPainter
             {
                 view.From = (float)view.Top / lines.Count;
                 view.To = (float)(view.Top + BugBoxLines) / lines.Count;
-                var bar = RectangleF.FromLTRB(box.Left, box.Top + 1 * scale, box.Right - 2 * scale, box.Bottom - 1 * scale);
+                var bar = RectangleF.FromLTRB(box.Left, box.Top + 1 * scale, box.Right, box.Bottom - 1 * scale); // the thumb about a pixel in from the box's edge
                 view.ScrollArea = bar;
                 DrawScrollThumb(g, bar, bar.Y, view.From, view.To, scale, TableTrackAlpha);
                 hits[BugScrollZone] = strip;

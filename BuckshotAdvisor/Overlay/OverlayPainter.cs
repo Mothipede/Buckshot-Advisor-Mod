@@ -149,6 +149,11 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     public RectangleF[] StatsButtons { get; init; } = [];
     /// <summary>The info view's mode switch, where it is on <see cref="Content"/>: a click switches the mode, like Ctrl+Alt+E. Empty elsewhere.</summary>
     public RectangleF ModeSwitch { get; set; }
+    /// <summary>
+    /// The info view's hotkey lines, each with its keys ("Ctrl+Alt+P") and where it is on <see cref="Content"/>:
+    /// a click does what the hotkey does. The mode key's line covers its keys only, not the switch beside them.
+    /// </summary>
+    public IReadOnlyList<(string Keys, RectangleF At)> HotkeyLines { get; set; } = [];
     /// <summary>A tab's "click to open", left off <see cref="Content"/>: drawn each frame by <see cref="OverlayPainter.DrawTabHint"/>, pulsing.</summary>
     public TabHint? Hint { get; init; }
     /// <summary>The spots with hover boxes (shells, health, win meter, update mark), where they are on <see cref="Content"/>.</summary>
@@ -794,10 +799,26 @@ internal static partial class OverlayPainter
         rows.Add(Divider(t, scale));
         Heading("Hotkeys", room: 0);
         RectangleF modeSwitch = default;
+        var hotkeyLines = new List<(string Keys, RectangleF At)>();
         foreach (var (keys, what) in AdviceText.Hotkeys)
-            rows.Add(keys == AdviceText.ModeHotkey // the mode key shows which mode is on instead of its text
-                ? ModeSwitchRow("- " + keys, optimized, fonts.Body, Color.FromArgb(204, t.Text), t, scale, at => modeSwitch = at)
-                : SplitRow("- " + keys, what, fonts.Body, Color.FromArgb(204, t.Text), t.Dim)); // a dash and 20% dimmer, apart from the heading
+        {
+            string label = "- " + keys;
+            bool mode = keys == AdviceText.ModeHotkey;
+            var row = mode // the mode key shows which mode is on instead of its text
+                ? ModeSwitchRow(label, optimized, fonts.Body, Color.FromArgb(204, t.Text), t, scale, at => modeSwitch = at)
+                : SplitRow(label, what, fonts.Body, Color.FromArgb(204, t.Text), t.Dim); // a dash and 20% dimmer, apart from the heading
+            // Each line can be clicked, a little wider than its words; the mode key's only as far as its keys, clear of the switch.
+            rows.Add(row with
+            {
+                Draw = (g, r) =>
+                {
+                    row.Draw(g, r);
+                    var at = RectangleF.Inflate(r, 3 * scale, 0);
+                    if (mode) at.Width = g.MeasureString(label, fonts.Body).Width + 6 * scale;
+                    hotkeyLines.Add((keys, at));
+                },
+            });
+        }
         rows.Add(Spacer(5 * scale));
         rows.Add(Divider(t, scale));
         // Centred between the two lines (or the line and the bottom), with the gap a heading has under
@@ -811,6 +832,7 @@ internal static partial class OverlayPainter
         }
         var image = Compose(rows, view, InfoWidth, t, scale);
         image.ModeSwitch = modeSwitch; // known once the rows are drawn
+        image.HotkeyLines = hotkeyLines;
         return image;
     }
 

@@ -174,6 +174,25 @@ public sealed class BugReportTests : IDisposable
         Assert.Equal("Click to remove the other mod found.", AdviceText.ModsHint(true, 1));
     }
 
+    // The small line under Report counts the match's reports, never past the most allowed.
+    [Fact]
+    public void TheReportsLineCountsThisMatch()
+    {
+        Assert.Equal("(0 of 3 reports used this match)", AdviceText.ReportsUsed(0, BugReport.MaxPerMatch, inMatch: true));
+        Assert.Equal("(3 of 3 reports used)", AdviceText.ReportsUsed(4, 3, inMatch: false));
+    }
+
+    // Each move's chance goes in to two decimals, so a close tie shows.
+    [Fact]
+    public void TheAdviceListHasTwoDecimals()
+    {
+        var advice = SomeAdvice();
+        string steps = new BugReport { Advice = advice }.Steps();
+        foreach (var option in advice.Options)
+            Assert.Contains($". {Odds.Percent(option.WinChance, 2)} {option.Move}", steps);
+        Assert.Matches(@"1\. \d+\.\d\d% ", steps);
+    }
+
     [Fact]
     public void AutoloadKeysListsEveryScript() =>
         Assert.Equal(["A", "B"], OverrideCfg.AutoloadKeys("[autoload]\nA=\"*a.gd\"\n\nB = \"*b.gd\"\n[other]\nC=1"));

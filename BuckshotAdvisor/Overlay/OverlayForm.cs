@@ -168,6 +168,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private NoticeWindow? _bugWindow;   // open until Report, Cancel, Esc or Ctrl+Alt+I again
     private BugReportView? _bugView;    // what it shows, while open
     private Action? _bugCaretMode;      // performance mode switched: the caret blinks again, or holds still
+    private Action? _bugAskClose;       // closes it, asking first if something is typed in it
+    private NoticeWindow? _bugConfirm;  // that question, over it, while it is asked
+    private int _reportsUsed;           // reports made this match (outside a match, since the last one)
+    private bool _matchOver = true;     // the next advice starts a new match: the reports start over
     private const int CaretBlinkMs = 530;
     private readonly System.Windows.Forms.Timer _caretBlink = new() { Interval = CaretBlinkMs };
 
@@ -194,6 +198,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private object? _glowTarget; // what is glowing under the mouse now, null for nothing
     private PanelButton[] _blooming = []; // the buttons blooming this frame: they keep their bloom, without the hover glow
     private const string StatsGlow = "stats";
+    private const string HotkeyGlow = "hotkey"; // with a line of the info view's hotkey list
 
     /// <param name="startedByGame">The game started the advisor (the overlay opened with --splash).</param>
     public OverlayForm(bool startedByGame = false) : base(noActivateOnClick: true)
@@ -223,7 +228,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         DropStats();
         _view = _viewLock.OnMessage(_view, null);
         _infoBloom.OnNewAdvice(AdviceText.Headline(advice)); // it blooms when the reasons arrive, not before
-        // The match is on: blind and expand light up, and bloom the first time.
+        // The match is on: blind and expand light up, and bloom the first time. A new match: its bug reports start over.
+        if (_matchOver) { _reportsUsed = 0; _matchOver = false; }
         _inMatch = true;
         _newButtons.OnAdvice();
         // Show the new advice; its reasons come later.
@@ -258,6 +264,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         bool typing = sameStatus && waiverName != null && _waiverName != null;
         if (!sameStatus) DropStats(); // a new status: the recap's stats are gone with it
         if (StatusText.IsOutOfMatch(message)) _inMatch = false; // back at the menu, or the game is gone: no match on
+        if (StatusText.IsOutOfMatch(message)) _matchOver = true; // the next match's bug reports start over
         if (StatusText.EndsPlay(message)) _inMatch = false; // shot down, or the dealer beaten: blind mode dulls until the next advice
         // Unlock the GOD view, if it was locked, then show the status.
         _view = _viewLock.OnMessage(_view, message);
@@ -297,6 +304,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         if (_advice != null) return; // the recap is gone already
         _stats = stats;
         _inMatch = false; // the match is over: blind mode stays dulled until the next one's first advice
+        _matchOver = true; // and the next one's bug reports start over
         if (IsHandleCreated && Visible) { Repaint(); Tick(); }
     });
 
@@ -560,14 +568,15 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     /// <summary>
     /// Ctrl+Alt+I: opens the bug report pop-up, brings it back out of its tab if it is tucked away,
-    /// or closes it if it is open.
+    /// or closes it if it is open (asking first if something is typed in it).
     /// </summary>
     private void ToggleBugReport()
     {
+        if (_bugConfirm is { IsDisposed: false } asking) { asking.KeepOnTop(); return; } // already asking whether to close
         if (_bugWindow is { IsDisposed: false } open)
         {
             if (_bugView is { Minimized: true } tucked) { tucked.Minimized = false; open.Repaint(); open.KeepOnTop(); }
-            else open.Close();
+            else _bugAskClose?.Invoke();
             return;
         }
         OpenBugReport();
@@ -579,11 +588,14 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// to type what went wrong, and a tick box each for the session log and the other mods found,
     /// both unticked. Report opens GitHub's bug form in the browser with all of it filled in
     /// (<see cref="BugReport.Url"/>); nothing is sent until the player submits it there. With nothing
-    /// typed or ticked, Report is greyed out.
-    /// Unlike the other pop-ups, a click on it takes the keyboard, so the box can be typed in: the
-    /// arrows, Home, End, Delete and a click in the box move the caret, and the wheel scrolls it.
-    /// When it closes, or is tucked into its tab by its minimize button, the game gets the keyboard
-    /// back. Esc closes it too.
+    /// typed or ticked, or once <see cref="BugReport.MaxPerMatch"/> reports were made this match, Report
+    /// is greyed out.
+    /// Unlike the other pop-ups, a click on it takes the keyboard, so the box can be typed in once it
+    /// is clicked: the arrows, Home, End, Delete and a click in the box move the caret, and the wheel
+    /// scrolls it. A click anywhere else on it, its scroll bar included, stops the typing until the
+    /// box is clicked again. When it closes, or is tucked into its tab by its minimize button, the
+    /// game gets the keyboard back. Esc closes it too. Closing it with something typed in the box
+    /// (Cancel, Esc, Ctrl+Alt+I) asks first, in a pop-up over it.
     /// </summary>
     private void OpenBugReport()
     {
@@ -596,6 +608,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             HasTable = advice?.State != null,
             LogFound = File.Exists(BuckshotAdvisor.Installer.AdvisorData.SessionLogPath),
             ModsFound = mods.Count,
+            ReportsUsed = _reportsUsed, InMatch = _inMatch,
         };
         static bool IsButton(int zone) => zone is OverlayPainter.BugLogZone or OverlayPainter.BugModsZone
             or OverlayPainter.BugReportZone or OverlayPainter.BugCancelZone or OverlayPainter.BugMinimizeZone;
@@ -613,11 +626,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             isDragZone: i => i is OverlayPainter.BugTextZone or OverlayPainter.BugScrollZone,
             dragZone: (zone, p, pressed, scale) =>
             {
-                // Pressed (or dragged) in the box: the caret goes there, and the blink starts over.
+                // Pressed (or dragged) in the box: the caret goes there (the press started the typing, see MouseDown).
                 if (zone == OverlayPainter.BugTextZone)
                 {
                     view.ClickAt = p;
-                    if (view.Typing) Typing(true);
                     return;
                 }
                 // The box's scroll thumb, dragged: the line at the top follows the mouse.
@@ -634,6 +646,19 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         bool reported = false;
         // Close after the click or key that asked for it is done with the window.
         void CloseSoon() => BeginInvoke(() => { if (!window.IsDisposed) window.Close(); });
+        // Cancel, Esc or Ctrl+Alt+I: with something typed, ask first in a pop-up over it; the ticks don't count.
+        void AskClose()
+        {
+            if (!view.HasNote) { CloseSoon(); return; }
+            if (_bugConfirm is { IsDisposed: false } asking) { asking.KeepOnTop(); return; }
+            var confirm = _bugConfirm = Popup(AdviceText.BugDiscardTitle,
+                (int hover, float scale, out RectangleF[] buttons) => OverlayPainter.PaintBugDiscard(hover, scale, out buttons, NoticeZoom),
+                clicked: button => { if (button == 0) CloseSoon(); });
+            confirm.Shown += (_, _) => _sound.Play(SoundCue.Popup);
+            confirm.FormClosed += (_, _) => { if (_bugConfirm == confirm) _bugConfirm = null; };
+            if (Visible) { confirm.Show(); confirm.KeepOnTop(); }
+        }
+        _bugAskClose = AskClose;
         // The game gets the keyboard back, if the pop-up has it, so the player can carry on playing.
         void BackToGame()
         {
@@ -651,6 +676,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                 case OverlayPainter.BugReportZone:
                     if (!view.CanReport) return;
                     reported = true; // the browser comes to the front, not the game
+                    _reportsUsed++;
                     OpenInBrowser(new BugReport
                     {
                         Version = AdviceText.VersionLabel(typeof(OverlayForm).Assembly.GetName().Version),
@@ -661,11 +687,11 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                     }.Url());
                     CloseSoon();
                     break;
-                case OverlayPainter.BugCancelZone: CloseSoon(); break;
+                case OverlayPainter.BugCancelZone: AskClose(); break;
                 case OverlayPainter.BugMinimizeZone:
                     view.Minimized = !view.Minimized;
-                    if (view.Minimized) { Typing(false); BackToGame(); } // tucked away: back to playing
-                    else if (ActiveForm == window) Typing(true);
+                    Typing(false); // the press already stopped the typing; the box is clicked to go on
+                    if (view.Minimized) BackToGame(); // tucked away: back to playing
                     break;
                 default: return;
             }
@@ -675,7 +701,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // paints nothing it doesn't have to); without it, the hint.
         void Typing(bool on)
         {
-            view.Typing = on && !view.Minimized;
+            view.Typing = on && view.Focused && !view.Minimized;
             view.Caret = true;
             _caretBlink.Stop();
             if (view.Typing && !Performance) _caretBlink.Start();
@@ -684,6 +710,14 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _bugCaretMode = () => Typing(view.Typing);
         window.Activated += (_, _) => Typing(true);
         window.Deactivate += (_, _) => Typing(false);
+        // A press in the box's text starts the typing; anywhere else on the pop-up (its scroll bar,
+        // a tick box, a button, the frame) stops it, so a stray key can't land in the box.
+        window.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+            view.Focused = !view.Minimized && view.TextArea.Contains(e.Location);
+            Typing(ActiveForm == window);
+        };
         // An edit or a caret move: the caret's line comes into sight, its blink starts over, and
         // Report greys out or comes back as there is something to send or not.
         void Edited((string Text, int At) to)
@@ -695,11 +729,13 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         }
         window.Typed += c =>
         {
-            if (view.Minimized) return;
+            // While it asks whether to close, Esc means keep editing; nothing else is typed.
+            if (_bugConfirm is { IsDisposed: false } asking) { if (c == '\u001b') asking.Close(); return; }
+            if (c == '\u001b') { AskClose(); return; } // Esc
+            if (!view.Typing) return; // the box wasn't clicked: keys go nowhere
             int at = Math.Clamp(view.At, 0, view.Text.Length);
             switch (c)
             {
-                case '\u001b': CloseSoon(); return; // Esc
                 case '\b': Edited(TypingBox.Backspace(view.Text, at)); break;
                 case '\u007f': Edited((view.Text[..TypingBox.WordLeft(view.Text, at)] + view.Text[at..], TypingBox.WordLeft(view.Text, at))); break; // Ctrl+Backspace: the word before
                 case '\r': Edited(TypingBox.Insert(view.Text, at, "\n", BugReport.MaxNoteLength)); break; // Enter: a new line
@@ -709,7 +745,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         };
         window.CaretKey += key =>
         {
-            if (view.Minimized) return;
+            if (!view.Typing || _bugConfirm is { IsDisposed: false }) return;
             string text = view.Text;
             int at = Math.Clamp(view.At, 0, text.Length);
             bool word = (key & Keys.Control) != 0;
@@ -739,6 +775,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             _bugWindow = null;
             _bugView = null;
             _bugCaretMode = null;
+            _bugAskClose = null;
+            if (_bugConfirm is { IsDisposed: false } asking) asking.Close(); // nothing left to ask about
         };
         _bugWindow = window;
         if (Visible) { window.Show(); window.KeepOnTop(); }
@@ -1014,7 +1052,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     /// <summary>
     /// The hover glows, outside performance mode: on the title-bar buttons (not one that is blooming),
-    /// and on the stats button, which scrolls with the rows under the title bar.
+    /// on the stats button and on the info view's hotkey lines, which scroll with the rows under the title bar.
     /// </summary>
     private void DrawHoverGlows(Graphics g, RectangleF screen)
     {
@@ -1025,10 +1063,17 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             {
                 if (!_view.Locked && !ShownView.IsOff(button) && !_blooming.Contains(button))
                     OverlayPainter.DrawButtonHover(g, button, _panel.Size.Width, amount, DpiScale);
+                continue;
             }
-            else if (target is (StatsGlow, int i) && i < _panel.StatsButtons.Length && !_view.Info)
+            // A spot in the rows: the stats button (not in the info view), or a hotkey line (only in it).
+            RectangleF? spot = target switch
             {
-                var r = _panel.StatsButtons[i];
+                (StatsGlow, int i) when i < _panel.StatsButtons.Length && !_view.Info => _panel.StatsButtons[i],
+                (HotkeyGlow, int i) when i < _panel.HotkeyLines.Count && _view.Info => _panel.HotkeyLines[i].At,
+                _ => null,
+            };
+            if (spot is { } r)
+            {
                 r.Offset(0, -ShownScroll);
                 var clip = g.Clip;
                 g.SetClip(RectangleF.FromLTRB(screen.Left, OverlayPainter.HeaderHeight(DpiScale), screen.Right, screen.Bottom));
@@ -1266,7 +1311,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private void FollowWithPopup()
     {
         // The stats window first, so a pop-up comes out on top of it.
-        foreach (var window in new[] { _statsWindow, _notice, _bugWindow })
+        foreach (var window in new[] { _statsWindow, _notice, _bugWindow, _bugConfirm })
         {
             if (window is not { IsDisposed: false } || window.Visible == Visible) continue;
             window.Visible = Visible;
@@ -1331,6 +1376,19 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private bool OverModeSwitch(Point p)
     {
         return _panel != null && !_view.Minimized && _view.Info && !_view.Locked && OnRow(_panel.ModeSwitch, p);
+    }
+
+    /// <summary>
+    /// The line of the info view's hotkey list under <paramref name="p"/> (its index), or -1: a click
+    /// does what its hotkey does. The mode switch on the Ctrl+Alt+E line is its own button.
+    /// </summary>
+    private int HotkeyLineAt(Point p)
+    {
+        if (_panel == null || _view.Minimized || !_view.Info || _view.Locked || OverModeSwitch(p) || p.Y < OverlayPainter.HeaderHeight(DpiScale)) return -1;
+        var at = new PointF(p.X, p.Y + ShownScroll);
+        for (int i = 0; i < _panel.HotkeyLines.Count; i++)
+            if (_panel.HotkeyLines[i].At.Contains(at)) return i; // the lines touch: no slack, so each point is one line
+        return -1;
     }
 
     /// <summary>The scrolled panel's thumb as drawn now: the screen it runs in, where it starts, and the part in view.</summary>
@@ -1416,6 +1474,13 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             TogglePerformance();
             return;
         }
+        // A line of the info view's hotkey list: the same as pressing its hotkey.
+        if (HotkeyLineAt(e.Location) is var line and >= 0 && HotkeyNamed(_panel!.HotkeyLines[line].Keys) is var hotkey and >= 0)
+        {
+            _sound.Play(SoundCue.Button);
+            DoHotkey(hotkey);
+            return;
+        }
         // The title bar's buttons.
         var button = ButtonAt(e.Location);
         if (button != null) _sound.Play(SoundCue.Button);
@@ -1444,14 +1509,15 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         base.OnMouseMove(e);
         if (_thumbGrab != null) { DragThumb(e.Y); return; }
         // Hand cursor over anything clickable.
-        bool clickable = _hatch.BoardShown ? OverSwitch(e.Location) || OverPutBack(e.Location) : ButtonAt(e.Location) != null || ScrewAt(e.Location) != null || StatsButtonAt(e.Location) >= 0 || OverModeSwitch(e.Location);
+        bool clickable = _hatch.BoardShown ? OverSwitch(e.Location) || OverPutBack(e.Location) : ButtonAt(e.Location) != null || ScrewAt(e.Location) != null || StatsButtonAt(e.Location) >= 0 || OverModeSwitch(e.Location) || HotkeyLineAt(e.Location) >= 0;
         Cursor = clickable ? Cursors.Hand : Cursors.Default;
         // Light the stats button while the mouse is on it: in performance mode at once, otherwise with the hover glow.
         bool onStats = Performance && !_hatch.BoardShown && StatsButtonAt(e.Location) >= 0;
         if (onStats != _statsHover) LightStatsButton(onStats);
         GlowUnder(_hatch.BoardShown || Performance || _view.Minimized ? null
             : ButtonAt(e.Location) is { } glowButton ? glowButton
-            : StatsButtonAt(e.Location) is var glowStats and >= 0 ? (StatsGlow, glowStats) : null);
+            : StatsButtonAt(e.Location) is var glowStats and >= 0 ? (StatsGlow, glowStats)
+            : HotkeyLineAt(e.Location) is var glowLine and >= 0 ? (HotkeyGlow, glowLine) : null);
         // Coming onto a screw: it twitches, as if loose (not in performance mode, where nothing moves at rest).
         var screw = _hatch.BoardShown ? null : ScrewAt(e.Location);
         if (screw != _screwUnderMouse)
@@ -1466,6 +1532,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             : ButtonAt(e.Location) is { } b ? b
             : StatsButtonAt(e.Location) is var s and >= 0 ? (object)("stats", s)
             : OverModeSwitch(e.Location) ? "mode"
+            : HotkeyLineAt(e.Location) is var hotkeyLine and >= 0 ? (object)(HotkeyGlow, hotkeyLine)
             : tip >= 0 ? (object)("tip", tip) : null;
         if (Equals(target, _hoverTarget)) return;
         _hoverTarget = target;
@@ -1778,7 +1845,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _chrome = null;
         // Only re-fade the other windows if the colours actually changed.
         if (OverlayPainter.Theme.IsRigged == wasRigged) return;
-        foreach (var window in new[] { _statsWindow, _notice, _bugWindow })
+        foreach (var window in new[] { _statsWindow, _notice, _bugWindow, _bugConfirm })
             if (window is { IsDisposed: false }) window.Retheme();
     }
 
@@ -1853,7 +1920,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _hoverGlow.Clear();
         _glowTarget = null;
         _statsHover = false;
-        foreach (var window in new[] { _notice, _statsWindow, _bugWindow })
+        foreach (var window in new[] { _notice, _statsWindow, _bugWindow, _bugConfirm })
             if (window is { IsDisposed: false }) window.ModeChanged();
         _bugCaretMode?.Invoke();
         if (_hatch.BoardShown || !IsHandleCreated || !Visible) { Tick(); return; } // the board has its own frames; hidden, it shows in the new mode
@@ -1893,16 +1960,30 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                 if (!_followShow) return;
                 // Hidden with Ctrl+Alt+O, the overlay is paused: only Ctrl+Alt+O itself, to bring it back, does anything.
                 if (_userHidden && hotkey != HotkeyToggle) return;
-                switch (hotkey)
-                {
-                    case HotkeyToggle: _userHidden = !_userHidden; ApplyVisibility(); break;
-                    case HotkeyCorner: NextCorner(); break;
-                    case HotkeyQuit: QuitByUser = true; Close(); break;
-                    case HotkeyPerformance: TogglePerformance(); break;
-                    case HotkeyBugReport: ToggleBugReport(); break;
-                }
+                DoHotkey(hotkey);
                 return;
         }
         base.WndProc(ref m);
+    }
+
+    /// <summary>What a hotkey does: pressed, or its line clicked in the info view.</summary>
+    private void DoHotkey(int hotkey)
+    {
+        switch (hotkey)
+        {
+            case HotkeyToggle: _userHidden = !_userHidden; ApplyVisibility(); break;
+            case HotkeyCorner: NextCorner(); break;
+            case HotkeyQuit: QuitByUser = true; Close(); break;
+            case HotkeyPerformance: TogglePerformance(); break;
+            case HotkeyBugReport: ToggleBugReport(); break;
+        }
+    }
+
+    /// <summary>The hotkey a line of the info view's list names ("Ctrl+Alt+P"), or -1.</summary>
+    private static int HotkeyNamed(string keys)
+    {
+        foreach (var (id, key) in Hotkeys)
+            if (keys.EndsWith("+" + key, StringComparison.OrdinalIgnoreCase)) return id;
+        return -1;
     }
 }
