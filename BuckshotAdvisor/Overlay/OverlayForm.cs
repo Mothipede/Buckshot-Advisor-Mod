@@ -1389,11 +1389,12 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     /// <summary>
     /// The line of the info view's hotkey list under <paramref name="p"/> (its index), or -1: a click
-    /// does what its hotkey does. The mode switch on the Ctrl+Alt+E line is its own button.
+    /// does what its hotkey does. The line glows with the mouse on the mode switch too; the switch's
+    /// own click comes first (see OnMouseUp).
     /// </summary>
     private int HotkeyLineAt(Point p)
     {
-        if (_panel == null || _view.Minimized || !_view.Info || _view.Locked || OverModeSwitch(p) || p.Y < OverlayPainter.HeaderHeight(DpiScale)) return -1;
+        if (_panel == null || _view.Minimized || !_view.Info || _view.Locked || p.Y < OverlayPainter.HeaderHeight(DpiScale)) return -1;
         var at = new PointF(p.X, p.Y + ShownScroll);
         for (int i = 0; i < _panel.HotkeyLines.Count; i++)
             if (_panel.HotkeyLines[i].At.Contains(at)) return i; // the lines touch: no slack, so each point is one line
