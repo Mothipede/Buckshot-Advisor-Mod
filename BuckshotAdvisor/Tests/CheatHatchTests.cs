@@ -106,7 +106,7 @@ public class CheatHatchTests
         Assert.Equal(centre.Y + 700, plate.Centre.Y, 3);
     }
 
-    // Each corner's scratches differ from every other corner's, even mirrored into the same directions.
+    // Each corner's scratches differ from every other corner's.
     [Fact]
     public void NoTwoCornersHaveTheSameScratches()
     {
@@ -115,27 +115,20 @@ public class CheatHatchTests
                 Assert.False(ScrewScratches.For(a).SequenceEqual(ScrewScratches.For(b)), $"corners {a} and {b} match");
     }
 
-    // A scratch stays on the frame's border: never further across it than the screw's half-width allows.
+    // Every screw has scratches, small ones, spread all the way round it; nicks are few.
     [Fact]
-    public void ScratchesStayOnTheBorder()
+    public void ScratchesGoAllTheWayRoundAndStaySmall()
     {
         for (int corner = 0; corner < CheatHatch.Screws; corner++)
-            foreach (var s in ScrewScratches.For(corner))
-                foreach (var (u, v) in new[] { (s.U1, s.V1), (s.U2, s.V2) })
-                    Assert.True(Math.Abs(u) <= ScrewScratches.Reach || Math.Abs(v) <= ScrewScratches.Reach, $"corner {corner}: ({u}, {v}) is off the border");
-    }
-
-    // The scratches point away from their own corner: the right-hand corners' go left, the bottom ones' go up.
-    [Fact]
-    public void ScratchesPointAwayFromTheirCorner()
-    {
-        var c = new PointF(100, 100);
-        var bottomRight = ScrewScratches.Lines(3, c, 2f);
-        var raw = ScrewScratches.For(3);
-        for (int i = 0; i < raw.Count; i++)
         {
-            Assert.Equal(100 - raw[i].U2 * 2f, bottomRight[i].To.X, 3);
-            Assert.Equal(100 - raw[i].V2 * 2f, bottomRight[i].To.Y, 3);
+            var set = ScrewScratches.For(corner);
+            Assert.True(set.Count >= 3, $"corner {corner} has too few scratches");
+            Assert.All(set, s => Assert.InRange(s.Length, 0.5f, ScrewScratches.MaxLength));
+            // No side of the screw is bare: the widest gap between scratches is well under half a turn.
+            var angles = set.Select(s => (s.Angle % 360 + 360) % 360).Order().ToArray();
+            float widest = angles.Zip(angles.Skip(1), (x, y) => y - x).Append(angles[0] + 360 - angles[^1]).Max();
+            Assert.True(widest < 120, $"corner {corner} leaves a {widest} degree gap");
+            Assert.InRange(ScrewScratches.Nicks(corner).Count, 0, 2);
         }
     }
 

@@ -2953,17 +2953,20 @@ internal static class OverlayPainter
         {
             var c = new PointF(r.X + centres[i].X, r.Y + centres[i].Y);
             if (screwAngles != null) { DrawScrew(g, c, screwAngles[i % screwAngles.Length], t, scale); continue; }
-            // The scratches stay on the frame once the screw is out.
+            // The scratches stay on the frame once the screw is out; they never run off its edge.
+            var clip = g.Clip;
+            g.SetClip(edgePath, CombineMode.Intersect);
             DrawScratches(g, i, c, t, scale);
+            g.Clip = clip;
             if (Screws.IsOut(i)) DrawScrewHole(g, c, t, scale);
             else DrawScrew(g, c, Screws.Angle(i) + (wiggle.Screw == i ? wiggle.Degrees : 0), t, scale);
         }
     }
 
-    /// <summary>The screwdriver scratches on the frame around panel screw <paramref name="corner"/>: thin bare-metal lines.</summary>
+    /// <summary>The wear on the frame around panel screw <paramref name="corner"/>: faint, thin bare-metal scratches.</summary>
     private static void DrawScratches(Graphics g, int corner, PointF c, OverlayTheme t, float scale)
     {
-        using var pen = new Pen(Color.FromArgb(190, Lighter(t.Frame, 0.45f)), 0.6f * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var pen = new Pen(Color.FromArgb(150, Lighter(t.Frame, 0.45f)), 0.5f * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         foreach (var (from, to) in ScrewScratches.Lines(corner, c, scale)) g.DrawLine(pen, from, to);
     }
 

@@ -286,40 +286,72 @@ internal sealed class FallingScrew(PointF at, float angle, float drift, float sc
 }
 
 /// <summary>
-/// The scuffs on the frame around each turnable screw, where a screwdriver slipped: they mark the
-/// panel's screws as the ones that come out (a pop-up's screws, for show, have none). Each corner has
-/// its own set, so no two corners look alike. A scratch is a line in 96-dpi pixels from the screw's
-/// centre, in the corner's own directions: <c>U</c> along the horizontal border away from the corner,
-/// <c>V</c> along the vertical one away from the corner. The <see cref="CheatHatch"/> numbering.
+/// The wear on the frame around each turnable screw: short, faint scratches all the way round it, as
+/// if a screwdriver had slipped off it now and then, and a nick or two on its rim. They mark the panel's
+/// screws as the ones that come out (a pop-up's screws, for show, have none). Each corner has its own
+/// set, so no two corners look alike. Angles in degrees clockwise from the right, lengths in 96-dpi
+/// pixels; the <see cref="CheatHatch"/> numbering.
 /// </summary>
 internal static class ScrewScratches
 {
-    /// <summary>One scratch: from (<c>U1</c>, <c>V1</c>) to (<c>U2</c>, <c>V2</c>).</summary>
-    public readonly record struct Scratch(float U1, float V1, float U2, float V2);
+    /// <summary>
+    /// One scratch: it starts <c>From</c> pixels out from the screw's centre at <c>Angle</c> and runs
+    /// <c>Length</c> pixels outwards, leaning <c>Lean</c> degrees off straight out.
+    /// </summary>
+    public readonly record struct Scratch(float Angle, float Lean, float From, float Length);
 
-    // Every point stays on the frame's border: across it no further than its half-width from the screw.
-    public const float Reach = 3.6f;
+    /// <summary>The longest a scratch gets: they stay small, close round the head.</summary>
+    public const float MaxLength = 2.6f;
 
-    // Slips glance off the head at a slant, mostly along the border, rather than pointing straight out.
+    /// <summary>A nick: a tiny dash along the rim at <c>Angle</c>, <see cref="NickLength"/> long.</summary>
+    public const float NickLength = 1.2f;
+
     private static readonly Scratch[][] Sets =
     [
-        [new(2.6f, -2.0f, 8.5f, -0.6f), new(2.2f, 2.6f, 5.0f, 3.0f), new(-1.6f, 3.2f, -0.4f, 8.5f)],
-        [new(3.0f, 1.8f, 9.5f, 2.6f), new(-2.0f, 2.9f, -1.6f, 6.8f)],
-        [new(2.9f, -1.7f, 6.4f, -2.7f), new(2.6f, 2.2f, 11.0f, 1.4f), new(1.6f, 3.1f, 2.9f, 7.5f)],
-        [new(1.0f, 3.3f, 2.2f, 9.0f), new(3.1f, -1.3f, 7.2f, 0.6f), new(-2.4f, 2.6f, -3.0f, 4.6f)],
+        [new(15, 25, 3.5f, 2.2f), new(95, -30, 3.6f, 1.6f), new(160, 15, 3.4f, 2.4f), new(230, -20, 3.5f, 1.8f), new(300, 35, 3.6f, 2.0f)],
+        [new(50, -25, 3.5f, 2.3f), new(120, 30, 3.4f, 1.7f), new(205, -10, 3.6f, 2.1f), new(275, 20, 3.5f, 1.5f), new(340, -35, 3.4f, 1.9f)],
+        [new(0, -15, 3.6f, 1.9f), new(70, 35, 3.5f, 2.5f), new(140, -25, 3.4f, 1.6f), new(185, 20, 3.6f, 2.0f), new(255, -30, 3.5f, 2.2f), new(320, 10, 3.4f, 1.5f)],
+        [new(20, 20, 3.4f, 1.8f), new(105, -20, 3.6f, 2.4f), new(190, 30, 3.5f, 1.7f), new(280, -15, 3.4f, 2.1f)],
     ];
+
+    // Few nicks: none at all on one corner, two at most.
+    private static readonly float[][] NickSets = [[200], [], [95, 290], [320]];
 
     /// <summary>The scratches around screw <paramref name="corner"/>.</summary>
     public static IReadOnlyList<Scratch> For(int corner) => Sets[corner];
 
+    /// <summary>Where the nicks on screw <paramref name="corner"/>'s rim are (degrees).</summary>
+    public static IReadOnlyList<float> Nicks(int corner) => NickSets[corner];
+
     /// <summary>
-    /// The scratches around screw <paramref name="corner"/> centred on <paramref name="c"/>, as screen
-    /// lines at <paramref name="scale"/>: each corner's directions point away from it.
+    /// The scratches and nicks around screw <paramref name="corner"/> centred on <paramref name="c"/>,
+    /// as screen lines at <paramref name="scale"/>.
     /// </summary>
     public static (PointF From, PointF To)[] Lines(int corner, PointF c, float scale)
     {
-        float sx = corner is 1 or 3 ? -scale : scale, sy = corner is 2 or 3 ? -scale : scale;
-        return Sets[corner].Select(s => (new PointF(c.X + s.U1 * sx, c.Y + s.V1 * sy), new PointF(c.X + s.U2 * sx, c.Y + s.V2 * sy))).ToArray();
+        var lines = new List<(PointF, PointF)>();
+        foreach (var s in Sets[corner])
+        {
+            var from = Polar(c, s.Angle, s.From * scale);
+            lines.Add((from, Polar(from, s.Angle + s.Lean, s.Length * scale)));
+        }
+        // A nick lies along the rim, just outside it.
+        float rim = (OverlayRim + 0.3f) * scale, half = NickLength / 2 * scale;
+        foreach (float a in NickSets[corner])
+        {
+            var at = Polar(c, a, rim);
+            lines.Add((Polar(at, a - 90, half), Polar(at, a + 90, half)));
+        }
+        return lines.ToArray();
+    }
+
+    // The screw head's radius (OverlayPainter.ScrewSize / 2), in 96-dpi pixels.
+    private const float OverlayRim = 3;
+
+    private static PointF Polar(PointF c, float degrees, float r)
+    {
+        float a = degrees * MathF.PI / 180;
+        return new PointF(c.X + MathF.Cos(a) * r, c.Y + MathF.Sin(a) * r);
     }
 }
 
