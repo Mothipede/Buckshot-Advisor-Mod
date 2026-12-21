@@ -22,9 +22,10 @@ public sealed class ConsoleAdviceSink : IAdviceSink
             Console.WriteLine($"{(a.Turn == Side.Player ? "Your turn" : "Dealer's turn")}. " +
                               $"Shells: {a.Live} live, {a.Blank} blank [{AdviceText.ShellStrip(a)}]. {AdviceText.ShellLine(a)}");
             Console.WriteLine($"HP: you {a.PlayerHp}, dealer {a.DealerHp} (max {a.MaxHp}).");
-            // The moves, best first, with their win chances.
+            // The moves, best first, with their win chances: to two decimals, so a close tie shows
+            // in the session log the bug report can carry.
             for (int i = 0; i < a.Options.Count; i++)
-                Console.WriteLine($"  {i + 1}. {Odds.Percent(a.Options[i].WinChance, 1),6} win  {a.Options[i].Move}");
+                Console.WriteLine($"  {i + 1}. {Odds.Percent(a.Options[i].WinChance, 2),7} win  {a.Options[i].Move}");
             // How far ahead the search looked.
             Console.WriteLine($"  ({(a.Exact ? "exact" : $"looked {a.Depth} shot(s) ahead")})");
         }

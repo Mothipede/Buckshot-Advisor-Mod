@@ -93,10 +93,17 @@ internal abstract class LayeredForm : Form
     /// <summary>The window's drawing buffer, kept between frames.</summary>
     protected LayeredWindow Surface { get; } = new();
 
+    private readonly bool _takesKeyboard;
+
     /// <param name="noActivateOnClick">A click doesn't activate it either (WM_MOUSEACTIVATE), so it never takes focus from the game.</param>
-    protected LayeredForm(bool noActivateOnClick)
+    /// <param name="takesKeyboard">
+    /// A click on it does take the focus, so it gets what is typed: the bug report pop-up's box. It
+    /// still doesn't take it when it shows.
+    /// </param>
+    protected LayeredForm(bool noActivateOnClick, bool takesKeyboard = false)
     {
-        _noActivateOnClick = noActivateOnClick;
+        _noActivateOnClick = noActivateOnClick && !takesKeyboard;
+        _takesKeyboard = takesKeyboard;
         // A bare, borderless window with no taskbar button.
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -108,9 +115,9 @@ internal abstract class LayeredForm : Form
     {
         get
         {
-            // Layered (per-pixel alpha), always on top, never takes focus, no taskbar button.
+            // Layered (per-pixel alpha), always on top, never takes focus (unless typed into), no taskbar button.
             var cp = base.CreateParams;
-            cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+            cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | (_takesKeyboard ? 0 : WS_EX_NOACTIVATE);
             return cp;
         }
     }

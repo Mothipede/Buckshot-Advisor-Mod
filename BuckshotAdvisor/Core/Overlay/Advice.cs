@@ -68,6 +68,12 @@ public sealed record Advice
     /// </summary>
     public string? Note { get; init; }
 
+    /// <summary>
+    /// The whole position the advice is for, items included, as a state file: the bug report
+    /// (Ctrl+Alt+I) puts it in the report, so the table can be rated again. Not shown on the panel.
+    /// </summary>
+    public StateDto? State { get; init; }
+
     // The top move, or null when there is none.
     [JsonIgnore] public AdviceOption? Best => Options.Count > 0 ? Options[0] : null;
 
@@ -135,6 +141,7 @@ public sealed record Advice
         DealerWireCut = state.CannotHeal(Side.Dealer),
         Depth = depth,
         Exact = exact,
+        State = StateDto.From(state),
     };
 
     /// <summary>What each shell is as far as you can tell. See <see cref="Shells"/>.</summary>

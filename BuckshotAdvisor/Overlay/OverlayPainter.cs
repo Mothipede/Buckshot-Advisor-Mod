@@ -149,6 +149,11 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     public RectangleF[] StatsButtons { get; init; } = [];
     /// <summary>The info view's mode switch, where it is on <see cref="Content"/>: a click switches the mode, like Ctrl+Alt+E. Empty elsewhere.</summary>
     public RectangleF ModeSwitch { get; set; }
+    /// <summary>
+    /// The info view's hotkey lines, each with its keys ("Ctrl+Alt+P") and where it is on <see cref="Content"/>:
+    /// a click does what the hotkey does. On the mode key's line the switch is its own button: the line's glow goes around it.
+    /// </summary>
+    public IReadOnlyList<(string Keys, RectangleF At)> HotkeyLines { get; set; } = [];
     /// <summary>A tab's "click to open", left off <see cref="Content"/>: drawn each frame by <see cref="OverlayPainter.DrawTabHint"/>, pulsing.</summary>
     public TabHint? Hint { get; init; }
     /// <summary>The spots with hover boxes (shells, health, win meter, update mark), where they are on <see cref="Content"/>.</summary>
@@ -215,7 +220,7 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
 /// the win chance with a meter, the shells and the next-shell odds. Expanded, it adds the charges
 /// (you / dealer), the shell counts and the runner-up moves. The info view explains the numbers.
 /// </summary>
-internal static class OverlayPainter
+internal static partial class OverlayPainter
 {
     // Panel sizes in 96-dpi pixels: widths, the frame's inset, padding, title bar and button sizes.
     /// <summary>
@@ -746,7 +751,7 @@ internal static class OverlayPainter
         float inner = InnerWidth(InfoWidth, t, scale);
         var rows = new List<Row>();
         // A section's heading, a size up from the lines under it, over a very faint dashed line, then
-        // a little room (the hotkeys' lines are big enough to need none).
+        // a little room.
         using var headingFont = t.FontAt(16, scale);
         void Heading(string text, float room = 4)
         {
@@ -792,12 +797,26 @@ internal static class OverlayPainter
             rows.Add(Spacer((term != null ? 7 : 5) * scale));
         }
         rows.Add(Divider(t, scale));
-        Heading("Hotkeys", room: 0);
+        Heading("Hotkeys");
         RectangleF modeSwitch = default;
+        var hotkeyLines = new List<(string Keys, RectangleF At)>();
         foreach (var (keys, what) in AdviceText.Hotkeys)
-            rows.Add(keys == AdviceText.ModeHotkey // the mode key shows which mode is on instead of its text
-                ? ModeSwitchRow("- " + keys, optimized, fonts.Body, Color.FromArgb(204, t.Text), t, scale, at => modeSwitch = at)
-                : SplitRow("- " + keys, what, fonts.Body, Color.FromArgb(204, t.Text), t.Dim)); // a dash and 20% dimmer, apart from the heading
+        {
+            string label = "- " + keys;
+            var row = keys == AdviceText.ModeHotkey // the mode key shows which mode is on instead of its text
+                ? ModeSwitchRow(label, optimized, fonts.Body, Color.FromArgb(204, t.Text), t, scale, at => modeSwitch = at)
+                : SplitRow(label, what, fonts.Body, Color.FromArgb(204, t.Text), t.Dim); // a dash and 20% dimmer, apart from the heading
+            // Each line can be clicked, a little wider than its words (the mode key's switch stays its own button, see OverlayForm).
+            // On whole pixels, top and bottom: next to each other, two lit lines meet with no gap and no overlap.
+            rows.Add(row with
+            {
+                Draw = (g, r) =>
+                {
+                    row.Draw(g, r);
+                    hotkeyLines.Add((keys, RectangleF.FromLTRB(r.Left - 3 * scale, MathF.Round(r.Top), r.Right + 3 * scale, MathF.Round(r.Bottom))));
+                },
+            });
+        }
         rows.Add(Spacer(5 * scale));
         rows.Add(Divider(t, scale));
         // Centred between the two lines (or the line and the bottom), with the gap a heading has under
@@ -811,6 +830,10 @@ internal static class OverlayPainter
         }
         var image = Compose(rows, view, InfoWidth, t, scale);
         image.ModeSwitch = modeSwitch; // known once the rows are drawn
+        // Each line reaches down to the next: rows can sit a pixel apart once on whole pixels.
+        for (int i = 0; i + 1 < hotkeyLines.Count; i++)
+            hotkeyLines[i] = hotkeyLines[i] with { At = RectangleF.FromLTRB(hotkeyLines[i].At.Left, hotkeyLines[i].At.Top, hotkeyLines[i].At.Right, hotkeyLines[i + 1].At.Top) };
+        image.HotkeyLines = hotkeyLines;
         return image;
     }
 
@@ -1854,7 +1877,8 @@ internal static class OverlayPainter
                     if (i == hovered) // the move under the mouse, here or on the trace
                     {
                         using var lit = new SolidBrush(Color.FromArgb(40, t.Text));
-                        g.FillRectangle(lit, at);
+                        using var path = Rounded(at, 3 * scale); // the buttons' and hover glows' corners
+                        g.FillPath(lit, path);
                     }
                     // Green when the chance went up, red when it went down.
                     double change = m.Change;
@@ -2236,7 +2260,16 @@ internal static class OverlayPainter
     /// </summary>
     private static void DrawTickBox(Graphics g, RectangleF line, float x, float width, bool on, Color edge, Color tick, float fade = 1)
     {
-        float box = Math.Min(line.Height - 6, width * 0.3f), bx = x + (width - box) / 2, by = line.Y + (line.Height - box) / 2;
+        float box = Math.Min(line.Height - 6, width * 0.3f);
+        DrawTickSquare(g, x + (width - box) / 2, line.Y + (line.Height - box) / 2, box, on, edge, tick, fade);
+    }
+
+    /// <summary>
+    /// The tick box itself, its top left at (<paramref name="bx"/>, <paramref name="by"/>), <paramref name="box"/>
+    /// wide: the stats table's (<see cref="DrawTickBox"/>) and the bug report's.
+    /// </summary>
+    private static void DrawTickSquare(Graphics g, float bx, float by, float box, bool on, Color edge, Color tick, float fade = 1)
+    {
         using (var pen = new Pen(on ? edge : Color.FromArgb((int)(110 * fade), Theme.Dim), Math.Max(1, box / 9)))
             g.DrawRectangle(pen, bx, by, box, box);
         if (!on) return;

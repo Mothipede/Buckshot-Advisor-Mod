@@ -23,6 +23,7 @@
     <Compile Include="..\Overlay\PanelView.cs" Link="Overlay\PanelView.cs" />
     <Compile Include="..\Overlay\CheatHatch.cs" Link="Overlay\CheatHatch.cs" />
     <Compile Include="..\Overlay\RefreshJitter.cs" Link="Overlay\RefreshJitter.cs" />
+    <Compile Include="..\Overlay\TypingBox.cs" Link="Overlay\TypingBox.cs" />
   </ItemGroup>
 
   <ItemGroup>

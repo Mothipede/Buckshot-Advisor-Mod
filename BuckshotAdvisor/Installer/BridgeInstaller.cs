@@ -26,7 +26,7 @@ public sealed class BridgeInstaller
     public const string LauncherFileName = "advisor_launcher.gd";
     public const string LauncherAutoloadName = "AdvisorLauncher";
     // override.cfg, its backup, and a small record of what install did.
-    private const string OverrideFileName = "override.cfg";
+    public const string OverrideFileName = "override.cfg";
     private const string BackupFileName = "override.cfg.advisor-backup";
     private const string RecordFileName = "advisor_bridge_install.json";
 
@@ -320,6 +320,20 @@ public static class OverrideCfg
         if (existing < 0) return cfg;
         lines.RemoveAt(existing);
         return string.Join("\n", lines);
+    }
+
+    /// <summary>The names of every script in <paramref name="cfg"/>'s [autoload] section, in order (ours too).</summary>
+    public static List<string> AutoloadKeys(string cfg)
+    {
+        var lines = Lines(cfg);
+        var (section, end) = FindSection(lines);
+        var keys = new List<string>();
+        if (section < 0) return keys;
+        // "key=value" lines; blank lines and ;comments have no key.
+        for (int i = section + 1; i < end; i++)
+            if (lines[i].IndexOf('=') is var eq && eq > 0 && !lines[i].TrimStart().StartsWith(';'))
+                keys.Add(lines[i][..eq].Trim());
+        return keys;
     }
 
     /// <summary>True when <paramref name="cfg"/> has an [autoload] section, empty or not.</summary>
