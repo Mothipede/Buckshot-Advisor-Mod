@@ -751,7 +751,7 @@ internal static partial class OverlayPainter
         float inner = InnerWidth(InfoWidth, t, scale);
         var rows = new List<Row>();
         // A section's heading, a size up from the lines under it, over a very faint dashed line, then
-        // a little room (the hotkeys' lines are big enough to need none).
+        // a little room.
         using var headingFont = t.FontAt(16, scale);
         void Heading(string text, float room = 4)
         {
@@ -797,7 +797,7 @@ internal static partial class OverlayPainter
             rows.Add(Spacer((term != null ? 7 : 5) * scale));
         }
         rows.Add(Divider(t, scale));
-        Heading("Hotkeys", room: 0);
+        Heading("Hotkeys");
         RectangleF modeSwitch = default;
         var hotkeyLines = new List<(string Keys, RectangleF At)>();
         foreach (var (keys, what) in AdviceText.Hotkeys)
@@ -807,12 +807,13 @@ internal static partial class OverlayPainter
                 ? ModeSwitchRow(label, optimized, fonts.Body, Color.FromArgb(204, t.Text), t, scale, at => modeSwitch = at)
                 : SplitRow(label, what, fonts.Body, Color.FromArgb(204, t.Text), t.Dim); // a dash and 20% dimmer, apart from the heading
             // Each line can be clicked, a little wider than its words (the mode key's switch stays its own button, see OverlayForm).
+            // On whole pixels, top and bottom: next to each other, two lit lines meet with no gap and no overlap.
             rows.Add(row with
             {
                 Draw = (g, r) =>
                 {
                     row.Draw(g, r);
-                    hotkeyLines.Add((keys, RectangleF.Inflate(r, 3 * scale, 0)));
+                    hotkeyLines.Add((keys, RectangleF.FromLTRB(r.Left - 3 * scale, MathF.Round(r.Top), r.Right + 3 * scale, MathF.Round(r.Bottom))));
                 },
             });
         }
