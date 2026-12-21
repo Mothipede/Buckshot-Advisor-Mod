@@ -17,8 +17,9 @@ internal static class TypingBox
 {
     /// <summary>
     /// The text in lines of at most <paramref name="columns"/>: at a line break, at the last space
-    /// that fits (the space stays at the end of its line), or, in a word too long for a line, right
-    /// where the line is full. Always at least one line.
+    /// that fits (the space stays at the end of its line, so a line that breaks at the space just past
+    /// it is one longer; the space isn't drawn), or, in a word too long for a line, right where the
+    /// line is full. Always at least one line.
     /// </summary>
     public static List<BoxLine> Wrap(string text, int columns)
     {

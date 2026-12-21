@@ -6,9 +6,12 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// <summary>What the start-up check found about the mod's own version.</summary>
 public enum ModUpdateState
 {
-    /// <summary>Not checked, the check failed (offline, GitHub down, rate-limited), or a development build.</summary>
+    /// <summary>
+    /// Not checked, the check failed (offline, GitHub down, rate-limited), a development build, or a
+    /// build newer than the latest release (a test build of the next version): no mark.
+    /// </summary>
     Unknown,
-    /// <summary>This is the newest release: a small check mark beside the version.</summary>
+    /// <summary>This is exactly the newest release: a small check mark beside the version.</summary>
     UpToDate,
     /// <summary>A newer release is on GitHub: a small arrow beside the version and one pop-up per launch.</summary>
     Outdated,
@@ -54,8 +57,8 @@ public static class ModUpdate
 
     /// <summary>
     /// Compares the running build with the newest release. A development build (0.0.0) or an unknown
-    /// side is <see cref="ModUpdateState.Unknown"/>; a build newer than the release (a test build of
-    /// the next version) counts as up to date.
+    /// side is <see cref="ModUpdateState.Unknown"/>, and so is a build newer than the release (a test
+    /// build of the next version): only the release itself is up to date.
     /// </summary>
     public static ModUpdateState Compare(Version? current, Version? latest)
     {
@@ -64,7 +67,8 @@ public static class ModUpdate
         var now = Normalize(current);
         // A development build never says it's out of date.
         if (now == new Version(0, 0, 0)) return ModUpdateState.Unknown;
-        return Normalize(latest) > now ? ModUpdateState.Outdated : ModUpdateState.UpToDate;
+        var newest = Normalize(latest);
+        return newest > now ? ModUpdateState.Outdated : newest == now ? ModUpdateState.UpToDate : ModUpdateState.Unknown;
     }
 
     /// <summary>

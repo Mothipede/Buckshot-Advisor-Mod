@@ -107,6 +107,41 @@ public sealed class BugReportTests : IDisposable
         Assert.EndsWith("```", steps);
     }
 
+    // A crash report has the crash log alone, cut from the top to fit, under a crash title.
+    [Fact]
+    public void ACrashReportHasTheCrashLogAlone()
+    {
+        var lines = Enumerable.Range(1, 5000).Select(i => $"[12:00:00] status line number {i}");
+        string crash = string.Join("\n", lines) + "\n\nThe overlay crashed at 2026-12-21 21:04:15 (v1.7.0):\nSystem.NullReferenceException: boom\n   at Tick()";
+        string url = new BugReport { Version = "v1.7.0", CrashLog = crash }.Url();
+        Assert.True(url.Length <= BugReport.MaxUrlLength, $"{url.Length}");
+        var f = Fields(url);
+        Assert.Equal("Crash report from the overlay", f["title"]);
+        Assert.Contains("crash pop-up", f["what-happened"]);
+        string steps = f["steps"];
+        Assert.StartsWith("**Crash log** (the last lines)", steps);
+        Assert.EndsWith("System.NullReferenceException: boom\n   at Tick()\n```", steps);
+        Assert.DoesNotContain("Cheat mode", steps);
+    }
+
+    // Without a log, a link that still runs long (many mods with long names, a note in letters that
+    // escape long) is cut at the limit, never inside an escaped letter, so it still reads back.
+    [Fact]
+    public void ALongLinkWithoutALogIsCutBetweenLetters()
+    {
+        var mods = Enumerable.Range(1, BugReport.MaxMods).Select(i => $"{i} {new string('ü', 40)} (in the mods folder)").ToList();
+        for (int shift = 0; shift < 9; shift++) // the cut lands on each byte of an escape in turn
+        {
+            string note = new string('x', shift) + new string('€', BugReport.MaxNoteLength - shift);
+            string url = new BugReport { Advice = SomeAdvice(), Note = note, Mods = mods }.Url();
+            Assert.True(url.Length <= BugReport.MaxUrlLength, $"{url.Length}");
+            Assert.InRange(url.Length, BugReport.MaxUrlLength - 9, BugReport.MaxUrlLength);
+            string steps = Fields(url)["steps"];
+            Assert.DoesNotMatch("%[0-9A-F]", steps[^12..]); // no escape left half done at the cut
+            Assert.DoesNotContain('\uFFFD', steps);           // and no letter cut between its bytes
+        }
+    }
+
     // A short log goes in whole.
     [Fact]
     public void AShortLogGoesInWhole()

@@ -225,15 +225,24 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // Same advice as on screen: nothing to do.
         if (key == _shownKey) return;
         _shownKey = key;
+        bool wasSplash = Splashing;
         DropStats();
         _view = _viewLock.OnMessage(_view, null);
         _infoBloom.OnNewAdvice(AdviceText.Headline(advice)); // it blooms when the reasons arrive, not before
         // The match is on: blind and expand light up, and bloom the first time. A new match: its bug reports start over.
         if (_matchOver) { _reportsUsed = 0; _matchOver = false; }
         _inMatch = true;
+        // A bug report that's open counts from here too.
+        if (_bugView is { } bug && (bug.ReportsUsed != _reportsUsed || !bug.InMatch))
+        {
+            (bug.ReportsUsed, bug.InMatch) = (_reportsUsed, true);
+            _bugWindow?.Repaint();
+            _bugWindow?.Rehover(); // Report may be back
+        }
         _newButtons.OnAdvice();
         // Show the new advice; its reasons come later.
         _advice = advice;
+        if (wasSplash) ShowNextNotice(); // the pop-ups held back by the splash
         _explanations = [];
         Render(Animate.Change);
     });
@@ -263,18 +272,23 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // A letter typed on the waiver lands in its slot at once, like a key strike: no print-in.
         bool typing = sameStatus && waiverName != null && _waiverName != null;
         if (!sameStatus) DropStats(); // a new status: the recap's stats are gone with it
-        if (StatusText.IsOutOfMatch(message)) _inMatch = false; // back at the menu, or the game is gone: no match on
-        if (StatusText.IsOutOfMatch(message)) _matchOver = true; // the next match's bug reports start over
+        // Back at the menu, or the game is gone: no match on, and the next match's bug reports start over.
+        if (StatusText.IsOutOfMatch(message)) { _inMatch = false; _matchOver = true; }
         if (StatusText.EndsPlay(message)) _inMatch = false; // shot down, or the dealer beaten: blind mode dulls until the next advice
         // Unlock the GOD view, if it was locked, then show the status.
         _view = _viewLock.OnMessage(_view, message);
         _shownKey = null;
         _advice = null;
         _explanations = [];
+        bool wasSplash = Splashing;
         _status = message;
         _waiverName = waiverName;
         Render(typing ? Animate.None : Animate.Change);
+        if (wasSplash && !Splashing) ShowNextNotice(); // the pop-ups held back by the splash
     });
+
+    /// <summary>The splash ("by Møth", the thanks line) is on the panel: no pop-up goes up over it.</summary>
+    private bool Splashing => _advice == null && _status == StatusText.SplashStatus;
 
     /// <summary>Acts on one message from the advisor.</summary>
     public void Post(OverlayMessage m)
@@ -498,7 +512,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// <summary>
     /// Puts up the game-updated pop-up in the middle of the screen, over the game and the panel (which
     /// carries on as usual).
-    /// Once: after Acknowledge it doesn't come back for this overlay. It waits for the start-up release
+    /// Once: after Acknowledge it doesn't come back for this overlay. It waits for the splash and the start-up release
     /// check, and if that finds a newer mod it goes up after the mod-update pop-up is closed (see
     /// <see cref="ShowNextNotice"/>).
     /// </summary>
@@ -589,13 +603,16 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// both unticked. Report opens GitHub's bug form in the browser with all of it filled in
     /// (<see cref="BugReport.Url"/>); nothing is sent until the player submits it there. With nothing
     /// typed or ticked, or once <see cref="BugReport.MaxPerMatch"/> reports were made this match, Report
-    /// is greyed out.
+    /// is greyed out, and the count under it turns red once they are all used. A crash is reported from
+    /// its own pop-up instead (<see cref="ShowCrashNotice"/>), which doesn't count.
     /// Unlike the other pop-ups, a click on it takes the keyboard, so the box can be typed in once it
-    /// is clicked: the arrows, Home, End, Delete and a click in the box move the caret, and the wheel
-    /// scrolls it. A click anywhere else on it, its scroll bar included, stops the typing until the
-    /// box is clicked again. When it closes, or is tucked into its tab by its minimize button, the
-    /// game gets the keyboard back. Esc closes it too. Closing it with something typed in the box
-    /// (Cancel, Esc, Ctrl+Alt+I) asks first, in a pop-up over it.
+    /// is clicked: the arrows, Home, End and a click in the box move the caret (Ctrl jumps by words, or
+    /// to either end), Backspace and Delete take out a character (Ctrl+Backspace a word), Enter starts
+    /// a new line, and the wheel scrolls it. Nothing can be pasted in: every report is typed. A click
+    /// anywhere else on it, its scroll bar included, stops the typing until the box is clicked again.
+    /// When it closes, or is tucked into its tab by its minimize button, the game gets the keyboard
+    /// back. Esc closes it too. Closing it with something typed in the box (Cancel, Esc, Ctrl+Alt+I)
+    /// asks first, in a pop-up over it.
     /// </summary>
     private void OpenBugReport()
     {
@@ -606,7 +623,9 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         var view = _bugView = new BugReportView
         {
             HasTable = advice?.State != null,
-            LogFound = File.Exists(BuckshotAdvisor.Installer.AdvisorData.SessionLogPath),
+            // Offered only when it is there and can be read, so a tick does add it; otherwise a red line says why not.
+            LogFound = BugReport.ReadSessionLog() != null,
+            LogMissing = !File.Exists(BuckshotAdvisor.Installer.AdvisorData.SessionLogPath),
             ModsFound = mods.Count,
             ReportsUsed = _reportsUsed, InMatch = _inMatch,
         };
@@ -739,7 +758,6 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                 case '\b': Edited(TypingBox.Backspace(view.Text, at)); break;
                 case '\u007f': Edited(TypingBox.BackspaceWord(view.Text, at)); break; // Ctrl+Backspace: the word before
                 case '\r': Edited(TypingBox.Insert(view.Text, at, "\n", BugReport.MaxNoteLength)); break; // Enter: a new line
-                case '\u0016': Edited(TypingBox.Insert(view.Text, at, Clipboard.ContainsText() ? Clipboard.GetText() : "", BugReport.MaxNoteLength)); break; // Ctrl+V
                 default: if (!char.IsControl(c)) Edited(TypingBox.Insert(view.Text, at, c.ToString(), BugReport.MaxNoteLength)); break;
             }
         };
@@ -782,6 +800,30 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         if (Visible) { window.Show(); window.KeepOnTop(); }
     }
 
+    /// <summary>
+    /// The pop-up at the launch after a crash (<paramref name="log"/>: the crashed session's log, or
+    /// null for no crash). It is for the crash alone, apart from the bug report (Ctrl+Alt+I): Yes,
+    /// report it opens GitHub's bug form straight away with the crash log filled in, and doesn't count
+    /// towards the bug report's reports per match. Either answer lets the crash go, so only a new one
+    /// is asked about.
+    /// </summary>
+    internal void ShowCrashNotice(string? log)
+    {
+        if (log == null || IsDisposed) return;
+        QueueNotice(NoticeKind.Crash, () => Popup(AdviceText.CrashTitle,
+            (int hover, float scale, out RectangleF[] buttons) => OverlayPainter.PaintCrashNotice(hover, scale, out buttons, NoticeZoom),
+            clicked: button =>
+            {
+                if (button == 0)
+                    OpenInBrowser(new BugReport
+                    {
+                        Version = AdviceText.VersionLabel(typeof(OverlayForm).Assembly.GetName().Version),
+                        CrashLog = log,
+                    }.Url());
+                CrashLog.Forget(); // reported or let go: only a new crash is asked about
+            }));
+    }
+
     private static void OpenInBrowser(string url)
     {
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
@@ -798,13 +840,14 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     /// <summary>
     /// Shows the next waiting pop-up once none is up, so two never overlap: nothing before the release
-    /// check is done, then the mod update before the game warning (<see cref="NoticeOrder{T}"/>). If the overlay is hidden
+    /// check is done or while the splash is on the panel (they wait for the menu's "Waiting for a
+    /// singleplayer game..."), then the mod update, the crash and the game warning in that order (<see cref="NoticeOrder{T}"/>). If the overlay is hidden
     /// right now (game not in front, Ctrl+Alt+O), it shows when the overlay does (see <see cref="ApplyVisibility"/>).
     /// </summary>
     private void ShowNextNotice()
     {
-        // Not while one is up, or before its turn.
-        if (_notice is { IsDisposed: false } || IsDisposed || !_notices.TryNext(out var make)) return;
+        // Not while one is up, during the splash, or before its turn.
+        if (_notice is { IsDisposed: false } || IsDisposed || Splashing || !_notices.TryNext(out var make)) return;
         var popup = make();
         popup.Shown += (_, _) => _sound.Play(SoundCue.Popup); // the first time only, not when it comes back with the overlay
         popup.FormClosed += (_, _) =>
@@ -1077,7 +1120,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                 r.Offset(0, -ShownScroll);
                 var clip = g.Clip;
                 g.SetClip(RectangleF.FromLTRB(screen.Left, OverlayPainter.HeaderHeight(DpiScale), screen.Right, screen.Bottom));
-                // The mode switch on the Ctrl+Alt+E line is its own button: the line's glow goes behind it, leaving it as it looks.
+                // The mode switch on the Ctrl+Alt+E line is its own button: the line's glow goes around it, leaving it as it looks.
                 if (target is (HotkeyGlow, _) && !_panel.ModeSwitch.IsEmpty && _panel.ModeSwitch.IntersectsWith(spot.Value))
                 {
                     var under = _panel.ModeSwitch;
@@ -1275,6 +1318,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _tracker ??= new GameWindowTracker(show => { _followShow = show; ApplyVisibility(); }, _startedByGame);
         _tracker.Start();
         CheckForModUpdate(); // once, at the very start
+        // The last session crashed: offer to report it, once the splash makes way for the menu (see
+        // ShowNextNotice). Only when the game starts the advisor, not when an overlay that crashed
+        // mid-session is reopened: that crash is asked about at the next launch.
+        if (_startedByGame) ShowCrashNotice(CrashLog.Read());
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)

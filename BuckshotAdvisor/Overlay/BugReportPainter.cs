@@ -28,12 +28,17 @@ internal sealed class BugReportView
     /// <summary>Whether the advice on the panel has a table to send, and what was found to tick.</summary>
     public bool HasTable { get; init; }
     public bool LogFound { get; init; }
+    /// <summary>Without <see cref="LogFound"/>: true when there is no log file at all, false when it is there but can't be read.</summary>
+    public bool LogMissing { get; init; }
     public int ModsFound { get; init; }
 
-    /// <summary>Reports made this match (outside a match, since the last one), and how many it allows.</summary>
-    public int ReportsUsed { get; init; }
+    /// <summary>
+    /// Reports made this match (outside a match, since the last one), and how many it allows. The
+    /// overlay sets them again on an open pop-up when a new match starts.
+    /// </summary>
+    public int ReportsUsed { get; set; }
     public int ReportsAllowed { get; init; } = BugReport.MaxPerMatch;
-    public bool InMatch { get; init; }
+    public bool InMatch { get; set; }
 
     /// <summary>Something typed in the box: closing the pop-up would lose it, so it asks first.</summary>
     public bool HasNote => BugReport.Clean(Text).Length > 0;
@@ -117,9 +122,13 @@ internal static partial class OverlayPainter
             Spacer(4 * scale),
         };
         // The two tick boxes, each with the line under it. One with nothing to tick is faded, words and all.
-        rows.Add(TickRow(view.LogFound ? (view.Log ? AdviceText.LogIncluded : AdviceText.LogNotIncluded) : AdviceText.NoLog,
-            view.LogFound ? (view.Log ? AdviceText.RemoveLog : AdviceText.AddLog) : AdviceText.NoLogWhy,
-            null, view.Log && view.LogFound, view.LogFound, fonts, t, inner, scale, hits, BugLogZone));
+        // A log that can't be added says why in red under its faded box: not found, or found but unreadable.
+        rows.Add(view.LogFound
+            ? TickRow(view.Log ? AdviceText.LogIncluded : AdviceText.LogNotIncluded, view.Log ? AdviceText.RemoveLog : AdviceText.AddLog,
+                null, view.Log, true, fonts, t, inner, scale, hits, BugLogZone)
+            : TickRow(view.LogMissing ? AdviceText.NoLog : AdviceText.LogUnreadable,
+                view.LogMissing ? AdviceText.LogMissingWarning : AdviceText.LogUnreadableWarning,
+                view.LogMissing ? AdviceText.NoLogWhy : null, false, false, fonts, t, inner, scale, hits, BugLogZone, warning: true));
         rows.Add(Spacer(6 * scale));
         rows.Add(TickRow(view.ModsFound > 0 ? (view.Mods ? AdviceText.ModsIncluded : AdviceText.ModsNotIncluded) : AdviceText.NoMods,
             view.ModsFound > 0 ? AdviceText.ModsHint(view.Mods, view.ModsFound) : null,
@@ -148,8 +157,9 @@ internal static partial class OverlayPainter
         rows.Add(Spacer(4 * scale));
         rows.Add(new(fonts.Tiny.GetHeight(96f), (g, r) =>
         {
-            using var dim = new SolidBrush(t.Dim);
-            Text(g, Caps(t, AdviceText.ReportsUsed(view.ReportsUsed, view.ReportsAllowed, view.InMatch)), fonts.Tiny, dim, r with { X = reportMiddle - r.Width / 2 }, CenteredLine);
+            // All used: red, so it's clear why Report is greyed out (a new match starts the count over).
+            using var ink = new SolidBrush(view.ReportsUsed >= view.ReportsAllowed ? t.Bad : t.Dim);
+            Text(g, Caps(t, AdviceText.ReportsUsed(view.ReportsUsed, view.ReportsAllowed, view.InMatch)), fonts.Tiny, ink, r with { X = reportMiddle - r.Width / 2 }, CenteredLine);
         }));
         var image = Compose(rows, new PanelView(Locked: true), BugPopupWidth, t, scale, titleScale: scale / zoom);
         // The title bar's minimize button, like the stats window's: at the panel's size, in the same corner of the zoomed frame.
@@ -173,6 +183,14 @@ internal static partial class OverlayPainter
     public static PanelImage PaintBugDiscard(int hover, float scale, out RectangleF[] buttons, float zoom = 1) =>
         PaintNotice(AdviceText.BugDiscardTitle, Theme.Even, AdviceText.BugDiscardText,
             [AdviceText.CloseAnywayLabel, AdviceText.KeepEditingLabel], hover, scale, out buttons, zoom);
+
+    /// <summary>
+    /// The pop-up at the launch after a crash (see Core.Overlay.CrashLog): a red "IT CRASHED LAST
+    /// TIME", the question, and Yes, report it (0) and No thanks (1).
+    /// </summary>
+    public static PanelImage PaintCrashNotice(int hover, float scale, out RectangleF[] buttons, float zoom = 1) =>
+        PaintNotice(AdviceText.CrashTitle, Theme.Bad, AdviceText.CrashText,
+            [AdviceText.ReportCrashLabel, AdviceText.NoThanksLabel], hover, scale, out buttons, zoom);
 
     /// <summary>A button that can't be used: its frame and words faded like a tick box with nothing to tick.</summary>
     private static void DrawOffButton(Graphics g, RectangleF r, string label, Font font, OverlayTheme t, float scale, float down = 0)
@@ -207,8 +225,9 @@ internal static partial class OverlayPainter
 
     /// <summary>
     /// The box to type in: a dark well with a faint edge (brighter while it has the keyboard), the
-    /// text wrapped in it by words and, in a word too long for a line, by letters, and a blinking
-    /// underscore at the caret. Longer than the box, it scrolls, with a slim scroll bar at its right
+    /// text wrapped in it by words and, in a word too long for a line, by letters, and the caret
+    /// (an underscore after the last letter, a thin upright line between letters), blinking outside
+    /// performance mode. Longer than the box, it scrolls, with a slim scroll bar at its right
     /// like the stats table's. Empty and without the keyboard, a dim hint says to click it.
     /// Puts the caret where the box was pressed (<see cref="BugReportView.ClickAt"/>), and keeps the
     /// caret's line in sight when it moved.
@@ -294,9 +313,10 @@ internal static partial class OverlayPainter
     /// <summary>
     /// A tick box with its label beside it (bright when ticked, dim when not), then a dim line under
     /// the label (what a click does) and a dim bracketed line under that, if any. A box with nothing to
-    /// tick (<paramref name="enabled"/> false) is drawn faded, and its words just as faded. Its zone is the whole of it.
+    /// tick (<paramref name="enabled"/> false) is drawn faded, and its words just as faded, except a
+    /// <paramref name="warning"/> hint, which is red: why it can't be ticked. Its zone is the whole of it.
     /// </summary>
-    private static Row TickRow(string label, string? hint, string? aside, bool on, bool enabled, Fonts fonts, OverlayTheme t, float width, float scale, RectangleF[] hits, int zone)
+    private static Row TickRow(string label, string? hint, string? aside, bool on, bool enabled, Fonts fonts, OverlayTheme t, float width, float scale, RectangleF[] hits, int zone, bool warning = false)
     {
         float line = fonts.Body.GetHeight(96f), small = fonts.Small.GetHeight(96f);
         float box = MathF.Round(line - 6 * scale), gap = 8 * scale, indent = box + gap;
@@ -310,8 +330,14 @@ internal static partial class OverlayPainter
             using var ink = new SolidBrush(!enabled ? OffInk(t) : on ? t.Text : t.Dim);
             Text(g, Caps(t, label), fonts.Body, ink, new RectangleF(r.X + indent, r.Y, r.Width - indent, line), OneLine);
             using var dim = new SolidBrush(enabled ? t.Dim : OffInk(t));
+            using var red = new SolidBrush(t.Bad);
             float y = r.Y + line;
-            foreach (string l in hintLines.Concat(asideLines))
+            foreach (string l in hintLines)
+            {
+                Text(g, l, fonts.Small, warning ? red : dim, new RectangleF(r.X + indent, y, r.Width - indent, small), OneLine);
+                y += small;
+            }
+            foreach (string l in asideLines)
             {
                 Text(g, l, fonts.Small, dim, new RectangleF(r.X + indent, y, r.Width - indent, small), OneLine);
                 y += small;

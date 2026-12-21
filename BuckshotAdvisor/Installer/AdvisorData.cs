@@ -8,6 +8,8 @@ namespace BuckshotAdvisor.Installer;
 ///   overlay-corner.txt  the overlay's corner (Core.Overlay.CornerMemory)
 ///   overlay-muted.txt   whether the mute button is on (Core.Overlay.MuteMemory)
 ///   session.log      the last session's status lines (Cli.GameSession.HideConsoleAndLog)
+///   crash.log        a copy of the session log from a session that crashed, kept until the
+///                    player reports it or says no (Core.Overlay.CrashLog)
 /// `uninstall` deletes the whole folder (<see cref="Remove"/>, from Cli.InstallCommands.Uninstall),
 /// and the Windows uninstaller deletes it again afterwards ([UninstallDelete] in
 /// packaging/BuckshotAdvisor.iss), so nothing is left behind either way.
@@ -20,6 +22,9 @@ public static class AdvisorData
 
     /// <summary>The log a session started by the game writes instead of its hidden console.</summary>
     public static string SessionLogPath => Path.Combine(Folder, "session.log");
+
+    /// <summary>The session log as it was when a session crashed, kept for the next launch to offer to report.</summary>
+    public static string CrashLogPath => Path.Combine(Folder, "crash.log");
 
     /// <summary>A small file kept here, trimmed; null when it's missing or can't be read.</summary>
     public static string? ReadText(string path)

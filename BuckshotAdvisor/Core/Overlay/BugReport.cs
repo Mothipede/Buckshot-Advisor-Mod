@@ -8,6 +8,7 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// What the bug report pop-up (Ctrl+Alt+I) sends: it opens the repository's bug form on GitHub with
 /// its fields filled in from the URL. Nothing is sent from here: the player reads the form in the
 /// browser and submits it themselves. The session log and the other mods go in only when ticked.
+/// The pop-up after a crash makes one too, with the crash log alone (see OverlayForm.ShowCrashNotice).
 /// </summary>
 public sealed record BugReport
 {
@@ -41,6 +42,8 @@ public sealed record BugReport
     public string Note { get; init; } = "";
     /// <summary>The session log, when ticked and found.</summary>
     public string? SessionLog { get; init; }
+    /// <summary>The log of the session that crashed last time (see <see cref="Core.Overlay.CrashLog"/>): a crash report, with nothing else.</summary>
+    public string? CrashLog { get; init; }
     /// <summary>The other mods found, when ticked.</summary>
     public IReadOnlyList<string>? Mods { get; init; }
 
@@ -48,36 +51,69 @@ public sealed record BugReport
     public string Mode => Advice?.State is not { } s ? "Not in a match (install, start-up, menus)"
         : s.DoubleOrNothing ? "Double or nothing" : "Normal";
 
-    /// <summary>The bug form's address with every field this report fills in, at most <see cref="MaxUrlLength"/> long.</summary>
+    /// <summary>
+    /// The bug form's address with every field this report fills in, at most <see cref="MaxUrlLength"/> long.
+    /// A crash report (<see cref="CrashLog"/>, from the pop-up after a crash) has the crash log and nothing else.
+    /// </summary>
     public string Url()
     {
         string note = Clean(Note);
-        string title = note.Length == 0 ? "Bug report from the overlay" : Shorten(note.Replace('\n', ' '), 70);
-        string What() => (note.Length > 0 ? note : "_Describe what you saw, and what you expected instead._")
-                         + "\n\n_Sent from the overlay's bug report (Ctrl+Alt+I)._";
+        bool crash = CrashLog != null;
+        string title = note.Length > 0 ? Shorten(note.Replace('\n', ' '), 70)
+            : crash ? "Crash report from the overlay" : "Bug report from the overlay";
+        string What() => crash
+            ? "The advisor crashed. Its log is below, ending with the error.\n\n_Sent from the overlay's crash pop-up._"
+            : (note.Length > 0 ? note : "_Describe what you saw, and what you expected instead._")
+              + "\n\n_Sent from the overlay's bug report (Ctrl+Alt+I)._";
         string url = $"{NewIssuePage}?template={Template}"
                      + Field("title", title)
                      + Field("mod-version", Version ?? "development build")
                      + Field("mode", Mode)
                      + Field("what-happened", What());
-        // The table, the mods and the log go in the "how to make it happen again" box, the log last:
-        // as many of its last lines as fit.
-        string steps = Steps();
-        if (SessionLog is { } log)
-        {
-            string head = steps + "\n\n**Session log** (the last lines)\n```\n", tail = "\n```";
-            var lines = log.Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
-            int room = MaxUrlLength - url.Length - Field("steps", head + tail).Length;
-            int from = lines.Length;
-            // Add lines from the end while they fit, counted as escaped in the URL.
-            while (from > 0 && Uri.EscapeDataString(lines[from - 1] + "\n").Length <= room)
-                room -= Uri.EscapeDataString(lines[--from] + "\n").Length;
-            if (from < lines.Length) steps = head + string.Join("\n", lines[from..]) + tail;
-            else steps += "\n\n**Session log**: too long for the link; it's at %LocalAppData%\\BuckshotAdvisor\\session.log.";
-        }
+        // The "how to make it happen again" box: a crash's log; or the table and the mods, then the
+        // session log, as many of its last lines as fit.
+        string steps = CrashLog is { } crashLog ? WithLog(url, "", "Crash log", crashLog, "crash.log").TrimStart('\n')
+            : SessionLog is { } log ? WithLog(url, Steps(), "Session log", log, "session.log")
+            : Steps();
         url += Field("steps", steps);
-        return url.Length <= MaxUrlLength ? url : url[..MaxUrlLength]; // never reached: everything but the log is short
+        return Fit(url);
     }
+
+    /// <summary>
+    /// The box with a log added under a heading: as many of its last lines as fit in the link (counted
+    /// as escaped), or, when not even its last line does, where to find it.
+    /// </summary>
+    private static string WithLog(string url, string steps, string name, string log, string file)
+    {
+        string head = steps + $"\n\n**{name}** (the last lines)\n```\n", tail = "\n```";
+        var lines = log.Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
+        int room = MaxUrlLength - url.Length - Field("steps", head + tail).Length;
+        int from = lines.Length;
+        // Add lines from the end while they fit.
+        while (from > 0 && Uri.EscapeDataString(lines[from - 1] + "\n").Length <= room)
+            room -= Uri.EscapeDataString(lines[--from] + "\n").Length;
+        if (from < lines.Length) return head + string.Join("\n", lines[from..]) + tail;
+        return steps + $"\n\n**{name}**: too long for the link; it's at %LocalAppData%\\BuckshotAdvisor\\{file}.";
+    }
+
+    // Without the log, a link only runs long with a long list of mods with long names and a note
+    // typed in letters that escape to many characters each. Then it is cut at the limit, never inside
+    // an escape ("%E2%80" of "%E2%80%99"): the end of the box is lost, but GitHub still reads the link.
+    private static string Fit(string url)
+    {
+        if (url.Length <= MaxUrlLength) return url;
+        int cut = MaxUrlLength;
+        // Not inside one "%XX".
+        if (url[cut - 1] == '%') cut -= 1;
+        else if (url[cut - 2] == '%') cut -= 2;
+        // Not between the bytes of one letter: back while the next "%XX" carries on the one before it.
+        while (cut >= 3 && url[cut - 3] == '%' && IsContinuation(url, cut)) cut -= 3;
+        return url[..cut];
+    }
+
+    // A "%XX" at that index that is a UTF-8 byte carrying on a letter (%80 to %BF).
+    private static bool IsContinuation(string url, int at) =>
+        at + 2 < url.Length && url[at] == '%' && "89AB".Contains(url[at + 1]);
 
     /// <summary>The "how to make it happen again" box: the table and the state file, then the modes and the mods.</summary>
     public string Steps()
