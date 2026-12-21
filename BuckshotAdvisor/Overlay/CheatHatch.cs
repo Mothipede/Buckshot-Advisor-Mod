@@ -362,7 +362,7 @@ internal static class ScrewScratches
 internal sealed class ScrewWiggle
 {
     /// <summary>How far it turns at first (degrees), how long one back-and-forth takes, how fast it dies, and when it's over.</summary>
-    public const float Degrees = 14, PeriodMs = 120, DecayMs = 110, LengthMs = 420;
+    public const float Degrees = 110, PeriodMs = 240, DecayMs = 170, LengthMs = 600;
 
     private long _start = long.MinValue / 2;
 
