@@ -596,14 +596,16 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// both unticked. Report opens GitHub's bug form in the browser with all of it filled in
     /// (<see cref="BugReport.Url"/>); nothing is sent until the player submits it there. With nothing
     /// typed or ticked, or once <see cref="BugReport.MaxPerMatch"/> reports were made this match, Report
-    /// is greyed out.
+    /// is greyed out, and the count under it turns red once they are all used. A crash is reported from
+    /// its own pop-up instead (<see cref="ShowCrashNotice"/>), which doesn't count.
     /// Unlike the other pop-ups, a click on it takes the keyboard, so the box can be typed in once it
     /// is clicked: the arrows, Home, End and a click in the box move the caret (Ctrl jumps by words, or
     /// to either end), Backspace and Delete take out a character (Ctrl+Backspace a word), Enter starts
-    /// a new line, and the wheel scrolls it. Nothing can be pasted in: every report is typed. A click anywhere else on it, its scroll bar included, stops the typing until the
-    /// box is clicked again. When it closes, or is tucked into its tab by its minimize button, the
-    /// game gets the keyboard back. Esc closes it too. Closing it with something typed in the box
-    /// (Cancel, Esc, Ctrl+Alt+I) asks first, in a pop-up over it.
+    /// a new line, and the wheel scrolls it. Nothing can be pasted in: every report is typed. A click
+    /// anywhere else on it, its scroll bar included, stops the typing until the box is clicked again.
+    /// When it closes, or is tucked into its tab by its minimize button, the game gets the keyboard
+    /// back. Esc closes it too. Closing it with something typed in the box (Cancel, Esc, Ctrl+Alt+I)
+    /// asks first, in a pop-up over it.
     /// </summary>
     private void OpenBugReport()
     {
@@ -811,7 +813,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                         Version = AdviceText.VersionLabel(typeof(OverlayForm).Assembly.GetName().Version),
                         CrashLog = log,
                     }.Url());
-                CrashLog.Forget();
+                CrashLog.Forget(); // reported or let go: only a new crash is asked about
             }));
     }
 
@@ -831,7 +833,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     /// <summary>
     /// Shows the next waiting pop-up once none is up, so two never overlap: nothing before the release
-    /// check is done, then the mod update before the game warning (<see cref="NoticeOrder{T}"/>). If the overlay is hidden
+    /// check is done, then the mod update, the crash and the game warning in that order (<see cref="NoticeOrder{T}"/>). If the overlay is hidden
     /// right now (game not in front, Ctrl+Alt+O), it shows when the overlay does (see <see cref="ApplyVisibility"/>).
     /// </summary>
     private void ShowNextNotice()
@@ -1308,7 +1310,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _tracker ??= new GameWindowTracker(show => { _followShow = show; ApplyVisibility(); }, _startedByGame);
         _tracker.Start();
         CheckForModUpdate(); // once, at the very start
-        ShowCrashNotice(CrashLog.Read()); // the last session crashed: offer to report it
+        // The last session crashed: offer to report it. Only as the game starts the advisor (the
+        // splash), not when an overlay that crashed mid-session is reopened: that crash is asked about
+        // at the next launch.
+        if (_startedByGame) ShowCrashNotice(CrashLog.Read());
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)

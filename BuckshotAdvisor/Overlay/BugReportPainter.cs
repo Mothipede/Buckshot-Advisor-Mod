@@ -32,7 +32,10 @@ internal sealed class BugReportView
     public bool LogMissing { get; init; }
     public int ModsFound { get; init; }
 
-    /// <summary>Reports made this match (outside a match, since the last one), and how many it allows.</summary>
+    /// <summary>
+    /// Reports made this match (outside a match, since the last one), and how many it allows. The
+    /// overlay sets them again on an open pop-up when a new match starts.
+    /// </summary>
     public int ReportsUsed { get; set; }
     public int ReportsAllowed { get; init; } = BugReport.MaxPerMatch;
     public bool InMatch { get; set; }
@@ -150,13 +153,13 @@ internal static partial class OverlayPainter
                 DrawButton(g, at, labels[i], fonts.Body, hover == BugReportZone + i, t, scale, down: 1 * scale);
             }
         }));
-        // Under Report, centred on it, small and dim (red once they are all used): how many of the match's reports are used.
+        // Under Report, centred on it, small and dim: how many of the match's reports are used.
         rows.Add(Spacer(4 * scale));
         rows.Add(new(fonts.Tiny.GetHeight(96f), (g, r) =>
         {
-            // All used: red, so it's clear why Report is greyed out.
-            using var dim = new SolidBrush(view.ReportsUsed >= view.ReportsAllowed ? t.Bad : t.Dim);
-            Text(g, Caps(t, AdviceText.ReportsUsed(view.ReportsUsed, view.ReportsAllowed, view.InMatch)), fonts.Tiny, dim, r with { X = reportMiddle - r.Width / 2 }, CenteredLine);
+            // All used: red, so it's clear why Report is greyed out (a new match starts the count over).
+            using var ink = new SolidBrush(view.ReportsUsed >= view.ReportsAllowed ? t.Bad : t.Dim);
+            Text(g, Caps(t, AdviceText.ReportsUsed(view.ReportsUsed, view.ReportsAllowed, view.InMatch)), fonts.Tiny, ink, r with { X = reportMiddle - r.Width / 2 }, CenteredLine);
         }));
         var image = Compose(rows, new PanelView(Locked: true), BugPopupWidth, t, scale, titleScale: scale / zoom);
         // The title bar's minimize button, like the stats window's: at the panel's size, in the same corner of the zoomed frame.

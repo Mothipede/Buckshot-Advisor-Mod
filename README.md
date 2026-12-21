@@ -96,6 +96,7 @@ tampered with. To stay safe:
 | `Ctrl+Alt+O` | Hide or show the overlay (while it's hidden, the other hotkeys do nothing) |
 | `Ctrl+Alt+E` | Switch between original and optimized mode |
 | `Ctrl+Alt+I` | Report a bug: opens GitHub's bug form with the table filled in. Tick the boxes to add the session log or the other mods found; nothing is sent until you submit it there |
+| *(after a crash)* | The next time the game starts the advisor, a pop-up asks whether to report the crash. **Yes, report it** opens GitHub's bug form with the crash log; **No thanks** lets it go. Either way it isn't asked about again, and it doesn't count towards `Ctrl+Alt+I`'s reports |
 | `Ctrl+Alt+Q` | Close it until the game's next start |
 | **Speaker** | Mute the mod's sounds |
 | **i** | Explain the moves |

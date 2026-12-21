@@ -15,6 +15,7 @@ namespace BuckshotAdvisor.Cli;
 ///   - Ctrl+C, if it does have a visible console.
 /// Only one session runs at a time; a second one (or one while `live` runs) quits straight away.
 /// Status lines go to %LocalAppData%\BuckshotAdvisor\session.log instead of the hidden console.
+/// A crash of the session or of the overlay goes there too, and the log is kept (Core.Overlay.CrashLog).
 /// </summary>
 public static class GameSession
 {
@@ -36,7 +37,8 @@ public static class GameSession
         }
 
         using var log = HideConsoleAndLog();
-        // Written to session.log: a crash goes into it, and the log is kept for the next launch to report.
+        // With the output in session.log, a crash is written into it and the log is kept as crash.log,
+        // for the next launch to offer to report (see CrashLog).
         CrashLog.Logging = log != null;
         CrashLog.CatchUnhandled();
         try { return await RunLoggedAsync(game, port); }

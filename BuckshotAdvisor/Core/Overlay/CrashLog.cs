@@ -7,8 +7,9 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// advisor reads what it wrote to its error output, see <see cref="OverlayProcessSink"/>), the error
 /// goes into session.log and the log is copied to crash.log (<see cref="AdvisorData.CrashLogPath"/>),
 /// so the next launch, which starts session.log afresh, doesn't lose it. The overlay then offers to
-/// report the crash; the copy is deleted once it is reported or the player says no, so each crash
-/// is asked about once. Only a session that writes session.log (started by the game) keeps one.
+/// report the crash, at the next launch by the game (OverlayForm.ShowCrashNotice); the copy is
+/// deleted once it is reported or the player says no, so each crash is asked about once. Only a
+/// session that writes session.log (started by the game) keeps one.
 /// </summary>
 public static class CrashLog
 {
@@ -33,7 +34,8 @@ public static class CrashLog
         catch (Exception) { /* crashing already: nothing more to do */ }
     }
 
-    // The advisor's own crash is recorded once: it can come by both ways below.
+    // The advisor's own crash is recorded once: it can come by both ways below (the filter, then the
+    // runtime's unhandled exception event, as the exception leaves the session).
     private static int _advisorRecorded;
 
     private static void RecordAdvisor(object error)
@@ -65,10 +67,10 @@ public static class CrashLog
     /// <summary>The log of a session that crashed and hasn't been reported or let go yet; null when there is none.</summary>
     public static string? Read() => BugReport.ReadSessionLog(AdvisorData.CrashLogPath);
 
-    /// <summary>The crash was reported, or the player said no: it isn't offered again.</summary>
+    /// <summary>The crash was reported, or the player said no: it isn't offered again. Failing is fine: it's asked about again next launch.</summary>
     public static void Forget()
     {
         try { File.Delete(AdvisorData.CrashLogPath); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* asked again next time */ }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* asked about again next launch */ }
     }
 }
