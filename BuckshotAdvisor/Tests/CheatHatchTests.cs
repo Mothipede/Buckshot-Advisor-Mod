@@ -105,4 +105,49 @@ public class CheatHatchTests
         Assert.Equal(centre.X - 900, plate.Centre.X, 3);
         Assert.Equal(centre.Y + 700, plate.Centre.Y, 3);
     }
+
+    // Each corner's scratches differ from every other corner's.
+    [Fact]
+    public void NoTwoCornersHaveTheSameScratches()
+    {
+        for (int a = 0; a < CheatHatch.Screws; a++)
+            for (int b = a + 1; b < CheatHatch.Screws; b++)
+                Assert.False(ScrewScratches.For(a).SequenceEqual(ScrewScratches.For(b)), $"corners {a} and {b} match");
+    }
+
+    // Every screw has scratches, small ones, spread all the way round it; nicks are few.
+    [Fact]
+    public void ScratchesGoAllTheWayRoundAndStaySmall()
+    {
+        for (int corner = 0; corner < CheatHatch.Screws; corner++)
+        {
+            var set = ScrewScratches.For(corner);
+            Assert.True(set.Count >= 3, $"corner {corner} has too few scratches");
+            Assert.All(set, s => Assert.InRange(s.Length, 0.5f, ScrewScratches.MaxLength));
+            // No side of the screw is bare: the widest gap between scratches is well under half a turn.
+            var angles = set.Select(s => (s.Angle % 360 + 360) % 360).Order().ToArray();
+            float widest = angles.Zip(angles.Skip(1), (x, y) => y - x).Append(angles[0] + 360 - angles[^1]).Max();
+            Assert.True(widest < 120, $"corner {corner} leaves a {widest} degree gap");
+            Assert.InRange(ScrewScratches.Nicks(corner).Count, 0, 2);
+        }
+    }
+
+    // A hovered screw twitches back and forth, then settles exactly where it was.
+    [Fact]
+    public void AHoveredScrewTwitchesThenSettles()
+    {
+        var w = new ScrewWiggle();
+        Assert.Equal(0, w.Offset(0)); // nothing hovered yet
+        w.Start(2, 1000);
+        Assert.Equal(2, w.Screw);
+        Assert.Equal(0, w.Offset(1000), 3);
+        Assert.True(w.Offset(1000 + (long)(ScrewWiggle.PeriodMs / 4)) > 0);
+        Assert.True(w.Offset(1000 + (long)(ScrewWiggle.PeriodMs * 3 / 4)) < 0);
+        Assert.True(w.Active(1000 + (long)ScrewWiggle.LengthMs - 1));
+        Assert.False(w.Active(1000 + (long)ScrewWiggle.LengthMs));
+        Assert.Equal(0, w.Offset(1000 + (long)ScrewWiggle.LengthMs));
+        w.Start(1, 5000);
+        w.Stop();
+        Assert.Equal(0, w.Offset(5030));
+    }
 }

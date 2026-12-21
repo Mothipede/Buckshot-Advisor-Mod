@@ -2545,10 +2545,11 @@ internal static class OverlayPainter
     /// <paramref name="screws"/> the frame has none: the game-updated pop-up, whose corners hide nothing.
     /// </summary>
     /// <param name="screwAngles">For a pop-up: its screws at these angles, for show (the panel's turn and come out).</param>
-    public static void DrawChrome(Graphics g, Size size, bool tab, float scale, bool screws = true, float[]? screwAngles = null)
+    /// <param name="wiggle">The panel's screw twitching under the mouse, and how far it is turned off its angle (see <see cref="ScrewWiggle"/>).</param>
+    public static void DrawChrome(Graphics g, Size size, bool tab, float scale, bool screws = true, float[]? screwAngles = null, (int Screw, float Degrees) wiggle = default)
     {
         var t = Theme;
-        if (t.HasFrame) DrawFrame(g, new RectangleF(0, 0, size.Width, size.Height), t, scale, screws: screws && !tab, screwAngles);
+        if (t.HasFrame) DrawFrame(g, new RectangleF(0, 0, size.Width, size.Height), t, scale, screws: screws && !tab, screwAngles, wiggle);
         DrawScreen(g, ScreenRect(size, tab, scale), t, scale);
     }
 
@@ -2951,8 +2952,11 @@ internal static class OverlayPainter
     /// <summary>How far below the drawing point the middle of a capital's ink is (see <see cref="Ink"/>), the same with or without padding.</summary>
     private static float CapMiddle(Font font) { var h = Ink("H", font); return h.Top + h.Height / 2; }
 
-    /// <summary>A scuffed gun-metal box with a flathead screw in each corner, slots turned every which way.</summary>
-    private static void DrawFrame(Graphics g, RectangleF r, OverlayTheme t, float scale, bool screws = true, float[]? screwAngles = null)
+    /// <summary>
+    /// A scuffed gun-metal box with a flathead screw in each corner, slots turned every which way. The
+    /// panel's screws, the ones that come out, have screwdriver scratches around them; a pop-up's don't.
+    /// </summary>
+    private static void DrawFrame(Graphics g, RectangleF r, OverlayTheme t, float scale, bool screws = true, float[]? screwAngles = null, (int Screw, float Degrees) wiggle = default)
     {
         // The rounded metal box with a light-to-dark gradient and a thin edge.
         using var path = Rounded(r, 9 * scale);
@@ -2968,10 +2972,22 @@ internal static class OverlayPainter
         for (int i = 0; i < centres.Length; i++)
         {
             var c = new PointF(r.X + centres[i].X, r.Y + centres[i].Y);
-            if (screwAngles != null) DrawScrew(g, c, screwAngles[i % screwAngles.Length], t, scale);
-            else if (Screws.IsOut(i)) DrawScrewHole(g, c, t, scale);
-            else DrawScrew(g, c, Screws.Angle(i), t, scale);
+            if (screwAngles != null) { DrawScrew(g, c, screwAngles[i % screwAngles.Length], t, scale); continue; }
+            // The scratches stay on the frame once the screw is out; they never run off its edge.
+            var clip = g.Clip;
+            g.SetClip(edgePath, CombineMode.Intersect);
+            DrawScratches(g, i, c, t, scale);
+            g.Clip = clip;
+            if (Screws.IsOut(i)) DrawScrewHole(g, c, t, scale);
+            else DrawScrew(g, c, Screws.Angle(i) + (wiggle.Screw == i ? wiggle.Degrees : 0), t, scale);
         }
+    }
+
+    /// <summary>The wear on the frame around panel screw <paramref name="corner"/>: faint, thin bare-metal scratches.</summary>
+    private static void DrawScratches(Graphics g, int corner, PointF c, OverlayTheme t, float scale)
+    {
+        using var pen = new Pen(Color.FromArgb(150, Lighter(t.Frame, 0.45f)), 0.5f * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        foreach (var (from, to) in ScrewScratches.Lines(corner, c, scale)) g.DrawLine(pen, from, to);
     }
 
     /// <summary>A flathead screw centred on <paramref name="c"/>, its slot at <paramref name="angle"/> degrees.</summary>

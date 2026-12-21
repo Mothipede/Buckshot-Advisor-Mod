@@ -284,3 +284,109 @@ internal sealed class FallingScrew(PointF at, float angle, float drift, float sc
     // Gone once it's past the bottom edge.
     public bool Gone(float bottom) => Position.Y > bottom + 20;
 }
+
+/// <summary>
+/// The wear on the frame around each turnable screw: short, faint scratches all the way round it, as
+/// if a screwdriver had slipped off it now and then, and a nick or two on its rim. They mark the panel's
+/// screws as the ones that come out (a pop-up's screws, for show, have none). Each corner has its own
+/// set, so no two corners look alike. Angles in degrees clockwise from the right, lengths in 96-dpi
+/// pixels; the <see cref="CheatHatch"/> numbering.
+/// </summary>
+internal static class ScrewScratches
+{
+    /// <summary>
+    /// One scratch: it starts <c>From</c> pixels out from the screw's centre at <c>Angle</c> and runs
+    /// <c>Length</c> pixels outwards, leaning <c>Lean</c> degrees off straight out.
+    /// </summary>
+    public readonly record struct Scratch(float Angle, float Lean, float From, float Length);
+
+    /// <summary>The longest a scratch gets: they stay small, close round the head.</summary>
+    public const float MaxLength = 2.6f;
+
+    /// <summary>A nick: a tiny dash along the rim at <c>Angle</c>, <see cref="NickLength"/> long.</summary>
+    public const float NickLength = 1.2f;
+
+    private static readonly Scratch[][] Sets =
+    [
+        [new(15, 25, 3.5f, 2.2f), new(95, -30, 3.6f, 1.6f), new(160, 15, 3.4f, 2.4f), new(230, -20, 3.5f, 1.8f), new(300, 35, 3.6f, 2.0f)],
+        [new(50, -25, 3.5f, 2.3f), new(120, 30, 3.4f, 1.7f), new(205, -10, 3.6f, 2.1f), new(275, 20, 3.5f, 1.5f), new(340, -35, 3.4f, 1.9f)],
+        [new(0, -15, 3.6f, 1.9f), new(70, 35, 3.5f, 2.5f), new(140, -25, 3.4f, 1.6f), new(185, 20, 3.6f, 2.0f), new(255, -30, 3.5f, 2.2f), new(320, 10, 3.4f, 1.5f)],
+        [new(20, 20, 3.4f, 1.8f), new(105, -20, 3.6f, 2.4f), new(190, 30, 3.5f, 1.7f), new(280, -15, 3.4f, 2.1f)],
+    ];
+
+    // Few nicks: none at all on one corner, two at most.
+    private static readonly float[][] NickSets = [[200], [], [95, 290], [320]];
+
+    /// <summary>The scratches around screw <paramref name="corner"/>.</summary>
+    public static IReadOnlyList<Scratch> For(int corner) => Sets[corner];
+
+    /// <summary>Where the nicks on screw <paramref name="corner"/>'s rim are (degrees).</summary>
+    public static IReadOnlyList<float> Nicks(int corner) => NickSets[corner];
+
+    /// <summary>
+    /// The scratches and nicks around screw <paramref name="corner"/> centred on <paramref name="c"/>,
+    /// as screen lines at <paramref name="scale"/>.
+    /// </summary>
+    public static (PointF From, PointF To)[] Lines(int corner, PointF c, float scale)
+    {
+        var lines = new List<(PointF, PointF)>();
+        foreach (var s in Sets[corner])
+        {
+            var from = Polar(c, s.Angle, s.From * scale);
+            lines.Add((from, Polar(from, s.Angle + s.Lean, s.Length * scale)));
+        }
+        // A nick lies along the rim, just outside it.
+        float rim = (OverlayRim + 0.3f) * scale, half = NickLength / 2 * scale;
+        foreach (float a in NickSets[corner])
+        {
+            var at = Polar(c, a, rim);
+            lines.Add((Polar(at, a - 90, half), Polar(at, a + 90, half)));
+        }
+        return lines.ToArray();
+    }
+
+    // The screw head's radius (OverlayPainter.ScrewSize / 2), in 96-dpi pixels.
+    private const float OverlayRim = 3;
+
+    private static PointF Polar(PointF c, float degrees, float r)
+    {
+        float a = degrees * MathF.PI / 180;
+        return new PointF(c.X + MathF.Cos(a) * r, c.Y + MathF.Sin(a) * r);
+    }
+}
+
+/// <summary>
+/// A panel screw twitching when the mouse comes onto it, as if it were loose: a quick turn back and
+/// forth that dies away. Only in the original mode (see <c>OverlayForm.Performance</c>). Times in ms.
+/// </summary>
+internal sealed class ScrewWiggle
+{
+    /// <summary>How far it turns at first (degrees), how long one back-and-forth takes, how fast it dies, and when it's over.</summary>
+    public const float Degrees = 110, PeriodMs = 240, DecayMs = 170, LengthMs = 600;
+
+    private long _start = long.MinValue / 2;
+
+    /// <summary>The screw that twitches (only one at a time).</summary>
+    public int Screw { get; private set; } = -1;
+
+    /// <summary>The mouse came onto <paramref name="screw"/> at <paramref name="now"/>.</summary>
+    public void Start(int screw, long now)
+    {
+        Screw = screw;
+        _start = now;
+    }
+
+    /// <summary>Still twitching at <paramref name="now"/>.</summary>
+    public bool Active(long now) => Screw >= 0 && now - _start < LengthMs;
+
+    /// <summary>How far the twitching screw is turned off its angle at <paramref name="now"/>, degrees (0 once it's over).</summary>
+    public float Offset(long now)
+    {
+        if (!Active(now) || now < _start) return 0;
+        float t = now - _start;
+        return Degrees * MathF.Exp(-t / DecayMs) * MathF.Sin(2 * MathF.PI * t / PeriodMs);
+    }
+
+    /// <summary>Stops it at once (the screw was clicked, or the panel moved).</summary>
+    public void Stop() => Screw = -1;
+}

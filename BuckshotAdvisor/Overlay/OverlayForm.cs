@@ -91,7 +91,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     // How long the charges take to breathe once, and the scan bar to roll down.
     private const double PulseSeconds = 2.6, ScanBarSeconds = 7;
     private Bitmap? _chrome; // frame and screen for the current size, drawn once per size
-    private (Size Size, bool Tab, int Screws) _chromeKey;
+    private (Size Size, bool Tab, int Screws, float Wiggle) _chromeKey;
     // Whether the flickering last charge was lit on the previous frame.
     private bool _lastChargeOn = true;
     private bool _statsHover;         // the mouse is on the show/hide stats button: it is lit
@@ -133,6 +133,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private const int LeverMs = 220, HoldMs = 280, DarkMs = 480, FadeInMs = 700;
     private const float ScrewHit96 = 8; // click slack around a screw's centre: the heads are tiny
     private readonly CheatHatch _hatch = OverlayPainter.Screws;
+    private readonly ScrewWiggle _wiggle = new(); // a screw twitching as the mouse comes onto it (original mode only)
+    private int? _screwUnderMouse;
     private readonly OverlayTheme _baseTheme = OverlayPainter.Theme; // the look with cheat mode off
     private HatchStage? _stage;
     private bool _cheat;
@@ -706,7 +708,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _hoverGlow.Advance(now);
 
         bool moving = t < Math.Max(GlideMs, _refresh?.EndMs ?? 0) || _bloom || _hatch.Phase == HatchPhase.FadingIn
-            || (!Performance && (infoBloom || newButtonsBloom)) || _hoverGlow.Active;
+            || (!Performance && (infoBloom || newButtonsBloom || _wiggle.Active(now))) || _hoverGlow.Active;
         // In performance mode the dots rest and the blooms stay lit: nothing moves, so a frame is only
         // drawn when a bloom comes on or goes off, or the panel has to go somewhere else.
         bool animating = moving || (!Performance && (dots || infoBloom || newButtonsBloom));
@@ -839,12 +841,15 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// <summary>The frame and screen for a size, kept until the size changes (only during a glide).</summary>
     private Bitmap Chrome(Size size, bool tab)
     {
+        // A screw twitching under the mouse is turned a little off its angle (only for a moment).
+        var wiggle = (_wiggle.Screw, _wiggle.Offset(_clock.ElapsedMilliseconds));
         // Same size, tab state and screws as last time: reuse it.
-        if (_chrome != null && _chromeKey == (size, tab, _hatch.Version)) return _chrome;
+        var key = (size, tab, _hatch.Version, wiggle.Item2);
+        if (_chrome != null && _chromeKey == key) return _chrome;
         _chrome?.Dispose();
         _chrome = OverlayPainter.Blank(size.Width, size.Height, out var g);
-        using (g) OverlayPainter.DrawChrome(g, size, tab, DpiScale);
-        _chromeKey = (size, tab, _hatch.Version);
+        using (g) OverlayPainter.DrawChrome(g, size, tab, DpiScale, wiggle: wiggle);
+        _chromeKey = key;
         return _chrome;
     }
 
@@ -1243,6 +1248,13 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         GlowUnder(_hatch.BoardShown || Performance || _view.Minimized ? null
             : ButtonAt(e.Location) is { } glowButton ? glowButton
             : StatsButtonAt(e.Location) is var glowStats and >= 0 ? (StatsGlow, glowStats) : null);
+        // Coming onto a screw: it twitches, as if loose (not in performance mode, where nothing moves at rest).
+        var screw = _hatch.BoardShown ? null : ScrewAt(e.Location);
+        if (screw != _screwUnderMouse)
+        {
+            _screwUnderMouse = screw;
+            if (screw is { } loose && !Performance) { _wiggle.Start(loose, _clock.ElapsedMilliseconds); Tick(); }
+        }
         int tip = _hatch.BoardShown ? -1 : TipAt(e.Location);
         if (tip != _hoverTip) { _hoverTip = tip; Tick(); } // the box is drawn over the frame: no repaint
         // What the mouse is over now, for the hover tick.
@@ -1260,6 +1272,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     {
         base.OnMouseLeave(e);
         _hoverTarget = null;
+        _screwUnderMouse = null;
         if (_statsHover) LightStatsButton(false);
         GlowUnder(null);
         if (_hoverTip < 0) return;
@@ -1367,7 +1380,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         var at = CornerPosition(size);
         var centre = OverlayPainter.ScrewCentres(size, DpiScale)[screw];
         var onScreen = new PointF(at.X + centre.X, at.Y + centre.Y);
-        // Turn it and play the matching sound.
+        // Turn it (a twitch from the hover stops) and play the matching sound.
+        _wiggle.Stop();
         var turn = _hatch.Turn(screw);
         _sound.Play(turn == ScrewTurn.Turned ? SoundCue.ScrewTurn : SoundCue.ScrewOut);
         // Out: it drops.
