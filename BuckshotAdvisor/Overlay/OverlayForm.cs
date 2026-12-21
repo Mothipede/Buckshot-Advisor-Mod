@@ -231,6 +231,13 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // The match is on: blind and expand light up, and bloom the first time. A new match: its bug reports start over.
         if (_matchOver) { _reportsUsed = 0; _matchOver = false; }
         _inMatch = true;
+        // A bug report that's open counts from here too.
+        if (_bugView is { } bug && (bug.ReportsUsed != _reportsUsed || !bug.InMatch))
+        {
+            (bug.ReportsUsed, bug.InMatch) = (_reportsUsed, true);
+            _bugWindow?.Repaint();
+            _bugWindow?.Rehover(); // Report may be back
+        }
         _newButtons.OnAdvice();
         // Show the new advice; its reasons come later.
         _advice = advice;

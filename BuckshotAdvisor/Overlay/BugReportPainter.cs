@@ -33,9 +33,9 @@ internal sealed class BugReportView
     public int ModsFound { get; init; }
 
     /// <summary>Reports made this match (outside a match, since the last one), and how many it allows.</summary>
-    public int ReportsUsed { get; init; }
+    public int ReportsUsed { get; set; }
     public int ReportsAllowed { get; init; } = BugReport.MaxPerMatch;
-    public bool InMatch { get; init; }
+    public bool InMatch { get; set; }
 
     /// <summary>Something typed in the box: closing the pop-up would lose it, so it asks first.</summary>
     public bool HasNote => BugReport.Clean(Text).Length > 0;
