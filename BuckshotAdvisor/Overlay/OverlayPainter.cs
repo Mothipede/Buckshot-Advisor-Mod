@@ -1877,7 +1877,8 @@ internal static partial class OverlayPainter
                     if (i == hovered) // the move under the mouse, here or on the trace
                     {
                         using var lit = new SolidBrush(Color.FromArgb(40, t.Text));
-                        g.FillRectangle(lit, at);
+                        using var path = Rounded(at, 3 * scale); // the buttons' and hover glows' corners
+                        g.FillPath(lit, path);
                     }
                     // Green when the chance went up, red when it went down.
                     double change = m.Change;
