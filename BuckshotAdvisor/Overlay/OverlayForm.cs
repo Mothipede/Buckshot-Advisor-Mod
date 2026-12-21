@@ -170,7 +170,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private const int GameFadeMs = 140; // a game button's light handing over, outside performance mode
     // A game button's glow under the mouse, outside performance mode: the panel buttons' slow swells at
     // this many times their speed, between this share of the full glow and all of it. Once the mouse
-    // leaves, it fades from wherever it was to nothing at the speed it dims.
+    // leaves, it fades from wherever it was to nothing, a little quicker than it dims.
     // The same glow every other button gets under the mouse (see HoverGlow).
     private const int GlowSpeed = HoverGlow<int>.Speed;
     private const float GlowLow = HoverGlow<int>.Low;

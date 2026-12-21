@@ -53,6 +53,14 @@ public class HoverGlowTests
         Assert.False(glow.Active);
     }
 
+    // From full, the fade out takes 30% less time than it would at the swell's dimming speed.
+    [Fact]
+    public void FadesThirtyPercentQuickerThanItDims()
+    {
+        float atDimmingSpeed = BloomPulse.LaterPulseMs / 2f / HoverGlow<int>.Speed / (1 - HoverGlow<int>.Low);
+        Assert.Equal(0.7f * atDimmingSpeed, 1 / HoverGlow<int>.FadePerMs, 1);
+    }
+
     // Onto another button: the new one lights at once while the old one fades.
     [Fact]
     public void MovingOverHandsTheGlowOn()

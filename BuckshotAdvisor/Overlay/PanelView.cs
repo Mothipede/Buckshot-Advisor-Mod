@@ -328,7 +328,7 @@ internal sealed class NewButtonsBloom
 /// The glow a button gets under the mouse outside performance mode, as the stats window's game
 /// buttons have it: it lights at once at the top of a swell, then breathes with the panel's later
 /// swells (<see cref="BloomPulse"/>, <see cref="Speed"/> times as fast) between <see cref="Low"/> and
-/// all of its glow. Once the mouse leaves, it fades from wherever it was to nothing at the speed it dims.
+/// all of its glow. Once the mouse leaves, it fades from wherever it was to nothing, a little quicker than it dims.
 /// One button at a time is under the mouse; any number can still be fading. <see cref="Amount"/> is 0 to 1.
 /// Times are in milliseconds on any steady clock. No WinForms here, so the tests can use it.
 /// </summary>
@@ -336,8 +336,11 @@ internal sealed class HoverGlow<T> where T : notnull
 {
     public const int Speed = 2;
     public const float Low = 0.53f;
-    /// <summary>How much of the glow a fading button loses each millisecond.</summary>
-    public const float FadePerMs = (1 - Low) / (BloomPulse.LaterPulseMs / 2f / Speed);
+    /// <summary>
+    /// How much of the glow a fading button loses each millisecond: the fade out takes 30% less time
+    /// than the swell takes to dim.
+    /// </summary>
+    public const float FadePerMs = (1 - Low) / (BloomPulse.LaterPulseMs / 2f / Speed) / 0.7f;
 
     private readonly Dictionary<T, float> _glow = [];
     private bool _over;   // a button is under the mouse
