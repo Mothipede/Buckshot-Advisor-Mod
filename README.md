@@ -46,8 +46,9 @@ a count the mod can't know from before it was installed. **Digita, Orava and Kon
 and medicine in one turn) depends on what the item box deals, so it can't be set up.*
 
 The overlay is a defibrillator screen in a gun-metal box: green phosphor, scanlines, shells drawn as
-shells. Everything, sounds included, is made in code with no game assets. It never steals focus, and
-its sounds follow the game's volume.
+shells. Everything, sounds included, is made in code with no game assets. It never steals focus (only
+the bug report pop-up takes the keyboard, once you click in its box to type), and its sounds follow
+the game's volume.
 
 ## Install
 
@@ -100,7 +101,7 @@ tampered with. To stay safe:
 | `Ctrl+Alt+I` | Report a bug: opens GitHub's bug form with the table filled in. Type what went wrong (optional, up to 300 characters) and tick the boxes to add the session log or the other mods found. Up to 3 reports a match; nothing is sent until you submit it there |
 | `Ctrl+Alt+Q` | Close it until the game's next start |
 | **Speaker** | Mute the mod's sounds |
-| **i** | Explain the moves |
+| **i** | Explain the moves, and list the hotkeys (click one to use it) |
 | **Eye** | Blind mode: hide the moves, keep the odds |
 | **v** / **^** | Expand or collapse the details |
 | **_** | Shrink to a small tab |
