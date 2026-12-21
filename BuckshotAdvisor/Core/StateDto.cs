@@ -37,6 +37,33 @@ public sealed class StateDto
         WriteIndented = true,
     };
 
+    /// <summary>
+    /// The position as a state file: what <see cref="Parse"/> reads back, so a reported table can be
+    /// rated again with `BuckshotAdvisor state.json`. Items list only what each side holds.
+    /// </summary>
+    public static StateDto From(GameState s) => new()
+    {
+        Live = s.Live, Blank = s.Blank,
+        Known = [.. s.Known],
+        CurrentInverted = s.CurrentInverted,
+        PlayerHp = s.PlayerHp, DealerHp = s.DealerHp, MaxHp = s.MaxHp,
+        PlayerItems = Held(s.PlayerItems), DealerItems = Held(s.DealerItems),
+        Turn = s.Turn, SawActive = s.SawActive,
+        PlayerCuffed = s.PlayerCuffed, DealerCuffed = s.DealerCuffed,
+        DoubleOrNothing = s.DoubleOrNothing,
+        SuddenDeath = s.SuddenDeath,
+        ItemsPerBox = s.ItemsPerBox,
+    };
+
+    // A count array as an item -> count map, without the items at 0.
+    private static Dictionary<Item, int> Held(int[] counts)
+    {
+        var held = new Dictionary<Item, int>();
+        for (int i = 0; i < counts.Length; i++)
+            if (counts[i] > 0) held[(Item)i] = counts[i];
+        return held;
+    }
+
     // Reads a JSON string straight into a GameState.
     public static GameState Parse(string json) =>
         (JsonSerializer.Deserialize<StateDto>(json, Options) ?? throw new JsonException("empty state")).ToState();

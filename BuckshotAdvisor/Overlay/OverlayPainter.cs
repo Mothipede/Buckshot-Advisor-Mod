@@ -215,7 +215,7 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
 /// the win chance with a meter, the shells and the next-shell odds. Expanded, it adds the charges
 /// (you / dealer), the shell counts and the runner-up moves. The info view explains the numbers.
 /// </summary>
-internal static class OverlayPainter
+internal static partial class OverlayPainter
 {
     // Panel sizes in 96-dpi pixels: widths, the frame's inset, padding, title bar and button sizes.
     /// <summary>
@@ -2236,7 +2236,16 @@ internal static class OverlayPainter
     /// </summary>
     private static void DrawTickBox(Graphics g, RectangleF line, float x, float width, bool on, Color edge, Color tick, float fade = 1)
     {
-        float box = Math.Min(line.Height - 6, width * 0.3f), bx = x + (width - box) / 2, by = line.Y + (line.Height - box) / 2;
+        float box = Math.Min(line.Height - 6, width * 0.3f);
+        DrawTickSquare(g, x + (width - box) / 2, line.Y + (line.Height - box) / 2, box, on, edge, tick, fade);
+    }
+
+    /// <summary>
+    /// The tick box itself, its top left at (<paramref name="bx"/>, <paramref name="by"/>), <paramref name="box"/>
+    /// wide: the stats table's (<see cref="DrawTickBox"/>) and the bug report's.
+    /// </summary>
+    private static void DrawTickSquare(Graphics g, float bx, float by, float box, bool on, Color edge, Color tick, float fade = 1)
+    {
         using (var pen = new Pen(on ? edge : Color.FromArgb((int)(110 * fade), Theme.Dim), Math.Max(1, box / 9)))
             g.DrawRectangle(pen, bx, by, box, box);
         if (!on) return;

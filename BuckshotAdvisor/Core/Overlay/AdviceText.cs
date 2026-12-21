@@ -148,6 +148,7 @@ public static class AdviceText
         ("Ctrl+Alt+P", "Move it to the next corner"),
         ("Ctrl+Alt+O", "Hide or show the overlay"),
         (ModeHotkey, "Switch original/optimized mode"),
+        ("Ctrl+Alt+B", "Report a bug"),
         ("Ctrl+Alt+Q", "Close the advisor"),
     ];
 
@@ -336,4 +337,23 @@ public static class AdviceText
         UnluckyFlash or DealerLuckyFlash => (false, false),
         _ => null,
     };
+
+    // ---- the bug report pop-up (Ctrl+Alt+B) ----
+
+    public const string BugReportTitle = "Report a bug";
+    /// <summary>The note under the title: what to report here, and what to rule out first.</summary>
+    public const string BugReportNote = "For Buckshot Advisor bugs only, not the game's.\nUsing other mods? Check it still happens without them.";
+    public const string BugReportWithTable = "Opens a bug report on GitHub with this table filled in: the shells, both sides' items and health, and the advice.";
+    public const string BugReportNoTable = "Opens a bug report on GitHub. You're not in a match, so there's no table to fill in.";
+    public const string BugReportBoxLabel = "What went wrong? (optional)";
+    public const string BugReportBoxHint = "Click here to type, or write it on GitHub...";
+    public const string LogIncluded = "Session log included", LogNotIncluded = "Session log not included", NoLog = "No session log found";
+    public const string AddLog = "Click to add this game's advice and status lines.", RemoveLog = "Click to remove this game's advice and status lines.";
+    public const string NoLogWhy = "(It's written when the game starts the advisor.)";
+    public const string ModsIncluded = "Mods list included", ModsNotIncluded = "Mods list not included", NoMods = "No other mods found";
+    /// <summary>The line under the mods list's box: click to add or remove the mods found.</summary>
+    public static string ModsHint(bool included, int count) =>
+        $"Click to {(included ? "remove" : "add")} the {(count == 1 ? "other mod" : $"{count} other mods")} found.";
+    public const string ModsMaySkip = "(Not every mod can be spotted, so this list may miss some.)";
+    public const string ReportLabel = "Report on GitHub", CancelLabel = "Cancel";
 }

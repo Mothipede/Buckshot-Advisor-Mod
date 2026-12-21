@@ -40,6 +40,13 @@ internal sealed class NoticeWindow : LayeredForm
     /// <summary>The player clicked the button at this index; the window closes right after, unless it has zones.</summary>
     public event Action<int>? Clicked;
 
+    /// <summary>
+    /// A window that takes typing (see the constructor) got a character while it had the keyboard:
+    /// letters as typed, and the control characters for Backspace ('\b'), Enter ('\r'), Esc and Ctrl+V.
+    /// </summary>
+    public event Action<char>? Typed;
+    private readonly bool _typing;
+
     private readonly Func<int, bool> _isButton; // with zones: which of them are buttons to click
     private readonly Func<int, bool>? _wheel;   // with zones: scroll by a wheel turn; true when that changed anything
     private readonly bool _movable;              // can be dragged anywhere
@@ -56,9 +63,11 @@ internal sealed class NoticeWindow : LayeredForm
     /// <param name="movable">It can be dragged anywhere by any part that isn't a button; it opens in the middle of the screen.</param>
     /// <param name="isDragZone">With zones: which of them are dragged in place, like a scroll thumb, instead of clicked.</param>
     /// <param name="dragZone">Such a zone pressed (true) or dragged on (false) at a point on the window; it is painted again after. Gets this window's scale, which can differ from the panel's.</param>
+    /// <param name="typing">A click on it takes the keyboard, and what is typed comes out of <see cref="Typed"/>: the bug report's box.</param>
     public NoticeWindow(string title, Painter paint, bool zones = false, Func<int, bool>? isButton = null, Func<int, bool>? wheel = null, bool movable = false,
-        Func<int, bool>? isDragZone = null, Action<int, Point, bool, float>? dragZone = null) : base(noActivateOnClick: false)
+        Func<int, bool>? isDragZone = null, Action<int, Point, bool, float>? dragZone = null, bool typing = false) : base(noActivateOnClick: false, takesKeyboard: typing)
     {
+        _typing = typing;
         // Keep the callbacks and settings.
         _movable = movable;
         _isDragZone = isDragZone ?? (_ => false);
@@ -422,6 +431,14 @@ internal sealed class NoticeWindow : LayeredForm
         for (int i = 0; i < _content.Tips.Count; i++)
             if (_content.Tips[i].Header && _content.Tips[i].Box.Contains(p)) return i;
         return -1;
+    }
+
+    protected override void OnKeyPress(KeyPressEventArgs e)
+    {
+        base.OnKeyPress(e);
+        if (!_typing) return;
+        e.Handled = true;
+        Typed?.Invoke(e.KeyChar);
     }
 
     protected override void OnMouseLeave(EventArgs e)

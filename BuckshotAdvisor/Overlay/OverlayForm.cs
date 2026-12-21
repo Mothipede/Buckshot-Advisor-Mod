@@ -40,10 +40,10 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// </summary>
 internal sealed class OverlayForm : LayeredForm, IAdviceSink
 {
-    // Ids for the four global hotkeys.
-    private const int HotkeyToggle = 1, HotkeyCorner = 2, HotkeyQuit = 3, HotkeyPerformance = 4;
+    // Ids for the five global hotkeys.
+    private const int HotkeyToggle = 1, HotkeyCorner = 2, HotkeyQuit = 3, HotkeyPerformance = 4, HotkeyBugReport = 5;
     // Each hotkey's id and its key, with Ctrl+Alt.
-    private static readonly (int Id, Keys Key)[] Hotkeys = [(HotkeyToggle, Keys.O), (HotkeyCorner, Keys.P), (HotkeyQuit, Keys.Q), (HotkeyPerformance, Keys.E)];
+    private static readonly (int Id, Keys Key)[] Hotkeys = [(HotkeyToggle, Keys.O), (HotkeyCorner, Keys.P), (HotkeyQuit, Keys.Q), (HotkeyPerformance, Keys.E), (HotkeyBugReport, Keys.B)];
     // Gap from the screen edge, in 96-dpi pixels.
     private const float Margin96 = 16;
     /// <summary>The panel's gap to the screen's corner, every corner alike: tucked in close, as the panel has grown wider.</summary>
@@ -163,6 +163,11 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private readonly NoticeOrder<Func<NoticeWindow>> _notices = new(); // the next ones, one at a time: the mod update first
     private bool _gameUpdatedPutUp, _modOutdatedPutUp;        // each once per overlay: dismissed stays dismissed
     private readonly CancellationTokenSource _closing = new(); // stops the update check if we close first
+
+    // ---- the bug report pop-up (Ctrl+Alt+B), see OpenBugReport ----
+    private NoticeWindow? _bugWindow;   // open until Report, Cancel, Esc or Ctrl+Alt+B again
+    private const int CaretBlinkMs = 530;
+    private readonly System.Windows.Forms.Timer _caretBlink = new() { Interval = CaretBlinkMs };
 
     // ---- the detailed stats window, offered with the end-of-match recap ----
     private MatchStats? _stats;         // the match just ended, while its recap is on the panel
@@ -551,12 +556,125 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         return popup;
     }
 
-    private static void OpenReleasesPage()
+    /// <summary>Ctrl+Alt+B: opens the bug report pop-up, or closes it if it is open.</summary>
+    private void ToggleBugReport()
     {
-        // Open the releases page in the default browser.
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ModUpdate.ReleasesPage) { UseShellExecute = true }); }
+        if (_bugWindow is { IsDisposed: false } open) { open.Close(); return; }
+        OpenBugReport();
+    }
+
+    /// <summary>
+    /// The bug report pop-up, in the middle of the game's screen, over everything: what Report on
+    /// GitHub sends (the table on the panel right now, kept as it is even if the game moves on), a box
+    /// to type what went wrong, and a tick box each for the session log and the other mods found,
+    /// both unticked. Report opens GitHub's bug form in the browser with all of it filled in
+    /// (<see cref="BugReport.Url"/>); nothing is sent until the player submits it there.
+    /// Unlike the other pop-ups, a click on it takes the keyboard, so the box can be typed in; when it
+    /// closes, the game gets the keyboard back. Esc closes it too.
+    /// </summary>
+    private void OpenBugReport()
+    {
+        // What the report is about, as it is now.
+        var advice = _advice;
+        bool cheat = _cheat, blind = _view.Blind, performance = Performance;
+        var mods = BugReport.FindOtherMods(BuckshotAdvisor.Installer.GameFolderMemory.Load());
+        var view = new BugReportView
+        {
+            HasTable = advice?.State != null,
+            LogFound = File.Exists(BuckshotAdvisor.Installer.AdvisorData.SessionLogPath),
+            ModsFound = mods.Count,
+        };
+        var window = new NoticeWindow(AdviceText.BugReportTitle, (int hover, float scale, out RectangleF[] zones) =>
+                OverlayPainter.PaintBugReport(view, hover, scale, out zones, NoticeZoom),
+            zones: true, isButton: _ => true, movable: true, typing: true)
+        {
+            HomeArea = GameWorkArea, Zoom = NoticeZoom,
+            GlowsOnHover = i => i is OverlayPainter.BugReportZone or OverlayPainter.BugCancelZone,
+        };
+        bool reported = false;
+        // Close after the click or key that asked for it is done with the window.
+        void CloseSoon() => BeginInvoke(() => { if (!window.IsDisposed) window.Close(); });
+        window.Hovered += zone => { if (zone is OverlayPainter.BugLogZone or OverlayPainter.BugModsZone or OverlayPainter.BugReportZone or OverlayPainter.BugCancelZone) HoverTick(); };
+        window.TipEntered += HoverTick;
+        window.Clicked += zone =>
+        {
+            switch (zone)
+            {
+                case OverlayPainter.BugLogZone: view.Log = !view.Log; break;
+                case OverlayPainter.BugModsZone: view.Mods = !view.Mods; break;
+                case OverlayPainter.BugReportZone:
+                    reported = true; // the browser comes to the front, not the game
+                    OpenInBrowser(new BugReport
+                    {
+                        Version = AdviceText.VersionLabel(typeof(OverlayForm).Assembly.GetName().Version),
+                        Advice = advice, Cheat = cheat, Blind = blind, Performance = performance,
+                        Note = view.Text,
+                        SessionLog = view.Log ? BugReport.ReadSessionLog() : null,
+                        Mods = view.Mods ? mods : null,
+                    }.Url());
+                    CloseSoon();
+                    break;
+                case OverlayPainter.BugCancelZone: CloseSoon(); break;
+                default: return; // the box: the click gave it the keyboard (see Activated)
+            }
+            _sound.Play(SoundCue.Button);
+        };
+        // With the keyboard, the box shows its cursor, blinking; without it, the hint.
+        void Typing(bool on)
+        {
+            view.Typing = on;
+            view.Caret = true;
+            if (on) { _caretBlink.Stop(); _caretBlink.Start(); } else _caretBlink.Stop();
+            window.Repaint();
+        }
+        window.Activated += (_, _) => Typing(true);
+        window.Deactivate += (_, _) => Typing(false);
+        window.Typed += c =>
+        {
+            switch (c)
+            {
+                case '\u001b': CloseSoon(); return; // Esc
+                case '\b': if (view.Text.Length > 0) view.Text = view.Text[..^1]; break;
+                case '\r': Add("\n"); break; // Enter: a new line
+                case '\u0016': Add(Clipboard.ContainsText() ? Clipboard.GetText() : ""); break; // Ctrl+V
+                default: if (!char.IsControl(c)) Add(c.ToString()); break;
+            }
+            // The cursor stays on while typing.
+            Typing(true);
+        };
+        void Add(string typed)
+        {
+            // Control characters out (a pasted line break stays one), and no more than the box takes.
+            string kept = new(typed.Replace("\r\n", "\n").Where(ch => ch == '\n' || !char.IsControl(ch)).ToArray());
+            string all = view.Text + kept;
+            view.Text = all.Length > BugReport.MaxNoteLength ? all[..BugReport.MaxNoteLength] : all;
+        }
+        EventHandler blink = (_, _) => { view.Caret = !view.Caret; window.Repaint(); };
+        _caretBlink.Tick += blink;
+        window.Shown += (_, _) => _sound.Play(SoundCue.Popup);
+        // Closing with the keyboard: hand it back to the game, so the player can carry on playing.
+        window.FormClosing += (_, _) =>
+        {
+            if (!reported && GetForegroundWindow() == window.Handle && (_tracker?.GameWindow ?? IntPtr.Zero) is var game && game != IntPtr.Zero)
+                SetForegroundWindow(game);
+        };
+        window.FormClosed += (_, _) =>
+        {
+            _caretBlink.Stop();
+            _caretBlink.Tick -= blink;
+            if (_bugWindow == window) _bugWindow = null;
+        };
+        _bugWindow = window;
+        if (Visible) { window.Show(); window.KeepOnTop(); }
+    }
+
+    private static void OpenInBrowser(string url)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
         catch (Exception) { /* no browser to open it with: nothing more to do */ }
     }
+
+    private static void OpenReleasesPage() => OpenInBrowser(ModUpdate.ReleasesPage);
 
     private void QueueNotice(NoticeKind kind, Func<NoticeWindow> make)
     {
@@ -1072,7 +1190,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private void FollowWithPopup()
     {
         // The stats window first, so a pop-up comes out on top of it.
-        foreach (var window in new[] { _statsWindow, _notice })
+        foreach (var window in new[] { _statsWindow, _notice, _bugWindow })
         {
             if (window is not { IsDisposed: false } || window.Visible == Visible) continue;
             window.Visible = Visible;
@@ -1584,7 +1702,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _chrome = null;
         // Only re-fade the other windows if the colours actually changed.
         if (OverlayPainter.Theme.IsRigged == wasRigged) return;
-        foreach (var window in new[] { _statsWindow, _notice })
+        foreach (var window in new[] { _statsWindow, _notice, _bugWindow })
             if (window is { IsDisposed: false }) window.Retheme();
     }
 
@@ -1659,7 +1777,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _hoverGlow.Clear();
         _glowTarget = null;
         _statsHover = false;
-        foreach (var window in new[] { _notice, _statsWindow })
+        foreach (var window in new[] { _notice, _statsWindow, _bugWindow })
             if (window is { IsDisposed: false }) window.ModeChanged();
         if (_hatch.BoardShown || !IsHandleCreated || !Visible) { Tick(); return; } // the board has its own frames; hidden, it shows in the new mode
         // The same picture, where it is scrolled to, painted for the new mode (and switching on again in the original one).
@@ -1704,6 +1822,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                     case HotkeyCorner: NextCorner(); break;
                     case HotkeyQuit: QuitByUser = true; Close(); break;
                     case HotkeyPerformance: TogglePerformance(); break;
+                    case HotkeyBugReport: ToggleBugReport(); break;
                 }
                 return;
         }
