@@ -42,17 +42,23 @@ internal sealed class SoundOut : IDisposable
     /// <summary>The panel's mute button: nothing plays while set, whatever the volume, but the GOD hum.</summary>
     public bool Muted { get; set; }
 
-    public void Play(SoundCue cue)
+    /// <summary>
+    /// Plays <paramref name="cue"/> over what's left of the sound playing now; with
+    /// <paramref name="afterMs"/>, after it instead, that many milliseconds after it ends.
+    /// </summary>
+    public void Play(SoundCue cue, int? afterMs = null)
     {
         if (cue == SoundCue.Popup && !_volumeHeard) { _earlyPopup.Hold(_clock.ElapsedMilliseconds); return; } // the mod-update pop-up can beat the volume
         if ((Muted && cue != SoundCue.God) || Volume < 0.01) return;
         int take = Random.Shared.Next(Sounds.Variants(cue)); // a few cues have two takes, for variety
         // How far into the current sound we are, in samples.
         var next = Sounds.Samples(cue, take, Volume);
-        // Mix the new sound over the rest of the old one if it's still going.
+        // Mix the new sound over the rest of the old one if it's still going, or queue it after.
         int played = Sounds.SamplesPlayed(_clock.ElapsedMilliseconds - _startedMs);
-        // Stop the old one and start the mix.
-        var samples = played < _samples.Length ? Sounds.Mix(_samples, played, next) : next;
+        var samples = played >= _samples.Length ? next
+            : afterMs is { } gap ? Sounds.Append(_samples, played, next, gap * Sounds.SampleRate / 1000)
+            : Sounds.Mix(_samples, played, next);
+        // Stop the old one and start the new.
         Stop();
         _samples = samples;
         // Pin the WAV so PlaySound can read it from memory.

@@ -27,3 +27,10 @@ rounder "dun, din" with a low growl; its second take (147 Hz, growl) is `popup.w
 
 `8_hover_tick.py` writes `hover-tick.wav`, already levelled at about a quarter of the button ticks' peak: the tiny tap the
 stats window plays as the hover moves from move to move, and every button and shell plays as the mouse comes onto it (`python3 8_hover_tick.py out/`).
+
+`9_mechanical_clicks.py` writes mechanical click prototypes for the cheat board, all noise and nothing pitched
+(`python3 9_mechanical_clicks.py out/ ../../BuckshotAdvisor/Sounds/`). `10_board_clicks.py` builds on them and
+writes the board's final clicks, already levelled (`python3 10_board_clicks.py out/ ../../BuckshotAdvisor/Sounds/`):
+its two snap takes are `switch-snap-1.wav` and `switch-snap-2.wav`, played as the switch flips, 47 ms before the
+crackle; its button C, the cheap dome, is `put-back-press.wav` (pressed) and `put-back-release.wav` (let go,
+30 ms before the reverse clang).

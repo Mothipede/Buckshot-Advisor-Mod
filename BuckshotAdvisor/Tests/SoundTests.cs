@@ -62,6 +62,17 @@ public class SoundTests
         Assert.Equal(48, wav.Length);
     }
 
+    // A sound that follows another waits for what's left of it, then the gap.
+    [Fact]
+    public void AFollowingSoundWaitsForTheRestOfTheLast()
+    {
+        short[] playing = [100, 200, 300, 400], next = [10, 20];
+        Assert.Equal(new short[] { 300, 400, 10, 20 }, Sounds.Append(playing, 2, next));
+        Assert.Equal(new short[] { 300, 400, 0, 0, 0, 10, 20 }, Sounds.Append(playing, 2, next, 3));
+        Assert.Equal(new short[] { 0, 10, 20 }, Sounds.Append(playing, 9, next, 1)); // already over: only the gap is left
+        Assert.Equal(new short[] { 100, 200, 300, 400, 10, 20 }, Sounds.Append(playing, -5, next, -2));
+    }
+
     // The game's volume reaches the overlay.
     [Fact]
     public void TheVolumeTravelsFromTheBridgeToTheOverlay()

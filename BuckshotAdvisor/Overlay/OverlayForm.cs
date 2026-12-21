@@ -135,6 +135,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private bool _cheat;
     private float _leverFrom;      // the switch's position when it was flipped (1: was on)
     private bool _puttingBack;     // the put-back button, not the switch: the mode stays as it is
+    private bool _putBackHeld;     // the put-back button is held down: its cap stays in until let go
+    // The gaps before the sound that follows a click: the switch's crackle after its snap, the
+    // put-back button's reverse clang after its release.
+    private const int CrackleGapMs = 47, ReverseGapMs = 30;
     private Size _boardSize;
     private PointF _pivotOnScreen; // the screw the panel hangs on
     private long _flipStart, _fadeInStart;
@@ -1083,6 +1087,14 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
+        // The put-back button goes in as it's pressed and stays in while held; letting go flips (see OnMouseUp).
+        if (e.Button == MouseButtons.Left && _hatch.BoardShown && OverPutBack(e.Location))
+        {
+            _putBackHeld = true;
+            _sound.Play(SoundCue.PutBackPress);
+            TickBoard();
+            return;
+        }
         // Only a left press on a panel that scrolls, with the board not showing.
         if (e.Button != MouseButtons.Left || _panel == null || _hatch.BoardShown || _view.Minimized || MaxScroll() <= 0) return;
         var (screen, top, from, to) = ThumbPlace();
@@ -1112,8 +1124,14 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // The board is showing: only its switch and button do anything.
         if (_hatch.BoardShown)
         {
-            if (OverSwitch(e.Location)) Flip(putBack: false);
-            else if (OverPutBack(e.Location)) Flip(putBack: true);
+            if (_putBackHeld)
+            {
+                // The button comes back out; let go off it, that's all it does.
+                _putBackHeld = false;
+                if (OverPutBack(e.Location)) Flip(putBack: true);
+                else { _sound.Play(SoundCue.PutBackRelease, afterMs: 0); TickBoard(); }
+            }
+            else if (OverSwitch(e.Location)) Flip(putBack: false);
             return; // nothing else on the board to click
         }
         if (_hatch.Phase == HatchPhase.FadingIn) return;
@@ -1355,7 +1373,18 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     {
         // Only while the board shows.
         if (!_hatch.Flip()) return;
-        _sound.Play(putBack ? SoundCue.PutBack : SoundCue.Switch);
+        // The click, then its sound: the release after what's left of the press (a quick click
+        // doesn't stack them), then the reverse clang; the lever's snap, then the crackle.
+        if (putBack)
+        {
+            _sound.Play(SoundCue.PutBackRelease, afterMs: 0);
+            _sound.Play(SoundCue.PutBack, afterMs: ReverseGapMs);
+        }
+        else
+        {
+            _sound.Play(SoundCue.SwitchSnap);
+            _sound.Play(SoundCue.Switch, afterMs: CrackleGapMs);
+        }
         _puttingBack = putBack;
         // Remember where the lever starts, then flip the mode (unless putting back) and tell the advisor.
         _leverFrom = _cheat ? 1 : 0;
@@ -1399,7 +1428,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         bool wasOn = flipping ? _leverFrom > 0.5f : _cheat; // the words stay put until it's dark
         // The words on the switch and the button breathe like the charges, so they read as the parts to click.
         float pulse = Performance ? 1f : (float)Pulse(_clock.Elapsed.TotalSeconds);
-        using (var board = HatchPainter.Paint(_boardSize, _hatch.SwitchOnRight, wasOn, lever, DpiScale, OverlayPainter.Theme, pressed: flipping && _puttingBack, pulse: pulse))
+        using (var board = HatchPainter.Paint(_boardSize, _hatch.SwitchOnRight, wasOn, lever, DpiScale, OverlayPainter.Theme, pressed: _putBackHeld || flipping && _puttingBack, pulse: pulse))
         {
             // Going dark: fade the board and the hanging panel together.
             if (dark > 0) _stage?.SetFade(1 - dark);
