@@ -2739,7 +2739,7 @@ internal static partial class OverlayPainter
         if (VersionLabel != null)
         {
             // Then the version, with the update mark after it.
-            float vx = x + after - 3 * scale;
+            float vx = x + after - 4 * scale; // back over part of the gap after the name (or the cheat tag)
             float vy = y - 1 * scale; // the version and its mark sit 1px above the name's line
             vx += DrawVersion(g, VersionLabel, font, dim, vx, vy, t, scale);
             // The check's bloom makes it look closer to the version than it is: a little more room for it.

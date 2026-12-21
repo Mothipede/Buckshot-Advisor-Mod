@@ -3,6 +3,7 @@ using BuckshotAdvisor.Installer;
 namespace BuckshotAdvisor.Tests;
 
 /// <summary>The launcher autoload that makes the game start the advisor. Fake game folder in %TEMP%.</summary>
+[Collection("AdvisorData")] // it moves AdvisorData.Folder, like CrashLogTests
 public sealed class AutostartTests : IDisposable
 {
     private const string Exe = @"C:\Users\someone\AppData\Local\Programs\Buckshot Advisor\BuckshotAdvisor.exe";

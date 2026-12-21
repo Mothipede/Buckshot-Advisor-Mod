@@ -28,7 +28,7 @@ public class ModUpdateTests
     [InlineData("1.2.3.0", "1.2.4", ModUpdateState.Outdated)]
     [InlineData("1.2.3.0", "1.3.0", ModUpdateState.Outdated)]
     [InlineData("1.2.3.0", "1.2.3", ModUpdateState.UpToDate)]   // the build's fourth part doesn't count
-    [InlineData("1.2.4.0", "1.2.3", ModUpdateState.UpToDate)]   // a test build of the next version
+    [InlineData("1.2.4.0", "1.2.3", ModUpdateState.Unknown)]    // a test build of the next version: no mark
     [InlineData("0.0.0.0", "1.2.3", ModUpdateState.Unknown)]    // a development build says nothing
     public void ComparesTheBuildWithTheNewestRelease(string current, string latest, ModUpdateState expected) =>
         Assert.Equal(expected, ModUpdate.Compare(Version.Parse(current), Version.Parse(latest)));

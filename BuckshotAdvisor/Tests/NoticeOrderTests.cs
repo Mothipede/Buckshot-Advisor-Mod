@@ -32,6 +32,20 @@ public class NoticeOrderTests
         Assert.False(order.TryNext(out _));
     }
 
+    // The crash pop-up goes up after the mod update (which may already fix it) and before a game warning.
+    [Fact]
+    public void TheCrashPopupGoesBetweenTheModUpdateAndAGameWarning()
+    {
+        var order = new NoticeOrder<string>();
+        order.Add(NoticeKind.GameUpdated, "game");
+        order.Add(NoticeKind.Crash, "crash");
+        order.Add(NoticeKind.ModUpdate, "mod");
+        order.CheckDone = true;
+        var shown = new List<string>();
+        while (order.TryNext(out var next)) shown.Add(next);
+        Assert.Equal(["mod", "crash", "game"], shown);
+    }
+
     // If the release check fails, the game warning still shows.
     [Fact]
     public void AFailedCheckStillLetsTheGameWarningGoUp()

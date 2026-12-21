@@ -12,6 +12,9 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// player quit it with Ctrl+Alt+Q (exit code <see cref="QuitByUserExitCode"/>) it stays closed and
 /// <see cref="QuitByUser"/> fires, so live mode can stop too.
 ///
+/// When the overlay crashes, what it wrote to its error output (the runtime's report of the
+/// exception) goes into the session log, which is kept for the next launch (<see cref="CrashLog"/>).
+///
 /// The overlay talks back on its standard output for one thing only: the cheat switch behind its
 /// screws (<see cref="CheatSwitched"/>). The cheat state is sent again to an overlay that restarted.
 ///
@@ -113,13 +116,15 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
                 UseShellExecute = false,
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true, // the cheat switch, see ReadSwitches
+                RedirectStandardError = true, // a crash's report, see OnExited
                 CreateNoWindow = true,
                 StandardInputEncoding = new System.Text.UTF8Encoding(false),
             },
             EnableRaisingEvents = true,
         };
-        // Notice when it exits (crash, kill or Ctrl+Alt+Q).
-        process.Exited += (_, _) => OnExited(process);
+        // Notice when it exits (crash, kill or Ctrl+Alt+Q), with what it wrote to its error output.
+        Task<string>? errors = null;
+        process.Exited += (_, _) => OnExited(process, errors);
         _process = process; // before Start, so even a very quick exit is recognised as ours
         try
         {
@@ -132,6 +137,8 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
             // Listen for the cheat and blind switches in the background.
             var stdout = process.StandardOutput;
             Task.Run(() => ReadSwitches(stdout));
+            // Its error output, read to the end: a crash's report.
+            errors = process.StandardError.ReadToEndAsync();
         }
         catch (Exception e)
         {
@@ -165,21 +172,39 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
         }
     }
 
-    private void OnExited(Process process)
+    private void OnExited(Process process, Task<string>? errors)
     {
+        int code;
+        try { code = process.ExitCode; }
+        catch (InvalidOperationException) { return; } // already let go
+        // Any way out but Ctrl+Alt+Q that left an error behind is a crash: into the log, kept for the
+        // next launch. Even when a new overlay already took its place.
+        if (code is not (0 or QuitByUserExitCode) && Crash(errors) is { } error) CrashLog.Record("The overlay", error);
         bool report;
         lock (_gate)
         {
             // Ignore exits after Dispose and of old processes.
             if (_disposed || process != _process) return;
             // Exit code 3 means the player pressed Ctrl+Alt+Q.
-            try { if (process.ExitCode == QuitByUserExitCode) _quitByUser = true; }
-            catch (InvalidOperationException) { return; }
+            if (code == QuitByUserExitCode) _quitByUser = true;
             // Raise QuitByUser only once.
             report = _quitByUser && !_quitReported;
             _quitReported |= report;
         }
         if (report) QuitByUser?.Invoke();
+    }
+
+    /// <summary>What the overlay wrote to its error output before it exited, if anything (it writes nothing else there).</summary>
+    private static string? Crash(Task<string>? errors)
+    {
+        try
+        {
+            // The pipe ends with the process: the rest is there in a moment.
+            if (errors == null || !errors.Wait(TimeSpan.FromSeconds(2))) return null;
+            string text = errors.Result.Trim();
+            return text.Length > 0 ? text : null;
+        }
+        catch (Exception) { return null; } // the pipe broke: nothing to go on
     }
 
     // Caller holds _gate. Notices a Ctrl+Alt+Q exit even before the Exited event has run.

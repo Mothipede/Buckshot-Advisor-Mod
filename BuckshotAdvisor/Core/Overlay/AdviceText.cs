@@ -368,4 +368,11 @@ public static class AdviceText
     public const string BugDiscardTitle = "Close the bug report?";
     public const string BugDiscardText = "What you typed under \"What went wrong?\" will be lost.";
     public const string CloseAnywayLabel = "Close anyway", KeepEditingLabel = "Keep editing";
+
+    // ---- after a crash (see CrashLog) ----
+
+    /// <summary>The pop-up at the launch after a crash: asks whether to report it.</summary>
+    public const string CrashTitle = "It crashed last time";
+    public const string CrashText = "The advisor seems to have crashed last time. Do you want to report this crash?";
+    public const string ReportCrashLabel = "Yes, report it", NoThanksLabel = "No thanks";
 }

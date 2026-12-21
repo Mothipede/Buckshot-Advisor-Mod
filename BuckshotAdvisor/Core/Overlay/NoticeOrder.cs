@@ -1,11 +1,13 @@
 namespace BuckshotAdvisor.Core.Overlay;
 
-/// <summary>The overlay's pop-ups, in the order they go up when both are waiting.</summary>
+/// <summary>The overlay's pop-ups, in the order they go up when several are waiting.</summary>
 public enum NoticeKind
 {
     /// <summary>A newer release of the mod is out (<see cref="ModUpdate"/>): first.</summary>
     ModUpdate,
-    /// <summary>The game is newer than the mod (the bridge's CompatMessage): after the mod-update one.</summary>
+    /// <summary>The last session crashed (<see cref="CrashLog"/>): after the mod update, which may already fix it.</summary>
+    Crash,
+    /// <summary>The game is newer than the mod (the bridge's CompatMessage): last.</summary>
     GameUpdated,
 }
 
@@ -13,7 +15,8 @@ public enum NoticeKind
 /// Which pop-up goes up next. One at a time: the caller asks only when none is on screen. Nothing
 /// goes up until the start-up release check has finished (<see cref="CheckDone"/>), so a game
 /// warning that arrives first waits for it, and the mod-update pop-up always comes before the game
-/// warning. The check gives up after a few seconds, so the warning is never held for long.
+/// warning, with the crash pop-up between them. The check gives up after a few seconds, so the
+/// warning is never held for long.
 /// </summary>
 public sealed class NoticeOrder<T>
 {

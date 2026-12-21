@@ -32,10 +32,13 @@ internal sealed class BugReportView
     public bool LogMissing { get; init; }
     public int ModsFound { get; init; }
 
-    /// <summary>Reports made this match (outside a match, since the last one), and how many it allows.</summary>
-    public int ReportsUsed { get; init; }
+    /// <summary>
+    /// Reports made this match (outside a match, since the last one), and how many it allows. The
+    /// overlay sets them again on an open pop-up when a new match starts.
+    /// </summary>
+    public int ReportsUsed { get; set; }
     public int ReportsAllowed { get; init; } = BugReport.MaxPerMatch;
-    public bool InMatch { get; init; }
+    public bool InMatch { get; set; }
 
     /// <summary>Something typed in the box: closing the pop-up would lose it, so it asks first.</summary>
     public bool HasNote => BugReport.Clean(Text).Length > 0;
@@ -154,8 +157,9 @@ internal static partial class OverlayPainter
         rows.Add(Spacer(4 * scale));
         rows.Add(new(fonts.Tiny.GetHeight(96f), (g, r) =>
         {
-            using var dim = new SolidBrush(t.Dim);
-            Text(g, Caps(t, AdviceText.ReportsUsed(view.ReportsUsed, view.ReportsAllowed, view.InMatch)), fonts.Tiny, dim, r with { X = reportMiddle - r.Width / 2 }, CenteredLine);
+            // All used: red, so it's clear why Report is greyed out (a new match starts the count over).
+            using var ink = new SolidBrush(view.ReportsUsed >= view.ReportsAllowed ? t.Bad : t.Dim);
+            Text(g, Caps(t, AdviceText.ReportsUsed(view.ReportsUsed, view.ReportsAllowed, view.InMatch)), fonts.Tiny, ink, r with { X = reportMiddle - r.Width / 2 }, CenteredLine);
         }));
         var image = Compose(rows, new PanelView(Locked: true), BugPopupWidth, t, scale, titleScale: scale / zoom);
         // The title bar's minimize button, like the stats window's: at the panel's size, in the same corner of the zoomed frame.
@@ -179,6 +183,14 @@ internal static partial class OverlayPainter
     public static PanelImage PaintBugDiscard(int hover, float scale, out RectangleF[] buttons, float zoom = 1) =>
         PaintNotice(AdviceText.BugDiscardTitle, Theme.Even, AdviceText.BugDiscardText,
             [AdviceText.CloseAnywayLabel, AdviceText.KeepEditingLabel], hover, scale, out buttons, zoom);
+
+    /// <summary>
+    /// The pop-up at the launch after a crash (see Core.Overlay.CrashLog): a red "IT CRASHED LAST
+    /// TIME", the question, and Yes, report it (0) and No thanks (1).
+    /// </summary>
+    public static PanelImage PaintCrashNotice(int hover, float scale, out RectangleF[] buttons, float zoom = 1) =>
+        PaintNotice(AdviceText.CrashTitle, Theme.Bad, AdviceText.CrashText,
+            [AdviceText.ReportCrashLabel, AdviceText.NoThanksLabel], hover, scale, out buttons, zoom);
 
     /// <summary>A button that can't be used: its frame and words faded like a tick box with nothing to tick.</summary>
     private static void DrawOffButton(Graphics g, RectangleF r, string label, Font font, OverlayTheme t, float scale, float down = 0)
