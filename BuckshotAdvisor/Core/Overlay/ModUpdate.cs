@@ -54,8 +54,8 @@ public static class ModUpdate
 
     /// <summary>
     /// Compares the running build with the newest release. A development build (0.0.0) or an unknown
-    /// side is <see cref="ModUpdateState.Unknown"/>; a build newer than the release (a test build of
-    /// the next version) counts as up to date.
+    /// side is <see cref="ModUpdateState.Unknown"/>, and so is a build newer than the release (a test
+    /// build of the next version): only the release itself is up to date.
     /// </summary>
     public static ModUpdateState Compare(Version? current, Version? latest)
     {
@@ -64,7 +64,8 @@ public static class ModUpdate
         var now = Normalize(current);
         // A development build never says it's out of date.
         if (now == new Version(0, 0, 0)) return ModUpdateState.Unknown;
-        return Normalize(latest) > now ? ModUpdateState.Outdated : ModUpdateState.UpToDate;
+        var newest = Normalize(latest);
+        return newest > now ? ModUpdateState.Outdated : newest == now ? ModUpdateState.UpToDate : ModUpdateState.Unknown;
     }
 
     /// <summary>
