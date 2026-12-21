@@ -337,10 +337,10 @@ internal sealed class HoverGlow<T> where T : notnull
     public const int Speed = 2;
     public const float Low = 0.53f;
     /// <summary>
-    /// How much of the glow a fading button loses each millisecond: the fade out takes 30% less time
+    /// How much of the glow a fading button loses each millisecond: the fade out takes half the time
     /// than the swell takes to dim.
     /// </summary>
-    public const float FadePerMs = (1 - Low) / (BloomPulse.LaterPulseMs / 2f / Speed) / 0.7f;
+    public const float FadePerMs = (1 - Low) / (BloomPulse.LaterPulseMs / 2f / Speed) / 0.5f;
 
     private readonly Dictionary<T, float> _glow = [];
     private bool _over;   // a button is under the mouse
