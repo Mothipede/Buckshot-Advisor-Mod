@@ -45,7 +45,17 @@ internal sealed class NoticeWindow : LayeredForm
     /// letters as typed, and the control characters for Backspace ('\b'), Enter ('\r'), Esc and Ctrl+V.
     /// </summary>
     public event Action<char>? Typed;
+    /// <summary>
+    /// A window that takes typing got a key that moves the caret while it had the keyboard: the
+    /// arrows, Home, End and Delete, with Ctrl if held.
+    /// </summary>
+    public event Action<Keys>? CaretKey;
     private readonly bool _typing;
+    private static readonly HashSet<Keys> CaretKeys = [Keys.Left, Keys.Right, Keys.Up, Keys.Down, Keys.Home, Keys.End, Keys.Delete];
+
+    /// <summary>The cursor over a zone that isn't a button (null: the arrow), such as the I-beam over a box to type in.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Func<int, Cursor?>? ZoneCursor { get; init; }
 
     private readonly Func<int, bool> _isButton; // with zones: which of them are buttons to click
     private readonly Func<int, bool>? _wheel;   // with zones: scroll by a wheel turn; true when that changed anything
@@ -386,7 +396,7 @@ internal sealed class NoticeWindow : LayeredForm
         }
         // Hand cursor over anything clickable; repaint when the hovered item changes.
         int hover = ButtonAt(e.Location);
-        Cursor = hover >= 0 && (!_zones || _isButton(hover)) ? Cursors.Hand : Cursors.Default;
+        Cursor = hover >= 0 && (!_zones || _isButton(hover)) ? Cursors.Hand : (hover >= 0 ? ZoneCursor?.Invoke(hover) : null) ?? Cursors.Default;
         SetHover(hover);
     }
 
@@ -417,7 +427,7 @@ internal sealed class NoticeWindow : LayeredForm
     }
 
     /// <summary>After the zones moved under a still mouse: hover what is under it now.</summary>
-    private void Rehover()
+    public void Rehover()
     {
         // Find what's under the mouse now.
         SetHover(ButtonAt(PointToClient(MousePosition)));
@@ -439,6 +449,18 @@ internal sealed class NoticeWindow : LayeredForm
         if (!_typing) return;
         e.Handled = true;
         Typed?.Invoke(e.KeyChar);
+    }
+
+    // The keys that move the caret never reach OnKeyPress (they make no character), and a form
+    // would take the arrows to move between its controls: catch them first.
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (_typing && CaretKeys.Contains(keyData & Keys.KeyCode) && (keyData & Keys.Alt) == 0)
+        {
+            CaretKey?.Invoke(keyData);
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
     }
 
     protected override void OnMouseLeave(EventArgs e)

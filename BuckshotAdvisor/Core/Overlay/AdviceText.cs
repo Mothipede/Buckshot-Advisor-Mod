@@ -355,5 +355,5 @@ public static class AdviceText
     public static string ModsHint(bool included, int count) =>
         $"Click to {(included ? "remove" : "add")} the {(count == 1 ? "other mod" : $"{count} other mods")} found.";
     public const string ModsMaySkip = "(Not every mod can be spotted, so this list may miss some.)";
-    public const string ReportLabel = "Report on GitHub", CancelLabel = "Cancel";
+    public const string ReportLabel = "Report to GitHub repo", CancelLabel = "Cancel";
 }

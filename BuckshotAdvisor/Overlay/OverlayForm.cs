@@ -166,6 +166,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     // ---- the bug report pop-up (Ctrl+Alt+I), see OpenBugReport ----
     private NoticeWindow? _bugWindow;   // open until Report, Cancel, Esc or Ctrl+Alt+I again
+    private BugReportView? _bugView;    // what it shows, while open
+    private Action? _bugCaretMode;      // performance mode switched: the caret blinks again, or holds still
     private const int CaretBlinkMs = 530;
     private readonly System.Windows.Forms.Timer _caretBlink = new() { Interval = CaretBlinkMs };
 
@@ -556,21 +558,32 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         return popup;
     }
 
-    /// <summary>Ctrl+Alt+I: opens the bug report pop-up, or closes it if it is open.</summary>
+    /// <summary>
+    /// Ctrl+Alt+I: opens the bug report pop-up, brings it back out of its tab if it is tucked away,
+    /// or closes it if it is open.
+    /// </summary>
     private void ToggleBugReport()
     {
-        if (_bugWindow is { IsDisposed: false } open) { open.Close(); return; }
+        if (_bugWindow is { IsDisposed: false } open)
+        {
+            if (_bugView is { Minimized: true } tucked) { tucked.Minimized = false; open.Repaint(); open.KeepOnTop(); }
+            else open.Close();
+            return;
+        }
         OpenBugReport();
     }
 
     /// <summary>
-    /// The bug report pop-up, in the middle of the game's screen, over everything: what Report on
-    /// GitHub sends (the table on the panel right now, kept as it is even if the game moves on), a box
+    /// The bug report pop-up, in the middle of the game's screen, over everything: what Report to
+    /// GitHub repo sends (the table on the panel right now, kept as it is even if the game moves on), a box
     /// to type what went wrong, and a tick box each for the session log and the other mods found,
     /// both unticked. Report opens GitHub's bug form in the browser with all of it filled in
-    /// (<see cref="BugReport.Url"/>); nothing is sent until the player submits it there.
-    /// Unlike the other pop-ups, a click on it takes the keyboard, so the box can be typed in; when it
-    /// closes, the game gets the keyboard back. Esc closes it too.
+    /// (<see cref="BugReport.Url"/>); nothing is sent until the player submits it there. With nothing
+    /// typed or ticked, Report is greyed out.
+    /// Unlike the other pop-ups, a click on it takes the keyboard, so the box can be typed in: the
+    /// arrows, Home, End, Delete and a click in the box move the caret, and the wheel scrolls it.
+    /// When it closes, or is tucked into its tab by its minimize button, the game gets the keyboard
+    /// back. Esc closes it too.
     /// </summary>
     private void OpenBugReport()
     {
@@ -578,23 +591,56 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         var advice = _advice;
         bool cheat = _cheat, blind = _view.Blind, performance = Performance;
         var mods = BugReport.FindOtherMods(BuckshotAdvisor.Installer.GameFolderMemory.Load());
-        var view = new BugReportView
+        var view = _bugView = new BugReportView
         {
             HasTable = advice?.State != null,
             LogFound = File.Exists(BuckshotAdvisor.Installer.AdvisorData.SessionLogPath),
             ModsFound = mods.Count,
         };
-        var window = new NoticeWindow(AdviceText.BugReportTitle, (int hover, float scale, out RectangleF[] zones) =>
+        static bool IsButton(int zone) => zone is OverlayPainter.BugLogZone or OverlayPainter.BugModsZone
+            or OverlayPainter.BugReportZone or OverlayPainter.BugCancelZone or OverlayPainter.BugMinimizeZone;
+        float grab = 0; // where the box's scroll thumb is held, from its top
+        NoticeWindow window = null!;
+        window = new NoticeWindow(AdviceText.BugReportTitle, (int hover, float scale, out RectangleF[] zones) =>
                 OverlayPainter.PaintBugReport(view, hover, scale, out zones, NoticeZoom),
-            zones: true, isButton: _ => true, movable: true, typing: true)
+            zones: true, isButton: IsButton, wheel: delta =>
+            {
+                // The wheel scrolls the box, when its text runs past it.
+                int was = view.Top;
+                view.Top = Math.Clamp(was - Math.Sign(delta), 0, view.MaxTop);
+                return view.Top != was;
+            }, movable: true, typing: true,
+            isDragZone: i => i is OverlayPainter.BugTextZone or OverlayPainter.BugScrollZone,
+            dragZone: (zone, p, pressed, scale) =>
+            {
+                // Pressed (or dragged) in the box: the caret goes there, and the blink starts over.
+                if (zone == OverlayPainter.BugTextZone)
+                {
+                    view.ClickAt = p;
+                    if (view.Typing) Typing(true);
+                    return;
+                }
+                // The box's scroll thumb, dragged: the line at the top follows the mouse.
+                if (view.ScrollArea.IsEmpty) return;
+                if (pressed) grab = ScrollThumb.Grab(p.Y, ScrollThumb.Rect(view.ScrollArea, view.ScrollArea.Y, view.From, view.To, scale));
+                float from = ScrollThumb.FromAt(p.Y, grab, view.ScrollArea, view.ScrollArea.Y, view.To - view.From, scale);
+                view.Top = Math.Clamp((int)Math.Round(from * view.Lines.Count), 0, view.MaxTop);
+            })
         {
             HomeArea = GameWorkArea, Zoom = NoticeZoom,
-            GlowsOnHover = i => i is OverlayPainter.BugReportZone or OverlayPainter.BugCancelZone,
+            GlowsOnHover = i => i is OverlayPainter.BugReportZone or OverlayPainter.BugCancelZone or OverlayPainter.BugMinimizeZone,
+            ZoneCursor = i => i == OverlayPainter.BugTextZone ? Cursors.IBeam : null,
         };
         bool reported = false;
         // Close after the click or key that asked for it is done with the window.
         void CloseSoon() => BeginInvoke(() => { if (!window.IsDisposed) window.Close(); });
-        window.Hovered += zone => { if (zone is OverlayPainter.BugLogZone or OverlayPainter.BugModsZone or OverlayPainter.BugReportZone or OverlayPainter.BugCancelZone) HoverTick(); };
+        // The game gets the keyboard back, if the pop-up has it, so the player can carry on playing.
+        void BackToGame()
+        {
+            if (window.IsHandleCreated && GetForegroundWindow() == window.Handle && (_tracker?.GameWindow ?? IntPtr.Zero) is var game && game != IntPtr.Zero)
+                SetForegroundWindow(game);
+        }
+        window.Hovered += zone => { if (IsButton(zone)) HoverTick(); }; // a greyed-out Report has no zone, so no tick
         window.TipEntered += HoverTick;
         window.Clicked += zone =>
         {
@@ -603,6 +649,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                 case OverlayPainter.BugLogZone: view.Log = !view.Log; break;
                 case OverlayPainter.BugModsZone: view.Mods = !view.Mods; break;
                 case OverlayPainter.BugReportZone:
+                    if (!view.CanReport) return;
                     reported = true; // the browser comes to the front, not the game
                     OpenInBrowser(new BugReport
                     {
@@ -615,54 +662,83 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                     CloseSoon();
                     break;
                 case OverlayPainter.BugCancelZone: CloseSoon(); break;
-                default: return; // the box: the click gave it the keyboard (see Activated)
+                case OverlayPainter.BugMinimizeZone:
+                    view.Minimized = !view.Minimized;
+                    if (view.Minimized) { Typing(false); BackToGame(); } // tucked away: back to playing
+                    else if (ActiveForm == window) Typing(true);
+                    break;
+                default: return;
             }
             _sound.Play(SoundCue.Button);
         };
-        // With the keyboard, the box shows its cursor, blinking; without it, the hint.
+        // With the keyboard, the box shows its caret, blinking (steady in performance mode, which
+        // paints nothing it doesn't have to); without it, the hint.
         void Typing(bool on)
         {
-            view.Typing = on;
+            view.Typing = on && !view.Minimized;
             view.Caret = true;
-            if (on) { _caretBlink.Stop(); _caretBlink.Start(); } else _caretBlink.Stop();
+            _caretBlink.Stop();
+            if (view.Typing && !Performance) _caretBlink.Start();
             window.Repaint();
         }
+        _bugCaretMode = () => Typing(view.Typing);
         window.Activated += (_, _) => Typing(true);
         window.Deactivate += (_, _) => Typing(false);
+        // An edit or a caret move: the caret's line comes into sight, its blink starts over, and
+        // Report greys out or comes back as there is something to send or not.
+        void Edited((string Text, int At) to)
+        {
+            (view.Text, view.At) = to;
+            view.FollowCaret = true;
+            Typing(true);
+            window.Rehover();
+        }
         window.Typed += c =>
         {
+            if (view.Minimized) return;
+            int at = Math.Clamp(view.At, 0, view.Text.Length);
             switch (c)
             {
                 case '\u001b': CloseSoon(); return; // Esc
-                case '\b': if (view.Text.Length > 0) view.Text = view.Text[..^1]; break;
-                case '\r': Add("\n"); break; // Enter: a new line
-                case '\u0016': Add(Clipboard.ContainsText() ? Clipboard.GetText() : ""); break; // Ctrl+V
-                default: if (!char.IsControl(c)) Add(c.ToString()); break;
+                case '\b': Edited(TypingBox.Backspace(view.Text, at)); break;
+                case '\u007f': Edited((view.Text[..TypingBox.WordLeft(view.Text, at)] + view.Text[at..], TypingBox.WordLeft(view.Text, at))); break; // Ctrl+Backspace: the word before
+                case '\r': Edited(TypingBox.Insert(view.Text, at, "\n", BugReport.MaxNoteLength)); break; // Enter: a new line
+                case '\u0016': Edited(TypingBox.Insert(view.Text, at, Clipboard.ContainsText() ? Clipboard.GetText() : "", BugReport.MaxNoteLength)); break; // Ctrl+V
+                default: if (!char.IsControl(c)) Edited(TypingBox.Insert(view.Text, at, c.ToString(), BugReport.MaxNoteLength)); break;
             }
-            // The cursor stays on while typing.
-            Typing(true);
         };
-        void Add(string typed)
+        window.CaretKey += key =>
         {
-            // Control characters out (a pasted line break stays one), and no more than the box takes.
-            string kept = new(typed.Replace("\r\n", "\n").Where(ch => ch == '\n' || !char.IsControl(ch)).ToArray());
-            string all = view.Text + kept;
-            view.Text = all.Length > BugReport.MaxNoteLength ? all[..BugReport.MaxNoteLength] : all;
-        }
+            if (view.Minimized) return;
+            string text = view.Text;
+            int at = Math.Clamp(view.At, 0, text.Length);
+            bool word = (key & Keys.Control) != 0;
+            var lines = view.Lines; // as last painted: the same text
+            Edited((key & Keys.KeyCode) switch
+            {
+                Keys.Left => (text, word ? TypingBox.WordLeft(text, at) : Math.Max(0, at - 1)),
+                Keys.Right => (text, word ? TypingBox.WordRight(text, at) : Math.Min(text.Length, at + 1)),
+                Keys.Up => (text, TypingBox.Vertical(lines, at, -1)),
+                Keys.Down => (text, TypingBox.Vertical(lines, at, +1)),
+                Keys.Home => (text, word ? 0 : TypingBox.LineStart(lines, at)),
+                Keys.End => (text, word ? text.Length : TypingBox.LineEnd(lines, at)),
+                Keys.Delete => TypingBox.Delete(text, at),
+                _ => (text, at),
+            });
+        };
         EventHandler blink = (_, _) => { view.Caret = !view.Caret; window.Repaint(); };
         _caretBlink.Tick += blink;
         window.Shown += (_, _) => _sound.Play(SoundCue.Popup);
-        // Closing with the keyboard: hand it back to the game, so the player can carry on playing.
-        window.FormClosing += (_, _) =>
-        {
-            if (!reported && GetForegroundWindow() == window.Handle && (_tracker?.GameWindow ?? IntPtr.Zero) is var game && game != IntPtr.Zero)
-                SetForegroundWindow(game);
-        };
+        // Closing with the keyboard: hand it back to the game.
+        window.FormClosing += (_, _) => { if (!reported) BackToGame(); };
         window.FormClosed += (_, _) =>
         {
             _caretBlink.Stop();
             _caretBlink.Tick -= blink;
-            if (_bugWindow == window) _bugWindow = null;
+            if (_bugWindow != window) return;
+            _bugWindow = null;
+            _bugView = null;
+            _bugCaretMode = null;
         };
         _bugWindow = window;
         if (Visible) { window.Show(); window.KeepOnTop(); }
@@ -1779,6 +1855,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _statsHover = false;
         foreach (var window in new[] { _notice, _statsWindow, _bugWindow })
             if (window is { IsDisposed: false }) window.ModeChanged();
+        _bugCaretMode?.Invoke();
         if (_hatch.BoardShown || !IsHandleCreated || !Visible) { Tick(); return; } // the board has its own frames; hidden, it shows in the new mode
         // The same picture, where it is scrolled to, painted for the new mode (and switching on again in the original one).
         _keepScroll = true;
