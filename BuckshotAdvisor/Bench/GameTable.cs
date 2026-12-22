@@ -34,6 +34,7 @@ public sealed class GameTable
     private readonly List<bool> _shells = [], _playerKnows = [], _dealerHeard = [];
     private bool _playerFlipped; // the player inverted a chambered shell they hadn't seen
     private int _dealerCall;     // the last call told him about one of the next this many shells
+    private int _dealerEarlierCall; // the same for the call before it
     private bool _sawed;
     private Side _turn;
 
@@ -79,7 +80,7 @@ public sealed class GameTable
         _dealerHeard.Clear();
         _dealerHeard.AddRange(new bool[shells.Length]);
         _playerFlipped = false;
-        _dealerCall = 0;
+        _dealerCall = _dealerEarlierCall = 0;
         _playerCuffed = _playerSkipped = _dealerCuffed = _dealerSkipped = false;
         _turn = Side.Player;
         // A sawn barrel stays sawn: it only grows back after a shot.
@@ -124,7 +125,7 @@ public sealed class GameTable
             PlayerCuffed = _playerCuffed && !_playerSkipped, DealerCuffed = _dealerCuffed && !_dealerSkipped,
             CuffsOn = (_playerCuffed && _playerSkipped) || (_dealerCuffed && _dealerSkipped),
             DoubleOrNothing = _doubleOrNothing, SuddenDeath = _suddenDeath, ItemsPerBox = _box, LoadIndex = _load,
-            DealerCall = _dealerCall, DealerSawCigs = _dealerListed.Contains(Item.Cigarettes),
+            DealerCall = _dealerCall, DealerEarlierCall = _dealerEarlierCall, DealerSawCigs = _dealerListed.Contains(Item.Cigarettes),
         };
         foreach (var item in _playerTray) view.PlayerItems[(int)item]++;
         foreach (var item in _dealerTray) view.DealerItems[(int)item]++;
@@ -334,7 +335,7 @@ public sealed class GameTable
                 return true;
             case Item.BurnerPhone when _shells.Count > 2:
                 _dealerHeard[_rng.Next(1, _shells.Count)] = true;
-                _dealerCall = _shells.Count - 1;
+                (_dealerEarlierCall, _dealerCall) = (_dealerCall, _shells.Count - 1);
                 return true;
             case Item.Inverter when _dealerSure && _dealerShell == false:
                 _shells[0] = _playerKnows[0] = true;
