@@ -45,7 +45,7 @@ public abstract record BridgeMessage;
 /// 5: "volume"; 6: "compat" and loads that replace the shells left; 7: "replay"; 8: the cash on
 /// "DoubleOrNothing"; 9: the achievements a phase can earn; 10: those on "Door" and "Table" too;
 /// 11: the items used and the achievements on a turn; 12: the order of the trays and which load it
-/// is), PROTOCOL_VERSION in advisor_bridge.gd.
+/// is; 13: whether the items carry over), PROTOCOL_VERSION in advisor_bridge.gd.
 /// </summary>
 public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 
@@ -150,6 +150,7 @@ public sealed record TurnMessage(Side Side, int? UsedThisTurn = null,
 /// "will skip their next turn", which is how <see cref="Rules"/> models handcuffs. PlayerCuffsOn /
 /// DealerCuffsOn are the game's own flags: the cuffs are on, skipped turn or not (no cuffing them again).
 /// DoubleOrNothing is the game's RoundManager.endless, whose dealer plays by the shell counts.
+/// ItemsCarryOver (protocol 13): see <see cref="GameState.ItemsCarryOver"/>.
 /// </summary>
 public sealed record StateMessage(
     int PlayerHp, int DealerHp, int MaxHp,
@@ -157,7 +158,7 @@ public sealed record StateMessage(
     bool PlayerCuffed, bool DealerCuffed, bool SawActive,
     bool PlayerCuffsOn = false, bool DealerCuffsOn = false, bool DoubleOrNothing = false,
     bool SuddenDeath = false,
-    List<Item>? PlayerTray = null, List<Item>? DealerTray = null) : BridgeMessage;
+    List<Item>? PlayerTray = null, List<Item>? DealerTray = null, bool ItemsCarryOver = false) : BridgeMessage;
 
 /// <summary>
 /// The only message that goes the other way, from the advisor to the bridge: cheat mode was switched

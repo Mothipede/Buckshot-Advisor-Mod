@@ -86,6 +86,13 @@ public sealed class GameState
     public bool DoubleOrNothing { get; set; }
 
     /// <summary>
+    /// The third round of a double or nothing run. If the player doubles again after it, the game leaves
+    /// both sides' items on the table for the next run's first round (after the other rounds it clears them),
+    /// so what is left when the dealer dies still counts. The solver then ranks by both rounds.
+    /// </summary>
+    public bool ItemsCarryOver { get; set; }
+
+    /// <summary>
     /// The final round of a normal match (not double or nothing): when a side drops to 2 HP or less
     /// its defibrillator wire is cut, its health is set to 1 and it can't heal any more (the game's
     /// HealthCounter and RoundManager.wireIsCut_*). In this mode a side at 2 or less is always cut.
@@ -264,6 +271,7 @@ public sealed class GameState
         DealerTookMedicine = o.DealerTookMedicine;
         DoubleOrNothing = o.DoubleOrNothing;
         SuddenDeath = o.SuddenDeath;
+        ItemsCarryOver = o.ItemsCarryOver;
         ItemsPerBox = o.ItemsPerBox;
         RealDealer = o.RealDealer;
         DealerOrder = o.DealerOrder;
@@ -391,7 +399,7 @@ public sealed class GameState
     }
 
     /// <summary>
-    /// Packs the position into 118 bits, for the search to keep its result by. The order of the trays isn't in it:
+    /// Packs the position into 119 bits, for the search to keep its result by. The order of the trays isn't in it:
     /// an item always leaves its tray from the front (<see cref="Without"/>), so within one load the counts
     /// already say which items are left where.
     /// Limits: 15 of each shell type, 8 shells known, HP up to 15, 8 of each item, 15 items a box.
@@ -420,8 +428,8 @@ public sealed class GameState
             mine = mine * 9 + (uint)PlayerItems[i];
             his = his * 9 + (uint)DealerItems[i];
         }
-        // 36 + 10 + 14 bits, then 29 for each tray.
-        return new UInt128(head << 24 | (RealDealer ? DealerMemory() : 0) << 14 | tail, (ulong)mine << 32 | his);
+        // 1 + 36 + 10 + 14 bits, then 29 for each tray.
+        return new UInt128((ItemsCarryOver ? 1UL << 60 : 0) | head << 24 | (RealDealer ? DealerMemory() : 0) << 14 | tail, (ulong)mine << 32 | his);
     }
 
     /// <summary>What the dealer remembers in 10 bits, without what can't matter any more this load.</summary>

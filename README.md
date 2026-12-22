@@ -148,7 +148,7 @@ While the game is minimized or behind another window, the overlay hides itself a
 
 - **Expectimax search** (`Core/Solver.cs`). Every move for both sides and every way the shells can
   fall, weighted by chance. Small loads are solved exactly. Big ones go as deep as 1.5 seconds
-  allows (iterative deepening, with a position cache keyed by a packed 118-bit state).
+  allows (iterative deepening, with a position cache keyed by a packed 119-bit state).
 - **Rules** (`Core/Rules.cs`). Every item, the saw's double damage, cuffs, the inverter, and the
   adrenaline steal.
 - **The dealer** (`Core/DealerPolicy.cs`) copies the game's own dealer: a coin flip on unknown
@@ -163,6 +163,9 @@ While the game is minimized or behind another window, the overlay hides itself a
   cigarettes and medicine do nothing. Not in double or nothing. You move first after a reload and
   a side only smokes on its own turn, so the empty-gun score here counts cigarettes by whether they
   get smoked before the wire is cut.
+- **Items that carry over.** After the third round of a double or nothing run the game leaves the items
+  on the table if you double again. In that round the advice therefore goes by the chance to win it and
+  the next one; the win chance on the panel stays this round's.
 - **Near ties** (`Core/Recommender.cs`). Within a point, it prefers looking first, smoking when
   hurt, and the fastest kill on a sure win.
 

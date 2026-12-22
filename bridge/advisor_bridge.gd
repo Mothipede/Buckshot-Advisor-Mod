@@ -50,7 +50,7 @@ const QUICK_RETRY_FOR := 30.0   # seconds after the game starts; after that (or 
 # A connect to a closed port on this PC can hang for about 2 s on Windows before it is refused. While
 # retrying quickly, an attempt still pending after this long is dropped and a fresh one made.
 const QUICK_CONNECT_WAIT := 0.5
-const PROTOCOL_VERSION := 12    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table; 11: "usedThisTurn" and "achieved" on turn; 12: "playerTray", "dealerTray" and "loadIndex"
+const PROTOCOL_VERSION := 13    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table; 11: "usedThisTurn" and "achieved" on turn; 12: "playerTray", "dealerTray" and "loadIndex"; 13: "itemsCarryOver"
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -775,6 +775,9 @@ func _state_message() -> Dictionary:
 		"doubleOrNothing": _rm.get("endless") == true,
 		# The final round of a normal match: at 2 HP or less a side's wire is cut and it can't heal.
 		"suddenDeath": _batch_index() == LAST_ROUND and _rm.get("endless") != true,
+		# The last round of a double or nothing run: doubling again leaves the items on the table
+		# (RoundManager.EndMainBatch returns before it sets ItemManager.newBatchHasBegun).
+		"itemsCarryOver": _batch_index() == LAST_ROUND and _rm.get("endless") == true,
 	}
 	state.merge(_hp_and_items())
 	return state

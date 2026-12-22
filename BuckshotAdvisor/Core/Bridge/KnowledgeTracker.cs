@@ -108,6 +108,7 @@ public sealed class KnowledgeTracker(bool cheat = false, bool oldBrain = false)
             Turn = Side.Player, // the player always acts first after the dealer loads
             DoubleOrNothing = State.DoubleOrNothing, // the mode lasts the whole match
             SuddenDeath = State.SuddenDeath,
+            ItemsCarryOver = State.ItemsCarryOver,
             ItemsPerBox = m.ItemsPerBox ?? 0, // an older bridge doesn't say: no restock counted
             LoadIndex = m.LoadIndex ?? 0,
             DealerSawCigs = State.DealerSawCigs,
@@ -134,6 +135,7 @@ public sealed class KnowledgeTracker(bool cheat = false, bool oldBrain = false)
         State.SawActive = m.SawActive;
         State.DoubleOrNothing = m.DoubleOrNothing;
         State.SuddenDeath = m.SuddenDeath;
+        State.ItemsCarryOver = m.ItemsCarryOver;
         if (!oldBrain) State.LayTrays(m.PlayerTray, m.DealerTray);
     }
 
