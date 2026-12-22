@@ -7,7 +7,7 @@ public sealed record ExplanationBranch(double Probability, string Description, d
 public sealed record Explanation(Move Move, double WinChance, IReadOnlyList<ExplanationBranch> Branches, IReadOnlyList<string> Lines);
 
 /// <summary>
-/// Explains a move by playing it out one step: every outcome from <see cref="Rules.Apply"/> is
+/// Explains a move by playing it out one step: every outcome from <see cref="Rules.Apply(GameState, Move)"/> is
 /// rated with the solver, and outcomes that look the same to a player (e.g. "the shell was live")
 /// are merged. Win chances are always the player's.
 /// </summary>
@@ -108,7 +108,7 @@ public static class Explainer
 
     // ----- wording -----
 
-    /// <summary>How outcome number <paramref name="branch"/> of <see cref="Rules.Apply"/> reads.</summary>
+    /// <summary>How outcome number <paramref name="branch"/> of <see cref="Rules.Apply(GameState, Move)"/> reads.</summary>
     private static (string? Label, string Effect) Outcome(GameState s, Move m, GameState n, int branch)
     {
         // me = whoever is moving.

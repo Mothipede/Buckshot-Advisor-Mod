@@ -1,8 +1,10 @@
 namespace BuckshotAdvisor.Core;
 
 /// <summary>
-/// Scores a position at the end of a load (or past the search horizon) by what usually happens next,
-/// instead of a plain health ratio.
+/// The old brain's score for a position at the end of a load (or past the search horizon): what usually
+/// happens next, instead of a plain health ratio. The new brain has learned scores instead
+/// (<see cref="ReloadNormal"/>, <see cref="ReloadDon"/>) and only comes here for a health total normal rounds
+/// don't have.
 ///
 /// In the game the shotgun is reloaded when it runs empty: cuffs and the saw are cleared, items stay on
 /// the table, and the PLAYER always takes the first turn of the new load (the game's StartRound hands

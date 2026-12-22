@@ -162,34 +162,52 @@ public class NewBrainTests
             Assert.Equal([Item.MagnifyingGlass, Item.Beer], GameState.Unpack(n.PlayerOrder));
     }
 
+    /// <summary>
+    /// The key leaves the order of the trays out. That is only right while two positions of one load with the
+    /// same items always have them in the same order.
+    /// </summary>
     [Fact]
-    public void PositionsThatDifferOnlyInAnOrderThatMattersHaveTheirOwnKey()
-    {
-        Assert.NotEqual(Table(2, 2, [], [Item.Beer, Item.MagnifyingGlass]).Key(), Table(2, 2, [], [Item.MagnifyingGlass, Item.Beer]).Key());
-        // The player's own order can't matter while he has nothing to steal with.
-        Assert.Equal(Table(2, 2, [Item.Beer, Item.MagnifyingGlass], []).Key(), Table(2, 2, [Item.MagnifyingGlass, Item.Beer], []).Key());
-    }
-
-    /// <summary>Merging orders that can't matter may not change a single value.</summary>
-    [Fact]
-    public void ShufflingItemsThatShareAKeyGivesTheSameValue()
+    public void WithinALoadPositionsWithTheSameKeyHaveTheSameTrays()
     {
         var r = new Random(5);
-        int same = 0;
-        for (int n = 0; n < 400; n++)
+        int again = 0;
+        for (int n = 0; n < 60; n++)
         {
             bool don = n % 2 == 0;
-            int kinds = don ? GameState.ItemKinds : 5;
-            Item[] Tray() => [.. Enumerable.Range(0, r.Next(1, 4)).Select(_ => (Item)r.Next(kinds))];
-            Item[] yours = Tray(), his = Tray(), mixed = [.. his];
-            r.Shuffle(mixed);
-            int live = r.Next(1, 3), blank = r.Next(1, 3);
-            GameState a = Table(live, blank, yours, his, don, Side.Player, 2), b = Table(live, blank, yours, mixed, don, Side.Player, 2);
-            if (a.Key() != b.Key() || his.SequenceEqual(mixed)) continue;
-            same++;
-            Assert.Equal(new Solver().Analyze(a, 20_000).Max(m => m.WinChance), new Solver().Analyze(b, 20_000).Max(m => m.WinChance), 9);
+            Item[] Tray() => [.. Enumerable.Range(0, r.Next(3, 7)).Select(_ => (Item)r.Next(don ? GameState.ItemKinds : 5))];
+            var orders = new Dictionary<UInt128, (uint, uint)>();
+            var open = new Queue<GameState>([Table(r.Next(1, 3), r.Next(1, 3), Tray(), Tray(), don, Side.Player, 3)]);
+            while (open.Count > 0 && orders.Count < 3000)
+            {
+                var s = open.Dequeue();
+                if (s.Remaining == 0 || s.PlayerHp <= 0 || s.DealerHp <= 0) continue;
+                if (orders.TryGetValue(s.Key(), out var before))
+                {
+                    again++;
+                    Assert.Equal(before, (s.PlayerOrder, s.DealerOrder));
+                    continue;
+                }
+                orders[s.Key()] = (s.PlayerOrder, s.DealerOrder);
+                var moves = s.Turn == Side.Player ? Solver.LegalMoves(s, forceObvious: false) : [.. DealerPolicy.Choose(s).Select(m => m.M)];
+                foreach (var m in moves)
+                    foreach (var (_, next) in Rules.Apply(s, m)) open.Enqueue(next);
+            }
         }
-        Assert.True(same > 20, $"only {same} pairs shared a key");
+        Assert.True(again > 1000, $"only {again} positions came up twice");
+    }
+
+    [Fact]
+    public void EveryItemCountHasItsOwnKey()
+    {
+        var keys = new HashSet<UInt128> { Table(2, 2, [], []).Key() };
+        foreach (var item in Enum.GetValues<Item>())
+            for (int n = 1; n <= 8; n++)
+            {
+                Item[] tray = [.. Enumerable.Repeat(item, n)];
+                Assert.True(keys.Add(Table(2, 2, tray, []).Key()));
+                Assert.True(keys.Add(Table(2, 2, [], tray).Key()));
+                Assert.True(keys.Add(Table(2, 2, tray, tray).Key()));
+            }
     }
 
     [Theory]

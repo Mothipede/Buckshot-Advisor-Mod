@@ -185,26 +185,25 @@ public sealed class Solver
         bool outerHit = _hitHorizon;
         _hitHorizon = false;
         double value;
-        // Double or nothing: the dealer goes by the real shells, so first settle what an inverted one became.
-        // He fires or racks it before the player moves, so the player learns nothing early.
-        if (s.RealDealer && s.DoubleOrNothing && s.Turn == Side.Dealer && s.CurrentInverted && Dealer == DealerModel.Realistic)
+        bool gameDealer = s.Turn == Side.Dealer && Dealer == DealerModel.Realistic;
+        if (gameDealer && s.RealDealer && s.DoubleOrNothing && s.CurrentInverted)
         {
+            // Double or nothing: the dealer goes by the real shells, so first settle what an inverted one became.
+            // He fires or racks it before the player moves, so the player learns nothing early.
             var mark = _pool.Used;
             Rules.Settle(s, _pool);
             value = ValueOfOutcomes(mark, shotsLeft);
         }
-        else
-        // Double or nothing: first settle whether his phone call tells him this shell.
-        if (s.RealDealer && s.Turn == Side.Dealer && s.DealerCall > 0 && !s.DealerThought && Dealer == DealerModel.Realistic && !DealerPolicy.KnowsShell(s))
+        else if (gameDealer && s.RealDealer && s.DealerCall > 0 && !s.DealerThought && !DealerPolicy.KnowsShell(s))
         {
+            // Double or nothing: first settle whether his phone call tells him this shell.
             var mark = _pool.Used;
             Rules.Remember(s, _pool);
             value = ValueOfOutcomes(mark, shotsLeft);
         }
-        else
-        // Realistic dealer: average over the moves the dealer AI would pick.
-        if (s.Turn == Side.Dealer && Dealer == DealerModel.Realistic)
+        else if (gameDealer)
         {
+            // Average over the moves the game's dealer would pick.
             var (p, m, other) = DealerPolicy.Next(s);
             value = p * ExpectedValue(s, m, shotsLeft);
             if (p < 1) value += (1 - p) * ExpectedValue(s, other, shotsLeft);
@@ -417,8 +416,7 @@ public sealed class Solver
         var mine = s.ItemsOf(s.Turn);
         var theirs = s.ItemsOf(Rules.Other(s.Turn));
 
-        // Cigarettes below max HP are never worse now than later (they could be stolen, and the HP
-        // could save you), so just smoke. Exception: holding Expired Medicine, where the order matters.
+        // Cigarettes below max HP are never worse now than later, so just smoke (see SmokingIsFree for the exceptions).
         if (forceObvious && SmokingIsFree(s))
         {
             moves.Add(new Move(MoveKind.UseItem, Item.Cigarettes));
@@ -426,9 +424,8 @@ public sealed class Solver
         }
 
         // Whether a saw or cuffs could ride along with a shot right now.
-        bool canSaw = mine[(int)Item.Handsaw] > 0 && !s.SawActive;
-        bool canCuff = mine[(int)Item.Handcuffs] > 0 && !s.IsCuffed(Rules.Other(s.Turn)) && !s.CuffsOn;
-        // MoveFilter drops shots and item uses that some kept move always matches or beats.
+        bool canSaw = mine[(int)Item.Handsaw] > 0 && Rules.CanUse(s, Item.Handsaw);
+        bool canCuff = mine[(int)Item.Handcuffs] > 0 && Rules.CanUse(s, Item.Handcuffs);
         // A cigarette that can't heal (full HP, or the wire is cut) is still worth smoking with the shot
         // when the other side could steal it with adrenaline, or when it takes the place of an item from the next box.
         bool canSmokeSpare = mine[(int)Item.Cigarettes] > 0 && !Rules.IsUseful(s, Item.Cigarettes)
@@ -443,7 +440,7 @@ public sealed class Solver
             if (shot.WithSaw && !canSaw) continue;
             // Sawing yourself only makes sense to keep the saw from being stolen.
             if (shot is { Kind: MoveKind.ShootSelf, WithSaw: true } && theirs[(int)Item.Adrenaline] == 0) continue;
-            // Skip shots that another shot always matches or beats.
+            // MoveFilter drops shots and item uses that some kept move always matches or beats.
             if (!MoveFilter.IsDominated(s, shot)) moves.Add(shot);
         }
 

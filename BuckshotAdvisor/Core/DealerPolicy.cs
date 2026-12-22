@@ -19,13 +19,13 @@ namespace BuckshotAdvisor.Core;
 /// pick what it steals, and a handsaw it could steal counts for the coin flip.</item>
 /// </list>
 /// The real dealer goes through its items in tray order. With <see cref="GameState.RealDealer"/> that
-/// order is known and followed (<see cref="ChooseByTray"/>); an older bridge doesn't send it, and then
-/// one fixed order is used. The dealer's moves are returned one at a time (one item use, or a shot); the solver calls
+/// order is known and followed (<see cref="ChooseByTray"/>). The old brain and an older bridge go without
+/// it, and then one fixed order is used. The dealer's moves are returned one at a time (one item use, or a shot); the solver calls
 /// this again after each item use.
 /// </summary>
 public static class DealerPolicy
 {
-    /// <summary>The items it uses before shooting, in the order this model checks them.</summary>
+    /// <summary>The items it uses before shooting, in the order they are checked when the trays' order isn't known.</summary>
     private static readonly Item[] UseOrder =
     [
         Item.Cigarettes, Item.ExpiredMedicine, Item.MagnifyingGlass, Item.Beer, Item.Inverter, Item.BurnerPhone,
@@ -86,7 +86,7 @@ public static class DealerPolicy
         static Item First(uint tray) => (Item)((tray & 15) - 1);
     }
 
-    // Picks the dealer's next move, with a chance for each when it's a coin flip.
+    /// <summary>The dealer's next move, with a chance for each when it's a coin flip.</summary>
     public static List<(double P, Move M)> Choose(GameState s)
     {
         var (p, move, other) = Next(s);
