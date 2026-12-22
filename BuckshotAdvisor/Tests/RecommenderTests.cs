@@ -208,6 +208,19 @@ public class RecommenderTests
         Assert.Equal(apart, Recommender.Rank(spare, apart));
     }
 
+    // Two known blanks: shot at yourself they cost nothing, so the cuffs are kept while that scores as well.
+    [Fact]
+    public void SpareCuffsAreKeptOnAKnownBlankAtYourself()
+    {
+        var blanks = State("""{ "live": 0, "blank": 2, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "playerItems": { "Handcuffs": 2 } }""");
+        var tied = new List<MoveValue> { new(ShootDealer, 0.80), new(ShootSelf, 0.80), new(CuffShootDealer, 0.798) };
+        Assert.Equal(ShootSelf, Recommender.Rank(blanks, tied)[0].Move);
+
+        // Cuffing scores higher: it still goes first.
+        var better = new List<MoveValue> { new(CuffShootDealer, 0.80), new(ShootSelf, 0.79), new(ShootDealer, 0.78) };
+        Assert.Equal(CuffShootDealer, Recommender.Rank(blanks, better)[0].Move);
+    }
+
     // Cuffs aren't added in front of a known live shot.
     [Fact]
     public void SpareCuffsStayOnAKnownLiveShot()
