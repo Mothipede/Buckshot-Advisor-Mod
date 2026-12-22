@@ -6,16 +6,25 @@ namespace BuckshotAdvisor.Core;
 /// </summary>
 internal sealed class PositionTable
 {
-    /// <summary>A stored result: its value, how deep it looked, and whether it was exact.</summary>
+    /// <summary>
+    /// A stored result: its two values (see <see cref="Solver"/>), how deep it looked (up to 15), and whether it
+    /// was exact. To fit 32 bytes the last two sit in the top three bits of High and of Low, which a key leaves free.
+    /// </summary>
     public struct Entry
     {
         internal ulong High, Low;
-        public double Value;
-        // 0 in an unused place.
-        internal int Info;
+        public double Value, Chance;
+        // Depth, then a bit for exact and one that is 0 in an unused place.
+        private readonly int Info => (int)(High >> KeyBits << 3 | Low >> KeyBits);
         public readonly int Depth => Info >> 2;
-        public readonly bool Exact => (Info & 2) != 0;
+        public readonly bool Exact => (Low >> KeyBits & 2) != 0;
+        public readonly bool Used => (Low >> KeyBits & 1) != 0;
+        internal readonly bool Holds(ulong high, ulong low) => (Low & KeyPart) == low && (High & KeyPart) == high;
     }
+
+    // How much of each half of a key is in use.
+    private const int KeyBits = 61;
+    private const ulong KeyPart = (1UL << KeyBits) - 1;
 
     private const int FirstSize = 1 << 10;
     // From here on (32 MB) making a table first clears away the ones of earlier searches.
@@ -48,32 +57,30 @@ internal sealed class PositionTable
         for (int at = (int)(mixed >> 32) >>> System.Numerics.BitOperations.LeadingZeroCount((uint)mask); ; at++)
         {
             ref var e = ref entries[at & mask];
-            if (e.Info == 0 || (e.Low == low && e.High == high)) return ref e;
+            if (!e.Used || e.Holds(high, low)) return ref e;
         }
     }
 
     public bool TryGet(UInt128 key, out Entry found)
     {
         found = Find(_entries, (ulong)(key >> 64), (ulong)key);
-        return found.Info != 0;
+        return found.Used;
     }
 
     /// <summary>Stores a result, over an older one for the same position.</summary>
-    public void Store(UInt128 key, double value, int depth, bool exact)
+    public void Store(UInt128 key, double value, double chance, int depth, bool exact)
     {
         ulong high = (ulong)(key >> 64), low = (ulong)key;
         ref var e = ref Find(_entries, high, low);
-        if (e.Info == 0)
+        if (!e.Used && ++Count * 2 > _entries.Length)
         {
-            if (++Count * 2 > _entries.Length)
-            {
-                Grow();
-                e = ref Find(_entries, high, low);
-            }
-            (e.High, e.Low) = (high, low);
+            Grow();
+            e = ref Find(_entries, high, low);
         }
-        e.Value = value;
-        e.Info = depth << 2 | (exact ? 2 : 0) | 1;
+        uint info = (uint)Math.Min(depth, 15) << 2 | (exact ? 2u : 0) | 1;
+        e.High = high | (ulong)(info >> 3) << KeyBits;
+        e.Low = low | (ulong)(info & 7) << KeyBits;
+        (e.Value, e.Chance) = (value, chance);
     }
 
     /// <summary>
@@ -94,7 +101,7 @@ internal sealed class PositionTable
     {
         var bigger = Empty(_entries.Length * (_entries.Length < 1 << 18 ? 4 : 2));
         foreach (ref readonly var e in _entries.AsSpan())
-            if (e.Info != 0) Find(bigger, e.High, e.Low) = e;
+            if (e.Used) Find(bigger, e.High & KeyPart, e.Low & KeyPart) = e;
         _entries = bigger;
     }
 }

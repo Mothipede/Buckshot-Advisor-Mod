@@ -86,6 +86,12 @@ public sealed class Solver
     private bool _mustFinish;
     // For each move of the last finished Analyze: the values of its outcomes, in the order of Rules.Apply.
     private Dictionary<Move, double[]> _outcomes = [];
+    // Whether the items left count too (see CountsItemsLeft). The search then works out two numbers for every
+    // position in one go, each with the moves that are best for it: the chance to win this round and the next one,
+    // which the functions below return and which ranks the moves, and the chance to win this round, which they
+    // leave in _chance. Otherwise the two are the same.
+    private bool _countItemsLeft;
+    private double _chance;
     // Set from another thread by Stop().
     private volatile bool _stopped;
 
@@ -103,17 +109,8 @@ public sealed class Solver
     /// Ends a search running on another thread as soon as it next checks the clock. Its answer is
     /// then unfinished (possibly empty), so a stopped search is only for throwing away.
     /// </summary>
-    public void Stop()
-    {
-        _stopped = true;
-        _carry?.Stop();
-    }
+    public void Stop() => _stopped = true;
     public bool Stopped => _stopped;
-
-    // The second search of a position whose items carry over (see Analyze).
-    private volatile Solver? _carry;
-    // This is that second search: a won round counts for what the items left are worth.
-    private bool _countItemsLeft;
 
     /// <summary>
     /// Lets go of the stored results once nothing more is asked of this search. The runtime would hold on to a
@@ -121,9 +118,8 @@ public sealed class Solver
     /// </summary>
     public void Release()
     {
-        bool big = _table.IsBig || _carry?._table.IsBig == true;
+        bool big = _table.IsBig;
         _table.Clear();
-        _carry?._table.Clear();
         if (big) GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
     }
 
@@ -135,33 +131,6 @@ public sealed class Solver
     /// </summary>
     public List<MoveValue> Analyze(GameState state, int timeBudgetMs = 1500, int depth = 0)
     {
-        _carry = null;
-        if (depth > 0 || Dealer != DealerModel.Realistic || !CountsItemsLeft(state)) return Search(state, timeBudgetMs, depth);
-        var chances = Search(state, timeBudgetMs / 2, 0);
-        if (_stopped || chances.Count < 2) return chances;
-        var carry = new Solver { _countItemsLeft = true };
-        _carry = carry;
-        if (_stopped) return chances;
-        // The time the first search left over is the second one's too.
-        return ByWorth(chances, carry.Search(state, timeBudgetMs - (int)Math.Min(_clock.ElapsedMilliseconds, timeBudgetMs / 2), 0));
-    }
-
-    // Whether the player's moves are ranked by this round and the next one together.
-    private static bool CountsItemsLeft(GameState s) =>
-        s is { ItemsCarryOver: true, RealDealer: true, DoubleOrNothing: true, Turn: Side.Player };
-
-    /// <summary>
-    /// The same moves in the order that wins this round and the next one most often, when the items left now
-    /// are still on the table then. The win chances stay this round's.
-    /// </summary>
-    private static List<MoveValue> ByWorth(List<MoveValue> chances, List<MoveValue> worths)
-    {
-        var chance = chances.ToDictionary(m => m.Move, m => m.WinChance);
-        return [.. worths.Select(m => new MoveValue(m.Move, chance[m.Move], m.WinChance))];
-    }
-
-    private List<MoveValue> Search(GameState state, int timeBudgetMs, int depth)
-    {
         // Fix up Known and final-round health before searching.
         state.Normalize();
         // Nothing to decide with an empty gun (the reload comes next) or once someone is dead.
@@ -171,6 +140,7 @@ public sealed class Solver
             Exact = true;
             return [];
         }
+        _countItemsLeft = Dealer == DealerModel.Realistic && CountsItemsLeft(state);
         List<MoveValue> best = [];
         Deepen(state, timeBudgetMs, depth, d =>
         {
@@ -181,6 +151,10 @@ public sealed class Solver
         return best;
     }
 
+    // Whether the player's moves are ranked by this round and the next one together.
+    private static bool CountsItemsLeft(GameState s) =>
+        s is { ItemsCarryOver: true, RealDealer: true, DoubleOrNothing: true, Turn: Side.Player };
+
     /// <summary>
     /// The player's win chance as things stand, for a position where the dealer is to move. Unlike
     /// <see cref="Analyze"/> it only follows the moves he would make, not every move he could.
@@ -188,6 +162,7 @@ public sealed class Solver
     public double Estimate(GameState state, int timeBudgetMs)
     {
         state.Normalize();
+        _countItemsLeft = false;
         double value = 0;
         Deepen(state, timeBudgetMs, 0, d => value = Value(state, d));
         return value;
@@ -198,13 +173,6 @@ public sealed class Solver
     /// of the load, from the results it still holds. Null when it didn't get that far, or this takes too long.
     /// </summary>
     public List<MoveValue>? AnalyzeNext(GameState next, int timeBudgetMs)
-    {
-        if (!CountsItemsLeft(next)) return RateNext(next, timeBudgetMs);
-        return RateNext(next, timeBudgetMs / 2) is { } chances && _carry?.RateNext(next, timeBudgetMs / 2) is { } worths
-            ? ByWorth(chances, worths) : null;
-    }
-
-    private List<MoveValue>? RateNext(GameState next, int timeBudgetMs)
     {
         if (!Exact) return null;
         next.Normalize();
@@ -285,6 +253,7 @@ public sealed class Solver
     private List<MoveValue> RateMoves(GameState state, int shots, Dictionary<Move, double[]> outcomes)
     {
         var result = new List<MoveValue>();
+        var chances = _countItemsLeft ? new Dictionary<Move, double>() : null;
         // At the root every move gets a number, forced ones too, so the player can see what
         // skipping the advised item would cost. Inside the tree the shortcut keeps search fast.
         foreach (var m in LegalMoves(state, forceObvious: false))
@@ -294,6 +263,7 @@ public sealed class Solver
             Rules.Apply(state, m, _pool);
             var values = outcomes[m] = new double[_pool.Outcomes.Count - mark.Outcomes];
             result.Add(new MoveValue(m, ValueOfOutcomes(mark, next, values)));
+            chances?.Add(m, _chance);
         }
         // The player wants the highest win chance, the dealer the lowest.
         bool maximise = state.Turn == Side.Player;
@@ -301,19 +271,28 @@ public sealed class Solver
         var best = maximise ? SureWinsFirst(PreferPressOnNearTies(state, result)) : result;
         // Free cigarette goes to the top of the list.
         if (SmokingIsFree(state)) SmokeFirst(best);
-        return best;
+        // The order goes by both rounds, the win chances stay this round's.
+        return chances == null ? best : [.. best.Select(m => new MoveValue(m.Move, chances[m.Move], m.WinChance))];
     }
 
     // The score of a position not searched further. If the items carry over, a win still to come is worth what
     // the items left after one usually are.
-    private double EndOfLoad(GameState s) => _countItemsLeft ? Heuristic(s) * ReloadDon.UsualNextRound : Heuristic(s);
+    private double EndOfLoad(GameState s)
+    {
+        _chance = Heuristic(s);
+        return _countItemsLeft ? _chance * ReloadDon.UsualNextRound : _chance;
+    }
 
     // Win chance for the player from position s, looking shotsLeft shots ahead.
     private double Value(GameState s, int shotsLeft)
     {
         // Someone is dead: certain loss or certain win.
-        if (s.PlayerHp <= 0) return 0;
-        if (s.DealerHp <= 0) return _countItemsLeft ? ReloadDon.NextRound(s) : 1;
+        if (s.PlayerHp <= 0) return _chance = 0;
+        if (s.DealerHp <= 0)
+        {
+            _chance = 1;
+            return _countItemsLeft ? ReloadDon.NextRound(s) : 1;
+        }
         // Gun is empty or the depth limit was reached: estimate instead of searching.
         if (s.Remaining == 0) return EndOfLoad(s);
         if (shotsLeft == 0) { _hitHorizon = true; return EndOfLoad(s); }
@@ -323,6 +302,7 @@ public sealed class Solver
         if (_table.TryGet(key, out var e) && (e.Exact || e.Depth >= shotsLeft))
         {
             if (!e.Exact) _hitHorizon = true;
+            _chance = e.Chance;
             return e.Value;
         }
         // Every 1024 positions, check whether to stop.
@@ -332,7 +312,7 @@ public sealed class Solver
         // Track horizon hits for this position on its own, then merge back.
         bool outerHit = _hitHorizon;
         _hitHorizon = false;
-        double value;
+        double value, chance;
         bool gameDealer = s.Turn == Side.Dealer && Dealer == DealerModel.Realistic;
         if (gameDealer && s.RealDealer && s.DoubleOrNothing && s.CurrentInverted)
         {
@@ -341,6 +321,7 @@ public sealed class Solver
             var mark = _pool.Used;
             Rules.Settle(s, _pool);
             value = ValueOfOutcomes(mark, shotsLeft);
+            chance = _chance;
         }
         else if (gameDealer && s.RealDealer && s.DealerCall > 0 && !s.DealerThought && !DealerPolicy.KnowsShell(s))
         {
@@ -348,19 +329,26 @@ public sealed class Solver
             var mark = _pool.Used;
             Rules.Remember(s, _pool);
             value = ValueOfOutcomes(mark, shotsLeft);
+            chance = _chance;
         }
         else if (gameDealer)
         {
             // Average over the moves the game's dealer would pick.
             var (p, m, other) = DealerPolicy.Next(s);
             value = p * ExpectedValue(s, m, shotsLeft);
-            if (p < 1) value += (1 - p) * ExpectedValue(s, other, shotsLeft);
+            chance = p * _chance;
+            if (p < 1)
+            {
+                value += (1 - p) * ExpectedValue(s, other, shotsLeft);
+                chance += (1 - p) * _chance;
+            }
         }
         else
         {
             // Player (or perfect dealer): pick the best move for whoever is moving.
             bool maximise = s.Turn == Side.Player;
             value = maximise ? double.NegativeInfinity : double.PositiveInfinity;
+            chance = value;
             // The moves go on top of the pool's list, and come off again once all are tried.
             var moves = _pool.Moves;
             int first = moves.Count;
@@ -370,7 +358,9 @@ public sealed class Solver
             {
                 double v = ExpectedValue(s, moves[i], shotsLeft);
                 value = maximise ? Math.Max(value, v) : Math.Min(value, v);
+                chance = maximise ? Math.Max(chance, _chance) : Math.Min(chance, _chance);
                 // Win chances live in [0, 1]: nothing can beat a certain win (or a certain loss for the dealer).
+                // When the items left count, a certain win can still be bettered, and its value stays under 1.
                 if (maximise ? value >= 1 : value <= 0) break;
             }
             moves.RemoveRange(first, end - first);
@@ -381,7 +371,8 @@ public sealed class Solver
 
         // Memory cap reached: start the table over.
         if (_table.Count >= MaxEntries) _table.Clear();
-        _table.Store(key, value, shotsLeft, exact);
+        _table.Store(key, value, chance, shotsLeft, exact);
+        _chance = chance;
         return value;
     }
 
@@ -486,7 +477,11 @@ public sealed class Solver
         // Save the search flags so valuing doesn't disturb a running search.
         bool saveFinish = _mustFinish, saveHit = _hitHorizon;
         _mustFinish = true;
-        try { return Value(s, shotsLeft); }
+        try
+        {
+            Value(s, shotsLeft);
+            return _chance;
+        }
         finally { _mustFinish = saveFinish; _hitHorizon = saveHit; }
     }
 
@@ -500,19 +495,21 @@ public sealed class Solver
     }
 
     // The value of the outcomes added to the pool since mark, weighted by their chances. Hands them back.
-    // With each, also notes every outcome's own value there.
+    // With each, also notes every outcome's own win chance there.
     private double ValueOfOutcomes(SearchPool.Mark mark, int shotsLeft, double[]? each = null)
     {
-        double total = 0;
+        double total = 0, chance = 0;
         for (int i = mark.Outcomes, end = _pool.Outcomes.Count; i < end; i++)
         {
             var (p, n) = _pool.Outcomes[i];
             if (p <= 0) continue;
             double value = Value(n, shotsLeft);
-            if (each != null) each[i - mark.Outcomes] = value;
+            if (each != null) each[i - mark.Outcomes] = _chance;
             total += p * value;
+            chance += p * _chance;
         }
         _pool.Release(mark);
+        _chance = chance;
         return total;
     }
 

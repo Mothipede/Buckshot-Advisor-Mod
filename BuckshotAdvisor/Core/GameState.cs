@@ -428,7 +428,7 @@ public sealed class GameState
             mine = mine * 9 + (uint)PlayerItems[i];
             his = his * 9 + (uint)DealerItems[i];
         }
-        // 1 + 36 + 10 + 14 bits, then 29 for each tray.
+        // 1 + 36 + 10 + 14 bits, then 29 for each tray. PositionTable uses the top three bits of both halves.
         return new UInt128((ItemsCarryOver ? 1UL << 60 : 0) | head << 24 | (RealDealer ? DealerMemory() : 0) << 14 | tail, (ulong)mine << 32 | his);
     }
 
