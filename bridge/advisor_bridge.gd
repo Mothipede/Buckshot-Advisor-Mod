@@ -50,7 +50,7 @@ const QUICK_RETRY_FOR := 30.0   # seconds after the game starts; after that (or 
 # A connect to a closed port on this PC can hang for about 2 s on Windows before it is refused. While
 # retrying quickly, an attempt still pending after this long is dropped and a fresh one made.
 const QUICK_CONNECT_WAIT := 0.5
-const PROTOCOL_VERSION := 11    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table; 11: "usedThisTurn" and "achieved" on turn
+const PROTOCOL_VERSION := 12    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table; 11: "usedThisTurn" and "achieved" on turn; 12: "playerTray", "dealerTray" and "loadIndex"
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -139,6 +139,7 @@ var _shell_count := 0
 var _load_shells = null
 var _on_table := {}           # item node -> [side, item]
 var _inventory := {}          # "Player"/"Dealer" -> { item: count }
+var _trays := {"Player": [], "Dealer": []}  # the same items in the order the game keeps them, which the dealer uses his by
 # The last state message sent, so an unchanged one isn't sent again. Kept as the message itself and
 # compared by value (== on a Dictionary compares contents, nested ones too, in any key order), so a
 # frame where nothing changed costs no JSON text. Its item counts are _inventory's own dictionaries,
@@ -586,6 +587,7 @@ func _send_load() -> void:
 	var message := {
 		"type": "load", "live": int(current.get("amountLive")), "blank": int(current.get("amountBlank")),
 		"itemsPerBox": _box_allowance(),  # this load's box, which the next load repeats
+		"loadIndex": int(_rm.get("currentRound")),  # which load of the round this is, from 0
 	}
 	message.merge(_hp_and_items())
 	_send(message)
@@ -694,6 +696,7 @@ func _medicine_done() -> void:
 func _read_table() -> void:
 	_on_table = {}
 	_inventory = {"Player": {}, "Dealer": {}}
+	_trays = {"Player": [], "Dealer": []}
 	var parent = _dig(_items, ["itemSpawnParent"])
 	if not (parent is Node):
 		return
@@ -713,6 +716,7 @@ func _read_table() -> void:
 		var side := "Player" if players else "Dealer"
 		_on_table[holder] = [side, item]
 		_inventory[side][item] = _inventory[side].get(item, 0) + 1
+		_trays[side].append(item)
 
 
 # --- the player's own reveals ------------------------------------------------------------------
@@ -782,6 +786,7 @@ func _hp_and_items() -> Dictionary:
 	return {
 		"playerHp": _hp("Player"), "dealerHp": _hp("Dealer"), "maxHp": _max_hp(),
 		"playerItems": _inventory.get("Player", {}), "dealerItems": _inventory.get("Dealer", {}),
+		"playerTray": _trays["Player"], "dealerTray": _trays["Dealer"],
 	}
 
 

@@ -12,7 +12,8 @@ namespace BuckshotAdvisor.Cli;
 ///
 /// It starts a moment after the panel is up, on one background thread at low priority, and takes
 /// about a second. It touches nothing the real advice uses: every solver is its own object and
-/// the only shared tables (<see cref="ReloadModel"/>) are fixed once built. Never throws.
+/// the only shared tables (<see cref="ReloadModel"/>, <see cref="ReloadNormal"/>, <see cref="ReloadDon"/>) are
+/// fixed once built. Never throws.
 /// </summary>
 public static class BrainWarmUp
 {
@@ -23,13 +24,17 @@ public static class BrainWarmUp
     private const int SolveBudgetMs = 300, ExplainBudgetMs = 30;
 
     // The final round's starting health, for the table ReloadModel builds for it.
-    private const int FinalRoundMaxHp = 5;
+    private const int FinalRoundMaxHp = 6;
 
-    // A mid-sized load with most items on both sides, so every kind of move is searched.
-    private const string Position = """
+    // A mid-sized load with most items on both sides, so every kind of move is searched. The trays are in
+    // it because without them the search takes the older dealer model, not the one a real turn uses.
+    public const string Position = """
         { "live": 4, "blank": 4, "playerHp": 4, "dealerHp": 4, "maxHp": 4,
           "playerItems": { "MagnifyingGlass": 1, "Handsaw": 1, "Beer": 1, "Cigarettes": 1, "Handcuffs": 1, "BurnerPhone": 1, "Inverter": 1, "Adrenaline": 1 },
           "dealerItems": { "Cigarettes": 1, "Handcuffs": 1, "Beer": 1, "Handsaw": 1, "MagnifyingGlass": 1, "ExpiredMedicine": 1 },
+          "playerTray": ["MagnifyingGlass", "Handsaw", "Beer", "Cigarettes", "Handcuffs", "BurnerPhone", "Inverter", "Adrenaline"],
+          "dealerTray": ["Cigarettes", "Handcuffs", "Beer", "Handsaw", "MagnifyingGlass", "ExpiredMedicine"],
+          "loadIndex": 1,
           "turn": "Player" }
         """;
 
@@ -58,8 +63,9 @@ public static class BrainWarmUp
         try
         {
             // Run the same steps a player's turn does: solve, word the advice, explain it.
-            // The final round's table is built the first time it is needed; build it now instead.
+            // The end-of-load tables are built the first time they are needed; build them now instead.
             _ = ReloadModel.SuddenDeathWinChance(1, 1, 0, 0, FinalRoundMaxHp);
+            ReloadNormal.WarmUp();
             var state = StateDto.Parse(Position);
             state.Normalize();
             var solver = new Solver();
@@ -71,9 +77,10 @@ public static class BrainWarmUp
             var why = MoveExplanation.From(Explainer.ExplainTop(state, shown, shown.Length, solver.DepthReached), state.Turn, advice.Labels);
             _ = OverlayMessage.ForExplanations(why).ToLine();
 
-            // The dealer's turn card.
+            // The dealer's turn card, in double or nothing, which has its own dealer rules and scores.
             var dealer = state.Clone();
             dealer.Turn = Side.Dealer;
+            dealer.DoubleOrNothing = true;
             var dealerSolver = new Solver();
             var dealerMoves = dealerSolver.Analyze(dealer, ExplainBudgetMs * 2);
             _ = OverlayMessage.ForAdvice(Advice.From(dealer, dealerMoves, dealerSolver)).ToLine();

@@ -32,8 +32,8 @@ Scenarios (each prints PASS or FAIL):
   `Items`. The picks (`"1/3"`) never go over the round's allowance.
 
 - `state_changes`: the table line (`{"type":"state",...}`). Each change (HP, cuffs, saw, double
-  or nothing, an item added or used) sends exactly one state line, holding the new value; frames
-  with nothing changed send none, and neither do the same items in another order.
+  or nothing, an item added or used, the same items in another order) sends exactly one state line,
+  holding the new value; frames with nothing changed send none.
 
 Every scenario also checks that a shell leaving the gun or being inverted (the array changing in
 place) is never taken for a load. Not run by CI, which has no Godot.

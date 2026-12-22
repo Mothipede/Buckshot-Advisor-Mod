@@ -166,10 +166,10 @@ public static class AdviceText
     public const string CheatSwitchWhat = "(The advisor also sees what the dealer knows: the real shells in the gun)";
 
     /// <summary>
-    /// How much it helps, from the bench's 5,000 simulated matches per mode (see the README's "How well
+    /// How much it helps, from the bench's 3,000 or more simulated matches per mode (see the README's "How well
     /// it plays"). Update with the README when the numbers are run again.
     /// </summary>
-    public const string CheatSwitchNote = "Note: in testing it won 99.8% of normal matches instead of 96.7%, and 98.6% of double or nothing runs instead of 80.0%";
+    public const string CheatSwitchNote = "Note: in testing it won 99.9% of normal matches instead of 96.4%, and 99.5% of double or nothing runs instead of 84.5%";
 
     /// <summary>How many letters the game's waiver takes (SignatureManager has six slots).</summary>
     public const int WaiverNameSlots = 6;

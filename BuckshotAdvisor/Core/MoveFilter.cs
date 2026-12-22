@@ -8,7 +8,9 @@ namespace BuckshotAdvisor.Core;
 /// Two facts the rules lean on:
 /// <list type="bullet">
 /// <item>After the last shell the load ends and the position is scored by <see cref="Solver.Heuristic"/>,
-/// which only sees health and item counts: a spent item is pure loss there, and nobody moves again.</item>
+/// which only sees health, item counts and a saw left on the gun: a spent item is pure loss there, and nobody
+/// moves again. The one exception is a cigarette pack that only takes up room
+/// (<see cref="ReloadNormal.PacksInTheWay"/>).</item>
 /// <item>While the opponent has no Adrenaline left (opponents never gain items within a load), an extra item
 /// or an extra point of health never hurts the mover: the opponent's options don't depend on them, and the
 /// mover can always just ignore the item. With Adrenaline the opponent could steal it, so these rules don't
@@ -24,7 +26,8 @@ public static class MoveFilter
         {
             // Racking the last shell just spends the beer: shooting it is at least as good
             // (the last shell's type is always settled by the counts, see the one-shell case below).
-            return m.Item == Item.Beer && s.Remaining == 1;
+            // Except a blank under a sawn-off barrel: the shot wastes the saw, the beer keeps it for the next load.
+            return m.Item == Item.Beer && s.Remaining == 1 && !(s.RealDealer && s.SawActive && s.ChanceCurrentLive() == 0);
         }
 
         // Chance the chambered shell is live, and who is who.
@@ -34,13 +37,14 @@ public static class MoveFilter
 
         // One shell left means its type is known from the counts (pLive is 0 or 1), the gun is empty after
         // this shot, and nobody moves again. Shoot a live at the opponent, a blank at yourself, and spend
-        // nothing extra.
-        if (s.Remaining == 1 && (m.WithCuffs || m.WithSmoke || (m.WithSaw && pLive == 0) || (atSelf ? pLive == 1 : pLive == 0)))
+        // nothing extra, except a cigarette that would only fill a place the next box needs.
+        bool makesRoom = m.WithSmoke && s.Remaining == 1 && s.Turn == Side.Player && ReloadNormal.PacksInTheWay(s) > 0;
+        if (s.Remaining == 1 && (m.WithCuffs || (m.WithSmoke && !makesRoom) || (m.WithSaw && pLive == 0) || (atSelf ? pLive == 1 : pLive == 0)))
             return true;
 
         // A blank at yourself keeps your turn, so cuffs (or a spare cigarette) now do nothing that the
         // same on your next shot can't do.
-        if ((m.WithCuffs || m.WithSmoke) && atSelf && pLive == 0) return true;
+        if ((m.WithCuffs || m.WithSmoke) && !makesRoom && atSelf && pLive == 0) return true;
 
         // A sure live at the opponent:
         if (pLive == 1 && !atSelf)

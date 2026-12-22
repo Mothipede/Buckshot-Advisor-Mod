@@ -23,10 +23,21 @@ public sealed class StateDto
     public bool SawActive { get; set; }
     public bool PlayerCuffed { get; set; }
     public bool DealerCuffed { get; set; }
+    /// <summary>The side that skipped its turn still wears the cuffs, so it can't be cuffed again yet. See <see cref="GameState.CuffsOn"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool CuffsOn { get; set; }
     public bool DoubleOrNothing { get; set; }
     public bool SuddenDeath { get; set; }
     /// <summary>Items each side takes from the next box (0: unknown or none). See <see cref="GameState.ItemsPerBox"/>.</summary>
     public int ItemsPerBox { get; set; }
+
+    // The new brain's extras (see the GameState members of the same names). Left out for the old one.
+    /// <summary>Both trays in the order the game keeps them; giving both turns the new brain on.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Item>? PlayerTray { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Item>? DealerTray { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int LoadIndex { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int DealerCall { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int DealerEarlierCall { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool DealerSawCigs { get; set; }
 
     // JSON settings: camelCase names, any letter case accepted, enums as their names.
     public static readonly JsonSerializerOptions Options = new()
@@ -49,10 +60,13 @@ public sealed class StateDto
         PlayerHp = s.PlayerHp, DealerHp = s.DealerHp, MaxHp = s.MaxHp,
         PlayerItems = Held(s.PlayerItems), DealerItems = Held(s.DealerItems),
         Turn = s.Turn, SawActive = s.SawActive,
-        PlayerCuffed = s.PlayerCuffed, DealerCuffed = s.DealerCuffed,
+        PlayerCuffed = s.PlayerCuffed, DealerCuffed = s.DealerCuffed, CuffsOn = s.CuffsOn,
         DoubleOrNothing = s.DoubleOrNothing,
         SuddenDeath = s.SuddenDeath,
         ItemsPerBox = s.ItemsPerBox,
+        PlayerTray = s.RealDealer ? GameState.Unpack(s.PlayerOrder) : null,
+        DealerTray = s.RealDealer ? GameState.Unpack(s.DealerOrder) : null,
+        LoadIndex = s.LoadIndex, DealerCall = s.DealerCall, DealerEarlierCall = s.DealerEarlierCall, DealerSawCigs = s.DealerSawCigs,
     };
 
     // A count array as an item -> count map, without the items at 0.
@@ -89,6 +103,7 @@ public sealed class StateDto
                     if (!Enum.IsDefined(item)) throw new ArgumentException($"Unknown item {(int)item}.");
                     if (n < 0 || n > 8) throw new ArgumentException($"Item count for {item} must be 0 to 8.");
                 }
+        if (LoadIndex < 0 || DealerCall is < 0 or > GameState.KnowsAll || DealerEarlierCall is < 0 or >= GameState.KnowsAll) throw new ArgumentException("Load or call number the game can't have.");
         // Copy everything into a real GameState.
         var s = new GameState
         {
@@ -98,11 +113,13 @@ public sealed class StateDto
             PlayerHp = PlayerHp, DealerHp = DealerHp, MaxHp = MaxHp,
             PlayerItems = ToCounts(PlayerItems), DealerItems = ToCounts(DealerItems),
             Turn = Turn, SawActive = SawActive,
-            PlayerCuffed = PlayerCuffed, DealerCuffed = DealerCuffed,
+            PlayerCuffed = PlayerCuffed, DealerCuffed = DealerCuffed, CuffsOn = CuffsOn,
             DoubleOrNothing = DoubleOrNothing,
             SuddenDeath = SuddenDeath,
             ItemsPerBox = ItemsPerBox,
+            LoadIndex = LoadIndex, DealerCall = DealerCall, DealerEarlierCall = DealerEarlierCall, DealerSawCigs = DealerSawCigs,
         };
+        s.LayTrays(PlayerTray, DealerTray);
         // Pad Known to the shell count and fix final-round health.
         s.Normalize();
         if (s.KnownLiveCount() > s.Live || s.KnownBlankCount() > s.Blank)

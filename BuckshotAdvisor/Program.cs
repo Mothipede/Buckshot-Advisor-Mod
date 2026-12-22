@@ -16,6 +16,7 @@ using BuckshotAdvisor.Core.Bridge;
 //   BuckshotAdvisor session [--game-pid N]   -> what the game starts: overlay only, ends with the game
 //   BuckshotAdvisor simulate script.jsonl [--port N] [--delay ms]
 //                                            -> plays a recorded game into `live` (no game needed)
+//   BuckshotAdvisor brain [new|old]          -> which brain gives the advice; without a name, tells which
 //   add --worst-case-dealer to rate moves against a perfect dealer instead of the game's dealer AI
 
 // After the command: "--port 123" / "--delay 50" options, "--no-overlay" style flags, and
@@ -47,6 +48,7 @@ switch (args.FirstOrDefault())
         return await GameSession.RunAsync(int.TryParse(Option("--game-pid"), out int pid) ? pid : null, port);
     case "uninstall": return InstallCommands.Uninstall(positional.FirstOrDefault());
     case "live": return await LiveMode.RunAsync(port, overlay: !flags.Contains("--no-overlay"));
+    case "brain": return SetupCommand.Brain(positional.FirstOrDefault());
     case "simulate":
         if (positional.FirstOrDefault() is not { } script)
         {
@@ -133,6 +135,7 @@ public partial class Program
                                                advice while you play
       BuckshotAdvisor simulate script.jsonl [--port N] [--delay ms]
                                                plays a recorded game into `live`
+      BuckshotAdvisor brain [new|old]          which brain gives the advice (old: the one up to 1.7.0)
       Add --worst-case-dealer to rate moves against a perfect dealer.
     """;
 
