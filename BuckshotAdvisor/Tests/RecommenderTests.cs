@@ -96,9 +96,19 @@ public class RecommenderTests
     public void ANearTiedLookGoesFirst()
     {
         var state = State(RealGame);
-        var ranked = Recommender.Rank(state, [new(ShootSelf, 0.823), new(Look, 0.815), new(ShootDealer, 0.667)]);
+        var ranked = Recommender.Rank(state, [new(ShootSelf, 0.8155), new(Look, 0.815), new(ShootDealer, 0.667)]);
 
         Assert.Equal([Look, ShootSelf, ShootDealer], ranked.Select(m => m.Move));
+    }
+
+    // A look needs to be closer than the other near ties: 0.2 points behind is too far.
+    [Fact]
+    public void ALookJustOutsideItsMarginStaysWhereItIs()
+    {
+        var state = State(RealGame);
+        var moves = new List<MoveValue> { new(ShootSelf, 0.817), new(Look, 0.815), new(ShootDealer, 0.667) };
+
+        Assert.Equal(moves, Recommender.Rank(state, moves));
     }
 
     // A clearly worse look isn't moved up.

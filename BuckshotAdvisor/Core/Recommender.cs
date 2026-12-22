@@ -4,17 +4,26 @@ namespace BuckshotAdvisor.Core;
 
 /// <summary>
 /// Turns the solver's ranking into the advice a player would actually take. When moves are about
-/// equal, looking first (magnifying glass, burner phone) is the better play: it costs nothing now,
-/// the item is worth no more later, and acting on what you saw beats acting on odds. So a look
-/// within <see cref="NearTie"/> of the best move is put first and shown as "…, then decide".
-/// Without such a look, near ties go to the move that presses: shooting a dealer on 1 HP, and
-/// cuffing the shot when you hold spare cuffs. An item-use advice always keeps the best plain shot
-/// among the shown alternatives. Win chances are never changed, only the order.
+/// equal, looking first (magnifying glass, burner phone) is the better play: acting on what you saw
+/// beats acting on odds. So a look within <see cref="LookMargin"/> of the best move is put first and
+/// shown as "…, then decide". Without such a look, moves within <see cref="NearTie"/> of the best
+/// give way to the one that presses: shooting a dealer on 1 HP, and cuffing the shot when you hold
+/// spare cuffs. An item-use advice always keeps the best plain shot among the shown alternatives.
+/// Win chances are never changed, only the order.
 /// </summary>
 public static partial class Recommender
 {
-    /// <summary>How close (as a win chance) a look has to be to the best move to be recommended first.</summary>
+    /// <summary>
+    /// How close (as a win chance) smoking, a shot at a dealer on 1 HP or a cuffed shot has to be to the
+    /// best move to be recommended first.
+    /// </summary>
     public const double NearTie = 0.01;
+
+    /// <summary>
+    /// The same for a look. Tighter, because looks come up often: at <see cref="NearTie"/> they cost
+    /// about half a point of win rate in round 3.
+    /// </summary>
+    public const double LookMargin = 0.001;
 
     /// <summary>
     /// Same moves, reordered for the player: a near-tied look goes first, everything else keeps the
@@ -58,13 +67,13 @@ public static partial class Recommender
             return WithBestShotShown(SmokeFirst(normal, ranked, best));
         }
 
-        // Otherwise, a look within NearTie of the best goes first.
+        // Otherwise, a look within LookMargin of the best goes first.
         bool looked = false, cuffed = false;
         foreach (var item in new[] { Item.MagnifyingGlass, Item.BurnerPhone })
         {
             // Only recommend looking when there is something to learn.
             int i = ranked.FindIndex(m => m.Move.Kind == MoveKind.UseItem && m.Move.Item == item);
-            if (i < 0 || ranked[i].WinChance < best - NearTie || !Rules.IsUseful(normal, item)) continue;
+            if (i < 0 || ranked[i].WinChance < best - LookMargin || !Rules.IsUseful(normal, item)) continue;
             MoveTo(ranked, i, 0);
             looked = true;
             break;
