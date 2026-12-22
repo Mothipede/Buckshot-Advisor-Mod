@@ -166,8 +166,8 @@ While the game is minimized or behind another window, the overlay hides itself a
 - **Items that carry over.** After the third round of a double or nothing run the game leaves the items
   on the table if you double again. In that round the advice therefore goes by the chance to win it and
   the next one; the win chance on the panel stays this round's.
-- **Near ties** (`Core/Recommender.cs`). Within a point, it prefers looking first, smoking when
-  hurt, and the fastest kill on a sure win.
+- **Near ties** (`Core/Recommender.cs`). Within 0.1 points it prefers looking first, within a point
+  smoking when hurt, and on a sure win the fastest kill.
 
 ### Going back to the old brain
 
@@ -204,12 +204,12 @@ How often its move (1.5 seconds of thinking) matches the best move found with 20
 
 | Positions | Mode | Tested | Right | 95 % range | Cost when wrong |
 |---|---|---|---|---|---|
-| Everyday | Normal | 2,000 | **95.6 %** | 94.6-96.4 % | 0.60 points (max 1.00) |
-| Everyday | Double or nothing | 2,000 | **96.5 %** | 95.6-97.2 % | 0.60 points (max 1.00) |
+| Everyday | Normal | 2,000 | **99.4 %** | 98.9-99.6 % | 0.60 points (max 0.97) |
+| Everyday | Double or nothing | 2,000 | **99.8 %** | 99.5-99.9 % | 0.60 points (max 0.97) |
 | Hard | Double or nothing | 80 | **79 %** | 69-86 % | 0.94 points (max 3.26) |
 
-- **Everyday** positions are solved exactly 99.9 % of the time. The "wrong" picks are on purpose:
-  when a magnifier or phone is within 1 point of the best move, it looks first.
+- **Everyday** positions are solved exactly 99.9 % of the time. Most "wrong" picks are on
+  purpose: within 1 point of the best move it smokes when hurt or puts a spare pair of cuffs on the shot.
 - **Hard** positions (about 3 in 1,000 in double or nothing) are 5 to 8 shells with full trays, too big to
   finish in 1.5 seconds. Only 80 were tested, so the range is wide. Normal mode has none.
 - **Overall,** its move gives up under 0.04 points of win chance on average.
