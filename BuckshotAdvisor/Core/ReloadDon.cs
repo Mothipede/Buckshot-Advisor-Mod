@@ -121,14 +121,30 @@ public static class ReloadDon
 
     private static int Cell(int maxHp, int playerHp, int dealerHp) => (maxHp - 2) * 16 + (playerHp - 1) * 4 + dealerHp - 1;
 
+    /// <summary>The average of <see cref="NextRound"/> over won rounds, when the items left are played for.</summary>
+    public const double UsualNextRound = 0.955;
+
+    /// <summary>
+    /// Chance to win the next round when it starts with the items on the table now (see
+    /// <see cref="GameState.ItemsCarryOver"/>): both sides at full health, which is 2, 3 or 4, each as likely.
+    /// </summary>
+    public static double NextRound(GameState s) =>
+        (Evaluate(s, 2, 2, 2) + Evaluate(s, 3, 3, 3) + Evaluate(s, 4, 4, 4)) / 3;
+
     /// <summary>Chance the player wins the round.</summary>
     public static double Evaluate(GameState s)
     {
         if (s.PlayerHp <= 0) return 0;
         if (s.DealerHp <= 0) return 1;
+        return Evaluate(s, s.MaxHp, s.PlayerHp, s.DealerHp);
+    }
+
+    // The same with the items of s and these healths.
+    private static double Evaluate(GameState s, int maxHp, int playerHp, int dealerHp)
+    {
         // Double or nothing rounds start on 2 to 4 health.
-        int max = Math.Clamp(s.MaxHp, 2, 4);
-        int cell = Cell(max, Math.Min(s.PlayerHp, max), Math.Min(s.DealerHp, max));
+        int max = Math.Clamp(maxHp, 2, 4);
+        int cell = Cell(max, Math.Min(playerHp, max), Math.Min(dealerHp, max));
         double odds = Base[cell];
         int yours = cell * Row, his = yours + Kinds * Counts;
         int yourTray = 0, hisTray = 0, yourCount = 0, hisCount = 0;

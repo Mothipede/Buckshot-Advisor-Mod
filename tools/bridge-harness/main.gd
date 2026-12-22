@@ -143,6 +143,7 @@ func _check_reconnect() -> String:
 func _check_state_changes() -> String:
 	_set_round(1, 2)
 	spawner.sequenceArray = _shells(["live", "blank", "blank"])
+	rm.playerData = _make("PlayerData", rm)
 	await _frames(10)
 	var item_a := _add_item("beer", true)
 	_add_item("handsaw", false)
@@ -154,6 +155,7 @@ func _check_state_changes() -> String:
 		["dealerCuffed", func(): rm.dealerCuffed = true, true],
 		["sawActive", func(): rm.barrelSawedOff = true, true],
 		["doubleOrNothing", func(): rm.endless = true, true],
+		["itemsCarryOver", func(): rm.playerData.currentBatchIndex = 2, true],  # the run's third round
 		["playerItems", func(): _add_item("beer", true), {"Beer": 2}],
 		["dealerItems", func(): _add_item("cigarettes", false), {"Cigarettes": 1, "Handsaw": 1}],
 		["playerItems", func(): item_a.queue_free(), {"Beer": 1}],  # used: an item line, then the state

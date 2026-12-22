@@ -22,6 +22,14 @@ public static partial class Recommender
     /// </summary>
     public static List<MoveValue> Rank(GameState state, IReadOnlyList<MoveValue> moves)
     {
+        if (!moves.Any(m => m.Worth != null)) return RankByChance(state, moves);
+        // Items that carry over: the same rules, going by what a move is worth over both rounds.
+        var given = moves.ToDictionary(m => m.Move);
+        return [.. RankByChance(state, [.. moves.Select(m => new MoveValue(m.Move, m.Worth ?? m.WinChance))]).Select(m => given[m.Move])];
+    }
+
+    private static List<MoveValue> RankByChance(GameState state, IReadOnlyList<MoveValue> moves)
+    {
         // Work on a copy of the list; the dealer's moves and single moves need no reordering.
         var ranked = moves.ToList();
         if (state.Turn != Side.Player || ranked.Count < 2) return ranked;

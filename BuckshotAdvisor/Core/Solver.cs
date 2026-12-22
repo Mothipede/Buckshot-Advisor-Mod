@@ -33,8 +33,12 @@ public readonly record struct Move(MoveKind Kind, Item? Item = null, Item? Stole
     }
 }
 
-// A move paired with the player's chance to win if it's played.
-public readonly record struct MoveValue(Move Move, double WinChance);
+/// <summary>
+/// A move paired with the player's chance to win the round if it's played.
+/// <paramref name="Worth"/> is what the moves are ranked by when that isn't the win chance: see
+/// <see cref="GameState.ItemsCarryOver"/>.
+/// </summary>
+public readonly record struct MoveValue(Move Move, double WinChance, double? Worth = null);
 
 /// <summary>How the solver expects the dealer to play.</summary>
 public enum DealerModel
@@ -99,8 +103,17 @@ public sealed class Solver
     /// Ends a search running on another thread as soon as it next checks the clock. Its answer is
     /// then unfinished (possibly empty), so a stopped search is only for throwing away.
     /// </summary>
-    public void Stop() => _stopped = true;
+    public void Stop()
+    {
+        _stopped = true;
+        _carry?.Stop();
+    }
     public bool Stopped => _stopped;
+
+    // The second search of a position whose items carry over (see Analyze).
+    private volatile Solver? _carry;
+    // This is that second search: a won round counts for what the items left are worth.
+    private bool _countItemsLeft;
 
     /// <summary>
     /// Lets go of the stored results once nothing more is asked of this search. The runtime would hold on to a
@@ -108,8 +121,9 @@ public sealed class Solver
     /// </summary>
     public void Release()
     {
-        bool big = _table.IsBig;
+        bool big = _table.IsBig || _carry?._table.IsBig == true;
         _table.Clear();
+        _carry?._table.Clear();
         if (big) GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
     }
 
@@ -120,6 +134,33 @@ public sealed class Solver
     /// so it gives the same numbers.
     /// </summary>
     public List<MoveValue> Analyze(GameState state, int timeBudgetMs = 1500, int depth = 0)
+    {
+        _carry = null;
+        if (depth > 0 || Dealer != DealerModel.Realistic || !CountsItemsLeft(state)) return Search(state, timeBudgetMs, depth);
+        var chances = Search(state, timeBudgetMs / 2, 0);
+        if (_stopped || chances.Count < 2) return chances;
+        var carry = new Solver { _countItemsLeft = true };
+        _carry = carry;
+        if (_stopped) return chances;
+        // The time the first search left over is the second one's too.
+        return ByWorth(chances, carry.Search(state, timeBudgetMs - (int)Math.Min(_clock.ElapsedMilliseconds, timeBudgetMs / 2), 0));
+    }
+
+    // Whether the player's moves are ranked by this round and the next one together.
+    private static bool CountsItemsLeft(GameState s) =>
+        s is { ItemsCarryOver: true, RealDealer: true, DoubleOrNothing: true, Turn: Side.Player };
+
+    /// <summary>
+    /// The same moves in the order that wins this round and the next one most often, when the items left now
+    /// are still on the table then. The win chances stay this round's.
+    /// </summary>
+    private static List<MoveValue> ByWorth(List<MoveValue> chances, List<MoveValue> worths)
+    {
+        var chance = chances.ToDictionary(m => m.Move, m => m.WinChance);
+        return [.. worths.Select(m => new MoveValue(m.Move, chance[m.Move], m.WinChance))];
+    }
+
+    private List<MoveValue> Search(GameState state, int timeBudgetMs, int depth)
     {
         // Fix up Known and final-round health before searching.
         state.Normalize();
@@ -157,6 +198,13 @@ public sealed class Solver
     /// of the load, from the results it still holds. Null when it didn't get that far, or this takes too long.
     /// </summary>
     public List<MoveValue>? AnalyzeNext(GameState next, int timeBudgetMs)
+    {
+        if (!CountsItemsLeft(next)) return RateNext(next, timeBudgetMs);
+        return RateNext(next, timeBudgetMs / 2) is { } chances && _carry?.RateNext(next, timeBudgetMs / 2) is { } worths
+            ? ByWorth(chances, worths) : null;
+    }
+
+    private List<MoveValue>? RateNext(GameState next, int timeBudgetMs)
     {
         if (!Exact) return null;
         next.Normalize();
@@ -256,15 +304,19 @@ public sealed class Solver
         return best;
     }
 
+    // The score of a position not searched further. If the items carry over, a win still to come is worth what
+    // the items left after one usually are.
+    private double EndOfLoad(GameState s) => _countItemsLeft ? Heuristic(s) * ReloadDon.UsualNextRound : Heuristic(s);
+
     // Win chance for the player from position s, looking shotsLeft shots ahead.
     private double Value(GameState s, int shotsLeft)
     {
         // Someone is dead: certain loss or certain win.
         if (s.PlayerHp <= 0) return 0;
-        if (s.DealerHp <= 0) return 1;
+        if (s.DealerHp <= 0) return _countItemsLeft ? ReloadDon.NextRound(s) : 1;
         // Gun is empty or the depth limit was reached: estimate instead of searching.
-        if (s.Remaining == 0) return Heuristic(s);
-        if (shotsLeft == 0) { _hitHorizon = true; return Heuristic(s); }
+        if (s.Remaining == 0) return EndOfLoad(s);
+        if (shotsLeft == 0) { _hitHorizon = true; return EndOfLoad(s); }
 
         // Reuse a stored result if it looked at least as deep (or was exact).
         UInt128 key = s.Key();

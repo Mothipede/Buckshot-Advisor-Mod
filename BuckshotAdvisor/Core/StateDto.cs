@@ -27,6 +27,8 @@ public sealed class StateDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool CuffsOn { get; set; }
     public bool DoubleOrNothing { get; set; }
     public bool SuddenDeath { get; set; }
+    /// <summary>See <see cref="GameState.ItemsCarryOver"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool ItemsCarryOver { get; set; }
     /// <summary>Items each side takes from the next box (0: unknown or none). See <see cref="GameState.ItemsPerBox"/>.</summary>
     public int ItemsPerBox { get; set; }
 
@@ -62,7 +64,7 @@ public sealed class StateDto
         Turn = s.Turn, SawActive = s.SawActive,
         PlayerCuffed = s.PlayerCuffed, DealerCuffed = s.DealerCuffed, CuffsOn = s.CuffsOn,
         DoubleOrNothing = s.DoubleOrNothing,
-        SuddenDeath = s.SuddenDeath,
+        SuddenDeath = s.SuddenDeath, ItemsCarryOver = s.ItemsCarryOver,
         ItemsPerBox = s.ItemsPerBox,
         PlayerTray = s.RealDealer ? GameState.Unpack(s.PlayerOrder) : null,
         DealerTray = s.RealDealer ? GameState.Unpack(s.DealerOrder) : null,
@@ -116,7 +118,7 @@ public sealed class StateDto
             Turn = Turn, SawActive = SawActive,
             PlayerCuffed = PlayerCuffed, DealerCuffed = DealerCuffed, CuffsOn = CuffsOn,
             DoubleOrNothing = DoubleOrNothing,
-            SuddenDeath = SuddenDeath,
+            SuddenDeath = SuddenDeath, ItemsCarryOver = ItemsCarryOver,
             ItemsPerBox = ItemsPerBox,
             LoadIndex = LoadIndex, DealerCall = DealerCall, DealerEarlierCall = DealerEarlierCall, DealerSawCigs = DealerSawCigs,
         };
