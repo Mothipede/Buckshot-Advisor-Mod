@@ -106,14 +106,14 @@ public class PreferenceTests
             if (Odds.IsSureLoss(best)) continue; // lost whatever you do
             bool sure = Odds.IsSureWin(best);
             MoveValue? Find(Func<Move, bool> wanted) => ranked.Where(m => wanted(m.Move)).Select(m => (MoveValue?)m).FirstOrDefault();
-            bool Near(MoveValue? m) => m is { } v && v.WinChance >= best - Recommender.NearTie;
+            bool Near(MoveValue? m, double margin = Recommender.NearTie) => m is { } v && v.WinChance >= best - margin;
 
             // 1. Cigarettes that heal go first on a near tie.
             bool smoke = Rules.IsUseful(s, Item.Cigarettes) && Near(Find(m => Uses(m, Item.Cigarettes)));
             if (smoke) { smoked++; Assert.True(Uses(top, Item.Cigarettes), Say()); continue; }
 
             // 2. Then the magnifying glass, then the phone, when there is something to see.
-            bool Look(Item i) => Rules.IsUseful(s, i) && Near(Find(m => Uses(m, i)));
+            bool Look(Item i) => Rules.IsUseful(s, i) && Near(Find(m => Uses(m, i)), Recommender.LookMargin);
             if (!sure && Look(Item.MagnifyingGlass)) { looked++; Assert.True(Uses(top, Item.MagnifyingGlass), Say()); continue; }
             if (!sure && Look(Item.BurnerPhone)) { looked++; Assert.True(Uses(top, Item.BurnerPhone), Say()); continue; }
 
