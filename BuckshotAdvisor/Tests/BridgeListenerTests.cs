@@ -59,6 +59,42 @@ public class BridgeListenerTests : IAsyncLifetime
         Assert.Equal(BridgeJson.Serialize(new InvertMessage(Side.Dealer)), Next());
     }
 
+    // Messages that arrive together are all handled at once, whatever their size in bytes, also when
+    // they exactly fill a read buffer.
+    [Theory]
+    [InlineData(1023)]
+    [InlineData(1024)]
+    [InlineData(2048)]
+    [InlineData(3072)]
+    [InlineData(4096)]
+    [InlineData(8192)]
+    public async Task ABurstOfAnySizeIsHandledAtOnce(int size)
+    {
+        using var client = await ConnectAsync();
+        Assert.Equal("connected", Next());
+
+        const string first = "{\"type\":\"turn\",\"side\":\"Dealer\"}\n", last = "{\"type\":\"turn\",\"side\":\"Player\"}\n";
+        await SendAsync(client, first + new string(' ', size - first.Length - last.Length) + last);
+
+        Assert.Equal(BridgeJson.Serialize(new TurnMessage(Side.Dealer)), Next());
+        Assert.Equal(BridgeJson.Serialize(new TurnMessage(Side.Player)), Next());
+    }
+
+    // A character split over two reads still arrives whole.
+    [Fact]
+    public async Task ASplitCharacterArrivesWhole()
+    {
+        using var client = await ConnectAsync();
+        Assert.Equal("connected", Next());
+
+        var bytes = Encoding.UTF8.GetBytes("caf\u00e9\n");
+        await client.GetStream().WriteAsync(bytes.AsMemory(0, 4));
+        await Task.Delay(100);
+        await client.GetStream().WriteAsync(bytes.AsMemory(4));
+
+        Assert.Equal("bad: caf\u00e9", Next());
+    }
+
     // One endless line (not the game) ends the connection instead of filling memory; the next
     // connection works as usual.
     [Fact]
