@@ -98,4 +98,29 @@ public class OddAdviceTests
         s.Known[0] = ShellKnowledge.Unknown;
         Assert.Equal("Use Magnifying Glass, then decide", Advice.From(s, [new MoveValue(glass, 0.6)], 1, true).Best!.Move);
     }
+
+    // Same for a phone that can only name shells already known.
+    [Fact]
+    public void APhoneWithEveryShellKnownHasNothingToDecideOn()
+    {
+        var s = Table(1, 2, [Item.BurnerPhone], [Item.Adrenaline], 4, 4, don: true);
+        var phone = new Move(MoveKind.UseItem, Item.BurnerPhone);
+        Assert.Equal("Use Burner Phone, then decide", Advice.From(s, [new MoveValue(phone, 0.6)], 1, true).Best!.Move);
+        s.Known = [ShellKnowledge.Live, ShellKnowledge.Blank, ShellKnowledge.Blank];
+        Assert.Equal("Use Burner Phone", Advice.From(s, [new MoveValue(phone, 0.6)], 1, true).Best!.Move);
+        // The counts alone can settle them too.
+        s.Known = [ShellKnowledge.Live, ShellKnowledge.Unknown, ShellKnowledge.Unknown];
+        Assert.Equal("Use Burner Phone", Advice.From(s, [new MoveValue(phone, 0.6)], 1, true).Best!.Move);
+    }
+
+    // A stolen phone is used at once, so with nothing to learn from it the steal says what follows.
+    [Fact]
+    public void StealingAPhoneWithEveryShellKnownSaysWhatFollows()
+    {
+        var s = Table(1, 2, [Item.Adrenaline], [Item.BurnerPhone], 4, 1, don: true);
+        var steal = new Move(MoveKind.UseItem, Item.Adrenaline, Item.BurnerPhone);
+        Assert.Equal(", then decide", Recommender.FollowUp(s, steal));
+        s.Known = [ShellKnowledge.Live, ShellKnowledge.Blank, ShellKnowledge.Blank];
+        Assert.Equal(", then shoot the dealer", Recommender.FollowUp(s, steal));
+    }
 }
