@@ -8,8 +8,12 @@ public class ExplainerTests
     private const int Plenty = 60_000;
 
     // One move explained from a search to the given depth (the whole load by default), as the panel does.
-    private static Explanation Explain(GameState state, Move move, int depth = 8) =>
-        Explainer.ExplainTop(state, [new MoveValue(move, 0)], 1, depth)[0];
+    private static Explanation Explain(GameState state, Move move, int depth = 8)
+    {
+        var solver = new Solver();
+        solver.Analyze(state.Clone(), depth: depth);
+        return Explainer.ExplainTop(state, [new MoveValue(move, 0)], 1, solver)[0];
+    }
 
     public static TheoryData<string> SmallPositions() => new()
     {
@@ -124,33 +128,22 @@ public class ExplainerTests
         var solver = new Solver();
         var ranked = Recommender.Rank(state, solver.Analyze(state.Clone(), 300));
 
-        var top = Explainer.ExplainTop(state, ranked, 3, solver.DepthReached);
+        var top = Explainer.ExplainTop(state, ranked, 3, solver);
 
         Assert.Equal(3, top.Count);
         Assert.Equal(ranked.Take(3).Select(m => m.Move), top.Select(e => e.Move));
         Assert.All(top, e => Assert.Equal("Dealer holds Handcuffs: the odds assume he uses them at his best.", e.Lines[^1]));
     }
 
-    // A cancelled explanation stops instead of returning reasons for a position that has gone.
-    [Fact]
-    public void ACancelledExplanationStops()
-    {
-        var state = new GameState { Live = 2, Blank = 2, PlayerHp = 2, DealerHp = 2, MaxHp = 4 };
-        var solver = new Solver();
-        var ranked = Recommender.Rank(state, solver.Analyze(state.Clone(), 300));
-        Assert.Throws<OperationCanceledException>(() => Explainer.ExplainTop(state, ranked, 3, solver.DepthReached, new CancellationToken(true)));
-        Assert.Equal(Math.Min(3, ranked.Count), Explainer.ExplainTop(state, ranked, 3, solver.DepthReached, CancellationToken.None).Count);
-    }
-
     /// <summary>
-    /// A big position the search can't finish in its time: the reasons, worked out from one search
-    /// to the advice's own depth, add up to the win chance each move shows, short searches or not.
+    /// A big position the search can't finish in its time: the reasons, taken from the advice's own
+    /// search, add up to the win chance each move shows.
     /// (Each outcome searched on its own used to read 82% under a move the panel rated 59%.)
     /// </summary>
     [Theory]
     [InlineData(50)]
     [InlineData(300)]
-    public void ReasonsFromTheAdvicesDepthAddUpToTheAdvice(int budgetMs)
+    public void ReasonsFromTheAdvicesSearchAddUpToTheAdvice(int budgetMs)
     {
         var state = new GameState
         {
@@ -161,7 +154,7 @@ public class ExplainerTests
         var ranked = Recommender.Rank(state, solver.Analyze(state.Clone(), budgetMs));
         Assert.False(solver.Exact);
 
-        var why = Explainer.ExplainTop(state, ranked, 3, solver.DepthReached);
+        var why = Explainer.ExplainTop(state, ranked, 3, solver);
         Assert.Equal(3, why.Count);
         for (int i = 0; i < why.Count; i++)
         {

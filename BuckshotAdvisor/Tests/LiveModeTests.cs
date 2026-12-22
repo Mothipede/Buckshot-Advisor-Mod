@@ -1076,9 +1076,9 @@ public class LiveModeTests
         Assert.Single(sink.Explained);
     }
 
-    // A newer position cancels the older position's reasons; its own reasons still show.
+    // A newer position's advice drops the older position's reasons; its own reasons still show.
     [Fact]
-    public void ANewPositionCancelsTheOlderReasons()
+    public void ANewPositionDropsTheOlderReasons()
     {
         var sink = new RecordingSink();
         var later = new List<Action>();
@@ -1090,7 +1090,7 @@ public class LiveModeTests
         live.OnMessage(PlayerTurn);
 
         Assert.Equal(2, sink.Advice.Count);
-        later[0](); // cancelled: shows nothing
+        later[0](); // too late: shows nothing
         Assert.Empty(sink.Explained);
         later[1]();
         var why = Assert.Single(sink.Explained);

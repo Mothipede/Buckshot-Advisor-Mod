@@ -1,5 +1,6 @@
 using BuckshotAdvisor.Core;
 using BuckshotAdvisor.Core.Overlay;
+using BuckshotAdvisor.Installer;
 
 namespace BuckshotAdvisor.Cli;
 
@@ -21,7 +22,7 @@ public static class BrainWarmUp
     public const int DelayMs = 1000;
 
     // Time limits for the warm-up searches.
-    private const int SolveBudgetMs = 300, ExplainBudgetMs = 30;
+    private const int SolveBudgetMs = 300, DealerBudgetMs = 60;
 
     // The final round's starting health, for the table ReloadModel builds for it.
     private const int FinalRoundMaxHp = 6;
@@ -64,7 +65,8 @@ public static class BrainWarmUp
         {
             // Run the same steps a player's turn does: solve, word the advice, explain it.
             // The end-of-load tables are built the first time they are needed; build them now instead.
-            _ = ReloadModel.SuddenDeathWinChance(1, 1, 0, 0, FinalRoundMaxHp);
+            // Only the old brain reads ReloadModel's.
+            if (BrainChoice.Old) _ = ReloadModel.SuddenDeathWinChance(1, 1, 0, 0, FinalRoundMaxHp);
             ReloadNormal.WarmUp();
             var state = StateDto.Parse(Position);
             state.Normalize();
@@ -72,9 +74,8 @@ public static class BrainWarmUp
             var moves = solver.Analyze(state, SolveBudgetMs);
             var advice = Advice.From(state, moves, solver);
             _ = OverlayMessage.ForAdvice(advice).ToLine();
-            var ranked = Recommender.Rank(state, moves);
-            var shown = ranked.Take(Advice.MaxOptions).ToArray();
-            var why = MoveExplanation.From(Explainer.ExplainTop(state, shown, shown.Length, solver.DepthReached), state.Turn, advice.Labels);
+            var shown = advice.Ranked.Take(Advice.MaxOptions).ToArray();
+            var why = MoveExplanation.From(Explainer.ExplainTop(state, shown, shown.Length, solver), state.Turn, advice.Labels);
             _ = OverlayMessage.ForExplanations(why).ToLine();
 
             // The dealer's turn card, in double or nothing, which has its own dealer rules and scores.
@@ -82,9 +83,11 @@ public static class BrainWarmUp
             dealer.Turn = Side.Dealer;
             dealer.DoubleOrNothing = true;
             var dealerSolver = new Solver();
-            var dealerMoves = dealerSolver.Analyze(dealer, ExplainBudgetMs * 2);
-            _ = OverlayMessage.ForAdvice(Advice.From(dealer, dealerMoves, dealerSolver)).ToLine();
-            return moves.Count > 0 && dealerMoves.Count > 0;
+            double chance = dealerSolver.Estimate(dealer, DealerBudgetMs);
+            _ = OverlayMessage.ForAdvice(Advice.ForDealerTurn(dealer, chance, dealerSolver.DepthReached, dealerSolver.Exact)).ToLine();
+            // Building the tables and compiling leave some 60 MB behind that nothing needs any more.
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            return moves.Count > 0 && dealerSolver.DepthReached > 0;
         }
         catch (Exception)
         {

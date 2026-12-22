@@ -80,6 +80,8 @@ public sealed class Solver
     private bool _hitHorizon;
     // When true the time budget is ignored (the search must finish this depth).
     private bool _mustFinish;
+    // For each move of the last finished Analyze: the values of its outcomes, in the order of Rules.Apply.
+    private Dictionary<Move, double[]> _outcomes = [];
     // Set from another thread by Stop().
     private volatile bool _stopped;
 
@@ -98,12 +100,24 @@ public sealed class Solver
     /// then unfinished (possibly empty), so a stopped search is only for throwing away.
     /// </summary>
     public void Stop() => _stopped = true;
+    public bool Stopped => _stopped;
+
+    /// <summary>
+    /// Lets go of the stored results once nothing more is asked of this search. The runtime would hold on to a
+    /// big search's memory, hundreds of megabytes next to the game, so it is told to hand that back now (about 10 ms).
+    /// </summary>
+    public void Release()
+    {
+        bool big = _table.IsBig;
+        _table.Clear();
+        if (big) GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+    }
 
     /// <summary>
     /// Rates every legal move for the side whose turn it is, best first for that side. With
     /// <paramref name="depth"/> it searches exactly that many shots ahead, however long it takes, and
     /// ignores the budget: the same search, step for step, as an earlier one that reached that depth,
-    /// so it gives the same numbers (see <see cref="Explainer"/>).
+    /// so it gives the same numbers.
     /// </summary>
     public List<MoveValue> Analyze(GameState state, int timeBudgetMs = 1500, int depth = 0)
     {
@@ -116,17 +130,86 @@ public sealed class Solver
             Exact = true;
             return [];
         }
+        List<MoveValue> best = [];
+        Deepen(state, timeBudgetMs, depth, d =>
+        {
+            var outcomes = new Dictionary<Move, double[]>();
+            best = RateMoves(state, d, outcomes);
+            _outcomes = outcomes;
+        });
+        return best;
+    }
+
+    /// <summary>
+    /// The player's win chance as things stand, for a position where the dealer is to move. Unlike
+    /// <see cref="Analyze"/> it only follows the moves he would make, not every move he could.
+    /// </summary>
+    public double Estimate(GameState state, int timeBudgetMs)
+    {
+        state.Normalize();
+        double value = 0;
+        Deepen(state, timeBudgetMs, 0, d => value = Value(state, d));
+        return value;
+    }
+
+    /// <summary>
+    /// Rates the moves of a position that follows from the one <see cref="Analyze"/> just solved to the end
+    /// of the load, from the results it still holds. Null when it didn't get that far, or this takes too long.
+    /// </summary>
+    public List<MoveValue>? AnalyzeNext(GameState next, int timeBudgetMs)
+    {
+        if (!Exact) return null;
+        next.Normalize();
+        _clock = System.Diagnostics.Stopwatch.StartNew();
+        _budgetMs = timeBudgetMs;
+        _mustFinish = false;
+        try
+        {
+            _pool.Reset();
+            return RateMoves(next, next.Remaining, []);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    // Runs rate for the whole load, or when that takes too long for 1 shot ahead, then 2, ... until the time
+    // is up. With a depth it only does the steps up to that depth (see Analyze).
+    private void Deepen(GameState state, int timeBudgetMs, int depth, Action<int> rate)
+    {
         // Start fresh: new clock, empty table, nothing found yet.
         _clock = System.Diagnostics.Stopwatch.StartNew();
         _budgetMs = timeBudgetMs;
         _table.Clear();
         NodesEvaluated = 0;
-        List<MoveValue>? best = null;
         DepthReached = 0;
         Exact = false;
 
         // Never look deeper than the number of shells left.
         int deepest = depth > 0 ? Math.Min(depth, state.Remaining) : state.Remaining;
+
+        // Nearly every load can be searched to its end in time, and going there at once takes about half as
+        // long as working up to it. The few that can't get an eighth of the time for it, no more: a longer try
+        // leaves the steps below too little and loses rounds. They start from what it stored.
+        if (depth == 0 && deepest > 1)
+        {
+            _mustFinish = false;
+            _budgetMs = timeBudgetMs / 8;
+            try
+            {
+                _pool.Reset();
+                rate(deepest);
+                DepthReached = deepest;
+                Exact = true;
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                if (_stopped) return;
+                _budgetMs = timeBudgetMs;
+            }
+        }
         for (int d = 1; d <= Math.Max(1, deepest); d++)
         {
             // Always finish depth 1 so there's an answer, then respect the budget (unless a depth was asked for).
@@ -135,17 +218,7 @@ public sealed class Solver
             try
             {
                 _pool.Reset();
-                var result = new List<MoveValue>();
-                // At the root every move gets a number, forced ones too, so the player can see what
-                // skipping the advised item would cost. Inside the tree the shortcut keeps search fast.
-                foreach (var m in LegalMoves(state, forceObvious: false))
-                    result.Add(new MoveValue(m, ExpectedValue(state, m, d)));
-                // The player wants the highest win chance, the dealer the lowest.
-                bool maximise = state.Turn == Side.Player;
-                result.Sort((a, b) => maximise ? b.WinChance.CompareTo(a.WinChance) : a.WinChance.CompareTo(b.WinChance));
-                best = maximise ? SureWinsFirst(PreferPressOnNearTies(state, result)) : result;
-                // Free cigarette goes to the top of the list.
-                if (SmokingIsFree(state)) SmokeFirst(best);
+                rate(d);
                 DepthReached = d;
                 Exact = !_hitHorizon;
             }
@@ -157,7 +230,30 @@ public sealed class Solver
             // Stop when exact, stopped, or out of time.
             if (Exact || _stopped || (depth == 0 && _clock.ElapsedMilliseconds > _budgetMs)) break;
         }
-        return best ?? [];
+    }
+
+    // Every legal move with its win chance, looking this many shots ahead, best first for the side to move.
+    // Notes the value of each move's outcomes in outcomes.
+    private List<MoveValue> RateMoves(GameState state, int shots, Dictionary<Move, double[]> outcomes)
+    {
+        var result = new List<MoveValue>();
+        // At the root every move gets a number, forced ones too, so the player can see what
+        // skipping the advised item would cost. Inside the tree the shortcut keeps search fast.
+        foreach (var m in LegalMoves(state, forceObvious: false))
+        {
+            int next = m.Kind == MoveKind.UseItem ? shots : shots - 1;
+            var mark = _pool.Used;
+            Rules.Apply(state, m, _pool);
+            var values = outcomes[m] = new double[_pool.Outcomes.Count - mark.Outcomes];
+            result.Add(new MoveValue(m, ValueOfOutcomes(mark, next, values)));
+        }
+        // The player wants the highest win chance, the dealer the lowest.
+        bool maximise = state.Turn == Side.Player;
+        result.Sort((a, b) => maximise ? b.WinChance.CompareTo(a.WinChance) : a.WinChance.CompareTo(b.WinChance));
+        var best = maximise ? SureWinsFirst(PreferPressOnNearTies(state, result)) : result;
+        // Free cigarette goes to the top of the list.
+        if (SmokingIsFree(state)) SmokeFirst(best);
+        return best;
     }
 
     // Win chance for the player from position s, looking shotsLeft shots ahead.
@@ -305,6 +401,12 @@ public sealed class Solver
         !s.RealDealer ? ReloadModel.Evaluate(s) : s.DoubleOrNothing ? ReloadDon.Evaluate(s) : ReloadNormal.Evaluate(s);
 
     /// <summary>
+    /// The win chance after each outcome of a move, in the order of <see cref="Rules.Apply(GameState, Move)"/>, as
+    /// the last <see cref="Analyze"/> valued them. Null for a move it didn't rate.
+    /// </summary>
+    public IReadOnlyList<double>? OutcomeValues(Move m) => _outcomes.GetValueOrDefault(m);
+
+    /// <summary>
     /// Values a position with the dealer model, depth and stored results of the last <see cref="Analyze"/>
     /// call, e.g. to explain a move by valuing each of its outcomes. Call it with states reached from the
     /// analysed one; the value is exact when <see cref="Exact"/> was.
@@ -336,13 +438,17 @@ public sealed class Solver
     }
 
     // The value of the outcomes added to the pool since mark, weighted by their chances. Hands them back.
-    private double ValueOfOutcomes(SearchPool.Mark mark, int shotsLeft)
+    // With each, also notes every outcome's own value there.
+    private double ValueOfOutcomes(SearchPool.Mark mark, int shotsLeft, double[]? each = null)
     {
         double total = 0;
         for (int i = mark.Outcomes, end = _pool.Outcomes.Count; i < end; i++)
         {
             var (p, n) = _pool.Outcomes[i];
-            if (p > 0) total += p * Value(n, shotsLeft);
+            if (p <= 0) continue;
+            double value = Value(n, shotsLeft);
+            if (each != null) each[i - mark.Outcomes] = value;
+            total += p * value;
         }
         _pool.Release(mark);
         return total;
@@ -410,7 +516,7 @@ public sealed class Solver
         return moves;
     }
 
-    private static void AddLegalMoves(GameState s, List<Move> moves, bool forceObvious)
+    internal static void AddLegalMoves(GameState s, List<Move> moves, bool forceObvious)
     {
         // The mover's tray and the other side's tray.
         var mine = s.ItemsOf(s.Turn);

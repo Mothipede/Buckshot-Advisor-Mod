@@ -83,6 +83,9 @@ public sealed record Advice
     /// </summary>
     [JsonIgnore] public IReadOnlyDictionary<Move, string> Labels { get; init; } = new Dictionary<Move, string>();
 
+    /// <summary>Every move in the order advised (see <see cref="Recommender.Rank"/>). Not sent to the overlay.</summary>
+    [JsonIgnore] public IReadOnlyList<MoveValue> Ranked { get; init; } = [];
+
     /// <summary>
     /// A known blank where who the player shoots makes no difference: the last shell, or a cuffed
     /// dealer (he skips the turn a blank at him hands over) when both shots score the same.
@@ -105,7 +108,10 @@ public sealed record Advice
     }
 
     /// <summary>Builds the overlay's view of a solved position, in the order <see cref="Recommender"/> advises.</summary>
-    public static Advice From(GameState state, IReadOnlyList<MoveValue> moves, int depth, bool exact)
+    public static Advice From(GameState state, IReadOnlyList<MoveValue> moves, int depth, bool exact) =>
+        From(state, moves, depth, exact, null);
+
+    private static Advice From(GameState state, IReadOnlyList<MoveValue> moves, int depth, bool exact, Solver? solver)
     {
         // Order the moves the way the player should see them.
         state.Normalize();
@@ -114,13 +120,14 @@ public sealed record Advice
         var labels = new Dictionary<Move, string>();
         foreach (var m in ranked.Take(MaxOptions))
             labels[m.Move] = IsEitherShot(state, ranked, m.Move) ? EitherShot
-                : Recommender.Describe(state, m.Move) + Recommender.FollowUp(state, m.Move);
+                : Recommender.Describe(state, m.Move) + Recommender.FollowUp(state, m.Move, solver);
         if (Recommender.BeerOrInverterTie(state, ranked)) labels[ranked[0].Move] = EitherEject;
         return Table(state, depth, exact) with
         {
             Options = ranked.Take(MaxOptions)
                 .Select(m => new AdviceOption(labels[m.Move], m.WinChance)).DistinctBy(o => o.Move).ToArray(),
             Labels = labels,
+            Ranked = ranked,
         };
     }
 
@@ -187,7 +194,7 @@ public sealed record Advice
 
     /// <summary>Same as the other overload, taking depth and exactness from the solver that produced <paramref name="moves"/>.</summary>
     public static Advice From(GameState state, IReadOnlyList<MoveValue> moves, Solver solver) =>
-        From(state, moves, solver.DepthReached, solver.Exact);
+        From(state, moves, solver.DepthReached, solver.Exact, solver);
 
     /// <summary>Runs the solver on <paramref name="state"/> and builds the advice in one go.</summary>
     public static Advice Solve(GameState state, int timeBudgetMs = 1500)

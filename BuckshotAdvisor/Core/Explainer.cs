@@ -15,12 +15,14 @@ public static class Explainer
 {
     /// <summary>
     /// Explains <paramref name="move"/> with each outcome valued as the search that rated the move
-    /// valued it: <paramref name="solver"/> has just analysed <paramref name="s"/> (normalised) to
-    /// <paramref name="depth"/> shots ahead, so the outcomes add up to the move's own win chance.
+    /// valued it: <paramref name="solver"/> has just analysed <paramref name="s"/> (normalised), so the
+    /// outcomes add up to the move's own win chance.
     /// </summary>
-    private static Explanation Explain(GameState s, Solver solver, Move move, int depth)
+    private static Explanation Explain(GameState s, Solver solver, Move move)
     {
-        int next = move.Kind == MoveKind.UseItem ? depth : depth - 1; // as the search counts shots
+        // A move the search didn't list (one that never pays off) is valued here.
+        int next = move.Kind == MoveKind.UseItem ? solver.DepthReached : solver.DepthReached - 1;
+        var values = solver.OutcomeValues(move);
 
         // Merge outcomes by what they look like, keeping first-seen order.
         var groups = new List<(string? Label, string Effect, double P, double Weighted)>();
@@ -32,7 +34,7 @@ public static class Explainer
             if (p <= 0) continue;
             // How this outcome reads, and what it's worth to the player.
             var (label, effect) = Outcome(s, move, child, b);
-            double win = SettledValue(child) ?? (next <= 0 ? Solver.Heuristic(child) : solver.ValueOf(child.Clone(), next));
+            double win = values?[b] ?? SettledValue(child) ?? (next <= 0 ? Solver.Heuristic(child) : solver.ValueOf(child.Clone(), next));
             // Add it to a matching group, or start a new one.
             int i = groups.FindIndex(g => g.Label == label && g.Effect == effect);
             if (i < 0) groups.Add((label, effect, p, p * win));
@@ -83,23 +85,14 @@ public static class Explainer
     }
 
     /// <summary>
-    /// Explains the first <paramref name="count"/> moves of a ranking made by a search that reached
-    /// <paramref name="depth"/> shots ahead: one search of <paramref name="state"/> to that same depth,
-    /// then every outcome valued from it. The outcomes then add up to the win chance the advice
-    /// shows, instead of each getting a short search of its own that can disagree with it.
+    /// Explains the first <paramref name="count"/> moves of a ranking, from the solver that made it: it noted
+    /// what every outcome was worth, whatever depth it reached, so the outcomes add up to the win chance the
+    /// advice shows and there is nothing left to search.
     /// </summary>
-    public static IReadOnlyList<Explanation> ExplainTop(GameState state, IReadOnlyList<MoveValue> ranked, int count, int depth, CancellationToken cancel = default)
+    public static IReadOnlyList<Explanation> ExplainTop(GameState state, IReadOnlyList<MoveValue> ranked, int count, Solver solver)
     {
-        // Search the position once to the given depth, then value every outcome from that search.
-        // Cancelling stops the search where it is: the game has moved on and the reasons are stale.
-        var solver = new Solver();
-        using var stop = cancel.Register(solver.Stop);
         var s = state.Normalized();
-        solver.Analyze(s.Clone(), depth: Math.Max(1, depth));
-        cancel.ThrowIfCancellationRequested();
-        var why = ranked.Take(count).Select(m => Explain(s, solver, m.Move, solver.DepthReached)).ToList();
-        cancel.ThrowIfCancellationRequested();
-        return why;
+        return ranked.Take(count).Select(m => Explain(s, solver, m.Move)).ToList();
     }
 
     /// <summary>The win chance of a position that needs no search: someone is out of HP, or the gun is empty.</summary>
