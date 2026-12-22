@@ -406,8 +406,9 @@ public sealed class LiveMode(IAdviceSink sink)
         if (_cheat) SendToGame(new CheatMessage(true));
         if (!atTable && _atTable)
         {
-            _tracker = NewTracker(cheat: false);
-            _cheatTracker = NewTracker(cheat: true);
+            // The same brain as before: another choice counts from the next time the game starts.
+            _tracker = _tracker.Fresh();
+            _cheatTracker = _cheatTracker.Fresh();
             ClearAdvice();
             _lastProblem = null;
             if (!_matchEnded)
