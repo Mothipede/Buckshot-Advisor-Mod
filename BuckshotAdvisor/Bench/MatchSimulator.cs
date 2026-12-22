@@ -8,33 +8,41 @@ public enum MatchMode { Normal, DoubleOrNothing }
 public sealed record MatchResult(bool Won, int[] RoundAttempts, int[] RoundWins, int PlayerMoves);
 
 /// <summary>
-/// Plays whole matches: the player always takes the advisor's first pick, the dealer plays
-/// <see cref="DealerPolicy"/> (the solver's copy of the game's dealer AI) from what it can see.
+/// Plays whole matches: the player always takes the advisor's first pick, the dealer and the table are
+/// <see cref="GameTable"/>'s.
 ///
-/// Match set-up follows the game's RoundManager and ItemManager:
+/// Match set-up follows the game's scripts and its table scene:
 /// <list type="bullet">
-/// <item>Every load: 2 to 8 shells, equally likely, max(1, n/2) of them live, in a random order.</item>
-/// <item>Items: each side draws its count per load at random from the item kinds, into 8 slots (a draw
-/// with the tray full is lost). No handsaw in the first load of a round that starts on 2 HP. Items stay
-/// between loads of a round and are cleared between rounds.</item>
-/// <item>Normal match: round 1 at 2 HP with no items, round 2 at 4 HP with 2 items a load, round 3 at
-/// 5 HP with 4 items a load and the defibrillator wire cut at 2 HP or less. Losing round 1 or 2 just
-/// replays it (the defibrillator brings the player back), so the match is decided in round 3.</item>
-/// <item>Double or nothing: three rounds, each starting on 2 to 4 HP, 2 to 5 items a load, no wire
-/// cutting; dying in any round ends the run.</item>
+/// <item>Normal match: three rounds with fixed loads (<see cref="NormalLoads"/>). Round 1 at 2 HP with no
+/// items, round 2 at 4 HP with 2 items a load, round 3 at 6 HP with 4 items a load and the defibrillator
+/// wire cut at 2 HP or less. Losing round 1 or 2 just replays it (the defibrillator brings the player
+/// back), so the match is decided in round 3.</item>
+/// <item>Double or nothing: three rounds, each starting on 2 to 4 HP, with no wire cutting; dying in any
+/// round ends the run. Each of its five loads has 2 to 8 shells, equally likely, max(1, n/2) of them
+/// live, and 2 to 5 items.</item>
+/// <item>A round that outlasts its fifth load repeats that one. Items stay between loads and are cleared
+/// between rounds.</item>
 /// </list>
-/// Not modelled, because the game's data for them isn't in its scripts: the campaign's own fixed shell
-/// counts per load (the random rule above is used for every load) and any per-item limits on draws.
 /// </summary>
 /// <param name="rng">Draws the health, the shells, the items and the dealer's random choices.</param>
 /// <param name="advisor">Picks the player's move from the player's view.</param>
 /// <param name="onPlayerPosition">Sees every position where the player is to move (for sampling).</param>
-/// <param name="cheat">The player plays with cheat mode on: it sees every shell (see <see cref="Table.CheatView"/>).</param>
+/// <param name="cheat">The player plays with cheat mode on: it sees every shell (see <see cref="GameTable.View"/>).</param>
 public sealed class MatchSimulator(Random rng, Func<GameState, Move> advisor, Action<GameState>? onPlayerPosition = null, bool cheat = false)
 {
-    // Tray size on each side, and every item kind.
-    private const int MaxSlots = 8;
-    private static readonly Item[] Kinds = Enum.GetValues<Item>();
+    // Live and blank shells of each load, for the three rounds of a normal match.
+    private static readonly (int Live, int Blank)[][] NormalLoads =
+    [
+        [(1, 2), (3, 2), (3, 2), (3, 3), (5, 2)],
+        [(1, 1), (2, 2), (3, 2), (3, 3), (5, 2)],
+        [(1, 2), (4, 4), (3, 2), (4, 2), (5, 3)],
+    ];
+
+    // Starting health and items a load for the same rounds.
+    private static readonly (int Hp, int Items)[] NormalRounds = [(2, 0), (4, 2), (6, 4)];
+
+    // A round's loads are laid out up front; past the last one it repeats.
+    private const int Loads = 5;
 
     // Player moves made so far in the match.
     private int _playerMoves;
@@ -73,80 +81,49 @@ public sealed class MatchSimulator(Random rng, Func<GameState, Move> advisor, Ac
         return new MatchResult(true, attempts, wins, _playerMoves);
     }
 
-    private bool PlayNormalRound(int round)
+    /// <summary>One round of a normal match (0 to 2). True when the player won.</summary>
+    public bool PlayNormalRound(int round)
     {
-        // (start HP, items per load) for rounds 1, 2 and 3.
-        var (hp, items) = round switch { 0 => (2, 0), 1 => (4, 2), _ => (5, 4) };
-        return PlayRound(hp, () => items, doubleOrNothing: false, suddenDeath: round == 2);
+        var (hp, items) = NormalRounds[round];
+        var loads = NormalLoads[round].Select(l => (l.Live, l.Blank, items)).ToArray();
+        return PlayRound(new GameTable(rng, hp, doubleOrNothing: false, suddenDeath: round == 2), loads);
     }
 
-    private bool PlayDoubleOrNothingRound() =>
-        PlayRound(rng.Next(2, 5), () => rng.Next(2, 6), doubleOrNothing: true, suddenDeath: false);
-
-    /// <summary>Plays loads until one side is out of health. True when the player won.</summary>
-    private bool PlayRound(int hp, Func<int> itemsPerLoad, bool doubleOrNothing, bool suddenDeath)
+    /// <summary>One round of a double or nothing run. True when the player won.</summary>
+    public bool PlayDoubleOrNothingRound()
     {
-        // Fresh health and empty trays for the round.
-        var carry = new GameState
+        var table = new GameTable(rng, rng.Next(2, 5), doubleOrNothing: true, suddenDeath: false);
+        var loads = new (int, int, int)[Loads];
+        for (int i = 0; i < Loads; i++)
         {
-            PlayerHp = hp, DealerHp = hp, MaxHp = hp,
-            DoubleOrNothing = doubleOrNothing, SuddenDeath = suddenDeath,
-        };
+            int total = rng.Next(2, 9), live = Math.Max(1, total / 2);
+            loads[i] = (live, total - live, rng.Next(2, 6));
+        }
+        return PlayRound(table, loads);
+    }
+
+    private bool PlayRound(GameTable table, (int Live, int Blank, int Items)[] loads)
+    {
         for (int load = 0; load < 200; load++)
         {
-            // Deal each side its items for this load.
-            int count = itemsPerLoad();
-            bool noSaw = load == 0 && hp == 2;
-            Deal(carry.PlayerItems, count, noSaw);
-            Deal(carry.DealerItems, count, noSaw);
-            // What the bridge reports: this load's box, which the advisor takes as the next one's too.
-            carry.ItemsPerBox = count;
-
-            // Load 2 to 8 shells, half of them live (at least one).
-            int total = rng.Next(2, 9);
-            int live = Math.Max(1, total / 2);
-            var table = new Table(carry, live, total - live, rng);
+            var (live, blank, items) = loads[Math.Min(load, Loads - 1)];
+            table.NewLoad(load, live, blank, items);
             PlayLoad(table);
-            // Someone died: the round is over.
-            carry = table.Truth;
-            if (carry.DealerHp <= 0) return true;
-            if (carry.PlayerHp <= 0) return false;
+            if (table.RoundOver) return table.PlayerWon;
         }
         throw new InvalidOperationException("A round didn't end after 200 loads.");
     }
 
-    private void Deal(int[] tray, int count, bool noSaw)
-    {
-        // Draw random items until the count is reached or the tray is full.
-        for (int i = 0; i < count && tray.Sum() < MaxSlots; i++)
-        {
-            Item item;
-            do item = Kinds[rng.Next(Kinds.Length)];
-            while (noSaw && item == Item.Handsaw);
-            tray[(int)item]++;
-        }
-    }
-
-    private void PlayLoad(Table table)
+    private void PlayLoad(GameTable table)
     {
         for (int step = 0; !table.LoadOver; step++)
         {
             if (step > 500) throw new InvalidOperationException("A load didn't end after 500 moves.");
-            Move move;
-            // Player's turn: the advisor picks from what the player sees.
-            if (table.Truth.Turn == Side.Player)
-            {
-                var view = cheat ? table.CheatView() : table.PlayerView();
-                onPlayerPosition?.Invoke(view.Clone());
-                move = advisor(view);
-                _playerMoves++;
-            }
-            else
-            {
-                // Dealer's turn: draw one of its policy's moves by chance.
-                move = Table.Draw(rng, DealerPolicy.Choose(table.DealerView()));
-            }
-            table.Play(move);
+            if (!table.PlayersTurn) { table.PlayDealer(); continue; }
+            var view = table.View(cheat);
+            onPlayerPosition?.Invoke(view.Clone());
+            table.Play(advisor(view));
+            _playerMoves++;
         }
     }
 }

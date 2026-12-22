@@ -168,13 +168,16 @@ func _check_state_changes() -> String:
 			return "%d state lines for a change of %s, expected 1" % [states.size(), change[0]]
 		if not states[0].contains("\"%s\":%s" % [change[0], JSON.stringify(change[2])]):
 			return "the state line has the wrong %s: %s" % [change[0], states[0]]
-	# The same items, put back in another order: the table is the same.
+	# The same items in another order: the dealer uses his in that order, so the new trays are sent, once.
 	_mark("reordered")
 	var parent: Node = items.itemSpawnParent
 	parent.move_child(parent.get_child(parent.get_child_count() - 1), 0)
 	await _frames(30)
-	if _between("--- reordered", "").any(func(l): return l.contains("\"type\":\"state\"")):
-		return "a state line for items that only changed order"
+	var reordered := _between("--- reordered", "").filter(func(l): return l.contains("\"type\":\"state\""))
+	if reordered.size() != 1:
+		return "%d state lines for items in another order, expected 1" % reordered.size()
+	if not reordered[0].contains("\"dealerTray\":[\"Handsaw\",\"Cigarettes\"]") and not reordered[0].contains("\"dealerTray\":[\"Cigarettes\",\"Handsaw\"]"):
+		return "the state line has the wrong trays: %s" % reordered[0]
 	return ""
 
 # An item on the table, the way the game's are: a holder whose second child names the item and side.

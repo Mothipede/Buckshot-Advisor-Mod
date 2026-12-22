@@ -148,14 +148,17 @@ While the game is minimized or behind another window, the overlay hides itself a
 
 - **Expectimax search** (`Core/Solver.cs`). Every move for both sides and every way the shells can
   fall, weighted by chance. Small loads are solved exactly. Big ones go as deep as 1.5 seconds
-  allows (iterative deepening, with a position cache keyed by a packed 122-bit state).
+  allows (iterative deepening, with a position cache keyed by a packed 128-bit state).
 - **Rules** (`Core/Rules.cs`). Every item, the saw's double damage, cuffs, the inverter, and the
   adrenaline steal.
 - **The dealer** (`Core/DealerPolicy.cs`) copies the game's own dealer: a coin flip on unknown
   shells (counts in double or nothing), saw and shoot on a known live, heal when hurt, look when
-  unsure, cuff when more than one shell is left.
-- **Empty gun** (`Core/ReloadModel.cs`). The position is scored from the HP and items each side
-  carries into the next load.
+  unsure, cuff when more than one shell is left. He uses his items in the order they lie on the table,
+  like the real one.
+- **Empty gun** (`Core/ReloadNormal.cs`, `Core/ReloadDon.cs`). The position is scored from the HP and
+  items each side carries into the next load, with scores learned from simulated rounds.
+  `Core/ReloadModel.cs` is the older score, for the old brain and for a bridge that doesn't send the
+  order of the items.
 - **Final round.** At 2 HP or less a side's wire is cut: it drops to 1 HP and can't heal, so
   cigarettes and medicine do nothing. Not in double or nothing. You move first after a reload and
   a side only smokes on its own turn, so the empty-gun score here counts cigarettes by whether they
@@ -163,29 +166,33 @@ While the game is minimized or behind another window, the overlay hides itself a
 - **Near ties** (`Core/Recommender.cs`). Within a point, it prefers looking first, smoking when
   hurt, and the fastest kill on a sure win.
 
+### Going back to the old brain
+
+The brain up to version 1.7.0 is still there. Run `BuckshotAdvisor.exe` in the app folder without the
+game open, type **B** and press Enter; doing it again brings the new one back. Or type
+`BuckshotAdvisor brain old` (`brain new`) in a terminal. It counts from the next time the game starts.
+
 ## How well it plays
 
-Follow the advice every move and you win about **97 in 100** normal matches and **4 in 5** double or
-nothing runs. Its pick is the best move **98 %** of the time.
+Follow the advice every move and you win about **96 in 100** normal matches and **84 in 100** double
+or nothing runs. Its pick is the best move **96 %** of the time.
 
-**These are simulated games, not real ones,** played against the mod's own copy of the dealer, with
-shells and items dealt at random like the game does. They hold as long as that copy plays like the
-real dealer.
+**These are simulated games, not real ones,** played on a copy of the game's table and dealer written
+from its scripts. They hold as long as that copy plays like the real game.
 
 ### Success rate
 
-| Mode | Matches | Won | 95 % range |
-|---|---|---|---|
-| Normal | 5,000 | **97.2 %** | 96.7-97.6 % |
-| Double or nothing | 5,000 | **80.9 %** | 79.8-82.0 % |
-| Normal, no advisor | 4,000 | 20.1 % | |
-| Double or nothing, no advisor | 4,000 | 0.8 % | |
+| Mode | Matches | Won | 95 % range | Old brain (1.7.0) | No advisor |
+|---|---|---|---|---|---|
+| Normal | 20,000 | **96.4 %** | 96.2-96.7 % | 93.6 % | 13.7 % |
+| Double or nothing | 5,000 | **84.5 %** | 83.5-85.5 % | 79.3 % | 0.5 % |
 
-"No advisor" is a player who uses no items and shoots whoever the odds favour.
+"No advisor" is a player who uses no items and shoots whoever the odds favour. Numbers up to 1.7.0
+came from a simpler copy of the game, so they can't be compared with these.
 
 - **Normal.** Rounds 1 and 2 are replayed if lost, so round 3 decides it. Won at the first try:
-  round 1 77.9 % (no items, mostly luck), round 2 94.4 %, round 3 97.2 %.
-- **Double or nothing.** All three rounds in a row: 93.2 %, 92.7 % and 93.6 % each.
+  round 1 83.5 % (no items, mostly luck), round 2 92.9 %, round 3 96.4 %.
+- **Double or nothing.** All three rounds in a row: 94.0 %, 94.5 % and 95.1 % each.
 
 ### Accuracy
 
@@ -194,28 +201,28 @@ How often its move (1.5 seconds of thinking) matches the best move found with 20
 
 | Positions | Mode | Tested | Right | 95 % range | Cost when wrong |
 |---|---|---|---|---|---|
-| Everyday | Normal | 2,000 | **98.4 %** | 97.8-98.9 % | 0.62 points (max 0.98) |
-| Everyday | Double or nothing | 2,000 | **98.7 %** | 98.0-99.1 % | 0.64 points (max 1.05) |
-| Hard | Normal | 100 | **96 %** | 90-98 % | 0.49 points (max 0.64) |
-| Hard | Double or nothing | 100 | **94 %** | 88-97 % | 0.55 points (max 0.99) |
+| Everyday | Normal | 2,000 | **95.6 %** | 94.6-96.4 % | 0.60 points (max 1.00) |
+| Everyday | Double or nothing | 2,000 | **96.5 %** | 95.6-97.2 % | 0.60 points (max 1.00) |
+| Hard | Double or nothing | 80 | **79 %** | 69-86 % | 0.94 points (max 3.26) |
 
-- **Everyday** positions are solved exactly 99.7 % of the time. The "wrong" picks are on purpose:
+- **Everyday** positions are solved exactly 99.9 % of the time. The "wrong" picks are on purpose:
   when a magnifier or phone is within 1 point of the best move, it looks first.
-- **Hard** positions (under 3 in 1,000) are 5 to 8 shells with full trays, too big to finish in 1.5
-  seconds. Only 100 each, so the ranges are wide.
-- **Overall,** its move gives up under 0.02 points of win chance on average.
+- **Hard** positions (about 3 in 1,000 in double or nothing) are 5 to 8 shells with full trays, too big to
+  finish in 1.5 seconds. Only 80 were tested, so the range is wide. Normal mode has none.
+- **Overall,** its move gives up under 0.04 points of win chance on average.
 
 ### Test setup
 
 | | Normal | Double or nothing |
 |---|---|---|
 | **Rounds** | 3; lost round 1 or 2 is replayed | 3; any loss ends the run |
-| **Health** | 2, then 4, then 5 | 2 to 4, random |
+| **Health** | 2, then 4, then 6 | 2 to 4, random |
 | **Items per load** | None, then 2, then 4 | 2 to 5, random |
 | **Final round** | Wire cut at 2 HP or less | No wire cutting |
 
-Each load has 2 to 8 shells, half live (rounded down, at least one). The game's scripts don't hold
-the campaign's exact shell counts or item limits, so those are guessed. Tests ran on a machine
+The table, the dealer and the loads follow the game's own files: normal rounds have fixed shell counts,
+double or nothing has 2 to 8 shells a load, half live (rounded down, at least one), and each side can
+only get so many of each item. Tests ran on a machine
 slower than about 70% of gaming PCs (by clock speed, per the
 [Steam Hardware Survey, Nov 2026](https://store.steampowered.com/hwsurvey/processormfg/)), so a
 faster PC only does better.

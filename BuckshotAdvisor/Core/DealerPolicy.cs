@@ -18,8 +18,9 @@ namespace BuckshotAdvisor.Core;
 /// <item>Holding adrenaline, it treats your items as its own, after its own ones: the same rules
 /// pick what it steals, and a handsaw it could steal counts for the coin flip.</item>
 /// </list>
-/// The real dealer goes through its items in inventory order, which isn't sent; this uses one fixed
-/// order. The dealer's moves are returned one at a time (one item use, or a shot); the solver calls
+/// The real dealer goes through its items in tray order. With <see cref="GameState.RealDealer"/> that
+/// order is known and followed (<see cref="ChooseByTray"/>); an older bridge doesn't send it, and then
+/// one fixed order is used. The dealer's moves are returned one at a time (one item use, or a shot); the solver calls
 /// this again after each item use.
 /// </summary>
 public static class DealerPolicy
@@ -30,9 +31,72 @@ public static class DealerPolicy
         Item.Cigarettes, Item.ExpiredMedicine, Item.MagnifyingGlass, Item.Beer, Item.Inverter, Item.BurnerPhone,
     ];
 
+    /// <summary>
+    /// His next move with <see cref="GameState.RealDealer"/>, step by step as the game's own script does it:
+    /// he goes through his tray in the order the items were dealt, then (holding adrenaline) through the
+    /// player's, and uses the first item he wants. When none is left he decides who to shoot.
+    /// </summary>
+    private static (double P, Move M, Move Other) ChooseByTray(GameState s)
+    {
+        bool knows = KnowsShell(s);
+        double pLive = DealerChanceLive(s);
+        bool knowsLive = knows && pLive == 1, knowsBlank = knows && pLive == 0;
+        // Normal mode: he still goes by the blank he just racked.
+        if (!knows && s.DealerAimSelf && !s.DoubleOrNothing) knows = knowsBlank = true;
+
+        bool moreThanOne = s.Remaining > 1, canSteal = s.DealerItems[(int)Item.Adrenaline] > 0;
+        bool cigarettes = s.DealerItems[(int)Item.Cigarettes] > 0 || s.DealerSawCigs;
+        bool Wants(Item i) => i switch
+        {
+            Item.MagnifyingGlass => !knows && moreThanOne,
+            Item.Cigarettes => s.DealerHp < s.MaxHp,
+            Item.ExpiredMedicine => s.DealerHp > 1 && s.DealerHp < s.MaxHp && !cigarettes && !s.DealerTookMedicine,
+            Item.Beer => !knowsLive && moreThanOne,
+            Item.Handcuffs => !s.PlayerCuffed && !s.CuffsOn && moreThanOne,
+            Item.Handsaw => !s.SawActive && knowsLive,
+            Item.BurnerPhone => s.Remaining > 2,
+            Item.Inverter => knowsBlank,
+            _ => false,
+        };
+
+        for (uint tray = s.DealerOrder; tray != 0; tray >>= 4)
+            if (Wants(First(tray))) return (1, new Move(MoveKind.UseItem, First(tray)), default);
+        if (canSteal)
+            for (uint tray = s.PlayerOrder; tray != 0; tray >>= 4)
+                if (Wants(First(tray))) return (1, new Move(MoveKind.UseItem, Item.Adrenaline, First(tray)), default);
+
+        // A sawn-off barrel means he chose to shoot the player: he only saws for that.
+        if (knowsLive || s.SawActive) return (1, new Move(MoveKind.ShootOpponent), default);
+        if (knowsBlank) return (1, new Move(MoveKind.ShootSelf), default);
+
+        bool ownSaw = s.DealerItems[(int)Item.Handsaw] > 0, saw = ownSaw || (canSteal && s.PlayerItems[(int)Item.Handsaw] > 0);
+        // Double or nothing: he still aims at himself after racking a blank, unless a saw makes him choose again.
+        if (s.DealerAimSelf && !saw) return (1, new Move(MoveKind.ShootSelf), default);
+
+        // Unknown shell: a coin flip (or the count rule in double or nothing), and he saws first if he can.
+        var shootSelf = new Move(MoveKind.ShootSelf);
+        var shootYou = !saw ? new Move(MoveKind.ShootOpponent)
+            : ownSaw ? new Move(MoveKind.UseItem, Item.Handsaw)
+            : new Move(MoveKind.UseItem, Item.Adrenaline, Item.Handsaw);
+        double pYou = ChanceItShootsYou(s);
+        if (pYou >= 1) return (1, shootYou, default);
+        if (pYou <= 0) return (1, shootSelf, default);
+        return (pYou, shootYou, shootSelf);
+
+        static Item First(uint tray) => (Item)((tray & 15) - 1);
+    }
+
     // Picks the dealer's next move, with a chance for each when it's a coin flip.
     public static List<(double P, Move M)> Choose(GameState s)
     {
+        var (p, move, other) = Next(s);
+        return p < 1 ? [(p, move), (1 - p, other)] : [(1, move)];
+    }
+
+    /// <summary>The same without a list: he plays M with chance P, Other the rest of the time.</summary>
+    internal static (double P, Move M, Move Other) Next(GameState s)
+    {
+        if (s.RealDealer) return ChooseByTray(s);
         // own = the dealer's tray, yours = the player's tray.
         var own = s.DealerItems;
         var yours = s.PlayerItems;
@@ -63,7 +127,7 @@ public static class DealerPolicy
 
         // Use the first item it wants, one per call.
         foreach (var item in UseOrder)
-            if (Has(item) && Wants(item)) return [(1, new Move(MoveKind.UseItem, item))];
+            if (Has(item) && Wants(item)) return (1, new Move(MoveKind.UseItem, item), default);
 
         // Cuffs and saw are decided here but ride along with the shot.
         bool cuff = Has(Item.Handcuffs) && Wants(Item.Handcuffs);
@@ -72,13 +136,13 @@ public static class DealerPolicy
         // Its own items come first; then yours, when it has adrenaline to take them with. Its own
         // cuffs and saw ride along with the shot instead.
         foreach (var item in UseOrder)
-            if (CanSteal(item) && Wants(item)) return [(1, Steal(item))];
-        if (!cuff && CanSteal(Item.Handcuffs) && Wants(Item.Handcuffs)) return [(1, Steal(Item.Handcuffs))];
-        if (!canSaw && CanSteal(Item.Handsaw) && Wants(Item.Handsaw)) return [(1, Steal(Item.Handsaw))];
+            if (CanSteal(item) && Wants(item)) return (1, Steal(item), default);
+        if (!cuff && CanSteal(Item.Handcuffs) && Wants(Item.Handcuffs)) return (1, Steal(Item.Handcuffs), default);
+        if (!canSaw && CanSteal(Item.Handsaw) && Wants(Item.Handsaw)) return (1, Steal(Item.Handsaw), default);
 
         // A sawn-off barrel means it chose to shoot you: it only saws for that.
-        if (knowsLive || s.SawActive) return [(1, new Move(MoveKind.ShootOpponent, WithSaw: canSaw, WithCuffs: cuff))];
-        if (knowsBlank) return [(1, new Move(MoveKind.ShootSelf, WithCuffs: cuff))];
+        if (knowsLive || s.SawActive) return (1, new Move(MoveKind.ShootOpponent, WithSaw: canSaw, WithCuffs: cuff), default);
+        if (knowsBlank) return (1, new Move(MoveKind.ShootSelf, WithCuffs: cuff), default);
 
         var shootYou = !canSaw && CanSteal(Item.Handsaw) && !s.SawActive
             ? Steal(Item.Handsaw) // then, with the barrel sawn off, it shoots you
@@ -86,9 +150,9 @@ public static class DealerPolicy
         var shootSelf = new Move(MoveKind.ShootSelf, WithCuffs: cuff);
         // Unknown shell: coin flip (or the count rule in double or nothing).
         double pYou = ChanceItShootsYou(s);
-        if (pYou >= 1) return [(1, shootYou)];
-        if (pYou <= 0) return [(1, shootSelf)];
-        return [(pYou, shootYou), (1 - pYou, shootSelf)];
+        if (pYou >= 1) return (1, shootYou, default);
+        if (pYou <= 0) return (1, shootSelf, default);
+        return (pYou, shootYou, shootSelf);
     }
 
     /// <summary>

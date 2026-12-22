@@ -104,6 +104,10 @@ public sealed record Advice
         return Plain(MoveKind.ShootSelf) is double self && Plain(MoveKind.ShootOpponent) is double dealer && Math.Abs(self - dealer) < Odds.Sure;
     }
 
+    /// <summary>A magnifier used on a shell already known, only so the dealer can't steal it: nothing to "then decide" on.</summary>
+    private static bool NothingToSee(GameState s, Move m) =>
+        s.Turn == Side.Player && m is { Kind: MoveKind.UseItem, Item: Item.MagnifyingGlass } && !Rules.IsUseful(s, Item.MagnifyingGlass);
+
     /// <summary>Builds the overlay's view of a solved position, in the order <see cref="Recommender"/> advises.</summary>
     public static Advice From(GameState state, IReadOnlyList<MoveValue> moves, int depth, bool exact)
     {
@@ -114,6 +118,7 @@ public sealed record Advice
         var labels = new Dictionary<Move, string>();
         foreach (var m in ranked.Take(MaxOptions))
             labels[m.Move] = IsEitherShot(state, ranked, m.Move) ? EitherShot
+                : NothingToSee(state, m.Move) ? $"Use {Recommender.Name(m.Move.Item!.Value)}"
                 : Recommender.Describe(m.Move, state.Turn) + Recommender.FollowUp(state, m.Move);
         if (Recommender.BeerOrInverterTie(state, ranked)) labels[ranked[0].Move] = EitherEject;
         return Table(state, depth, exact) with

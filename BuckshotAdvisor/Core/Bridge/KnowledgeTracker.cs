@@ -19,7 +19,7 @@ namespace BuckshotAdvisor.Core.Bridge;
 /// orders and behaves exactly as it always has. Live mode keeps one of each, so switching cheat
 /// mode off goes straight back to the player's own knowledge.
 /// </summary>
-public sealed class KnowledgeTracker(bool cheat = false)
+public sealed class KnowledgeTracker(bool cheat = false, bool oldBrain = false)
 {
     /// <summary>True for the cheat-mode tracker, which uses the real shell order.</summary>
     public bool Cheat { get; } = cheat;
@@ -106,7 +106,10 @@ public sealed class KnowledgeTracker(bool cheat = false)
             DoubleOrNothing = State.DoubleOrNothing, // the mode lasts the whole match
             SuddenDeath = State.SuddenDeath,
             ItemsPerBox = m.ItemsPerBox ?? 0, // an older bridge doesn't say: no restock counted
+            LoadIndex = m.LoadIndex ?? 0,
+            DealerSawCigs = State.DealerSawCigs,
         };
+        if (!oldBrain) State.LayTrays(m.PlayerTray, m.DealerTray);
         // A clean slate: any earlier desync is forgotten.
         HasLoad = true;
         OutOfSyncReason = null;
@@ -128,6 +131,7 @@ public sealed class KnowledgeTracker(bool cheat = false)
         State.SawActive = m.SawActive;
         State.DoubleOrNothing = m.DoubleOrNothing;
         State.SuddenDeath = m.SuddenDeath;
+        if (!oldBrain) State.LayTrays(m.PlayerTray, m.DealerTray);
     }
 
     private void UseItem(ItemMessage m)
@@ -137,13 +141,26 @@ public sealed class KnowledgeTracker(bool cheat = false)
         Item used = m.Used;
         if (used == Item.Handsaw) State.SawActive = true;
         if (used == Item.Handcuffs) State.SetCuffed(Rules.Other(m.By), true);
+        // The player stole his cigarettes: he no longer counts that pack. (The trays are still the ones before the steal.)
+        if (used == Item.Cigarettes && m.By == Side.Player && m.Item == Item.Adrenaline && State.DealerSawCigs)
+            State.DealerSawCigs = Rules.StillSeesCigs(State);
         // Cheat mode: the dealer now knows the chambered shell, until it leaves the gun. (In fair
         // play the player doesn't know it either, so the fair tracker has no use for this.)
         if (Cheat && used == Item.MagnifyingGlass && m.By == Side.Dealer) State.DealerKnowsCurrent = true;
+        // Double or nothing: his call named one of the later shells, and he remembers it.
+        if (used == Item.BurnerPhone && m.By == Side.Dealer && State.DoubleOrNothing && State.Remaining > 1)
+        {
+            State.DealerEarlierCall = State.DealerCall;
+            State.DealerCall = State.Remaining - 1;
+        }
     }
 
     private void Shot(ShotMessage m)
     {
+        // The cigarettes he last counted, which can put him off medicine on his next turn.
+        if (m.Shooter == Side.Dealer)
+            State.DealerSawCigs = State.DealerItems[(int)Item.Cigarettes] > 0
+                                  || (State.DealerItems[(int)Item.Adrenaline] > 0 && State.PlayerItems[(int)Item.Cigarettes] > 0);
         // The fired shell leaves the gun; the saw is used up either way.
         RemoveChambered(m.Result, "shot");
         State.SawActive = false;

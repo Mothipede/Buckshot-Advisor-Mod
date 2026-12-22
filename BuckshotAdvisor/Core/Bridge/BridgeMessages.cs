@@ -95,12 +95,15 @@ public sealed record PicksMessage(string Picks) : BridgeMessage;
 /// go in. Includes a full snapshot so the tracker starts every load from a clean slate.
 /// ItemsPerBox is how many items each side took from the box for this load (0 when there was no
 /// box; missing from bridges before protocol 4), which the next load of the round repeats.
+/// LoadIndex is which load of the round this is, from 0. PlayerTray/DealerTray are the items in the
+/// order the game keeps them, which the dealer goes through his by (all three from protocol 12).
 /// </summary>
 public sealed record LoadMessage(
     int Live, int Blank,
     int PlayerHp, int DealerHp, int MaxHp,
     Dictionary<Item, int> PlayerItems, Dictionary<Item, int> DealerItems,
-    int? ItemsPerBox = null) : BridgeMessage;
+    int? ItemsPerBox = null, int? LoadIndex = null,
+    List<Item>? PlayerTray = null, List<Item>? DealerTray = null) : BridgeMessage;
 
 /// <summary>A shot was fired. Result is what fired (after any inverter). Damage is 0 for a blank.</summary>
 public sealed record ShotMessage(Side Shooter, Side Target, Shell Result, int Damage) : BridgeMessage;
@@ -152,7 +155,8 @@ public sealed record StateMessage(
     Dictionary<Item, int> PlayerItems, Dictionary<Item, int> DealerItems,
     bool PlayerCuffed, bool DealerCuffed, bool SawActive,
     bool PlayerCuffsOn = false, bool DealerCuffsOn = false, bool DoubleOrNothing = false,
-    bool SuddenDeath = false) : BridgeMessage;
+    bool SuddenDeath = false,
+    List<Item>? PlayerTray = null, List<Item>? DealerTray = null) : BridgeMessage;
 
 /// <summary>
 /// The only message that goes the other way, from the advisor to the bridge: cheat mode was switched
@@ -241,11 +245,14 @@ public static class BridgeJson
                 Check(0, MaxShells, m.Live, m.Blank, m.Live + m.Blank);
                 Check(-MaxHp, MaxHp, m.PlayerHp, m.DealerHp, m.MaxHp);
                 Check(0, MaxItems, m.ItemsPerBox ?? 0);
+                Check(0, int.MaxValue, m.LoadIndex ?? 0);
                 CheckItems(m.PlayerItems, m.DealerItems);
+                CheckTrays(m.PlayerTray, m.DealerTray);
                 break;
             case StateMessage m:
                 Check(-MaxHp, MaxHp, m.PlayerHp, m.DealerHp, m.MaxHp);
                 CheckItems(m.PlayerItems, m.DealerItems);
+                CheckTrays(m.PlayerTray, m.DealerTray);
                 break;
             case ShellsMessage m: if (m.Order == null || m.Order.Count > MaxShells) throw new JsonException("Too many shells."); break;
         }
@@ -267,6 +274,12 @@ public static class BridgeJson
                     if (!Enum.IsDefined(item)) throw new JsonException($"An unknown item: {(int)item}.");
                     Check(0, MaxItems, count);
                 }
+    }
+
+    private static void CheckTrays(params List<Item>?[] trays)
+    {
+        foreach (var tray in trays)
+            if (tray != null && (tray.Count > MaxItems || tray.Any(i => !Enum.IsDefined(i)))) throw new JsonException("A tray the game can't have.");
     }
 
     /// <summary>Like <see cref="Parse"/>, but returns false (with the reason) instead of throwing.</summary>
