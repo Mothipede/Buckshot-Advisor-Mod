@@ -270,4 +270,27 @@ public class KnowledgeTrackerTests
         Assert.Equal(MoveKind.ShootOpponent, best.Move.Kind);
         Assert.Equal(1.0, best.WinChance, 6);
     }
+
+    // The dealer remembers the cigarettes he last saw, but the game empties his list when it clears the table for a
+    // new round. Between loads, and after doubling (where the items stay), he still remembers them.
+    [Theory]
+    [InlineData(0, 2, 2, false)]  // a new round: only the box just dealt
+    [InlineData(1, 2, 2, true)]   // the round's next load
+    [InlineData(0, 3, 2, true)]   // doubled, with an item of the player's still there
+    [InlineData(0, 2, 3, true)]   // doubled, with one of the dealer's
+    [InlineData(null, 2, 2, true)] // a bridge that doesn't say which load it is
+    public void ANewRoundMakesTheDealerForgetCigarettes(int? loadIndex, int playerBeers, int dealerBeers, bool remembers)
+    {
+        Dictionary<Item, int> cigarettes = new() { [Item.Cigarettes] = 1 };
+        var t = Replay(
+            new LoadMessage(1, 2, 2, 2, 4, new(), cigarettes),
+            new StateMessage(2, 2, 4, new(), cigarettes, false, false, false, DoubleOrNothing: true),
+            new ShotMessage(Side.Dealer, Side.Player, Shell.Blank, 0));
+        Assert.True(t.State.DealerSawCigs);
+
+        t.Apply(new LoadMessage(1, 1, 4, 4, 4, new() { [Item.Beer] = playerBeers }, new() { [Item.Beer] = dealerBeers },
+            ItemsPerBox: 2, LoadIndex: loadIndex));
+
+        Assert.Equal(remembers, t.State.DealerSawCigs);
+    }
 }
