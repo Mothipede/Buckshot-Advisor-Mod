@@ -378,11 +378,14 @@ public sealed class Solver
     /// Win chance for a position we don't search further: the end of the load, or past the horizon.
     /// It is the chance to win the following loads, moving first after the reload: a learned score with
     /// <see cref="GameState.RealDealer"/>, else <see cref="ReloadModel"/>, which counts held items as
-    /// extra health.
+    /// extra health. That score knows nothing of the shells still in the gun, so in double or nothing it is
+    /// lowered when the dealer is about to use them (<see cref="DealerToMove"/>).
     /// </summary>
     public static double Heuristic(GameState s)
     {
         double score = Score(s);
+        if (s.RealDealer && s.DoubleOrNothing && s.Remaining > 0 && s.Turn == Side.Dealer)
+            return score / (score + (1 - score) * DealerToMove);
         // A saw on the gun survives only when beer racks the last shell: it then doubles the player's
         // first shot of the next load.
         if (!s.SawActive || !s.RealDealer || s.Remaining > 0) return score;
@@ -390,6 +393,13 @@ public sealed class Solver
         spare.PlayerItems[(int)Item.Handsaw]++;
         return score + SawOnGun * Math.Max(0, Score(spare) - score);
     }
+
+    /// <summary>
+    /// Double or nothing: how many times worse the player's odds are than the end-of-load score says when the
+    /// search stops in the middle of a load with the dealer to move. He still has shells to fire and items to
+    /// use, which that score leaves out. Chosen by comparing searches cut short with the same ones finished.
+    /// </summary>
+    private const double DealerToMove = 7.5;
 
     /// <summary>
     /// Worth of a saw left on the gun, compared with one more saw in hand. Less, because it has to go on the
