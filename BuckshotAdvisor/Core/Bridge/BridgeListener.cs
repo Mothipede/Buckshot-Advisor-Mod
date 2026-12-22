@@ -86,9 +86,8 @@ public sealed class BridgeListener : IAsyncDisposable
                 // Remember this stream for Send, if it's still the newest connection.
                 lock (_writeGate) if (ReferenceEquals(_current, current)) _currentStream = stream;
                 Connected?.Invoke();
-                using var reader = new StreamReader(stream);
                 // Read one JSON message per line.
-                await foreach (string line in ReadLinesAsync(reader, stop))
+                await foreach (string line in ReadLinesAsync(stream, stop))
                 {
                     // Ignore blank lines.
                     if (string.IsNullOrWhiteSpace(line)) continue;
@@ -116,17 +115,24 @@ public sealed class BridgeListener : IAsyncDisposable
     public const int MaxLineChars = 1 << 20;
 
     /// <summary>
-    /// The lines of <paramref name="reader"/>, like ReadLineAsync ("\n" or "\r\n" ends a line, a
-    /// last line without one counts too), but a line longer than <see cref="MaxLineChars"/> ends the
-    /// connection with an <see cref="IOException"/>.
+    /// The lines of <paramref name="stream"/> as UTF-8, like ReadLineAsync ("\n" or "\r\n" ends a
+    /// line, a last line without one counts too), but a line longer than <see cref="MaxLineChars"/>
+    /// ends the connection with an <see cref="IOException"/>.
+    ///
+    /// It reads the bytes itself, because a StreamReader whose buffer is filled exactly (messages
+    /// that arrive together and add up to 1,024 bytes, or a multiple) waits for more bytes before it
+    /// hands over the ones it has: a turn would go without advice until the next message.
     /// </summary>
-    private static async IAsyncEnumerable<string> ReadLinesAsync(StreamReader reader, [EnumeratorCancellation] CancellationToken stop)
+    private static async IAsyncEnumerable<string> ReadLinesAsync(Stream stream, [EnumeratorCancellation] CancellationToken stop)
     {
-        var buffer = new char[4096];
+        var bytes = new byte[4096];
+        var buffer = new char[Encoding.UTF8.GetMaxCharCount(bytes.Length)];
+        var decoder = Encoding.UTF8.GetDecoder(); // keeps a character that is split over two reads
         var line = new StringBuilder();
-        int read;
-        while ((read = await reader.ReadAsync(buffer.AsMemory(), stop)) > 0)
+        int byteCount;
+        while ((byteCount = await stream.ReadAsync(bytes.AsMemory(), stop)) > 0)
         {
+            int read = decoder.GetChars(bytes, 0, byteCount, buffer, 0);
             int start = 0;
             for (int i = 0; i < read; i++)
             {
