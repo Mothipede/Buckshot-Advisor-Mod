@@ -1,5 +1,3 @@
-using System.IO.Compression;
-
 namespace BuckshotAdvisor.Core;
 
 /// <summary>
@@ -56,7 +54,13 @@ public static partial class ReloadNormal
         return id;
     }
 
-    private static readonly Lazy<short[]> Round3Weights = new(() => Unpack(PackedRound3Weights));
+    private static readonly Lazy<short[]> Round3Weights = new(() =>
+    {
+        var bytes = Unpack(PackedRound3Weights);
+        var w = new short[bytes.Length / 2];
+        for (int i = 0; i < w.Length; i++) w[i] = (short)(bytes[2 * i] | bytes[2 * i + 1] << 8);
+        return w;
+    });
 
     // One table per next load, built the first time it is needed.
     private static readonly Lazy<float[]>[] Round3Tables =

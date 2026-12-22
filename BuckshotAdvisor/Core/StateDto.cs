@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace BuckshotAdvisor.Core;
 
 /// <summary>
-/// The JSON message the in-game bridge will send (and what you can type by hand for testing).
+/// A position as JSON: the state files you can type by hand, and the table in a bug report.
 /// Items are a name -> count map, e.g. { "Beer": 2, "Handsaw": 1 }.
 /// </summary>
 public sealed class StateDto
@@ -103,7 +103,8 @@ public sealed class StateDto
                     if (!Enum.IsDefined(item)) throw new ArgumentException($"Unknown item {(int)item}.");
                     if (n < 0 || n > 8) throw new ArgumentException($"Item count for {item} must be 0 to 8.");
                 }
-        if (LoadIndex < 0 || DealerCall is < 0 or > GameState.KnowsAll || DealerEarlierCall is < 0 or >= GameState.KnowsAll) throw new ArgumentException("Load or call number the game can't have.");
+        if (LoadIndex < 0 || DealerCall is < 0 or > GameState.KnowsAll || DealerEarlierCall is < 0 or >= GameState.KnowsAll)
+            throw new ArgumentException("Load or call number the game can't have.");
         // Copy everything into a real GameState.
         var s = new GameState
         {

@@ -8,7 +8,7 @@ namespace BuckshotAdvisor.Core;
 ///
 /// Normal rounds always deal the same loads, so the next one is known exactly (<see cref="Loads"/>).
 /// Round 1 has no items and is solved exactly. Rounds 2 and 3 have learned scores of their own:
-/// <see cref="ReloadRound2"/> and ReloadRound3.cs.
+/// <see cref="ReloadRound2"/>, and the other half of this class in ReloadRound3.cs.
 ///
 /// Both were learned backwards, last load first: deal one random box and shell order, let the solver play the
 /// load with the already learned score at its end, and fit the results.
@@ -24,8 +24,6 @@ public static partial class ReloadNormal
     ];
 
     private const int LastLoad = 4;
-    // Healths run 1..6, so 7 values index either side's.
-    private const int Hp = 7;
     // Normal mode deals five kinds of item (the first five of Item), at most 2 of them cigarettes, 8 a side.
     private const int Kinds = 5, MaxCigarettes = 2;
 
@@ -65,7 +63,7 @@ public static partial class ReloadNormal
         int p = Math.Min(s.PlayerHp, s.MaxHp), d = Math.Min(s.DealerHp, s.MaxHp);
         if (round == 0) return NoItems.Value[next][p, d];
 
-        if (round == 1) return Chance(ReloadRound2.LogOdds(next, TrayId[Code(s.PlayerItems)], TrayId[Code(s.DealerItems)], Trays.Length, p, d));
+        if (round == 1) return Chance(ReloadRound2.LogOdds(next, TrayId[Code(s.PlayerItems)], TrayId[Code(s.DealerItems)], p, d));
 
         // Final round: 2 health means the wire is cut, which leaves 1.
         return EvaluateRound3(s, next, p == 2 ? 1 : p, d == 2 ? 1 : d);
@@ -154,15 +152,13 @@ public static partial class ReloadNormal
         foreach (var table in Round3Tables) _ = table.Value;
     }
 
-    private static short[] Unpack(string weights)
+    /// <summary>The bytes of a learned table, which the source holds compressed and as text.</summary>
+    internal static byte[] Unpack(string weights)
     {
         using var packed = new MemoryStream(Convert.FromBase64String(weights));
         using var inflate = new DeflateStream(packed, CompressionMode.Decompress);
         using var raw = new MemoryStream();
         inflate.CopyTo(raw);
-        var bytes = raw.ToArray();
-        var w = new short[bytes.Length / 2];
-        for (int i = 0; i < w.Length; i++) w[i] = (short)(bytes[2 * i] | bytes[2 * i + 1] << 8);
-        return w;
+        return raw.ToArray();
     }
 }

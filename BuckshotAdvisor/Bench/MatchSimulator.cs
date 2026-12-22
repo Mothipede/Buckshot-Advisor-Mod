@@ -30,7 +30,8 @@ public sealed record MatchResult(bool Won, int[] RoundAttempts, int[] RoundWins,
 /// <param name="cheat">The player plays with cheat mode on: it sees every shell (see <see cref="GameTable.View"/>).</param>
 public sealed class MatchSimulator(Random rng, Func<GameState, Move> advisor, Action<GameState>? onPlayerPosition = null, bool cheat = false)
 {
-    // Live and blank shells of each load, for the three rounds of a normal match.
+    // Live and blank shells of each load, for the three rounds of a normal match. Written out here, not taken from
+    // the advisor (ReloadNormal.Loads), for the same reason GameTable shares no code with it.
     private static readonly (int Live, int Blank)[][] NormalLoads =
     [
         [(1, 2), (3, 2), (3, 2), (3, 3), (5, 2)],

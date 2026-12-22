@@ -15,7 +15,7 @@ namespace BuckshotAdvisor.Core;
 /// expects of the next load, then corrected with rounds played to their end.
 ///
 /// The learning kept two rules: one more item doesn't lower its owner's chance, and neither does one more
-/// point of health. About 1 in 90,000 gains on random trays still does, by less than a point.
+/// point of health. About 1 in a million gains on random trays still does, by less than half a point.
 /// </summary>
 public static class ReloadDon
 {

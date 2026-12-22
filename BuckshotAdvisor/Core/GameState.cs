@@ -122,10 +122,13 @@ public sealed class GameState
     public bool DealerAimSelf { get; set; }
 
     /// <summary>
-    /// Double or nothing, where he remembers his phone calls: how many of the next shells his last call
-    /// could have named, 0 for no call, <see cref="KnowsAll"/> when he can place every shell left.
+    /// Double or nothing, where he remembers his phone calls: how many shells his last call could have named,
+    /// 0 for no call, <see cref="KnowsAll"/> when he can place every shell left. Shells that have left the gun
+    /// since still count, unless he turned out not to know them (<see cref="Rules.Remember(GameState)"/>).
     /// </summary>
     public int DealerCall { get; set; }
+
+    /// <summary>The <see cref="DealerCall"/> of a dealer who can place every shell left.</summary>
     public const int KnowsAll = 8;
 
     /// <summary>
@@ -140,7 +143,7 @@ public sealed class GameState
     /// </summary>
     public bool DealerMissedOnly { get; set; }
 
-    /// <summary>Whether <see cref="Rules.Remember"/> already settled what that call tells him about the chambered shell.</summary>
+    /// <summary>Whether <see cref="Rules.Remember(GameState)"/> already settled what that call tells him about the chambered shell.</summary>
     public bool DealerThought { get; set; }
 
     /// <summary>
@@ -262,12 +265,19 @@ public sealed class GameState
         DoubleOrNothing = o.DoubleOrNothing;
         SuddenDeath = o.SuddenDeath;
         ItemsPerBox = o.ItemsPerBox;
-        DealerOrder = o.DealerOrder; PlayerOrder = o.PlayerOrder; RealDealer = o.RealDealer;
-        DealerAimSelf = o.DealerAimSelf; DealerCall = o.DealerCall; DealerEarlierCall = o.DealerEarlierCall; DealerMissedOnly = o.DealerMissedOnly; DealerThought = o.DealerThought; DealerSawCigs = o.DealerSawCigs; LoadIndex = o.LoadIndex;
+        RealDealer = o.RealDealer;
+        DealerOrder = o.DealerOrder;
+        PlayerOrder = o.PlayerOrder;
+        DealerAimSelf = o.DealerAimSelf;
+        DealerCall = o.DealerCall;
+        DealerEarlierCall = o.DealerEarlierCall;
+        DealerMissedOnly = o.DealerMissedOnly;
+        DealerThought = o.DealerThought;
+        DealerSawCigs = o.DealerSawCigs;
+        LoadIndex = o.LoadIndex;
     }
 
-    // Clone copies the arrays too, so changes never leak back.
-    /// <summary>A fully independent copy.</summary>
+    /// <summary>A fully independent copy: the arrays are copied too, so changes never leak back.</summary>
     public GameState Clone() => new(this)
     {
         Known = (ShellKnowledge[])Known.Clone(),
@@ -381,8 +391,10 @@ public sealed class GameState
     }
 
     /// <summary>
-    /// Packs the whole state into 128 bits for memoising solver results.
-    /// Limits: 15 of each shell type, 8 shells known, HP up to 15, item counts up to 15, 15 items a box.
+    /// Packs the position into 118 bits, for the search to keep its result by. The order of the trays isn't in it:
+    /// an item always leaves its tray from the front (<see cref="Without"/>), so within one load the counts
+    /// already say which items are left where.
+    /// Limits: 15 of each shell type, 8 shells known, HP up to 15, 8 of each item, 15 items a box.
     /// </summary>
     public UInt128 Key()
     {
@@ -400,70 +412,31 @@ public sealed class GameState
                      | (DealerTookMedicine ? 128u : 0u)
                      | (DoubleOrNothing ? 256u : 0u)
                      | (SuddenDeath ? 512u : 0u);
-        // The last 14 bits.
-        ulong tail = flags << 4 | (uint)Math.Min(ItemsPerBox, 15);
-        if (RealDealer)
-        {
-            var (player, dealer, sawCigs, call) = Canonical();
-            // Both calls in 6 bits: an earlier one only goes with a last one of 1 to 7.
-            uint calls = call == KnowsAll ? 1u : call == 0 ? 0 : (uint)(call << 3 | (DealerEarlierCall & 7));
-            uint extra = (call > 0 && DealerMissedOnly ? 8192u : 0) | (uint)DealerItems[(int)Item.Adrenaline] << 9
-                         | (sawCigs ? 256u : 0) | calls << 2 | (DealerAimSelf ? 2u : 0) | (DealerThought ? 1u : 0);
-            // 36 + 32 + 32 + 14 + 14 = 128 bits
-            return new UInt128(head << 28 | player >> 4, (ulong)player << 60 | (ulong)dealer << 28 | (ulong)extra << 14 | tail);
-        }
-        ulong mine = 0, his = 0;
-        foreach (var n in PlayerItems) mine = mine << 4 | (uint)n;
-        foreach (var n in DealerItems) his = his << 4 | (uint)n;
-        // 36 + 36 + 36 + 14 = 122 bits
-        return new UInt128(head << 22 | mine >> 14, mine << 50 | his << 14 | tail);
-    }
-
-    /// <summary>
-    /// The tray orders with every kind whose place can't change what the dealer does moved to the front in a
-    /// fixed order. Holds for the rest of the load, because items only ever leave the trays:
-    /// a saw is only used on a known live, when nothing he still wants depends on it; cigarettes only touch
-    /// medicine; without beer he uses everything he wants before he shoots, whatever the order (a phone and a
-    /// magnifier together excepted: the call can save him the look); with one shell left only healing is ordered.
-    /// </summary>
-    private (uint Player, uint Dealer, bool SawCigs, int Call) Canonical()
-    {
-        const int Mag = 1 << (int)Item.MagnifyingGlass, Cig = 1 << (int)Item.Cigarettes, Beer = 1 << (int)Item.Beer, Saw = 1 << (int)Item.Handsaw,
-            Cuffs = 1 << (int)Item.Handcuffs, Phone = 1 << (int)Item.BurnerPhone, Inv = 1 << (int)Item.Inverter, Adr = 1 << (int)Item.Adrenaline;
-        var D = DealerItems; var P = PlayerItems;
-        bool adr = D[(int)Item.Adrenaline] > 0;
-        bool med = D[(int)Item.ExpiredMedicine] > 0 || (adr && P[(int)Item.ExpiredMedicine] > 0);
-        int dead = Remaining == 1 ? Mag | Beer | Cuffs | Phone : Remaining == 2 ? Phone : 0; // never wanted again this load
-        int free = Adr | Saw | dead;
-        if (Remaining == 1) free |= Inv;
-        if (!med)
-        {
-            free |= Cig;
-            if (D[(int)Item.Beer] == 0 && (D[(int)Item.BurnerPhone] == 0 || D[(int)Item.MagnifyingGlass] == 0 || Remaining <= 2)) free = -1;
-        }
-        uint d = FreeFirst(DealerOrder, D, free, dropAdrenaline: true);
-        uint po = adr ? FreeFirst(PlayerOrder, P, Adr | dead, dropAdrenaline: false) : Sorted(P);
-        return (po, d, DealerSawCigs && med, Remaining == 1 ? 0 : DealerCall);
-    }
-
-    private static uint FreeFirst(uint order, int[] items, int free, bool dropAdrenaline)
-    {
-        uint o = 0; int sh = 0;
+        uint tail = flags << 4 | (uint)Math.Min(ItemsPerBox, 15);
+        // Nine counts of 0 to 8 as the digits of one number below 9^9.
+        uint mine = 0, his = 0;
         for (int i = 0; i < ItemKinds; i++)
-            if ((free >> i & 1) != 0 && !(dropAdrenaline && i == (int)Item.Adrenaline))
-                for (int k = items[i]; k > 0 && sh < 32; k--, sh += 4) o |= (uint)(i + 1) << sh;
-        for (; order != 0 && sh < 32; order >>= 4)
-            if ((free >> (int)((order & 15) - 1) & 1) == 0) { o |= (order & 15) << sh; sh += 4; }
-        return o;
+        {
+            mine = mine * 9 + (uint)PlayerItems[i];
+            his = his * 9 + (uint)DealerItems[i];
+        }
+        // 36 + 10 + 14 bits, then 29 for each tray.
+        return new UInt128(head << 24 | (RealDealer ? DealerMemory() : 0) << 14 | tail, (ulong)mine << 32 | his);
     }
 
-    // The items by kind instead of by place.
-    private static uint Sorted(int[] items)
+    /// <summary>What the dealer remembers in 10 bits, without what can't matter any more this load.</summary>
+    private uint DealerMemory()
     {
-        uint order = 0;
-        int shift = 0;
-        for (int i = 0; i < ItemKinds; i++)
-            for (int k = 0; k < items[i] && shift < 32; k++, shift += 4) order |= (uint)(i + 1) << shift;
-        return order;
+        // Cigarettes only keep him off medicine, and his calls say nothing new about the last shell.
+        bool medicine = DealerItems[(int)Item.ExpiredMedicine] > 0
+                        || (DealerItems[(int)Item.Adrenaline] > 0 && PlayerItems[(int)Item.ExpiredMedicine] > 0);
+        int call = Remaining == 1 ? 0 : DealerCall;
+        // Both calls in 6 bits: an earlier one only goes with a last one of 1 to 7.
+        uint calls = call == KnowsAll ? 1u : call == 0 ? 0 : (uint)(call << 3 | (DealerEarlierCall & 7));
+        return calls << 4
+               | (medicine && DealerSawCigs ? 8u : 0)
+               | (call > 0 && DealerMissedOnly ? 4u : 0)
+               | (DealerAimSelf ? 2u : 0)
+               | (DealerThought ? 1u : 0);
     }
 }

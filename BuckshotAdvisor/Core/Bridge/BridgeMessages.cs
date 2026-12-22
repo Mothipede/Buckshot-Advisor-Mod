@@ -43,8 +43,9 @@ public abstract record BridgeMessage;
 /// Sent once per connection. Mode is "singleplayer", or "unsupported" (menus, multiplayer).
 /// Version is the bridge's protocol version (3: phases carry the round; 4: the cheat switch;
 /// 5: "volume"; 6: "compat" and loads that replace the shells left; 7: "replay"; 8: the cash on
-/// "DoubleOrNothing"; 9: the achievements a phase can earn), PROTOCOL_VERSION in
-/// advisor_bridge.gd.
+/// "DoubleOrNothing"; 9: the achievements a phase can earn; 10: those on "Door" and "Table" too;
+/// 11: the items used and the achievements on a turn; 12: the order of the trays and which load it
+/// is), PROTOCOL_VERSION in advisor_bridge.gd.
 /// </summary>
 public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 

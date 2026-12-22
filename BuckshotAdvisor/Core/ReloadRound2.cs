@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Numerics;
 
 namespace BuckshotAdvisor.Core;
@@ -34,12 +33,12 @@ internal static partial class ReloadRound2
         foreach (var table in Tables) _ = table.Value;
     }
 
-    /// <summary>Log-odds that the player wins the round, given both trays' places in the list of trays.</summary>
-    public static double LogOdds(int next, int playerTray, int dealerTray, int trays, int playerHp, int dealerHp)
+    /// <summary>Log-odds that the player wins the round, given both trays' places in <see cref="ReloadNormal.Trays"/>.</summary>
+    public static double LogOdds(int next, int playerTray, int dealerTray, int playerHp, int dealerHp)
     {
         var table = Tables[next - 1].Value;
         int health = (playerHp - 1) * MaxHp + dealerHp - 1;
-        int p = (playerTray * Healths + health) * Outputs, d = ((trays + dealerTray) * Healths + health) * Outputs;
+        int p = (playerTray * Healths + health) * Outputs, d = ((ReloadNormal.Trays.Length + dealerTray) * Healths + health) * Outputs;
         double sum = (double)table[p] + table[d];
         for (int i = 1; i < Outputs; i++) sum += (double)table[p + i] * table[d + i];
         return sum;
@@ -47,11 +46,7 @@ internal static partial class ReloadRound2
 
     private static float[] Unpack()
     {
-        using var packed = new MemoryStream(Convert.FromBase64String(PackedWeights));
-        using var inflate = new DeflateStream(packed, CompressionMode.Decompress);
-        using var raw = new MemoryStream();
-        inflate.CopyTo(raw);
-        var bytes = raw.ToArray();
+        var bytes = ReloadNormal.Unpack(PackedWeights);
         var w = new float[bytes.Length / 2];
         for (int i = 0; i < w.Length; i++) w[i] = (float)BitConverter.ToHalf(bytes, 2 * i);
         return w;
