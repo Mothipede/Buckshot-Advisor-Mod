@@ -111,7 +111,7 @@ public sealed class KnowledgeTracker(bool cheat = false, bool oldBrain = false)
             ItemsCarryOver = State.ItemsCarryOver,
             ItemsPerBox = m.ItemsPerBox ?? 0, // an older bridge doesn't say: no restock counted
             LoadIndex = m.LoadIndex ?? 0,
-            DealerSawCigs = State.DealerSawCigs,
+            DealerSawCigs = State.DealerSawCigs && !OnClearedTable(m),
         };
         if (!oldBrain) State.LayTrays(m.PlayerTray, m.DealerTray);
         // A clean slate: any earlier desync is forgotten.
@@ -119,6 +119,14 @@ public sealed class KnowledgeTracker(bool cheat = false, bool oldBrain = false)
         OutOfSyncReason = null;
         _truth = null; // the bridge sends this load's order right after the load
     }
+
+    /// <summary>
+    /// The first load of a round on a table the game has cleared, which also empties the dealer's list of items he
+    /// has seen. After doubling nothing is cleared: then a tray holds more than the one box just dealt.
+    /// </summary>
+    private static bool OnClearedTable(LoadMessage m) =>
+        m.LoadIndex == 0 && m.ItemsPerBox is { } box
+        && m.PlayerItems.Values.Sum() <= box && m.DealerItems.Values.Sum() <= box;
 
     // Copy the public table state (health, items, cuffs, saw, mode).
     private void Snapshot(StateMessage m)
