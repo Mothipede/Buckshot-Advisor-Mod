@@ -24,6 +24,9 @@ public sealed class KnowledgeTracker(bool cheat = false, bool oldBrain = false)
     /// <summary>True for the cheat-mode tracker, which uses the real shell order.</summary>
     public bool Cheat { get; } = cheat;
 
+    /// <summary>A new tracker of the same kind, which has seen nothing yet.</summary>
+    public KnowledgeTracker Fresh() => new(Cheat, oldBrain);
+
     /// <summary>The last real shell order the bridge sent for this load (cheat mode), or null.</summary>
     private Shell[]? _truth;
 
