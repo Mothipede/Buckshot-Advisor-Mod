@@ -515,6 +515,42 @@ public class LiveModeTests
         Assert.True(cards[2].Options[0].WinChance < cards[1].Options[0].WinChance); // and healed with it
     }
 
+    // The dealer's phone in double or nothing changes what he knows and his tray: one new card for
+    // both, from the state line, also when he steals the phone.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheDealersPhoneRedrawsHisCardOnce(bool stolen)
+    {
+        var phone = new Dictionary<Item, int> { [Item.BurnerPhone] = 1 };
+        var adrenaline = new Dictionary<Item, int> { [Item.Adrenaline] = 1 };
+        var before = Health(3, 3) with
+        {
+            DoubleOrNothing = true,
+            PlayerItems = stolen ? phone : new(),
+            DealerItems = stolen ? adrenaline : phone,
+            // Only with the trays does the advice count what his phone told him.
+            PlayerTray = stolen ? [Item.BurnerPhone] : [],
+            DealerTray = [stolen ? Item.Adrenaline : Item.BurnerPhone],
+        };
+        var after = Health(3, 3) with { DoubleOrNothing = true, PlayerTray = [], DealerTray = [] };
+        BridgeMessage[] script =
+        [
+            new HelloMessage(2, "singleplayer"),
+            new LoadMessage(2, 3, 3, 3, 4, before.PlayerItems, before.DealerItems),
+            new PhaseMessage("Loading"),
+            new PhaseMessage("Table"),
+            before,
+            PlayerTurn,
+            new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 1),
+            stolen ? new ItemMessage(Side.Dealer, Item.Adrenaline, Item.BurnerPhone) : new ItemMessage(Side.Dealer, Item.BurnerPhone),
+        ];
+        int Cards(params BridgeMessage[] messages) => Play(messages).Sink.Advice.Count(a => a.DealerPlaying);
+
+        Assert.Equal(1, Cards(script));             // only the card from the player's shot
+        Assert.Equal(2, Cards([.. script, after])); // one more once his tray is in
+    }
+
     // A health drop before a dealer's shot doesn't redraw his card for a half-told shot. (The shot that
     // follows hands the turn back, so his first card is the only one.)
     [Fact]

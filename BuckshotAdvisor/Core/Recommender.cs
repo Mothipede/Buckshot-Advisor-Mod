@@ -278,6 +278,22 @@ public static partial class Recommender
     }
 
     /// <summary>
+    /// The move as the player reads it in this position: as <see cref="Describe(Move, Side)"/>, but
+    /// without "then decide" on a look that has nothing to show.
+    /// </summary>
+    public static string Describe(GameState s, Move move) =>
+        s.Turn == Side.Player && move is { Kind: MoveKind.UseItem, Item: { } item } && NothingToSee(s, item)
+            ? $"Use {Name(item)}"
+            : Describe(move, s.Turn);
+
+    /// <summary>
+    /// A magnifying glass or burner phone when the shells it could show are already known: only used
+    /// so the dealer can't have it.
+    /// </summary>
+    private static bool NothingToSee(GameState s, Item item) =>
+        item is Item.MagnifyingGlass or Item.BurnerPhone && !Rules.IsUseful(s, item);
+
+    /// <summary>
     /// What follows an adrenaline steal, since the stolen item is used at once: ", then shoot the
     /// dealer" when the steal's result is certain (the best move after it), ", then decide" when it
     /// depends on what is seen or racked. Empty for every other move.
@@ -287,14 +303,15 @@ public static partial class Recommender
         // Only for the player's adrenaline steals.
         if (s.Turn != Side.Player || move is not { Kind: MoveKind.UseItem, Item: Item.Adrenaline, Stolen: not null }) return "";
         var outcomes = Rules.Apply(s, move);
-        // More than one outcome: the next move depends on what happens.
-        if (outcomes.Count != 1) return ", then decide";
+        // More than one outcome: the next move depends on what happens. A stolen phone lists one for each
+        // shell it could name, which are all the same when those are already known.
+        if (outcomes.Count != 1 && !NothingToSee(s, move.Stolen.Value)) return ", then decide";
         var next = outcomes[0].S;
         if (next.Turn != Side.Player || next.Remaining == 0 || next.PlayerHp <= 0 || next.DealerHp <= 0) return "";
         // Quick search for the best move after the steal.
         var ranked = Rank(next, new Solver().Analyze(next, 200));
         if (ranked.Count == 0) return "";
-        string then = Describe(ranked[0].Move);
+        string then = Describe(next, ranked[0].Move);
         // Lowercase the first letter so it reads as one sentence.
         return ", then " + char.ToLowerInvariant(then[0]) + then[1..];
     }

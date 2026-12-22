@@ -536,6 +536,10 @@ public sealed class LiveMode(IAdviceSink sink)
             case TurnMessage { Side: Side.Player } when show:
                 ShowAdvice();
                 break;
+            // His phone changes what he knows and his tray, and the tray only comes in the state line
+            // right behind: one card then, not one here from half the change.
+            case ItemMessage { By: Side.Dealer, Used: Item.BurnerPhone }:
+                break;
             // Something happened on the dealer's turn: update his card.
             case ShotMessage or ItemMessage or EjectMessage or InvertMessage when show && DealersTurnInPlay():
                 ShowDealerTurn();
