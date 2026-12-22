@@ -80,8 +80,10 @@ public static partial class Recommender
                 PromoteNearTie(ranked, best, m => m.Kind == MoveKind.ShootOpponent);
             // 2. With 2+ cuffs in hand one costs little, and skipping the dealer's turn denies him his
             //    items; so cuff the advised shot.
+            //    Not on a known blank that is worth as much shot at yourself: that keeps the turn and the cuffs.
             var top = ranked[0].Move;
-            if (normal.PlayerItems[(int)Item.Handcuffs] >= 2 && top.Kind != MoveKind.UseItem && !top.WithCuffs)
+            bool blankAtSelf = chance == 0 && ranked.Any(m => m.Move == new Move(MoveKind.ShootSelf) && m.WinChance >= best - Odds.Sure);
+            if (!blankAtSelf && normal.PlayerItems[(int)Item.Handcuffs] >= 2 && top.Kind != MoveKind.UseItem && !top.WithCuffs)
                 cuffed = PromoteNearTie(ranked, best, m => m.Kind == top.Kind && m.WithSaw == top.WithSaw && m.WithSmoke == top.WithSmoke && m.WithCuffs);
         }
 
