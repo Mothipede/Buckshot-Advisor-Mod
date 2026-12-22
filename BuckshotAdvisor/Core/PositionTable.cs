@@ -26,6 +26,9 @@ internal sealed class PositionTable
 
     public int Count { get; private set; }
 
+    /// <summary>Whether it takes up 32 MB or more.</summary>
+    public bool IsBig => _entries.Length >= Big;
+
     public void Clear()
     {
         if (Count == 0) return;

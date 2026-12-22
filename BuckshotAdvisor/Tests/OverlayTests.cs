@@ -303,7 +303,7 @@ public class OverlayTests
         var state = StateDto.Parse(Example);
         var solver = new Solver();
         var ranked = Recommender.Rank(state, solver.Analyze(state, 200));
-        var why = MoveExplanation.From(Explainer.ExplainTop(state, ranked, 2, solver.DepthReached), state.Turn);
+        var why = MoveExplanation.From(Explainer.ExplainTop(state, ranked, 2, solver), state.Turn);
         var advice = Advice.From(state, ranked, solver);
 
         Assert.Equal(advice.Best!.Move, why[0].Move); // the overlay matches them up by the best move

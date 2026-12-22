@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace BuckshotAdvisor.Core;
 
@@ -79,6 +80,8 @@ internal static partial class ReloadRound2
     }
 
     // One layer: its weights row by row, then its offsets. Returns the weights of the layers after it.
+    // Compiled in full at once: vector code isn't in the shipped build's ready-made code, and would run slowly at first.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static ReadOnlySpan<float> Layer(ReadOnlySpan<float> w, ReadOnlySpan<float> from, Span<float> to, bool bend)
     {
         var offsets = w[(from.Length * to.Length)..];

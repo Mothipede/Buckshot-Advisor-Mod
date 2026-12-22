@@ -508,8 +508,8 @@ internal static class Program
                     var moves = solver.Analyze(state, 1500);
                     var advice = Advice.From(state, moves, solver);
                     form.ShowAdvice(advice);
-                    var shown = Recommender.Rank(state, moves).Take(Advice.MaxOptions).ToArray();
-                    form.ShowExplanations(MoveExplanation.From(Explainer.ExplainTop(state, shown, shown.Length, solver.DepthReached), state.Turn, advice.Labels));
+                    var shown = advice.Ranked.Take(Advice.MaxOptions).ToArray();
+                    form.ShowExplanations(MoveExplanation.From(Explainer.ExplainTop(state, shown, shown.Length, solver), state.Turn, advice.Labels));
                 }
                 catch (Exception e) { form.ShowStatus($"{Path.GetFileName(path)}: {e.Message}"); }
             }

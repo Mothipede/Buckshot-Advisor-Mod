@@ -38,7 +38,6 @@ public sealed class LiveMode(IAdviceSink sink)
     // Key of the position whose advice is on screen (null when a status is up).
     private UInt128? _lastAdvised;
     private EarlySolve? _early;     // the player's next position, searched ahead of their turn
-    private CancellationTokenSource? _whyCancel; // the reasons being worked out now, if any
     private bool _atTable = true; // until the bridge says otherwise
     private bool _waitForLoad;     // a phase is on screen: whatever advice was current is stale
     private bool _matchEnded;      // its status stays up while the game changes scenes
@@ -571,13 +570,13 @@ public sealed class LiveMode(IAdviceSink sink)
     }
 
     /// <summary>A search started before the player's turn, for the position it was started on.</summary>
-    private sealed record EarlySolve(UInt128 Key, Solver Solver, Task<List<MoveValue>> Moves);
+    private sealed record EarlySolve(UInt128 Key, Solver Solver, Task<Advice?> Advice);
 
     /// <summary>
     /// When the game has handed the turn to the player but isn't ready for them yet (the bridge's
     /// turn message comes once the shotgun can be picked up), starts their search in the background,
-    /// so <see cref="ShowAdvice"/> only has to wait for what's left of it. A newer position stops
-    /// the older search.
+    /// so <see cref="ShowAdvice"/> only has to wait for what's left of it. That includes ordering and
+    /// wording the moves, which can take longer than the search. A newer position stops the older search.
     /// </summary>
     private void StartEarlySolve()
     {
@@ -587,31 +586,37 @@ public sealed class LiveMode(IAdviceSink sink)
         // Already advised, or already being searched.
         if (key == _lastAdvised || _early?.Key == key) return;
 
-        // Stop the older search, and the older position's reasons; this position replaces them.
+        // Stop the older search: this position replaces it.
         _early?.Solver.Stop();
-        CancelWhy();
         // Not RunInBackground: the advice waits for this one, so it must always run. Its own thread,
         // not the thread pool, so it starts at once even while pool threads are busy or blocked.
         var solver = new Solver();
-        _early = new EarlySolve(key, solver, Task.Factory.StartNew(() => solver.Analyze(state, SolveBudgetMs),
+        _early = new EarlySolve(key, solver, Task.Factory.StartNew(() => Solve(solver, state),
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
     }
 
-    /// <summary>The search for <paramref name="state"/>: the early one when it was for this position, else a new one.</summary>
-    private (List<MoveValue> Moves, Solver Solver) SolvePlayerTurn(GameState state, UInt128 key)
+    // The advice for the position, or null when the search was stopped on the way.
+    private static Advice? Solve(Solver solver, GameState state)
+    {
+        var moves = solver.Analyze(state, SolveBudgetMs);
+        return solver.Stopped ? null : Advice.From(state, moves, solver);
+    }
+
+    /// <summary>The advice for <paramref name="state"/>: the early search's when it was for this position, else a new one's.</summary>
+    private (Advice Advice, Solver Solver) SolvePlayerTurn(GameState state, UInt128 key)
     {
         var early = _early;
         _early = null;
         // The early search was for this position: wait for it to finish.
         if (early?.Key == key)
         {
-            try { return (early.Moves.GetAwaiter().GetResult(), early.Solver); }
+            try { if (early.Advice.GetAwaiter().GetResult() is { } ready) return (ready, early.Solver); }
             catch (Exception) { /* solve it again below */ }
         }
         else early?.Solver.Stop();
         // Otherwise search now.
         var solver = new Solver();
-        return (solver.Analyze(state, SolveBudgetMs), solver);
+        return (Solve(solver, state)!, solver); // nobody else can stop this one
     }
 
     /// <summary>The position as the active tracker sees it, normalized, with its key.</summary>
@@ -639,7 +644,6 @@ public sealed class LiveMode(IAdviceSink sink)
     private void ClearAdvice()
     {
         _lastAdvised = null;
-        CancelWhy();
     }
 
     /// <summary>A status replaces the advice on screen, and any reasons still on their way for it.</summary>
@@ -747,14 +751,13 @@ public sealed class LiveMode(IAdviceSink sink)
         // Already shown for this position.
         if (key == _lastAdvised) return;
 
-        // The player's reasons are stale now.
-        CancelWhy();
         // Quick search, then show his card with the player's win chance.
         var solver = new Solver();
-        solver.Analyze(state, DealerTurnBudgetMs);
-        var advice = Advice.ForDealerTurn(state, solver.ValueOf(state), solver.DepthReached, solver.Exact);
+        double winChance = solver.Estimate(state, DealerTurnBudgetMs);
+        var advice = Advice.ForDealerTurn(state, winChance, solver.DepthReached, solver.Exact);
         Show(() => sink.ShowAdvice(advice));
         _lastAdvised = key;
+        solver.Release();
     }
 
     private void ShowAdvice()
@@ -769,43 +772,31 @@ public sealed class LiveMode(IAdviceSink sink)
         if (key == _lastAdvised) return; // same position as the advice already on screen
 
         // Use the early search if it was for this position.
-        var (moves, solver) = SolvePlayerTurn(state, key);
-        var advice = Advice.From(state, moves, solver);
+        var (advice, solver) = SolvePlayerTurn(state, key);
         if (_bridgeVersion >= TurnAchievementBridgeVersion)
             advice = advice with { Note = _achievements.TurnNote(state) };
         Show(() => sink.ShowAdvice(advice));
         _lastAdvised = key; // only once it's really on screen, so a failure is retried
         // Note the advised move for the recap, then work out the reasons.
-        var ranked = Recommender.Rank(state, moves);
+        var ranked = advice.Ranked;
         if (ranked.Count > 0 && advice.Best is { } best)
             _recap.OnAdvice(ranked[0].Move, eitherShot: best.Move == Advice.EitherShot, eitherEject: best.Move == Advice.EitherEject, label: best.Move, winChance: best.WinChance);
-        ExplainLater(state, ranked.Take(Advice.MaxOptions).ToArray(), advice.Labels, key, solver.DepthReached);
+        ExplainLater(state, ranked.Take(Advice.MaxOptions).ToArray(), advice.Labels, key, solver);
     }
 
     /// <summary>Works out why each shown move scores what it does, and shows it if still current.</summary>
-    private void ExplainLater(GameState state, IReadOnlyList<MoveValue> shown, IReadOnlyDictionary<Move, string> labels, UInt128 key, int depth)
+    private void ExplainLater(GameState state, IReadOnlyList<MoveValue> shown, IReadOnlyDictionary<Move, string> labels, UInt128 key, Solver solver)
     {
-        // A newer position's reasons replace any still being worked out for an older one.
-        CancelWhy();
-        var cancel = new CancellationTokenSource();
-        _whyCancel = cancel;
-        RunInBackground(() => Explain(state, shown, labels, key, depth, cancel.Token));
+        RunInBackground(() => Explain(state, shown, labels, key, solver));
     }
 
-    /// <summary>Stops the reasons still being worked out: the position they were for is gone.</summary>
-    private void CancelWhy()
-    {
-        _whyCancel?.Cancel();
-        _whyCancel = null;
-    }
-
-    private void Explain(GameState state, IReadOnlyList<MoveValue> shown, IReadOnlyDictionary<Move, string> labels, UInt128 key, int depth, CancellationToken cancel)
+    private void Explain(GameState state, IReadOnlyList<MoveValue> shown, IReadOnlyDictionary<Move, string> labels, UInt128 key, Solver solver)
     {
         try
         {
-            // Its own search (the advice's solver isn't safe to share across threads), to the same
-            // depth as the advice's, so the reasons add up to the win chances on the panel.
-            var why = MoveExplanation.From(Explainer.ExplainTop(state, shown, shown.Count, depth, cancel), state.Turn, labels);
+            // From the advice's own search, which nothing else uses any more, so the reasons add up to
+            // the win chances on the panel.
+            var why = MoveExplanation.From(Explainer.ExplainTop(state, shown, shown.Count, solver), state.Turn, labels);
             lock (_gate)
             {
                 if (_lastAdvised == key) Show(() => sink.ShowExplanations(why), adds: true); // otherwise the game has moved on
@@ -813,7 +804,8 @@ public sealed class LiveMode(IAdviceSink sink)
         }
         catch (Exception)
         {
-            // The reasons are extra (or were cancelled): never let them replace the advice already on screen.
+            // The reasons are extra: never let them replace the advice already on screen.
         }
+        solver.Release();
     }
 }

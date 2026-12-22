@@ -1,3 +1,6 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
 namespace BuckshotAdvisor.Core;
 
 /// <summary>
@@ -84,6 +87,8 @@ public static partial class ReloadNormal
     }
 
     // Runs the network for every tray at every pair of healths, on both sides.
+    // Compiled in full at once: vector code isn't in the shipped build's ready-made code, and would run slowly at first.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static float[] BuildRound3(int load)
     {
         var table = new float[2 * HealthPairs * Round3Trays.Length * Numbers];
@@ -123,8 +128,12 @@ public static partial class ReloadNormal
         return table;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void AddTimes(Span<float> to, float times, ReadOnlySpan<float> from)
     {
-        for (int i = 0; i < to.Length; i++) to[i] += times * from[i];
+        int i = 0;
+        for (; i <= to.Length - Vector<float>.Count; i += Vector<float>.Count)
+            (new Vector<float>(to[i..]) + times * new Vector<float>(from[i..])).CopyTo(to[i..]);
+        for (; i < to.Length; i++) to[i] += times * from[i];
     }
 }

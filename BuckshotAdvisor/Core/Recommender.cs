@@ -130,26 +130,20 @@ public static partial class Recommender
         return ranked;
     }
 
-    /// <summary>Time for the worst-case check of tied sure wins (<see cref="SturdySureWins"/>), in milliseconds.</summary>
-    private const int SturdyBudgetMs = 300;
-
     /// <summary>
     /// Of the moves that win for sure against the expected dealer (<see cref="DealerModel.Realistic"/>), the
     /// ones that still win for sure against a dealer who plays perfectly (<see cref="DealerModel.Perfect"/>).
     /// "Shoot him and let him play" can be 100% because the game's dealer wouldn't find his best combo,
     /// while "take his cuffs, then shoot" wins whatever he does. Null when fewer than two moves are sure,
-    /// when every sure move is sturdy or none is (nothing to choose), or when the worst-case search can't
-    /// finish the load in time.
+    /// when every sure move is sturdy or none is (nothing to choose), or when the worst-case search is
+    /// too big to finish.
     /// </summary>
     private static HashSet<Move>? SturdySureWins(GameState s, List<MoveValue> ranked)
     {
         var sure = ranked.Where(m => Odds.IsSureWin(m.WinChance)).Select(m => m.Move).ToHashSet();
         if (sure.Count < 2) return null;
-        var solver = new Solver { Dealer = DealerModel.Perfect };
-        var worst = solver.Analyze(s.Clone(), SturdyBudgetMs);
         // Only trust a worst case searched to the end of the load.
-        if (!solver.Exact) return null;
-        var sturdy = worst.Where(m => Odds.IsSureWin(m.WinChance) && sure.Contains(m.Move)).Select(m => m.Move).ToHashSet();
+        if (new SureWins().Among(s, sure) is not { } sturdy) return null;
         return sturdy.Count > 0 && sturdy.Count < sure.Count ? sturdy : null;
     }
 
@@ -298,9 +292,10 @@ public static partial class Recommender
     /// <summary>
     /// What follows an adrenaline steal, since the stolen item is used at once: ", then shoot the
     /// dealer" when the steal's result is certain (the best move after it), ", then decide" when it
-    /// depends on what is seen or racked. Empty for every other move.
+    /// depends on what is seen or racked. Empty for every other move. <paramref name="solver"/> is the one
+    /// that just analysed <paramref name="s"/>, if there is one: it usually knows the answer already.
     /// </summary>
-    public static string FollowUp(GameState s, Move move)
+    public static string FollowUp(GameState s, Move move, Solver? solver = null)
     {
         // Only for the player's adrenaline steals.
         if (s.Turn != Side.Player || move is not { Kind: MoveKind.UseItem, Item: Item.Adrenaline, Stolen: not null }) return "";
@@ -311,7 +306,8 @@ public static partial class Recommender
         var next = outcomes[0].S;
         if (next.Turn != Side.Player || next.Remaining == 0 || next.PlayerHp <= 0 || next.DealerHp <= 0) return "";
         // Quick search for the best move after the steal.
-        var ranked = Rank(next, new Solver().Analyze(next, 200));
+        const int BudgetMs = 200;
+        var ranked = Rank(next, solver?.AnalyzeNext(next, BudgetMs) ?? new Solver().Analyze(next, BudgetMs));
         if (ranked.Count == 0) return "";
         string then = Describe(next, ranked[0].Move);
         // Lowercase the first letter so it reads as one sentence.
