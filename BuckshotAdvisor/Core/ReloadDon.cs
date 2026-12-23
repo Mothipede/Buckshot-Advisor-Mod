@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace BuckshotAdvisor.Core;
 
@@ -6,18 +8,26 @@ namespace BuckshotAdvisor.Core;
 /// Scores a double or nothing position at the end of a load (or past the search horizon): the chance the
 /// player wins the round from there, moving first in the next load.
 ///
-/// The score is a sum of log-odds: a base for the two healths and the round's max health, a worth for each
-/// item a side holds, a worth for every two kinds of item on the table together (a saw is better next to a
-/// magnifying glass) and one for how full each tray is. The worths of single items depend on the healths and
+/// The score adds up two parts, both in log-odds. The first is a sum of worths: a base for the two healths
+/// and the round's max health, a worth for each item a side holds, a worth for every two kinds of item on the
+/// table together (a saw is better next to a magnifying glass) and one for how full each tray is. The worths of single items depend on the healths and
 /// on how many copies there are, so a saw counts for less against a dealer on his last point and a second
 /// pair of glasses for less than the first.
 /// The numbers were learned from simulated rounds against the game's own dealer, first from what the search
 /// expects of the next load, then corrected with rounds played to their end.
 ///
-/// The learning kept two rules: one more item doesn't lower its owner's chance, and neither does one more
-/// point of health. About 1 in a million gains on random trays still does, by less than half a point.
+/// The second part is a small network with one hidden layer, for what a sum of worths misses. Every count of
+/// every item on either side has a row of numbers, and so has every pair of healths with the round's max
+/// health. The rows of a position are added up, the negative sums are dropped, and a weighted sum of the rest
+/// gives log-odds. It was learned together with the weight of the first part, from what the search expects of
+/// the next load averaged over many random boxes. Its numbers are in ReloadDonWeights.cs.
+///
+/// The learning kept two rules: one more item for the player doesn't lower the player's chance, and neither
+/// does one more point of health or one less for the dealer. About 1 in 50,000 random gains still does, by
+/// less than a point. A dealer's item can be good for the player: he racks shells away with his beer, and it
+/// takes up a place on his tray.
 /// </summary>
-public static class ReloadDon
+public static partial class ReloadDon
 {
     // Most of each item a side can hold in double or nothing, in the order of Item.
     private static readonly int[] Limits = [3, 1, 2, 3, 1, 1, 8, 2, 1];
@@ -93,8 +103,20 @@ public static class ReloadDon
     private const int Trays = 1 << Kinds;
     private static readonly double[] YourPairs = new double[Trays], HisPairs = new double[Trays], AcrossPairs = new double[Kinds * Trays];
 
+    // The network: rows for the counts 0..8 of nine items for two sides, then one for each cell.
+    private const int HealthRows = Row, Rows = HealthRows + 3 * 4 * 4;
+    // Hidden units, a multiple of sixteen.
+    private const int Units = 48;
+    // The hidden units' rows, what each row adds straight to the log-odds, and the units' own weights.
+    private static readonly float[] Hidden = new float[Rows * Units], Direct = new float[Rows], Out = new float[Units];
+
     static ReloadDon()
     {
+        var packed = MemoryMarshal.Cast<byte, short>(Convert.FromBase64String(PackedWeights));
+        for (int i = 0; i < Hidden.Length; i++) Hidden[i] = packed[i] / WeightScale;
+        for (int i = 0; i < Rows; i++) Direct[i] = packed[Hidden.Length + i] / WeightScale;
+        for (int i = 0; i < Units; i++) Out[i] = packed[Hidden.Length + Rows + i] / WeightScale;
+
         foreach (var line in Learned)
         {
             int cell = Cell(line[0], line[1], line[2]), next = 4;
@@ -148,6 +170,41 @@ public static class ReloadDon
         odds += (TraySize[Math.Min(yourCount, 8)] + TraySize[Counts + Math.Min(hisCount, 8)]) / 1000.0;
         for (int left = yourTray; left != 0; left &= left - 1)
             odds += AcrossPairs[BitOperations.TrailingZeroCount(left) * Trays + hisTray];
-        return 1 / (1 + Math.Exp(-odds));
+        return 1 / (1 + Math.Exp(-(SumWeight * odds + Network(s, cell))));
+    }
+
+    // Log-odds the network adds, with the items of s and the healths of this cell.
+    private static double Network(GameState s, int cell)
+    {
+        // The rows this position uses. An item nobody holds has a row of zeros, which the next one overwrites.
+        Span<int> rows = stackalloc int[2 + 2 * Kinds];
+        int health = HealthRows + cell, used = 1;
+        rows[0] = health * Units;
+        float odds = Direct[health];
+        int[] yours = s.PlayerItems, his = s.DealerItems;
+        for (int i = 0; i < Kinds; i++)
+        {
+            int you = i * Counts + Math.Min(yours[i], Counts - 1), he = (Kinds + i) * Counts + Math.Min(his[i], Counts - 1);
+            rows[used] = you * Units;
+            used += yours[i] > 0 ? 1 : 0;
+            rows[used] = he * Units;
+            used += his[i] > 0 ? 1 : 0;
+            odds += Direct[you] + Direct[he];
+        }
+
+        ref float hidden = ref MemoryMarshal.GetArrayDataReference(Hidden), weight = ref MemoryMarshal.GetArrayDataReference(Out);
+        var total = Vector256<float>.Zero;
+        for (int unit = 0; unit < Units; unit += 16)
+        {
+            Vector256<float> a = Vector256<float>.Zero, b = a;
+            foreach (int row in rows[..used])
+            {
+                a += Vector256.LoadUnsafe(ref hidden, (nuint)(row + unit));
+                b += Vector256.LoadUnsafe(ref hidden, (nuint)(row + unit + 8));
+            }
+            total += Vector256.Max(a, Vector256<float>.Zero) * Vector256.LoadUnsafe(ref weight, (nuint)unit)
+                     + Vector256.Max(b, Vector256<float>.Zero) * Vector256.LoadUnsafe(ref weight, (nuint)unit + 8);
+        }
+        return odds + Vector256.Sum(total);
     }
 }
