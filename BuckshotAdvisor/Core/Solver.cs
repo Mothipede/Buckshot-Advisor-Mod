@@ -45,7 +45,7 @@ public enum DealerModel
 {
     /// <summary>Worst case: the dealer always picks the move that is worst for the player.</summary>
     Perfect,
-    /// <summary>The dealer follows <see cref="DealerPolicy"/>, an approximation of the game's own dealer AI.</summary>
+    /// <summary>The dealer follows <see cref="DealerPolicy"/>: the rules of the game's own dealer, from its scripts.</summary>
     Realistic,
 }
 
@@ -65,7 +65,7 @@ public enum DealerModel
 /// horizon the answer is exact for this load. Positions past the horizon, or with an empty gun
 /// (the next load isn't searched), are scored by <see cref="Heuristic"/>.
 ///
-/// Known simplification (see README): the perfect dealer is assumed to know what the player knows.
+/// Known simplification: the perfect dealer is assumed to know what the player knows.
 /// </summary>
 public sealed class Solver
 {

@@ -121,7 +121,7 @@ public static class AdviceText
     [
         ("Next shell %", "Only the chance the shell in the chamber is live. It comes from the shells loaded, the shots fired and anything you have seen (magnifier, phone)."),
         ("Win %", "Your chance to win from here if you make that move and keep playing the best moves after it. It plays out every shell, item and dealer reply left, so it can be far from the next-shell %: a blank keeps your turn, a saw shot can end it, items can swing it."),
-        ("The dealer", "The dealer is assumed to play the way the game's own dealer does, from what's on the table and never the hidden shells. It's a close copy, not a perfect one, so treat a few points either way as a tie."),
+        ("The dealer", "The dealer plays by the same rules as the game's own dealer, taken from the game's scripts. He goes by what he can know, never the hidden shells."),
         ("Exact / ~2 shots ahead", "\"Exact\" means every shell in this load was played out. \"~2 shots ahead\" means it ran out of time and judged the rest by health and items."),
         ("The next load", "The next load isn't played out: when the gun runs empty the position is judged by health and items left."),
         ("Final round (not double or nothing)", "Once you or the dealer drop to 2 HP or less, that side's defibrillator wire is cut. They go to 1 HP and can't heal any more (cigarettes and medicine do nothing). The odds count this in."),

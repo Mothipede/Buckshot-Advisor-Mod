@@ -232,7 +232,7 @@ public static class Explainer
         var held = Enumerable.Range(0, GameState.ItemKinds).Where(i => s.ItemsOf(other)[i] > 0).Select(i => Name((Item)i)).ToList();
         if (held.Count == 0) return null;
         return other == Side.Dealer
-            ? $"Dealer holds {string.Join(", ", held)}: the odds assume he uses them at his best."
+            ? $"Dealer holds {string.Join(", ", held)}: the odds count in how he uses them."
             : $"You hold {string.Join(", ", held)}: the odds assume you use them at your best.";
     }
 

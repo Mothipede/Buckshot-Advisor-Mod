@@ -117,7 +117,7 @@ public class ExplainerTests
         var state = StateDto.Parse("""{ "live": 3, "blank": 2, "playerHp": 3, "dealerHp": 3, "maxHp": 4, "dealerItems": { "Handcuffs": 1, "Handsaw": 1 } }""");
         var e = Explain(state, new Move(MoveKind.ShootOpponent));
 
-        Assert.Equal("Dealer holds Handsaw, Handcuffs: the odds assume he uses them at his best.", e.Lines[1]);
+        Assert.Equal("Dealer holds Handsaw, Handcuffs: the odds count in how he uses them.", e.Lines[1]);
     }
 
     // The explained moves come in the same order as the ranking.
@@ -132,7 +132,7 @@ public class ExplainerTests
 
         Assert.Equal(3, top.Count);
         Assert.Equal(ranked.Take(3).Select(m => m.Move), top.Select(e => e.Move));
-        Assert.All(top, e => Assert.Equal("Dealer holds Handcuffs: the odds assume he uses them at his best.", e.Lines[^1]));
+        Assert.All(top, e => Assert.Equal("Dealer holds Handcuffs: the odds count in how he uses them.", e.Lines[^1]));
     }
 
     /// <summary>
