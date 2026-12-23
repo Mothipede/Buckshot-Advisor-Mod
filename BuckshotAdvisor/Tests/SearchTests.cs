@@ -25,14 +25,14 @@ public class SearchTests
         return s.Normalized();
     }
 
-    // The chance to win this round (rank off), or this one and the next (rank on), trying every move to the end of the load.
+    // The chance to win this round (rank off), or that weighed by what the items left are worth (rank on), trying every move to the end of the load.
     private static double Everything(GameState s, bool rank)
     {
         if (s.PlayerHp <= 0) return 0;
-        if (s.DealerHp <= 0) return rank ? ReloadDon.NextRound(s) : 1;
-        if (s.Remaining == 0) return Solver.Heuristic(s) * (rank ? ReloadDon.UsualNextRound : 1);
+        if (s.DealerHp <= 0) return rank ? KeptItems.Weigh(KeptItems.NextRound(s)) : 1;
+        if (s.Remaining == 0) return Solver.Heuristic(s) * (rank ? KeptItems.Weigh(KeptItems.AtLoadEnd(s)) : 1);
         return s.Turn == Side.Player
-            ? Solver.LegalMoves(s).Max(m => Average(s, m, rank))
+            ? Solver.LegalMoves(s, forceObvious: !s.ItemsCarryOver).Max(m => Average(s, m, rank))
             : DealerPolicy.Choose(s).Sum(c => c.P * Average(s, c.M, rank));
     }
 

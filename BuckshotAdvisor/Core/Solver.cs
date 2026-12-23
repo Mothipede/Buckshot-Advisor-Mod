@@ -103,8 +103,8 @@ public sealed class Solver
 
     /// <summary>
     /// What a position is worth to the player: the number that ranks the moves, and the chance to win this round.
-    /// They are the same unless the items left count too: then Rank is the chance to win this round and the next
-    /// one. One search works out both, each with the moves that are best for it.
+    /// They are the same unless the items left count too: then Rank is the chance to win this round, weighed by what
+    /// they are worth in the next one (<see cref="KeptItems.Weigh"/>). One search works out both, each with the moves that are best for it.
     /// </summary>
     internal readonly record struct Outlook(double Rank, double Chance)
     {
@@ -333,8 +333,8 @@ public sealed class Solver
         bool maximise = state.Turn == Side.Player;
         result.Sort((a, b) => maximise ? b.WinChance.CompareTo(a.WinChance) : a.WinChance.CompareTo(b.WinChance));
         var best = maximise ? SureWinsFirst(PreferPressOnNearTies(state, result)) : result;
-        // Free cigarette goes to the top of the list.
-        if (SmokingIsFree(state)) SmokeFirst(best);
+        // Free cigarette goes to the top of the list. Not when items carry over: then the pack is worth keeping.
+        if (!_countItemsLeft && SmokingIsFree(state)) SmokeFirst(best);
         // The order goes by both rounds, the win chances stay this round's.
         return chances == null ? best : [.. best.Select(m => new MoveValue(m.Move, chances[m.Move], m.WinChance))];
     }
@@ -344,13 +344,13 @@ public sealed class Solver
     private bool IsSettled(GameState s, int shotsLeft, out Outlook score)
     {
         if (s.PlayerHp <= 0) score = default;
-        else if (s.DealerHp <= 0) score = new Outlook(_countItemsLeft ? ReloadDon.NextRound(s) : 1, 1);
+        else if (s.DealerHp <= 0) score = new Outlook(_countItemsLeft ? KeptItems.Weigh(KeptItems.NextRound(s)) : 1, 1);
         else if (s.Remaining == 0 || shotsLeft == 0)
         {
             if (s.Remaining > 0) _hitHorizon = true;
             double chance = Heuristic(s);
             // If the items carry over, a win still to come is worth what the items left after one usually are.
-            score = new Outlook(_countItemsLeft ? chance * ReloadDon.UsualNextRound : chance, chance);
+            score = new Outlook(_countItemsLeft ? chance * KeptItems.Weigh(KeptItems.AtLoadEnd(s)) : chance, chance);
         }
         else
         {
@@ -404,7 +404,7 @@ public sealed class Solver
             // The moves go on top of the pool's list, and come off again once all are tried.
             var moves = _pool.Moves;
             int first = moves.Count;
-            AddLegalMoves(s, moves, forceObvious: true);
+            AddLegalMoves(s, moves, forceObvious: !_countItemsLeft);
             int end = moves.Count;
             for (int i = first; i < end; i++)
             {

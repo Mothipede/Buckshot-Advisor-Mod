@@ -52,9 +52,18 @@ public class ItemsCarryOverTests
     [Fact]
     public void TheNextRoundIsWorthMoreWithMoreItems()
     {
-        double none = ReloadDon.NextRound(Table([], [], 1, 1));
-        Assert.True(ReloadDon.NextRound(Table([Item.Handsaw], [], 1, 1)) > none);
-        Assert.True(ReloadDon.NextRound(Table([], [Item.Handsaw], 1, 1)) < none);
+        double none = KeptItems.NextRound(Table([], [], 1, 1));
+        Assert.True(KeptItems.NextRound(Table([Item.Handsaw], [], 1, 1)) > none);
+        Assert.True(KeptItems.NextRound(Table([], [Item.Handsaw], 1, 1)) < none);
+    }
+
+    [Fact]
+    public void RisksLittleOfThisRoundForTheNext()
+    {
+        // Losing this round costs far more than any items left can be worth.
+        var empty = Table([], [Item.Handsaw, Item.Handcuffs, Item.Adrenaline], 1, 1);
+        Assert.InRange(KeptItems.Weigh(KeptItems.NextRound(empty)), 0.75, 1);
+        Assert.InRange(KeptItems.AtLoadEnd(empty), 0.75, 1);
     }
 
     [Fact]
