@@ -58,7 +58,7 @@ public class ReplayTests
         Assert.All(sink.Advice.Skip(advice), a => Assert.True(a.DealerPlaying));
         Assert.True(sink.Advice[^1].DealerPlaying);
 
-        live.OnMessage(new PhaseMessage("Lost"));
+        live.OnMessage(new PhaseMessage("Ending"));
         Assert.Contains("followed the advice on\u20281 of 1 moves", sink.Status[^1]);
         Assert.Contains("Lucky 1\n", sink.Status[^1]);
     }

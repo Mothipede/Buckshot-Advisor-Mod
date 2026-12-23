@@ -49,6 +49,8 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _waitForLoad;     // a phase is on screen: whatever advice was current is stale
     private bool _matchEnded;      // its status stays up while the game changes scenes
     private bool _afterLoss;       // lost, and back in the restroom without the menu in between
+    private bool _hurtBySelf;      // what last cost the player health was their own shot or medicine
+    private bool _lostBySelf;      // and so it was when the run was lost
     private bool _afterRoundWon;   // the next item box is the first of a new round
     private int _statusCount;      // statuses shown so far, so a delayed change knows nothing came since
     private int _flash;            // the flash on screen (0: none); a later one cancels its end
@@ -65,7 +67,8 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _typedGodHummed;    // GOD typed on the waiver already hummed once this session
     private bool _warnedGameUpdated; // the game-updated pop-up has been put up this session (see CompatMessage)
     private int _replayLeft;         // messages still to come of the bridge's replay (see ReplayMessage)
-    private string? _endStatus;      // the "Lost"/"Ending" status with its recap, shown again if a reconnect re-sends the phase
+    private MatchStats? _deathStats; // the stats of the match just died in, until the restroom or the menu offers them
+    private string? _endStatus;      // the "Lost"/"Ending" status (with the recap after a win), shown again if a reconnect re-sends the phase
     private MatchStats? _endStats;   // and its detailed stats, if any
     private bool _replaySeenBefore;  // that replay is of a load this session already counted in the recap
     // What the dealer did this load that could tell him the chambered shell (see DealerMayKnowShell).
@@ -466,24 +469,37 @@ public sealed class LiveMode(IAdviceSink sink)
         if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is not { } status) return;
         // Straight back in the restroom after a lost run (double or nothing): say so there too.
         _afterLoss = phase.Phase == "Lost" || (_afterLoss && phase.Phase is "Door" or "Pills" or "PillsTaken");
-        if (_afterLoss && phase.Phase is "Door" or "Pills") status = AfterLoss(status);
+        if (_afterLoss && phase.Phase is "Door" or "Pills") status = AfterLoss(status, _lostBySelf);
         // Add any achievement note under it.
         if (_bridgeVersion >= AchievementBridgeVersion) status = AdviceText.WithNote(status, _achievements.PhaseNote(phase, before));
         MatchStats? stats = null;
-        // The match is over: add the recap.
-        if (phase.Phase is "Lost" or "Ending")
+        // Dead: only that, as the game moves on within seconds. The stats come with the restroom or the menu.
+        if (phase.Phase == "Lost")
+        {
+            _lostBySelf = _hurtBySelf;
+            _recap.Take(out _deathStats);
+            (_endStatus, _endStats) = (status, null);
+        }
+        // The match goes on after the revival: its moves so far, and the recap keeps counting.
+        else if (phase.Phase == "Died") _deathStats = _recap.StatsSoFar();
+        else
+        {
+            if (phase.Phase == "Revived") stats = _recap.StatsSoFar();
+            else if (phase.Phase is "Door" or "Pills" or "Menu") stats = _deathStats;
+            _deathStats = null;
+        }
+        // Got away with the cash: add the recap.
+        if (phase.Phase == "Ending")
         {
             if (_recap.Take(out stats) is { } recap) status += " " + recap;
             (_endStatus, _endStats) = (status, stats);
         }
-        // Shot down, the match goes on after the revival: its moves so far, and the recap keeps counting.
-        else if (phase.Phase is "Died" or "Revived") stats = _recap.StatsSoFar();
         // The waiver and the box get extra lines under the status.
         if (phase.Phase == "Waiver") ShowWaiver(status);
         else if (phase.Phase == "Items") ShowBox(status);
         else ShowStatus(status);
         if (phase.Phase == "Seat") SettleSeat(status);
-        // After any death or the ending: the button for the detailed stats window.
+        // Once back from any death, or at the ending: the button for the detailed stats window.
         if (stats != null) Show(() => sink.ShowMatchStats(stats), adds: true);
         if (phase.Phase == "God" && GodHumWanted(fromBox: before is "Items" or "ItemsFull"))
             sink.PlayCue(SoundCue.God);
@@ -537,6 +553,13 @@ public sealed class LiveMode(IAdviceSink sink)
             ? LuckFor(shot, _tracker.State.ChanceCurrentLive())
             : null;
         WatchDealerKnowledge(message);
+        _hurtBySelf = message switch
+        {
+            LoadMessage => false,
+            ShotMessage { Target: Side.Player, Result: Shell.Live } hit => hit.Shooter == Side.Player,
+            ItemMessage { By: Side.Player, Medicine: MedicineResult.Hurt } => true,
+            _ => _hurtBySelf,
+        };
         _achievements.Track(message, bridgeCounts: _bridgeVersion >= UsedCountBridgeVersion);
 
         // A health drop in a state line is a shot about to be reported (its line follows), not news.

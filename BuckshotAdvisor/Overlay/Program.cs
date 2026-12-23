@@ -25,7 +25,7 @@ namespace BuckshotAdvisor.Overlay;
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
 //   BuckshotAdvisor.Overlay --moments-demo [N]  the pills taken ("LET IT RIDE!!!") and "Why?", with the screens
-//                                          before and after them, in turn; 1 to 6: one of them, placed in
+//                                          before and after them, in turn; 1 to 7: one of them, placed in
 //                                          cell N of a grid
 //   BuckshotAdvisor.Overlay --alternatives-demo N  the expanded card with runner-up moves on 4, 2 and 1
 //                                          lines (1-3), and the same with achievement notes (4-6);
@@ -144,7 +144,7 @@ internal static class Program
                 break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --crash-demo | --notes-demo 1-41 | --waiver-demo | --moments-demo [1-6] | --alternatives-demo 1-7 | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --crash-demo | --notes-demo 1-41 | --waiver-demo | --moments-demo [1-7] | --alternatives-demo 1-7 | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
                 return 1;
 #else
             default:
@@ -331,7 +331,7 @@ internal static class Program
         };
     }
 
-    /// <summary>The --moments-demo: the restroom before and after the pills, then an advice, the shot at yourself against it, and the death.</summary>
+    /// <summary>The --moments-demo: the restroom before and after the pills, then an advice, the shot at yourself against it, the death, and the restroom.</summary>
     private static readonly Action<OverlayForm>[] MomentsDemo =
     [
         form => form.ShowStatus(StatusText.PillsStatus),
@@ -346,7 +346,8 @@ internal static class Program
             PlayerHp = 1, DealerHp = 2, MaxHp = 4, Depth = 3, Exact = true,
         }),
         form => form.ShowStatus(StatusText.WhyStatus),
-        form => form.ShowStatus(StatusText.PhaseStatus("Died", 1)!),
+        form => form.ShowStatus(StatusText.PhaseStatus("Died")!),
+        form => form.ShowStatus(StatusText.AfterLoss(StatusText.PillsStatus, bySelf: true)),
     ];
 
     /// <summary>The --crash-demo's crash log: a few status lines, then the overlay's crash.</summary>
@@ -374,7 +375,7 @@ internal static class Program
     });
 
     /// <summary>
-    /// An example lost match: its recap, and the moves behind the detailed stats button, some played
+    /// An example match's end: its recap, and the moves behind the detailed stats button, some played
     /// blind and some with cheat mode on. <paramref name="variant"/> picks another match: "mixed", a long
     /// match with both switched on and off all the way through, overlapping every way they can;
     /// "repeats" and "repeats-blind", a trace that gets back to its high and low (see
@@ -401,7 +402,7 @@ internal static class Program
         int[]? games = variant is "games" or "games-many"
             ? [.. Enumerable.Range(1, moves.Length / DefaultStatsDemo.Length - 1).Select(g => g * DefaultStatsDemo.Length)] : null;
         int followed = moves.Count(m => m.Followed), cheated = moves.Count(m => m.Cheat);
-        form.ShowStatus("The dealer got you this time. " + AdviceText.RecapLine(followed, moves.Length)
+        form.ShowStatus(StatusText.PhaseStatus("Ending")! + " " + AdviceText.RecapLine(followed, moves.Length)
             + (cheated > 0 ? "\n" + AdviceText.CheatCountMark + AdviceText.CheatCount(cheated) : "")
             + "\n\nYou\nLucky 1\nUnlucky 1\n\nDealer\nLucky 2\nUnlucky 0");
         form.ShowMatchStats(new MatchStats(moves, games));

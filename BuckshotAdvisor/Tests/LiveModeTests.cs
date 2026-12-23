@@ -610,7 +610,7 @@ public class LiveModeTests
         new string[]
         {
             "New load: 1 live, 1 blank.",
-            "Shot down in round 2. The defibrillator will bring you back.",
+            "You died.",
             "The defibrillator brought you back. Move through the door for another go at round 2.",
             "Build up some courage, then go through the next door.",
             "Steady your nerves.\nWalking to the table...",
@@ -632,7 +632,7 @@ public class LiveModeTests
             new PhaseMessage("Lost"),
             new HelloMessage(2, "unsupported")); // the game moves on to its last scene
 
-        Assert.Equal("The dealer got you this time.", sink.Status[^1]);
+        Assert.Equal("You died.", sink.Status[^1]);
         Assert.DoesNotContain(StatusText.WaitingForGame, sink.Status);
     }
 
@@ -1030,7 +1030,7 @@ public class LiveModeTests
     [Theory]
     [InlineData("RoundWon", null, "Round won. On to the next one.")]
     [InlineData("RoundWon", 2, "Round 2 won. On to round 3.")]
-    [InlineData("Died", null, "Shot down. The defibrillator will bring you back.")]
+    [InlineData("Died", null, "You died.")]
     [InlineData("Revived", null, "The defibrillator brought you back. Go through the door.")]
     [InlineData("Door", 1, "Get yourself ready, then go through the door.")]
     public void RoundNumbersAreOptional(string phase, int? round, string status) =>
@@ -1275,7 +1275,7 @@ public class LiveModeTests
     {
         var (sink, live) = Play(new HelloMessage(2, "singleplayer"), Load(1, 4, 4, 4),
             new ItemMessage(Side.Dealer, Item.MagnifyingGlass), Health(3, 4), DealerHitsPlayer,
-            new PhaseMessage("Lost"));
+            new PhaseMessage("Ending"));
         Assert.DoesNotContain(sink.Status, s => s.Contains("Dealer\nLucky 1"));
     }
 
@@ -1307,9 +1307,9 @@ public class LiveModeTests
             new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0), // counted as an advised move
             new HelloMessage(3, "unsupported"),                         // quit to the menu
             new HelloMessage(3, "singleplayer"),                        // a new match
-            new PhaseMessage("Lost"));
+            new PhaseMessage("Ending"));
 
-        Assert.Equal("The dealer got you this time.", sink.Status[^1]); // nothing from the old match
+        Assert.Equal(StatusText.PhaseStatus("Ending"), sink.Status[^1]); // nothing from the old match
     }
 
     // A match the player was revived in keeps its recap.
@@ -1323,13 +1323,13 @@ public class LiveModeTests
             new PhaseMessage("Died", 1),
             new HelloMessage(3, "unsupported"),  // the death scene
             new HelloMessage(3, "singleplayer"), // back at the table
-            new PhaseMessage("Lost"));
+            new PhaseMessage("Ending"));
 
-        Assert.StartsWith("The dealer got you this time. Recap: you followed the advice on", sink.Status[^1]);
+        Assert.StartsWith(StatusText.PhaseStatus("Ending") + " Recap: you followed the advice on", sink.Status[^1]);
     }
 
-    // Every death offers the stats: the match so far when the defibrillator brings the player back
-    // (once shot down, again in the restroom), and all of it with the recap when the match is lost.
+    // Every death offers the stats once the player is back in the restroom, never on "You died.": the match
+    // so far after the defibrillator, and all of it after a lost run. No recap: that is for a win.
     [Fact]
     public void EveryDeathOffersTheMatchStats()
     {
@@ -1337,19 +1337,17 @@ public class LiveModeTests
             new HelloMessage(3, "singleplayer"),
             Load(1, 1, 2, 2), PlayerTurn,
             new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
-            new PhaseMessage("Died", 1),
-            new HelloMessage(3, "unsupported"),
-            new HelloMessage(3, "singleplayer"),
-            new PhaseMessage("Revived", 1));
+            new PhaseMessage("Died", 1));
+        Assert.Equal("You died.", sink.Status[^1]);
+        Assert.Empty(sink.Stats);
+        live.OnMessage(new HelloMessage(3, "unsupported"));
+        live.OnMessage(new HelloMessage(3, "singleplayer"));
+        live.OnMessage(new PhaseMessage("Revived", 1));
         Assert.Equal("The defibrillator brought you back. Move through the door for another go at round 1.", sink.Status[^1]);
-        Assert.Equal(2, sink.Stats.Count);
-        foreach (var soFar in sink.Stats)
-        {
-            var move = Assert.Single(soFar.Moves);
-            Assert.Equal(sink.Advice[0].Best!.Move, move.Advice);
-            Assert.Equal(sink.Advice[0].Best!.WinChance, move.Before, 9);
-            Assert.Equal(0, move.After); // the round ended with the player down
-        }
+        var move = Assert.Single(Assert.Single(sink.Stats).Moves);
+        Assert.Equal(sink.Advice[0].Best!.Move, move.Advice);
+        Assert.Equal(sink.Advice[0].Best!.WinChance, move.Before, 9);
+        Assert.Equal(0, move.After); // the round ended with the player down
 
         // The match goes on and adds to the same stats.
         live.OnMessage(new PhaseMessage("Hallway"));
@@ -1357,8 +1355,12 @@ public class LiveModeTests
         live.OnMessage(PlayerTurn);
         live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0));
         live.OnMessage(new PhaseMessage("Lost"));
-        Assert.Contains("of 2 moves", sink.Status[^1]);
-        Assert.Equal(3, sink.Stats.Count);
+        Assert.Equal("You died.", sink.Status[^1]);
+        Assert.Single(sink.Stats);
+        live.OnMessage(new PhaseMessage("Pills"));
+        live.OnMessage(new PhaseMessage("Pills")); // sent again: the stats are already there
+        Assert.Equal(StatusText.AfterLoss(StatusText.PillsStatus), sink.Status[^1]); // no shot of theirs was live
+        Assert.Equal(2, sink.Stats.Count);
         Assert.Equal(2, sink.Stats[^1].Moves.Count);
     }
 
@@ -1370,7 +1372,7 @@ public class LiveModeTests
         Assert.Empty(sink.Stats);
     }
 
-    // Dying from expired medicine in double or nothing ends the run, like being shot: the recap comes
+    // Dying from expired medicine in double or nothing ends the run, like being shot: the stats come
     // with the medicine as its last move, and nothing of it is left for the next run.
     [Fact]
     public void DyingFromMedicineInDoubleOrNothingEndsTheRun()
@@ -1389,9 +1391,9 @@ public class LiveModeTests
             new PhaseMessage("Pills"),
             new PhaseMessage("Lost"));
 
-        Assert.StartsWith("The dealer got you this time. Recap:", sink.Status[^3]);
-        Assert.StartsWith("The dealer got you this time. Take the pills or not, get yourself ready, then go through the door.", sink.Status[^2]);
-        Assert.Equal("The dealer got you this time.", sink.Status[^1]);
+        Assert.Equal("You died.", sink.Status[^3]);
+        Assert.StartsWith("You got yourself this time. Take the pills or not, get yourself ready, then go through the door.", sink.Status[^2]);
+        Assert.Equal("You died.", sink.Status[^1]);
         Assert.Equal(0, Assert.Single(Assert.Single(sink.Stats).Moves).After);
     }
 
@@ -1424,6 +1426,31 @@ public class LiveModeTests
         Assert.Equal([Line(StatusText.PillsStatus), "LET IT RIDE!!!", Line(StatusText.DoorStatus)], sink.Status[^3..]);
         Assert.True(StatusText.KeepsStats(sink.Status[^2], sink.Status[^3]));
         Assert.True(StatusText.KeepsStats(sink.Status[^1], sink.Status[^2]));
+    }
+
+    // Back in the restroom after a lost run, the panel says who ended it: the last live shot, not an earlier one.
+    [Theory]
+    [InlineData(Side.Player, "You got yourself this time.")]
+    [InlineData(Side.Dealer, "The dealer got you this time.")]
+    public void TheRestroomSaysWhoEndedTheRun(Side last, string who)
+    {
+        var first = last == Side.Player ? Side.Dealer : Side.Player;
+        var (sink, live) = Play(new HelloMessage(3, "singleplayer"), Load(2, 1, 2, 2), PlayerTurn,
+            Health(1, 2), new ShotMessage(first, Side.Player, Shell.Live, 1),
+            Health(0, 2), new ShotMessage(last, Side.Player, Shell.Live, 1),
+            new PhaseMessage("Lost"));
+        Assert.Equal("You died.", sink.Status[^1]);
+        foreach (string phase in new[] { "Pills", "Door" })
+        {
+            live.OnMessage(new PhaseMessage(phase));
+            Assert.Equal($"{who} {StatusText.PhaseStatus(phase)}", sink.Status[^1]);
+            Assert.True(StatusText.KeepsStats(sink.Status[^1], sink.Status[^2]));
+            Assert.True(StatusText.EndsPlay(sink.Status[^1]));
+        }
+        // A new game from the menu has no loss to tell.
+        live.OnMessage(new PhaseMessage("Menu"));
+        live.OnMessage(new PhaseMessage("Door"));
+        Assert.Equal(StatusText.DoorStatus, sink.Status[^1]);
     }
 
     private static readonly AimMessage AimAtSelf = new(Side.Player);
@@ -1523,10 +1550,12 @@ public class LiveModeTests
             new PhaseMessage("Menu"),           // quit instead of reviving
             new HelloMessage(3, "singleplayer"),
             new PhaseMessage("Door"),
-            new PhaseMessage("Lost"));
+            new PhaseMessage("Lost"),
+            new PhaseMessage("Door"),
+            new PhaseMessage("Ending"));
 
-        Assert.Equal("The dealer got you this time.", sink.Status[^1]); // nothing from the old match
-        Assert.Single(sink.Stats); // the death's own, and none with the new match's end
+        Assert.Equal(StatusText.PhaseStatus("Ending"), sink.Status[^1]); // nothing from the old match
+        Assert.Single(sink.Stats); // the death's own, at the menu, and none with the new match's end
     }
 
     // A reconnect at the end screen keeps the recap showing.
@@ -1537,17 +1566,34 @@ public class LiveModeTests
             new HelloMessage(3, "singleplayer"),
             Load(1, 1, 2, 2), PlayerTurn,
             new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
-            new PhaseMessage("Lost"));
+            new PhaseMessage("Ending"));
         string recap = sink.Status[^1];
-        Assert.StartsWith("The dealer got you this time. Recap:", recap);
+        Assert.StartsWith(StatusText.PhaseStatus("Ending") + " Recap:", recap);
 
         // The bridge reconnects and sends the phase on screen again.
         live.OnMessage(new HelloMessage(3, "singleplayer"));
-        live.OnMessage(new PhaseMessage("Lost"));
+        live.OnMessage(new PhaseMessage("Ending"));
 
         Assert.Equal(recap, sink.Status[^1]);
         Assert.Equal(2, sink.Stats.Count);
         Assert.Same(sink.Stats[0], sink.Stats[1]);
+    }
+
+    // A reconnect on "You died." doesn't lose the stats still to come.
+    [Fact]
+    public void AReconnectAfterADeathKeepsTheStatsForTheRestroom()
+    {
+        var (sink, live) = Play(
+            new HelloMessage(3, "singleplayer"),
+            Load(1, 1, 2, 2), PlayerTurn,
+            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
+            new PhaseMessage("Lost"),
+            new HelloMessage(3, "singleplayer"),
+            new PhaseMessage("Lost"));
+        Assert.Equal("You died.", sink.Status[^1]);
+        Assert.Empty(sink.Stats);
+        live.OnMessage(new PhaseMessage("Door"));
+        Assert.Single(sink.Stats);
     }
 
     // A shell event arriving after the end doesn't replace the recap.
@@ -1558,10 +1604,10 @@ public class LiveModeTests
             new HelloMessage(3, "singleplayer"),
             Load(1, 1, 2, 2), PlayerTurn,
             new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
-            new PhaseMessage("Lost"),
+            new PhaseMessage("Ending"),
             new ShotMessage(Side.Dealer, Side.Player, Shell.Blank, 1)); // a blank, with only a live left
 
-        Assert.StartsWith("The dealer got you this time. Recap:", sink.Status[^1]);
+        Assert.StartsWith(StatusText.PhaseStatus("Ending") + " Recap:", sink.Status[^1]);
     }
 
     // Shells that don't add up mid-round say so instead of advising.
