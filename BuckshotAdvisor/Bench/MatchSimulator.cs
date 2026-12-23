@@ -47,6 +47,8 @@ public sealed class MatchSimulator(Random rng, Func<GameState, Move> advisor, Ac
 
     // Player moves made so far in the match.
     private int _playerMoves;
+    // The items left after the round being played stay for the next run (GameState.ItemsCarryOver).
+    private bool _itemsCarryOver;
 
     /// <summary>The advisor's pick, as the live overlay shows it: the solver's ranking, then the recommender's.</summary>
     public static Move AdvisorPick(GameState view, int budgetMs)
@@ -69,6 +71,7 @@ public sealed class MatchSimulator(Random rng, Func<GameState, Move> advisor, Ac
         var wins = new int[3];
         for (int round = 0; round < 3; round++)
         {
+            _itemsCarryOver = mode == MatchMode.DoubleOrNothing && round == 2;
             // Retry a round until it's won (normal mode) or the match is lost.
             while (true)
             {
@@ -122,6 +125,7 @@ public sealed class MatchSimulator(Random rng, Func<GameState, Move> advisor, Ac
             if (step > 500) throw new InvalidOperationException("A load didn't end after 500 moves.");
             if (!table.PlayersTurn) { table.PlayDealer(); continue; }
             var view = table.View(cheat);
+            view.ItemsCarryOver = _itemsCarryOver;
             onPlayerPosition?.Invoke(view.Clone());
             table.Play(advisor(view));
             _playerMoves++;

@@ -177,8 +177,8 @@ game open, type **B** and press Enter; doing it again brings the new one back. O
 
 ## How well it plays
 
-Follow the advice every move and you win about **96 in 100** normal matches and **84 in 100** double
-or nothing runs. Its pick is the best move **96 %** of the time.
+Follow the advice every move and you win about **97 in 100** normal matches and **84 in 100** double
+or nothing runs. Its pick is the best move **99 %** of the time.
 
 **These are simulated games, not real ones,** played on a copy of the game's table and dealer written
 from its scripts. They hold as long as that copy plays like the real game.
@@ -187,15 +187,17 @@ from its scripts. They hold as long as that copy plays like the real game.
 
 | Mode | Matches | Won | 95 % range | Old brain (1.7.0) | No advisor |
 |---|---|---|---|---|---|
-| Normal | 20,000 | **96.4 %** | 96.2-96.7 % | 93.6 % | 13.7 % |
-| Double or nothing | 5,000 | **84.5 %** | 83.5-85.5 % | 79.3 % | 0.5 % |
+| Normal | 20,000 | **96.9 %** | 96.7-97.1 % | 93.6 % | 13.7 % |
+| Double or nothing | 5,000 | **84.5 %** | 83.4-85.5 % | 79.3 % | 0.5 % |
 
 "No advisor" is a player who uses no items and shoots whoever the odds favour. Numbers up to 1.7.0
 came from a simpler copy of the game, so they can't be compared with these.
 
 - **Normal.** Rounds 1 and 2 are replayed if lost, so round 3 decides it. Won at the first try:
-  round 1 83.5 % (no items, mostly luck), round 2 92.9 %, round 3 96.4 %.
-- **Double or nothing.** All three rounds in a row: 94.0 %, 94.5 % and 95.1 % each.
+  round 1 83.5 % (no items, mostly luck), round 2 93.1 %, round 3 96.9 %.
+- **Double or nothing.** All three rounds in a row: 94.4 %, 95.1 % and 94.2 % each.
+  Round 3 is a little lower because the advice saves items for the next run: over 5,000 runs, winning
+  round 3 and the next run's first round went from 89.3 % to 91.4 %, and round 3 alone from 94.7 % to 93.7 %.
 
 ### Accuracy
 
@@ -206,7 +208,7 @@ How often its move (1.5 seconds of thinking) matches the best move found with 20
 |---|---|---|---|---|---|
 | Everyday | Normal | 2,000 | **99.4 %** | 98.9-99.6 % | 0.60 points (max 0.97) |
 | Everyday | Double or nothing | 2,000 | **99.8 %** | 99.5-99.9 % | 0.60 points (max 0.97) |
-| Hard | Double or nothing | 80 | **79 %** | 69-86 % | 0.94 points (max 3.26) |
+| Hard | Double or nothing | 80 | **91 %** | 83-96 % | 1.00 points (max 1.57) |
 
 - **Everyday** positions are solved exactly 99.9 % of the time. Most "wrong" picks are on
   purpose: within 1 point of the best move it smokes when hurt or puts a spare pair of cuffs on the shot.
