@@ -121,16 +121,6 @@ public static class ReloadDon
 
     private static int Cell(int maxHp, int playerHp, int dealerHp) => (maxHp - 2) * 16 + (playerHp - 1) * 4 + dealerHp - 1;
 
-    /// <summary>The average of <see cref="NextRound"/> over won rounds, when the items left are played for.</summary>
-    public const double UsualNextRound = 0.955;
-
-    /// <summary>
-    /// Chance to win the next round when it starts with the items on the table now (see
-    /// <see cref="GameState.ItemsCarryOver"/>): both sides at full health, which is 2, 3 or 4, each as likely.
-    /// </summary>
-    public static double NextRound(GameState s) =>
-        (Evaluate(s, 2, 2, 2) + Evaluate(s, 3, 3, 3) + Evaluate(s, 4, 4, 4)) / 3;
-
     /// <summary>Chance the player wins the round.</summary>
     public static double Evaluate(GameState s)
     {
