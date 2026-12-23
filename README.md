@@ -6,7 +6,7 @@ line of play to the end of the load, and tells you the move most likely to win, 
 *By Møth.* Single player, Steam version, Windows.
 
 <p align="center">
-  <img src="docs/images/hero-new-advice.gif" width="420" alt="The overlay: Hold on..., then the advice switches on: Use Handsaw, then shoot the dealer, 73% chance to win">
+  <img src="docs/images/hero-new-advice.gif" width="420" alt="The overlay: Hold on..., then the advice switches on: Use Handsaw, then shoot the dealer, 84% chance to win">
 </p>
 
 ## What it does
@@ -39,8 +39,7 @@ line of play to the end of the load, and tells you the move most likely to win, 
     <td align="center" colspan="2"><img src="docs/images/match-stats.gif" width="760" alt="Detailed match stats with the win-chance trace"><br><sub>Detailed match stats</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/bug-report.gif" width="380" alt="The bug report pop-up: a note typed in, the log and mods ticked, Report lit"><br><sub><b>Ctrl+Alt+I</b>: report a bug</sub></td>
-    <td align="center"><img src="docs/images/crash-popup.gif" width="380" alt="The pop-up after a crash: It crashed last time, with Yes, report it lit"><br><sub>After a crash</sub></td>
+    <td align="center" colspan="2"><img src="docs/images/bug-report.gif" width="380" alt="The bug report pop-up: a note typed in, the log and mods ticked, Report lit"><br><sub><b>Ctrl+Alt+I</b>: report a bug</sub></td>
   </tr>
 </table>
 
