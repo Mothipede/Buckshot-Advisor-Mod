@@ -90,6 +90,7 @@ public class NewButtonsBloomTests
             Assert.True(StatusText.KeepsStats(StatusText.PhaseStatus(phase)!, StatusText.LostStatus));
             Assert.True(StatusText.KeepsStats(AdviceText.WithNote(StatusText.PhaseStatus(phase)!, "A note."), StatusText.LostStatus));
         }
+        Assert.True(StatusText.KeepsStats(StatusText.AfterLoss(StatusText.PillsStatus), StatusText.LostStatus));
         Assert.True(StatusText.KeepsStats(StatusText.WaitingForGame, StatusText.PillsStatus)); // shown for a moment on the way to the menu
         foreach (string phase in new[] { "Splash", "Died", "Hallway", "Seat", "Waiver", "Items", "Loading", "Lost", "Won", "Ending" })
             Assert.False(StatusText.KeepsStats(StatusText.PhaseStatus(phase)!, StatusText.LostStatus));

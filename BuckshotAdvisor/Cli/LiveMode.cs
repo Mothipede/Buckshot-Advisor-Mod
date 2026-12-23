@@ -47,6 +47,7 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _atTable = true; // until the bridge says otherwise
     private bool _waitForLoad;     // a phase is on screen: whatever advice was current is stale
     private bool _matchEnded;      // its status stays up while the game changes scenes
+    private bool _afterLoss;       // lost, and back in the restroom without the menu in between
     private bool _afterRoundWon;   // the next item box is the first of a new round
     private int _statusCount;      // statuses shown so far, so a delayed change knows nothing came since
     private int _flash;            // the flash on screen (0: none); a later one cancels its end
@@ -461,6 +462,9 @@ public sealed class LiveMode(IAdviceSink sink)
         else if (phase.Phase is "Died" or "Lost") _recap.OnRoundEnd(won: false);
         // Show the phase's status (the first box of a round gets its own words).
         if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is not { } status) return;
+        // Straight back in the restroom after a lost run (double or nothing): say so there too.
+        _afterLoss = phase.Phase == "Lost" || (_afterLoss && phase.Phase is "Door" or "Pills");
+        if (_afterLoss && phase.Phase != "Lost") status = AfterLoss(status);
         // Add any achievement note under it.
         if (_bridgeVersion >= AchievementBridgeVersion) status = AdviceText.WithNote(status, _achievements.PhaseNote(phase, before));
         MatchStats? stats = null;
