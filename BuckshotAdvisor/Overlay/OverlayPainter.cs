@@ -2059,7 +2059,7 @@ internal static partial class OverlayPainter
 
     /// <summary>
     /// The stats window's info page: what the graph and each column show (<see cref="AdviceText.StatsHowItWorks"/>),
-    /// and the panel's line that goes back at the bottom, lit with <paramref name="backLit"/>, its place given to
+    /// and the panel's line that goes back at the bottom, between its two dashed lines, lit with <paramref name="backLit"/>, its place given to
     /// <paramref name="backAt"/>. The rows fill <paramref name="height"/>, so the window keeps its size; a page that
     /// needs more makes it taller, up to <paramref name="most"/>, and past that is drawn smaller to fit.
     /// </summary>
@@ -2082,7 +2082,7 @@ internal static partial class OverlayPainter
                     back.Draw(g, r);
                     if (backLit) DrawHoverLift(g, RectangleF.Inflate(r, 3 * lineScale, 0), 1, lineScale);
                 },
-            }, size, backAt)];
+            }, size, backAt), Divider(t, size)];
             float spare = height - rows.Sum(r => r.Height) - end.Sum(r => r.Height);
             if (spare < height - most && size > scale / 2) continue; // too tall for the screen
             if (spare > 0) rows.Add(Spacer(spare));
