@@ -36,7 +36,10 @@ public enum SoundCue
     Unlucky,
     /// <summary>GOD on the waiver or from the box: a sub-bass drone.</summary>
     God,
-    /// <summary>A pop-up comes up (mod update, game updated): a deep, growling "dun, din" like an old computer's, the second note a fourth up.</summary>
+    /// <summary>
+    /// A pop-up comes up (mod update, game updated): a deep, growling "dun, din" like an old computer's,
+    /// the second note a fourth up.
+    /// </summary>
     Popup,
     /// <summary>The mouse came onto a button, a hover spot, or another move in the stats window: a tiny, quiet tap.</summary>
     HoverTick,
@@ -181,10 +184,9 @@ public static class Sounds
     /// <summary>Samples as a WAV file, for Windows' PlaySound.</summary>
     public static byte[] ToWav(short[] samples)
     {
-        // Size of the sample data in bytes.
         using var ms = new MemoryStream(44 + samples.Length * 2);
         using var w = new BinaryWriter(ms);
-        int data = samples.Length * 2;
+        int data = samples.Length * 2; // size of the sample data in bytes
         // Standard 44-byte WAV header: RIFF, fmt (PCM, mono, 16-bit) and data chunks.
         w.Write("RIFF"u8); w.Write(36 + data); w.Write("WAVE"u8);
         w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1);

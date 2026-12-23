@@ -6,7 +6,10 @@ using System.Runtime.InteropServices;
 
 namespace BuckshotAdvisor.Overlay;
 
-/// <summary>The Win32 calls WinForms doesn't wrap: per-pixel-alpha layered windows, global hotkeys, following the game's window and playing sounds.</summary>
+/// <summary>
+/// The Win32 calls WinForms doesn't wrap: per-pixel-alpha layered windows, global hotkeys, following the
+/// game's window and playing sounds.
+/// </summary>
 internal static class NativeMethods
 {
     // Window styles: layered (per-pixel alpha), always on top, never takes focus, no taskbar button.
@@ -85,7 +88,7 @@ internal static class NativeMethods
     public static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFOHEADER pbmi, uint usage,
         out IntPtr ppvBits, IntPtr hSection, uint offset);
 
-    // Global hotkeys (Ctrl+Alt+O / P / Q / E).
+    // Global hotkeys (Ctrl+Alt+O / P / Q / E / I).
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);

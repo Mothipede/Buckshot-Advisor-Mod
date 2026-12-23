@@ -4,13 +4,13 @@ namespace BuckshotAdvisor.Installer;
 /// The advisor's own data folder, %LocalAppData%\BuckshotAdvisor: the only place it writes outside
 /// the app folder (<see cref="AppFolder"/>) and the game folder (<see cref="BridgeInstaller"/>).
 /// It holds:
-///   game-folder.txt  where the bridge went (<see cref="GameFolderMemory"/>)
-///   brain.txt        which brain gives the advice (<see cref="BrainChoice"/>)
+///   game-folder.txt     where the bridge went (<see cref="GameFolderMemory"/>)
+///   brain.txt           which brain gives the advice (<see cref="BrainChoice"/>)
 ///   overlay-corner.txt  the overlay's corner (Core.Overlay.CornerMemory)
 ///   overlay-muted.txt   whether the mute button is on (Core.Overlay.MuteMemory)
-///   session.log      the last session's status lines (Cli.GameSession.HideConsoleAndLog)
-///   crash.log        a copy of the session log from a session that crashed, kept until the
-///                    player reports it or says no (Core.Overlay.CrashLog)
+///   session.log         the last session's status lines (Cli.GameSession.HideConsoleAndLog)
+///   crash.log           a copy of the session log from a session that crashed, kept until the
+///                       player reports it or says no (Core.Overlay.CrashLog)
 /// `uninstall` deletes the whole folder (<see cref="Remove"/>, from Cli.InstallCommands.Uninstall),
 /// and the Windows uninstaller deletes it again afterwards ([UninstallDelete] in
 /// packaging/BuckshotAdvisor.iss), so nothing is left behind either way.

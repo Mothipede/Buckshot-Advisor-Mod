@@ -271,7 +271,10 @@ public static partial class Recommender
     /// <summary>The lowest runner-up slot the best plain shot is pulled up to, so it is among the first alternatives listed.</summary>
     public const int BestShotSlot = 2;
 
-    /// <summary>Moves the best move matching <paramref name="wanted"/> to the front if it is within <see cref="NearTie"/> of <paramref name="best"/>.</summary>
+    /// <summary>
+    /// Moves the best move matching <paramref name="wanted"/> to the front if it is within
+    /// <see cref="NearTie"/> of <paramref name="best"/>.
+    /// </summary>
     private static bool PromoteNearTie(List<MoveValue> ranked, double best, Func<Move, bool> wanted)
     {
         // Find the first move that matches.

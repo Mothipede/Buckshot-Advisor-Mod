@@ -19,8 +19,6 @@ public static class KeptItems
     /// </summary>
     public const double Strength = 0.5;
 
-    // Most of each item a side can hold in double or nothing, in the order of Item.
-    private static readonly int[] Limits = [3, 1, 2, 3, 1, 1, 8, 2, 1];
     private const int Kinds = GameState.ItemKinds, Counts = 9;
 
     // Thousandths of log-odds: the worth of holding 1, 2, ... of each item (the player's nine, then the dealer's
@@ -49,7 +47,7 @@ public static class KeptItems
             int next = 0;
             for (int item = 0; item < 2 * Kinds; item++)
             for (int count = 1; count < Counts; count++)
-                worth[item * Counts + count] = count <= Limits[item % Kinds] ? items[next++] : worth[item * Counts + count - 1];
+                worth[item * Counts + count] = count <= GameState.DoubleOrNothingLimits[item % Kinds] ? items[next++] : worth[item * Counts + count - 1];
             return worth;
         }
     }

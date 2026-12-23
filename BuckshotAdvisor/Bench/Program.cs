@@ -9,8 +9,7 @@ using BuckshotAdvisor.Cli;
 //     Plays N full matches with the advisor's pick on every move, against the dealer model.
 //     "--player naive" is a baseline for comparison: no items, shoot the dealer when a live is at
 //     least as likely as a blank, else yourself. "--player old" is the brain up to version 1.7.0.
-//     "--cheat yes" plays with cheat mode on: the advisor
-//     sees every shell and what the dealer has looked at.
+//     "--cheat yes" plays with cheat mode on: the advisor sees every shell.
 //   dotnet run -c Release --project BuckshotAdvisor/Bench -- accuracy [--positions N] [--budget ms]
 //        [--reference ms] [--mode normal|don] [--threads N] [--seed N] [--hard yes] [--compare ms]
 //     Samples positions from simulated matches and compares the live pick (budget) with a deeper search.

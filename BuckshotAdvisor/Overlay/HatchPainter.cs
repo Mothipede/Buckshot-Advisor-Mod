@@ -518,6 +518,7 @@ internal static class HatchPainter
         if (cosA > 0.02f)
             Face([V(r1, -1, 1), V(r1, 1, 1), V(r1, 1, -1), V(r1, -1, -1)], Shade(sinA, 0, cosA), 128);
     }
+
     /// <summary>
     /// Silkscreen words on a part you can click: white, with a halo in the panel's charge colour
     /// that breathes with <paramref name="pulse"/> like the charges do.
@@ -558,8 +559,38 @@ internal static class HatchPainter
     }
 
     /// <summary>
+    /// The button with a little depth: a near-black square body and a light grey round cap on a
+    /// dark ring. Out, the cap's top stands a little above its grey side; pressed, it sinks onto it
+    /// and dims.
+    /// </summary>
+    private static void RaisedPutBack(Graphics g, RectangleF r, float press, float scale)
+    {
+        // A soft shadow on the board.
+        using (var shadow = new SolidBrush(Color.FromArgb(90, 0, 0, 0)))
+            g.FillRectangle(shadow, r.X + 1 * scale, r.Y + 2 * scale, r.Width, r.Height);
+        // The near-black body.
+        using (var body = new LinearGradientBrush(r, Color.FromArgb(255, 36, 36, 39), Color.FromArgb(255, 18, 18, 20), LinearGradientMode.Vertical))
+            g.FillRectangle(body, r);
+        using (var rim = new Pen(Color.FromArgb(255, 72, 72, 76), 1 * scale)) g.DrawRectangle(rim, r.X, r.Y, r.Width, r.Height);
+
+        // The cap: a dark ring, its grey side, then its top, raised 1.3 pixels when out.
+        float cap = r.Width * 0.62f, cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
+        float ring = cap / 2 + 0.7f * scale;
+        using (var dark = new SolidBrush(Color.FromArgb(255, 10, 10, 11)))
+            g.FillEllipse(dark, cx - ring, cy - ring + 0.4f * scale, ring * 2, ring * 2);
+        var sideCircle = new RectangleF(cx - cap / 2, cy - cap / 2, cap, cap);
+        using (var side = new SolidBrush(Color.FromArgb(255, 70, 70, 70))) g.FillEllipse(side, sideCircle);
+        float lift = 1.3f * (1 - press) * scale, k = 1 - 0.3f * press;
+        var top = new RectangleF(sideCircle.X, sideCircle.Y - lift, cap, cap);
+        Color Dim(int r0, int g0, int b0) => Color.FromArgb(255, (int)(r0 * k), (int)(g0 * k), (int)(b0 * k));
+        using var topFill = new LinearGradientBrush(RectangleF.Inflate(top, 0, 0.5f), Dim(215, 215, 210), Dim(120, 120, 118), LinearGradientMode.Vertical);
+        g.FillEllipse(topFill, top);
+    }
+
+    /// <summary>
     /// A strip of masking tape over <paramref name="tape"/>, in whatever transform is set: ripped ends
-    /// with uneven bites, slightly wavy long edges, a faint shadow, the beige crepe and its grit. Seeded by <paramref name="rng"/>, so it looks the same every time.
+    /// with uneven bites, slightly wavy long edges, a faint shadow, the beige crepe and its grit. Seeded by
+    /// <paramref name="rng"/>, so it looks the same every time.
     /// </summary>
     private static void MaskingTape(Graphics g, RectangleF tape, float scale, Random rng)
     {
@@ -628,34 +659,6 @@ internal static class HatchPainter
         }
         Grain(g, tape, rng, scale, 0.9f, 36);
         g.Clip = clip;
-    }
-    /// <summary>
-    /// The button with a little depth: a near-black square body and a light grey round cap on a
-    /// dark ring. Out, the cap's top stands a little above its grey side; pressed, it sinks onto it
-    /// and dims.
-    /// </summary>
-    private static void RaisedPutBack(Graphics g, RectangleF r, float press, float scale)
-    {
-        // A soft shadow on the board.
-        using (var shadow = new SolidBrush(Color.FromArgb(90, 0, 0, 0)))
-            g.FillRectangle(shadow, r.X + 1 * scale, r.Y + 2 * scale, r.Width, r.Height);
-        // The near-black body.
-        using (var body = new LinearGradientBrush(r, Color.FromArgb(255, 36, 36, 39), Color.FromArgb(255, 18, 18, 20), LinearGradientMode.Vertical))
-            g.FillRectangle(body, r);
-        using (var rim = new Pen(Color.FromArgb(255, 72, 72, 76), 1 * scale)) g.DrawRectangle(rim, r.X, r.Y, r.Width, r.Height);
-
-        // The cap: a dark ring, its grey side, then its top, raised 1.3 pixels when out.
-        float cap = r.Width * 0.62f, cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
-        float ring = cap / 2 + 0.7f * scale;
-        using (var dark = new SolidBrush(Color.FromArgb(255, 10, 10, 11)))
-            g.FillEllipse(dark, cx - ring, cy - ring + 0.4f * scale, ring * 2, ring * 2);
-        var sideCircle = new RectangleF(cx - cap / 2, cy - cap / 2, cap, cap);
-        using (var side = new SolidBrush(Color.FromArgb(255, 70, 70, 70))) g.FillEllipse(side, sideCircle);
-        float lift = 1.3f * (1 - press) * scale, k = 1 - 0.3f * press;
-        var top = new RectangleF(sideCircle.X, sideCircle.Y - lift, cap, cap);
-        Color Dim(int r0, int g0, int b0) => Color.FromArgb(255, (int)(r0 * k), (int)(g0 * k), (int)(b0 * k));
-        using var topFill = new LinearGradientBrush(RectangleF.Inflate(top, 0, 0.5f), Dim(215, 215, 210), Dim(120, 120, 118), LinearGradientMode.Vertical);
-        g.FillEllipse(topFill, top);
     }
     // ---- the board itself ----
 

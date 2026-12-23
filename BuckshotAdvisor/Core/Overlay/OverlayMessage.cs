@@ -18,14 +18,15 @@ namespace BuckshotAdvisor.Core.Overlay;
 ///   {"type":"cue","cue":"Lucky"}       play one of the overlay's sounds (see SoundCue)
 ///   {"type":"gameUpdated"}             the game is newer than the mod: show the pop-up that says so
 ///                                      (OverlayForm.ShowGameUpdated), until the player acknowledges it
-///   {"type":"blind","on":true}         (overlay to advisor only) the player turned blind mode on or off,
-///                                      for the stats: each move says whether it was played blind
 ///   {"type":"stats","stats":{"moves":[...]}}
 ///                                      the moves of the match just ended, after the status with its
 ///                                      recap: the panel offers the detailed stats window until the next status
 ///
-/// The cheat line also goes the other way, on the overlay's standard output: the player flipped the
-/// switch behind the screws, and the advisor should start (or stop) using the real shell order.
+/// Two lines go the other way, on the overlay's standard output:
+///   {"type":"cheat","on":true}         the player flipped the switch behind the screws: the advisor should
+///                                      start (or stop) using the real shell order
+///   {"type":"blind","on":true}         the player turned blind mode on or off, for the stats: each move
+///                                      says whether it was played blind
 /// </summary>
 public sealed record OverlayMessage
 {

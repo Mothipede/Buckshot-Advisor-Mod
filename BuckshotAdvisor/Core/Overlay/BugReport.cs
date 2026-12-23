@@ -151,7 +151,7 @@ public sealed record BugReport
             sb.AppendLine();
             sb.AppendLine(mods.Count == 0 ? "**Other mods found**: none." : "**Other mods found**:");
             foreach (string mod in mods) sb.AppendLine($"- {mod}");
-            sb.Append("(Not every mod can be spotted, so this list may miss some.)");
+            sb.Append(AdviceText.ModsMaySkip);
         }
         return sb.ToString();
     }
@@ -163,11 +163,7 @@ public sealed record BugReport
 
     // "Beer x2, Handsaw", or "none".
     private static string Items(Dictionary<Item, int>? items) =>
-        items is { Count: > 0 } ? string.Join(", ", items.Select(i => i.Value > 1 ? $"{Name(i.Key)} x{i.Value}" : Name(i.Key))) : "none";
-
-    // "MagnifyingGlass" as "Magnifying Glass".
-    private static string Name(Item item) =>
-        string.Concat(item.ToString().Select((c, i) => i > 0 && char.IsUpper(c) ? " " + c : c.ToString()));
+        items is { Count: > 0 } ? string.Join(", ", items.Select(i => Recommender.Name(i.Key) + (i.Value > 1 ? $" x{i.Value}" : ""))) : "none";
 
     private static string Field(string name, string value) => $"&{name}={Uri.EscapeDataString(value)}";
 

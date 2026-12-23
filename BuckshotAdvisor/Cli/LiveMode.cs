@@ -25,8 +25,9 @@ public sealed class LiveMode(IAdviceSink sink)
     /// </summary>
     public const int SolveBudgetMs = 1500;
     /// <summary>
-    /// How long it may think on, in the background, when that wasn't enough for the whole load. Nearly always that is the
-    /// first move of a load, while the dealer is still putting the shells in. The player never waits for it.
+    /// How long it may think on, in the background, when that wasn't enough for the whole load. Nearly always
+    /// that is the first move of a load, while the dealer is still putting the shells in. The player never
+    /// waits for it.
     /// </summary>
     private const int ThinkOnMs = 8000;
     private const int DealerTurnBudgetMs = 300; // the dealer's turn card: he acts again within a second or two
@@ -173,8 +174,8 @@ public sealed class LiveMode(IAdviceSink sink)
     }
 
     /// <summary>
-    /// On the way to the table: <see cref="StatusText.SeatStatus"/> first, then after this just
-    /// <see cref="StatusText.SeatSettledStatus"/> until the waiver is offered.
+    /// How long the way to the table takes: <see cref="StatusText.SeatStatus"/> until then, just
+    /// <see cref="StatusText.SeatSettledStatus"/> after it (see <see cref="SettleSeat"/>).
     /// </summary>
     public static readonly TimeSpan SeatWalkTime = TimeSpan.FromSeconds(5.5);
 
@@ -223,10 +224,8 @@ public sealed class LiveMode(IAdviceSink sink)
                 _dealerSawShell = false;
                 break;
             case ItemMessage { By: Side.Dealer } item:
-                // With adrenaline, what he took from the player is what he used.
-                Item used = item.Item == Item.Adrenaline && item.Stolen is { } stolen ? stolen : item.Item;
-                if (used is Item.MagnifyingGlass or Item.Inverter) _dealerSawShell = true;
-                if (used == Item.BurnerPhone) _dealerPhoned = true;
+                if (item.Used is Item.MagnifyingGlass or Item.Inverter) _dealerSawShell = true;
+                if (item.Used == Item.BurnerPhone) _dealerPhoned = true;
                 break;
         }
     }
@@ -316,7 +315,10 @@ public sealed class LiveMode(IAdviceSink sink)
     internal static void QuitOnCtrlC<T>(TaskCompletionSource<T> quit, T reason) =>
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; quit.TrySetResult(reason); };
 
-    /// <summary>Completes <paramref name="quit"/> with <paramref name="reason"/> once the player quits the overlay with Ctrl+Alt+Q (or already has).</summary>
+    /// <summary>
+    /// Completes <paramref name="quit"/> with <paramref name="reason"/> once the player quits the overlay
+    /// with Ctrl+Alt+Q (or already has).
+    /// </summary>
     internal static void QuitWithOverlay<T>(OverlayProcessSink? window, TaskCompletionSource<T> quit, T reason)
     {
         if (window == null) return;
@@ -709,10 +711,7 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool PlayersTurnInPlay() => InPlay() && Active.State.Remaining != 0 && Active.State.Turn == Side.Player;
 
     /// <summary>The advice on screen is gone: forget it, and any reasons still on their way for it.</summary>
-    private void ClearAdvice()
-    {
-        _lastAdvised = null;
-    }
+    private void ClearAdvice() => _lastAdvised = null;
 
     /// <summary>A status replaces the advice on screen, and any reasons still on their way for it.</summary>
     private void ShowStatus(string status)
@@ -849,15 +848,11 @@ public sealed class LiveMode(IAdviceSink sink)
         var ranked = advice.Ranked;
         if (ranked.Count > 0 && advice.Best is { } best)
             _recap.OnAdvice(ranked[0].Move, eitherShot: best.Move == Advice.EitherShot, eitherEject: best.Move == Advice.EitherEject, label: best.Move, winChance: best.WinChance);
-        ExplainLater(state, ranked.Take(Advice.MaxOptions).ToArray(), advice.Labels, key, solver);
+        var shown = ranked.Take(Advice.MaxOptions).ToArray();
+        RunInBackground(() => Explain(state, shown, advice.Labels, key, solver));
     }
 
     /// <summary>Works out why each shown move scores what it does, and shows it if still current.</summary>
-    private void ExplainLater(GameState state, IReadOnlyList<MoveValue> shown, IReadOnlyDictionary<Move, string> labels, UInt128 key, Solver solver)
-    {
-        RunInBackground(() => Explain(state, shown, labels, key, solver));
-    }
-
     private void Explain(GameState state, IReadOnlyList<MoveValue> shown, IReadOnlyDictionary<Move, string> labels, UInt128 key, Solver solver)
     {
         try

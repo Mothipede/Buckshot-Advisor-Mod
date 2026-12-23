@@ -825,18 +825,19 @@ func _watch_turn() -> void:
 #   Pills    instead of Door while double or nothing's pills can still be taken (see _pills_offered)
 #   Hallway  through the bathroom door (IntroManager.animator_camera "camera exit bathroom"), the
 #            club's music opening up, until the backroom door is used
-#   Seat    IntroManager.intbranch_backroomdoor was clickable and no longer is: walking in to the
+#   Seat     IntroManager.intbranch_backroomdoor was clickable and no longer is: walking in to the
 #            table, the dealer arriving
 #   WaiverOffered  Signature (RoundManager.sign) offers the waiver on the table (intrbranch_waiver
 #            clickable): it has to be picked up first
 #   Waiver   the waiver is picked up: the name machine shows (btnParent_signature /
 #            parent_signatureMachineMainParent)
 #   God      the same, while the letters typed spell GOD (the game refuses it, with an achievement)
-#   Charges  the round is being set up (RoundManager.lerping, or the waiver just signed): the camera
+#   Rounds   the round is being set up (RoundManager.lerping, or the waiver just signed): the camera
 #            is on the health counter (RoundManager.RoundIndicator, HealthCounter.Bootup); it holds
 #            until the box or the shells (see _setup_phase)
 #   Items    the item briefcase is out (CompartmentManager "show briefcase"); ItemsFull while the
 #            player's slots are all taken (see _items_phase)
+#   Charges  the counter boots up again after the box, until the shells (see _setup_phase)
 #   Loading  the shells shown are put away (ShellSpawner "hide shells") and the dealer loads them
 #            (ShellLoader.LoadShells), until the shotgun is back on the table (see _shells_phase)
 #   Table    the player's first turn with those shells (RoundManager.SetupDeskUI): the advice
@@ -954,9 +955,9 @@ func _match_phase() -> String:
 
 
 # Before the shells, in the intro and between loads: "ClearingTable" while the last round's items are
-# swept off, "Items" / "God" while the box is out,
-# "Rounds" while the camera is on the health counter, then (or right after the waiver) held
-# until the box or the shells. "Reload" when the gun ran dry mid-round; "" for no change.
+# swept off, "Items" / "God" while the box is out, "Rounds" while the camera is on the health counter,
+# then (or right after the waiver) held until the box or the shells. "Reload" when the gun ran dry
+# mid-round; "" for no change.
 func _setup_phase() -> String:
 	if _table_clearing():
 		return "ClearingTable"

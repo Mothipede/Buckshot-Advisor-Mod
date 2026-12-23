@@ -61,13 +61,13 @@ public sealed class MatchRecap
         _expected = eitherEject ? [Step(Item.Beer), Step(Item.Inverter)] : FirstSteps(move, eitherShot);
     }
 
-    // Steal moves are matched on what is stolen.
+    // The player's possible first actions when following a move.
     private static string[] FirstSteps(Move move, bool eitherShot) => eitherShot ? [Shot(Side.Player), Shot(Side.Dealer)] : move switch
     {
-        // Item moves on the item.
-        // Shots with riding items start with the first item used.
+        // A steal is matched on what is stolen, any other item move on the item.
         { Kind: MoveKind.UseItem, Item: Item.Adrenaline } => [Steal(move.Stolen)],
         { Kind: MoveKind.UseItem } => [Step(move.Item)],
+        // A shot with items riding along starts with the first item used.
         { WithSmoke: true } => [Step(Item.Cigarettes)],
         { WithCuffs: true, WithSaw: true } => [Step(Item.Handcuffs), Step(Item.Handsaw)],
         { WithCuffs: true } => [Step(Item.Handcuffs)],
@@ -133,8 +133,8 @@ public sealed class MatchRecap
     public void OnLuck(string word)
     {
         // The luck belongs to the move it came after (the player's shot, or the dealer's turn after it).
-        // Count it on the right side.
         Open?.Luck.Add(LuckLabel(word));
+        // Count it on the right side.
         switch (word)
         {
             case AdviceText.LuckyFlash: _lucky++; break;

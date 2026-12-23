@@ -19,9 +19,8 @@ using BuckshotAdvisor.Core.Bridge;
 //   BuckshotAdvisor brain [new|old]          -> which brain gives the advice; without a name, tells which
 //   add --worst-case-dealer to rate moves against a perfect dealer instead of the game's dealer AI
 
-// After the command: "--port 123" / "--delay 50" options, "--no-overlay" style flags, and
+// After the command: options that take a value ("--port 123"), "--no-overlay" style flags, and
 // everything else in order.
-// Options that take a value after them.
 string[] valueOptions = ["--port", "--delay", "--game-pid"];
 var options = new Dictionary<string, string>();
 var flags = new HashSet<string>();

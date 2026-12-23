@@ -12,16 +12,16 @@ namespace BuckshotAdvisor.Core;
 /// <item>A known live (its magnifier, or the last shell): saw if it can, shoot you. A known blank:
 /// invert it if it can, else shoot itself.</item>
 /// <item>Items, before the shot: heal when hurt (medicine only without cigarettes, above 1 HP and
-/// once per turn, its own or a stolen one),
-/// look when it doesn't know, rack with beer unless it knows a live, use a burner phone when more
-/// than two shells are left, cuff you whenever more than one shell is left.</item>
+/// once per turn, its own or a stolen one), look when it doesn't know, rack with beer unless it knows
+/// a live, use a burner phone when more than two shells are left, cuff you whenever more than one shell
+/// is left.</item>
 /// <item>Holding adrenaline, it treats your items as its own, after its own ones: the same rules
 /// pick what it steals, and a handsaw it could steal counts for the coin flip.</item>
 /// </list>
 /// The real dealer goes through its items in tray order. With <see cref="GameState.RealDealer"/> that
 /// order is known and followed (<see cref="ChooseByTray"/>). The old brain and an older bridge go without
-/// it, and then one fixed order is used. The dealer's moves are returned one at a time (one item use, or a shot); the solver calls
-/// this again after each item use.
+/// it, and then one fixed order is used. The dealer's moves are returned one at a time (one item use, or a
+/// shot); the solver calls this again after each item use.
 /// </summary>
 public static class DealerPolicy
 {
@@ -44,20 +44,9 @@ public static class DealerPolicy
         // Normal mode: he still goes by the blank he just racked.
         if (!knows && s.DealerAimSelf && !s.DoubleOrNothing) knows = knowsBlank = true;
 
-        bool moreThanOne = s.Remaining > 1, canSteal = s.DealerItems[(int)Item.Adrenaline] > 0;
+        bool canSteal = s.DealerItems[(int)Item.Adrenaline] > 0;
         bool cigarettes = s.DealerItems[(int)Item.Cigarettes] > 0 || s.DealerSawCigs;
-        bool Wants(Item i) => i switch
-        {
-            Item.MagnifyingGlass => !knows && moreThanOne,
-            Item.Cigarettes => s.DealerHp < s.MaxHp,
-            Item.ExpiredMedicine => s.DealerHp > 1 && s.DealerHp < s.MaxHp && !cigarettes && !s.DealerTookMedicine,
-            Item.Beer => !knowsLive && moreThanOne,
-            Item.Handcuffs => !s.PlayerCuffed && !s.CuffsOn && moreThanOne,
-            Item.Handsaw => !s.SawActive && knowsLive,
-            Item.BurnerPhone => s.Remaining > 2,
-            Item.Inverter => knowsBlank,
-            _ => false,
-        };
+        bool Wants(Item i) => WantsToUse(i, s, knows, knowsLive, knowsBlank, cigarettes);
 
         for (uint tray = s.DealerOrder; tray != 0; tray >>= 4)
             if (Wants(First(tray))) return (1, new Move(MoveKind.UseItem, First(tray)), default);
@@ -104,26 +93,12 @@ public static class DealerPolicy
         bool Has(Item i) => own[(int)i] > 0;
         bool CanSteal(Item i) => Has(Item.Adrenaline) && yours[(int)i] > 0;
         Move Steal(Item i) => new(MoveKind.UseItem, Item.Adrenaline, i);
-        bool moreThanOne = s.Remaining > 1;
 
         // What the dealer itself knows about the chambered shell.
         bool knows = KnowsShell(s);
         double pLive = DealerChanceLive(s);
         bool knowsLive = knows && pLive == 1, knowsBlank = knows && pLive == 0;
-
-        // Whether the dealer would want to use this item right now (its own rules).
-        bool Wants(Item i) => i switch
-        {
-            Item.Cigarettes => s.DealerHp < s.MaxHp,
-            Item.ExpiredMedicine => !Has(Item.Cigarettes) && s.DealerHp > 1 && s.DealerHp < s.MaxHp && !s.DealerTookMedicine,
-            Item.MagnifyingGlass => !knows && moreThanOne,
-            Item.Beer => !knowsLive && moreThanOne,
-            Item.Inverter => knowsBlank,
-            Item.BurnerPhone => s.Remaining > 2,
-            Item.Handcuffs => !s.PlayerCuffed && !s.CuffsOn && moreThanOne,
-            Item.Handsaw => !s.SawActive && knowsLive,
-            _ => false,
-        };
+        bool Wants(Item i) => WantsToUse(i, s, knows, knowsLive, knowsBlank, cigarettes: Has(Item.Cigarettes));
 
         // Use the first item it wants, one per call.
         foreach (var item in UseOrder)
@@ -154,6 +129,23 @@ public static class DealerPolicy
         if (pYou <= 0) return (1, shootSelf, default);
         return (pYou, shootYou, shootSelf);
     }
+
+    /// <summary>
+    /// Whether the dealer would use this item right now, by what he knows about the chambered shell. With
+    /// <paramref name="cigarettes"/> to smoke he leaves the medicine alone.
+    /// </summary>
+    private static bool WantsToUse(Item item, GameState s, bool knows, bool knowsLive, bool knowsBlank, bool cigarettes) => item switch
+    {
+        Item.MagnifyingGlass => !knows && s.Remaining > 1,
+        Item.Cigarettes => s.DealerHp < s.MaxHp,
+        Item.ExpiredMedicine => s.DealerHp > 1 && s.DealerHp < s.MaxHp && !cigarettes && !s.DealerTookMedicine,
+        Item.Beer => !knowsLive && s.Remaining > 1,
+        Item.Handcuffs => !s.PlayerCuffed && !s.CuffsOn && s.Remaining > 1,
+        Item.Handsaw => !s.SawActive && knowsLive,
+        Item.BurnerPhone => s.Remaining > 2,
+        Item.Inverter => knowsBlank,
+        _ => false,
+    };
 
     /// <summary>
     /// Whether the dealer is sure what the chambered shell is. It only "knows" a shell it looked at (its

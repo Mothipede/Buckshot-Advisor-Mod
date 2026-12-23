@@ -65,8 +65,8 @@ internal sealed class SoundOut : IDisposable
         // Stop the old one and start the new.
         Stop();
         _samples = samples;
-        // Pin the WAV so PlaySound can read it from memory.
         _startedMs = _clock.ElapsedMilliseconds;
+        // Pin the WAV so PlaySound can read it from memory.
         _playing = GCHandle.Alloc(Sounds.ToWav(samples), GCHandleType.Pinned);
         try
         {

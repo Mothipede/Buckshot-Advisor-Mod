@@ -64,7 +64,7 @@ internal sealed class CheatHatch
     /// <summary>True while the board is on screen in place of the panel.</summary>
     public bool BoardShown => Phase is HatchPhase.Hanging or HatchPhase.Open or HatchPhase.Flipping;
 
-    /// <summary>True once any screw has been touched: moving the panel then puts it back together.</summary>
+    /// <summary>True once any screw has been touched: a change of the screen's scale then puts the panel back together.</summary>
     public bool Touched => Phase != HatchPhase.Closed || _turns.Any(n => n > 0);
 
     /// <param name="angles">Each screw's slot angle to start with (degrees); random when null.</param>

@@ -10,9 +10,9 @@ namespace BuckshotAdvisor.Core;
 ///
 /// The score adds up two parts, both in log-odds. The first is a sum of worths: a base for the two healths
 /// and the round's max health, a worth for each item a side holds, a worth for every two kinds of item on the
-/// table together (a saw is better next to a magnifying glass) and one for how full each tray is. The worths of single items depend on the healths and
-/// on how many copies there are, so a saw counts for less against a dealer on his last point and a second
-/// pair of glasses for less than the first.
+/// table together (a saw is better next to a magnifying glass) and one for how full each tray is. The worths
+/// of single items depend on the healths and on how many copies there are, so a saw counts for less against a
+/// dealer on his last point and a second magnifying glass for less than the first.
 /// The numbers were learned from simulated rounds against the game's own dealer, first from what the search
 /// expects of the next load, then corrected with rounds played to their end.
 ///
@@ -29,8 +29,6 @@ namespace BuckshotAdvisor.Core;
 /// </summary>
 public static partial class ReloadDon
 {
-    // Most of each item a side can hold in double or nothing, in the order of Item.
-    private static readonly int[] Limits = [3, 1, 2, 3, 1, 1, 8, 2, 1];
     // Counts 0..8 of nine items for two sides.
     private const int Kinds = GameState.ItemKinds, Counts = 9, Row = 2 * Kinds * Counts;
 
@@ -126,7 +124,7 @@ public static partial class ReloadDon
             {
                 // Counts past the game's limit are worth what the limit is.
                 int at = cell * Row + item * Counts + count;
-                Worth[at] = count <= Limits[item % Kinds] ? line[next++] / 1000.0 : Worth[at - 1];
+                Worth[at] = count <= GameState.DoubleOrNothingLimits[item % Kinds] ? line[next++] / 1000.0 : Worth[at - 1];
             }
         }
         for (int a = 0; a < 2 * Kinds; a++)
