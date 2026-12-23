@@ -1,4 +1,5 @@
-using System.Drawing; // for the tests, which compile this file without the overlay's global usings
+using System.Drawing;
+using BuckshotAdvisor.Core.Overlay; // both for the tests, which compile this file without the overlay's global usings
 
 namespace BuckshotAdvisor.Overlay;
 
@@ -34,6 +35,9 @@ internal readonly record struct PanelView(bool Expanded = false, bool Info = fal
 
     /// <summary>Set by the form: every sound of the mod is off (the speaker button), drawn with a cross.</summary>
     public bool Muted { get; init; }
+
+    /// <summary>The info view is open on the panel, to be read.</summary>
+    public bool Reading => Info && !Minimized && !Locked;
 
     /// <summary>Whether <paramref name="button"/> is dulled and can't be clicked in this view.</summary>
     public bool IsOff(PanelButton button) => button switch
@@ -224,8 +228,27 @@ internal sealed class PulseClock(PulseRhythm rhythm)
 }
 
 /// <summary>
+/// The reasons the info view shows: the ones there were when it opened, held until it closes, so the
+/// text doesn't change or move while it is being read. No WinForms here, so the tests can use it.
+/// </summary>
+internal sealed class InfoReasons
+{
+    private IReadOnlyList<MoveExplanation>? _held;
+
+    /// <summary>The info view is open, holding its reasons.</summary>
+    public bool Held => _held != null;
+
+    /// <summary>The reasons to paint <paramref name="view"/> with, given the <paramref name="latest"/> ones.</summary>
+    public IReadOnlyList<MoveExplanation> For(PanelView view, IReadOnlyList<MoveExplanation> latest)
+    {
+        _held = view.Reading ? _held ?? latest : null;
+        return _held ?? latest;
+    }
+}
+
+/// <summary>
 /// The info button blooms (see <see cref="BloomPulse"/>) whenever new reasons arrive (what the
-/// info view explains changed), a quiet hint that they are behind it, until clicked. Hidden for a
+/// info view explains changed), a quiet hint that they are behind it, until it opens. Hidden for a
 /// while (blind mode, the info view, the tab), it starts over with the full pair when it's back.
 /// Times are in milliseconds on any steady clock. No WinForms here, so the tests can use it.
 /// </summary>
@@ -251,22 +274,22 @@ internal sealed class InfoBloom(PulseRhythm? rhythm = null)
     /// <summary>
     /// The reasons for the advice on screen arrived, so the info view now says more than its usual
     /// help: blooms, from the full pair, if they differ from the last reasons (<paramref name="reasons"/>
-    /// is their text; null: the move alone), even after a click. <paramref name="quiet"/> (the info
-    /// view is open already) only notes them.
+    /// is their text; null: the move alone), even after a click. With the info view open, which holds
+    /// the reasons it opened with, it blooms once that closes.
     /// </summary>
-    public void OnReasons(string headline, bool quiet = false, string? reasons = null)
+    public void OnReasons(string headline, string? reasons = null)
     {
         reasons ??= headline;
         // The same reasons as before: nothing new to point at.
         if (reasons == _reasons) return;
         _headline = headline;
         _reasons = reasons;
-        // Bloom unless the player is already reading them, from the full pair.
-        _on = !quiet;
+        // Bloom, from the full pair.
+        _on = true;
         _clock.Reset();
     }
 
-    /// <summary>The player clicked the button: no need to point at it any more.</summary>
+    /// <summary>The info view opened: no need to point at it any more.</summary>
     public void Stop() => _on = false;
 
     /// <summary>Whether it is blooming (or waiting to, while hidden).</summary>

@@ -285,7 +285,7 @@ internal static partial class OverlayPainter
     /// <summary>Paints whatever the window should show: the tab, the info view, the advice or a status line.</summary>
     /// <param name="advice">The solved position to show, or null to show <paramref name="status"/>.</param>
     /// <param name="status">The line shown between turns (phases, the dealer's turn, the recap).</param>
-    /// <param name="why">The reasons for each shown move, for the expanded view.</param>
+    /// <param name="why">The reasons for each shown move, for the info view.</param>
     /// <param name="view">Which view is open (info, expanded, minimized) and whether it is locked.</param>
     /// <param name="scale">DPI scale: 1 at 96 dpi.</param>
     /// <param name="fx">Animation clock for the CRT effects and the hopping dots.</param>
@@ -296,7 +296,7 @@ internal static partial class OverlayPainter
         // Pick what to paint for the current view.
         var t = Theme;
         if (view.Minimized) return PaintTab(t, scale);
-        if (view.Info) return PaintInfo(view, t, scale, advice != null && !view.Blind ? why : null, optimized: fx.Still); // blind: no reasons, they name the moves
+        if (view.Info) return PaintInfo(view, t, scale, !view.Blind ? why : null, optimized: fx.Still); // blind: no reasons, they name the moves
         // The moving bits are kept apart, so the window can move just them each frame (see PanelImage.Animate).
         var live = new LiveParts();
         fx = fx with { Live = live };
@@ -757,8 +757,8 @@ internal static partial class OverlayPainter
         NormalizeEllipsis(status).Split('\n').Any(EndsInDots);
 
     /// <summary>
-    /// The info view: why each move of the current advice gets its win chance (when the explanations
-    /// have arrived), then what the numbers mean in general (<see cref="AdviceText.HowItWorks"/>).
+    /// The info view: why each move gets its win chance (when the explanations had arrived as it
+    /// opened, see <see cref="InfoReasons"/>), then what the numbers mean in general (<see cref="AdviceText.HowItWorks"/>).
     /// </summary>
     public static PanelImage PaintInfo(PanelView view, OverlayTheme t, float scale, IReadOnlyList<MoveExplanation>? why = null, bool optimized = false)
     {
@@ -780,7 +780,7 @@ internal static partial class OverlayPainter
             }));
             rows.Add(Spacer(room * scale));
         }
-        // The reasons for the current advice, when they've arrived.
+        // The reasons, when they had arrived.
         if (why is { Count: > 0 })
         {
             Heading("Why these numbers");

@@ -66,6 +66,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private PanelView _view;
     private readonly PanelViewLock _viewLock = new(); // GOD: plain compact panel, no buttons
     private IReadOnlyList<MoveExplanation> _explanations = [];
+    private readonly InfoReasons _infoReasons = new(); // the info view's, kept as they were when it opened
     private PanelImage? _panel;
 
     // ---- animation state ----
@@ -251,7 +252,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _advice = advice;
         if (wasSplash) ShowNextNotice(); // the pop-ups held back by the splash
         _explanations = [];
-        Render(Animate.Change);
+        RenderUpdate();
     });
 
     /// <summary>Keeps the explanations if they are for the advice on screen (they arrive a moment later).</summary>
@@ -260,11 +261,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // Only reasons for the advice now on screen.
         if (_advice?.Best is not { } best || explanations.Count == 0 || explanations[0].Move != best.Move) return;
         _explanations = explanations;
-        // The info view now holds this move's reasons, beyond its usual help: point at the button.
+        // The info view has this move's reasons the next time it opens, beyond its usual help: point at the button.
         // Keyed on what the reasons say, so it blooms again whenever they change, even for the same move.
         string reasons = string.Join("\n", explanations.Select(e => $"{e.Move}|{e.WinPercent}|{string.Join("|", e.Lines)}"));
-        if (!_advice.DealerPlaying) _infoBloom.OnReasons(AdviceText.Headline(_advice), quiet: _view.Info, reasons: reasons);
-        if (_view.Info) Render(Animate.Change);
+        if (!_advice.DealerPlaying) _infoBloom.OnReasons(AdviceText.Headline(_advice), reasons);
     });
 
     public void ShowStatus(string message) => ShowStatus(message, null);
@@ -290,7 +290,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         bool wasSplash = Splashing;
         _status = message;
         _waiverName = waiverName;
-        Render(typing ? Animate.None : Animate.Change);
+        if (typing) Render(); else RenderUpdate();
         if (wasSplash && !Splashing) ShowNextNotice(); // the pop-ups held back by the splash
     });
 
@@ -446,7 +446,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             else
             {
                 view.Minimized = !view.Minimized;
-                if (!IsDisposed && _panel != null) BeginInvoke(() => Render(Animate.Change)); // the panel's button reads Maximize while it is tucked away
+                if (!IsDisposed && _panel != null) BeginInvoke(RenderUpdate); // the panel's button reads Maximize while it is tucked away
             }
         };
         // Closed: forget it, and redraw the panel's button.
@@ -455,7 +455,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             if (_statsWindow != window) return;
             _statsWindow = null;
             _statsView = null;
-            if (!IsDisposed && _panel != null) BeginInvoke(() => Render(Animate.Change)); // the button reads Show again
+            if (!IsDisposed && _panel != null) BeginInvoke(RenderUpdate); // the button reads Show again
         };
         _statsWindow = window;
         window.Show();
@@ -917,13 +917,22 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         Tick();
     }
 
+    /// <summary>
+    /// <see cref="Render"/> for a change the player didn't make on the panel (new advice, a status, the
+    /// stats window closing): the refresh plays, except over an open info view, which holds still to be read.
+    /// </summary>
+    private void RenderUpdate() => Render(_view.Reading && _infoReasons.Held ? Animate.None : Animate.Change);
+
     private bool _keepScroll; // shown again after Ctrl+Alt+O: the same picture, scrolled where it was
 
     private void Repaint()
     {
         _panel?.Dispose();
         if (!_view.Info && !_keepScroll) _scroll = 0; // only the info view keeps its place while it updates
-        _panel = OverlayPainter.Paint(_advice, _status, _explanations, ShownView, DpiScale, new Effects(_clock.Elapsed.TotalSeconds, Still: Performance), _waiverName,
+        bool wasReading = _infoReasons.Held;
+        var reasons = _infoReasons.For(_view, _explanations);
+        if (!wasReading && _infoReasons.Held) _infoBloom.Stop(); // the info view opened: these reasons are found
+        _panel = OverlayPainter.Paint(_advice, _status, reasons, ShownView, DpiScale, new Effects(_clock.Elapsed.TotalSeconds, Still: Performance), _waiverName,
             new StatsButtons(_stats != null, StatsWindowInSight, _statsHover, StatsWindowTucked));
         // The spots may have moved or changed (new advice under a still mouse): the box follows what is under it now.
         if (_hoverTip >= 0 && IsHandleCreated) _hoverTip = TipAt(PointToClient(MousePosition));
@@ -1548,7 +1557,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         if (button is not (null or PanelButton.Mute)) _scroll = 0; // a new view starts at its top; muting keeps the place
         switch (button)
         {
-            case PanelButton.Info: _infoBloom.Stop(); _view = _view with { Info = !_view.Info }; Render(Animate.Change); break;
+            case PanelButton.Info: _view = _view with { Info = !_view.Info }; Render(Animate.Change); break;
             case PanelButton.Blind: _view = _view.ToggleBlind(); Render(Animate.Change); TellAdvisor(OverlayMessage.ForBlind(_view.Blind)); break;
             case PanelButton.Expand:
                 _view = new PanelView(Expanded: !_view.Expanded);
