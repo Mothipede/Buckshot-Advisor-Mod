@@ -318,7 +318,7 @@ public class LiveModeTests
         live.OnMessage(new HelloMessage(2, "singleplayer"));
         foreach (var (phase, status) in new[]
         {
-            ("Pills", "Take the pills or not, get yourself ready, then go through the door."),
+            ("Pills", "Take the pills (or not), get yourself ready, then go through the door."),
             ("PillsTaken", "LET IT RIDE!!!"),
             ("Door", "Get yourself ready, then go through the door."),
             ("Hallway", "Build up some courage, then go through the next door."),
@@ -1392,7 +1392,7 @@ public class LiveModeTests
             new PhaseMessage("Lost"));
 
         Assert.Equal("You died.", sink.Status[^3]);
-        Assert.StartsWith("You got yourself this time. Take the pills or not, get yourself ready, then go through the door.", sink.Status[^2]);
+        Assert.StartsWith("You killed yourself. Take the pills (or not), get yourself ready, then go through the door.", sink.Status[^2]);
         Assert.Equal("You died.", sink.Status[^1]);
         Assert.Equal(0, Assert.Single(Assert.Single(sink.Stats).Moves).After);
     }
@@ -1430,7 +1430,7 @@ public class LiveModeTests
 
     // Back in the restroom after a lost run, the panel says who ended it: the last live shot, not an earlier one.
     [Theory]
-    [InlineData(Side.Player, "You got yourself this time.")]
+    [InlineData(Side.Player, "You killed yourself.")]
     [InlineData(Side.Dealer, "The dealer got you this time.")]
     public void TheRestroomSaysWhoEndedTheRun(Side last, string who)
     {
@@ -1451,6 +1451,37 @@ public class LiveModeTests
         live.OnMessage(new PhaseMessage("Menu"));
         live.OnMessage(new PhaseMessage("Door"));
         Assert.Equal(StatusText.DoorStatus, sink.Status[^1]);
+    }
+
+    // At the gates, after a death in the last round: who ended it, with the recap and the stats, also after a reconnect.
+    [Theory]
+    [InlineData(Side.Player, "You killed yourself.")]
+    [InlineData(Side.Dealer, "The dealer got you this time.")]
+    public void TheGatesSayWhoEndedItWithTheRecap(Side shooter, string who)
+    {
+        var (sink, live) = Play(new HelloMessage(14, "singleplayer"), Load(2, 1, 1, 2), PlayerTurn,
+            new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0),
+            Health(0, 2), new ShotMessage(shooter, Side.Player, Shell.Live, 1),
+            new PhaseMessage("Lost"));
+        Assert.Equal("You died.", sink.Status[^1]);
+        Assert.Empty(sink.Stats);
+        live.OnMessage(new HelloMessage(14, "unsupported"));
+        live.OnMessage(new PhaseMessage("Heaven"));
+        string gates = sink.Status[^1];
+        Assert.StartsWith(who + " Recap: ", gates);
+        Assert.Single(sink.Stats);
+        live.OnMessage(new HelloMessage(14, "unsupported"));
+        live.OnMessage(new PhaseMessage("Heaven"));
+        Assert.Equal(gates, sink.Status[^1]);
+        Assert.Equal(2, sink.Stats.Count);
+        // The menu after it keeps the stats on offer; the next match's death has nothing of this one.
+        live.OnMessage(new PhaseMessage("Menu"));
+        Assert.Equal(StatusText.MenuStatus, sink.Status[^1]);
+        Assert.True(StatusText.KeepsStats(sink.Status[^1], gates));
+        live.OnMessage(new PhaseMessage("Lost"));
+        live.OnMessage(new PhaseMessage("Heaven"));
+        Assert.DoesNotContain("Recap", sink.Status[^1]);
+        Assert.Equal(2, sink.Stats.Count);
     }
 
     private static readonly AimMessage AimAtSelf = new(Side.Player);

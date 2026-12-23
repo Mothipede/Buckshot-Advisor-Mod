@@ -46,7 +46,7 @@ public abstract record BridgeMessage;
 /// 5: "volume"; 6: "compat" and loads that replace the shells left; 7: "replay"; 8: the cash on
 /// "DoubleOrNothing"; 9: the achievements a phase can earn; 10: those on "Door" and "Table" too;
 /// 11: the items used and the achievements on a turn; 12: the order of the trays and which load it
-/// is; 13: whether the items carry over; 14: "aim" and the "PillsTaken" phase), PROTOCOL_VERSION in advisor_bridge.gd.
+/// is; 13: whether the items carry over; 14: "aim", the "PillsTaken" and "Heaven" phases), PROTOCOL_VERSION in advisor_bridge.gd.
 /// </summary>
 public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 
@@ -60,7 +60,7 @@ public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 /// the box), "Charges" (the counter boots up after the box), then, after the load message, "Loading" (the
 /// dealer loads the shells shown) and "Table" (the shotgun is back for the player's turn). The match:
 /// "Table", "Reload" (the gun ran dry), "Rounds", "Charges", "Items", "Loading", "FinalRound",
-/// "ClearingTable" (the last round's items swept off before the box), "RoundWon", "Died", "Lost", "Won",
+/// "ClearingTable" (the last round's items swept off before the box), "RoundWon", "Died", "Lost", "Heaven" (at the gates, after "Lost" in the last round), "Won",
 /// "DoubleOrNothing", "CashOut", "Savor" (the camera on the cash), "Ending".
 /// Round is the round on the game's indicator (1-3), only for phases that name one
 /// ("RoundWon", "Died", "Revived"). Not part of the load replay, and it also comes after an

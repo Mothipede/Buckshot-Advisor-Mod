@@ -11,7 +11,7 @@ trap 'rm -rf "$work"' EXIT
 cp -r "$here/project.godot" "$here/main.tscn" "$here/main.gd" "$here/scripts" "$work/"
 cp "$here/../../bridge/advisor_bridge.gd" "$work/"
 failed=0
-for scenario in empty_first replace replace_same bathroom missing_fields late_advisor reconnect box_full_midway box_last_pick_fills box_full_from_start state_changes aim pills_yes pills_no; do
+for scenario in empty_first replace replace_same bathroom missing_fields late_advisor reconnect box_full_midway box_last_pick_fills box_full_from_start state_changes aim pills_yes pills_no heaven; do
 	# Each scenario runs in a fresh Godot, without the last run's cache.
 	rm -rf "$work/.godot"
 	result="$(timeout 60 "$godot" --headless --path "$work" -- "$scenario" 2>&1 | grep -E '^(PASS|FAIL)')"
