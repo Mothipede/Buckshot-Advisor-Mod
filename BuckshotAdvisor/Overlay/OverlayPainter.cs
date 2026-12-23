@@ -160,8 +160,11 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     /// <summary>
     /// The info view's hotkey lines, each with its keys ("Ctrl+Alt+P") and where it is on <see cref="Content"/>:
     /// a click does what the hotkey does. On the mode key's line the switch is its own button: the line's glow goes around it.
+    /// The last is the "Press i again to go back" line (<see cref="BackKey"/>).
     /// </summary>
     public IReadOnlyList<(string Keys, RectangleF At)> HotkeyLines { get; set; } = [];
+    /// <summary>The key named by the info view's last button line: a click on it does what the [i] button does.</summary>
+    public const string BackKey = "i";
     /// <summary>
     /// A tab's "click to open", left off <see cref="Content"/>: drawn each frame by
     /// <see cref="OverlayPainter.DrawTabHint"/>, pulsing.
@@ -601,12 +604,7 @@ internal static partial class OverlayPainter
     {
         int at = line.IndexOf(Signature, StringComparison.OrdinalIgnoreCase);
         if (at < 0) return;
-        // Where the line puts the word.
-        using var measure = (StringFormat)format.Clone();
-        measure.SetMeasurableCharacterRanges([new CharacterRange(at, Signature.Length)]);
-        var regions = g.MeasureCharacterRanges(line, font, r, measure);
-        var word = regions[0].GetBounds(g);
-        foreach (var region in regions) region.Dispose();
+        var word = WordCell(g, line, at, Signature.Length, font, r, format); // where the line puts the word
         if (word.IsEmpty) return; // cut off with "...": nothing to bloom
         BloomWord(g, line, font, color, r, format, word, scale, SignatureBloom);
     }
@@ -816,28 +814,30 @@ internal static partial class OverlayPainter
         Heading("Hotkeys");
         RectangleF modeSwitch = default;
         var hotkeyLines = new List<(string Keys, RectangleF At)>();
+        // A line that can be clicked, a little wider than its words.
+        // On whole pixels, top and bottom: next to each other, two lit lines meet with no gap and no overlap.
+        Row Clickable(string keys, Row row) => row with
+        {
+            Draw = (g, r) =>
+            {
+                row.Draw(g, r);
+                hotkeyLines.Add((keys, RectangleF.FromLTRB(r.Left - 3 * scale, MathF.Round(r.Top), r.Right + 3 * scale, MathF.Round(r.Bottom))));
+            },
+        };
         foreach (var (keys, what) in AdviceText.Hotkeys)
         {
             string label = "- " + keys;
             var row = keys == AdviceText.ModeHotkey // the mode key shows which mode is on instead of its text
-                ? ModeSwitchRow(label, optimized, fonts.Body, Color.FromArgb(204, t.Text), t, scale, at => modeSwitch = at)
-                : SplitRow(label, what, fonts.Body, Color.FromArgb(204, t.Text), t.Dim); // a dash and 20% dimmer, apart from the heading
-            // Each line can be clicked, a little wider than its words (the mode key's switch stays its own button, see OverlayForm).
-            // On whole pixels, top and bottom: next to each other, two lit lines meet with no gap and no overlap.
-            rows.Add(row with
-            {
-                Draw = (g, r) =>
-                {
-                    row.Draw(g, r);
-                    hotkeyLines.Add((keys, RectangleF.FromLTRB(r.Left - 3 * scale, MathF.Round(r.Top), r.Right + 3 * scale, MathF.Round(r.Bottom))));
-                },
-            });
+                ? ModeSwitchRow(label, optimized, fonts.Body, t, scale, at => modeSwitch = at)
+                : HotkeyRow(label, what, fonts.Body, t);
+            rows.Add(Clickable(keys, row)); // the mode key's switch stays its own button, see OverlayForm
         }
         rows.Add(Spacer(5 * scale));
         rows.Add(Divider(t, scale));
         // Centred between the two lines (or the line and the bottom), with the gap a heading has under
         // a line above and below it. The i stays lower case, the same letter as on the [i] button.
-        rows.Add(CenteredRow(Caps(t, "Press ") + "i" + Caps(t, " again to go back"), fonts.Body, t.Text, Ink("H", fonts.Body).Top, bloom: scale, bloomStrength: 0.5f));
+        // The line is a button too, lit under the mouse like the hotkeys.
+        rows.Add(Clickable(PanelImage.BackKey, BackRow(Caps(t, "Press "), PanelImage.BackKey, Caps(t, " again to go back"), fonts.Body, t.Text, Ink("H", fonts.Body).Top, scale)));
         if (t.HasFrame)
         {
             // The easter egg's only clue, set apart at the very bottom.
@@ -846,8 +846,9 @@ internal static partial class OverlayPainter
         }
         var image = Compose(rows, view, InfoWidth, t, scale);
         image.ModeSwitch = modeSwitch; // known once the rows are drawn
-        // Each line reaches down to the next: rows can sit a pixel apart once on whole pixels.
-        for (int i = 0; i + 1 < hotkeyLines.Count; i++)
+        // Each hotkey reaches down to the next: rows can sit a pixel apart once on whole pixels. Not to the
+        // line that goes back, which is on its own further down.
+        for (int i = 0; i + 1 < AdviceText.Hotkeys.Count; i++)
             hotkeyLines[i] = hotkeyLines[i] with { At = RectangleF.FromLTRB(hotkeyLines[i].At.Left, hotkeyLines[i].At.Top, hotkeyLines[i].At.Right, hotkeyLines[i + 1].At.Top) };
         image.HotkeyLines = hotkeyLines;
         return image;
@@ -924,21 +925,68 @@ internal static partial class OverlayPainter
     private static Row Spacer(float height) => new(height, (_, _) => { });
 
     /// <summary>
-    /// One line of text in the middle of its row, both ways, by its ink: <paramref name="gap"/> clear
-    /// above and below the letters. With <paramref name="bloom"/> (the screen scale), a soft glow around it, like the
-    /// version's check mark (for text already at full brightness), at <paramref name="bloomStrength"/> of its usual strength.
+    /// The line that says which key goes back, in the middle of its row, both ways, by its ink:
+    /// <paramref name="gap"/> clear above and below the letters. The whole line has a soft bloom, half as strong as
+    /// the version's check mark, and <paramref name="key"/> a stronger one.
     /// </summary>
-    private static Row CenteredRow(string text, Font font, Color color, float gap, float bloom = 0, float bloomStrength = 1)
+    private static Row BackRow(string before, string key, string after, Font font, Color color, float gap, float scale)
     {
+        string text = before + key + after;
         var ink = Ink(text, font);
         return new(ink.Height + 2 * gap, (g, r) =>
         {
-            using var brush = new SolidBrush(color);
             float x = r.X + (r.Width - ink.Width) / 2 - ink.Left;
             float y = MathF.Round(r.Y + gap - ink.Top); // whole pixels, so the letters land where Ink measured them
-            if (bloom > 0) DrawBloomed(g, text, font, color, new RectangleF(x, y, ink.Right + 4 * gap, ink.Bottom + 2 * gap), Typographic, bloom, bloomStrength);
-            else Text(g, text, font, brush, x, y, Typographic);
+            var box = new RectangleF(x, y, ink.Right + 4 * gap, ink.Bottom + 2 * gap);
+            // What the key's bloom has over the line's goes first, so the two add up under the text.
+            BloomWord(g, text, font, color, box, Typographic, WordCell(g, text, before.Length, key.Length, font, box, Typographic), scale, KeyBloom - LineBloom);
+            DrawBloomed(g, text, font, color, box, Typographic, scale, LineBloom);
         });
+    }
+
+    // How strong the bloom on the go-back line is, against the version's check mark: the line's, and its key's.
+    private const float LineBloom = 0.5f, KeyBloom = 0.65f;
+
+    /// <summary>A hotkey's line: its keys on the left, what it does dim on the right.</summary>
+    private static Row HotkeyRow(string keys, string what, Font font, OverlayTheme t) =>
+        new(font.GetHeight(96f), (g, r) =>
+        {
+            using var dim = new SolidBrush(t.Dim);
+            Text(g, what, font, dim, r, RightLine);
+            DrawKeys(g, keys, font, t, r);
+        });
+
+    // A hotkey's text and its last letter, against the headings' 255: dimmer than they are, the letter a bit less so.
+    private const int KeysAlpha = 204, KeyLetterAlpha = 230;
+
+    /// <summary>
+    /// A hotkey ("- Ctrl+Alt+P") with its letter a little brighter than the rest: the line drawn twice, each
+    /// time clipped to its own part, so the letters stay where they are in one piece.
+    /// </summary>
+    private static void DrawKeys(Graphics g, string keys, Font font, OverlayTheme t, RectangleF r)
+    {
+        var letter = WordCell(g, keys, keys.Length - 1, 1, font, r, OneLine);
+        using var brush = new SolidBrush(Color.FromArgb(KeysAlpha, t.Text));
+        using var bright = new SolidBrush(Color.FromArgb(KeyLetterAlpha, t.Text));
+        var saved = g.Save();
+        using (var hole = new Region(letter)) g.ExcludeClip(hole);
+        Text(g, keys, font, brush, r, OneLine);
+        g.Restore(saved);
+        saved = g.Save();
+        g.IntersectClip(letter);
+        Text(g, keys, font, bright, r, OneLine);
+        g.Restore(saved);
+    }
+
+    /// <summary>Where <paramref name="line"/>, drawn in <paramref name="r"/>, puts the characters from <paramref name="at"/>.</summary>
+    private static RectangleF WordCell(Graphics g, string line, int at, int length, Font font, RectangleF r, StringFormat format)
+    {
+        using var measure = (StringFormat)format.Clone();
+        measure.SetMeasurableCharacterRanges([new CharacterRange(at, length)]);
+        var regions = g.MeasureCharacterRanges(line, font, r, measure);
+        var cell = regions[0].GetBounds(g);
+        foreach (var region in regions) region.Dispose();
+        return cell;
     }
 
     /// <summary>
@@ -947,10 +995,10 @@ internal static partial class OverlayPainter
     /// view, which paints again when the mode changes, so it never moves on its own. Where the switch
     /// went goes to <paramref name="placed"/>: it can be clicked.
     /// </summary>
-    private static Row ModeSwitchRow(string keys, bool optimized, Font font, Color keysColor, OverlayTheme t, float scale, Action<RectangleF> placed) =>
+    private static Row ModeSwitchRow(string keys, bool optimized, Font font, OverlayTheme t, float scale, Action<RectangleF> placed) =>
         new(font.GetHeight(96f), (g, r) =>
         {
-            using (var kb = new SolidBrush(keysColor)) Text(g, keys, font, kb, r, OneLine);
+            DrawKeys(g, keys, font, t, r);
             using var small = t.FontAt(13, scale);
             string[] names = [Caps(t, AdviceText.OriginalMode), Caps(t, AdviceText.OptimizedMode)];
             var inks = names.Select(n => Ink(n, small)).ToArray();

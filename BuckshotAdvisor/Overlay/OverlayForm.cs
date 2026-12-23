@@ -1455,8 +1455,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     /// <summary>
     /// The line of the info view's hotkey list under <paramref name="p"/> (its index), or -1: a click
-    /// does what its hotkey does. The line glows with the mouse on the mode switch too; the switch's
-    /// own click comes first (see OnMouseUp).
+    /// does what its hotkey does, or goes back on the "Press i again" line. The line glows with the
+    /// mouse on the mode switch too; the switch's own click comes first (see OnMouseUp).
     /// </summary>
     private int HotkeyLineAt(Point p)
     {
@@ -1551,14 +1551,15 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             return;
         }
         // A line of the info view's hotkey list: the same as pressing its hotkey.
-        if (HotkeyLineAt(e.Location) is var line and >= 0 && HotkeyNamed(_panel!.HotkeyLines[line].Keys) is var hotkey and >= 0)
+        int line = HotkeyLineAt(e.Location);
+        if (line >= 0 && HotkeyNamed(_panel!.HotkeyLines[line].Keys) is var hotkey and >= 0)
         {
             _sound.Play(SoundCue.Button);
             DoHotkey(hotkey);
             return;
         }
-        // The title bar's buttons.
-        var button = ButtonAt(e.Location);
+        // The title bar's buttons, and the info view's line that goes back: the same as its [i] button.
+        var button = line >= 0 && _panel!.HotkeyLines[line].Keys == PanelImage.BackKey ? PanelButton.Info : ButtonAt(e.Location);
         if (button != null) _sound.Play(SoundCue.Button);
         if (button is { } clicked) _newButtons.OnClick(clicked); // found: it stops blooming for good
         if (button is not (null or PanelButton.Mute)) _scroll = 0; // a new view starts at its top; muting keeps the place
