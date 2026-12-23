@@ -22,6 +22,7 @@ public enum MedicineResult { Healed, Hurt }
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(HelloMessage), "hello")]
 [JsonDerivedType(typeof(LoadMessage), "load")]
+[JsonDerivedType(typeof(AimMessage), "aim")]
 [JsonDerivedType(typeof(ShotMessage), "shot")]
 [JsonDerivedType(typeof(EjectMessage), "eject")]
 [JsonDerivedType(typeof(RevealMessage), "reveal")]
@@ -45,7 +46,7 @@ public abstract record BridgeMessage;
 /// 5: "volume"; 6: "compat" and loads that replace the shells left; 7: "replay"; 8: the cash on
 /// "DoubleOrNothing"; 9: the achievements a phase can earn; 10: those on "Door" and "Table" too;
 /// 11: the items used and the achievements on a turn; 12: the order of the trays and which load it
-/// is; 13: whether the items carry over), PROTOCOL_VERSION in advisor_bridge.gd.
+/// is; 13: whether the items carry over; 14: "aim"), PROTOCOL_VERSION in advisor_bridge.gd.
 /// </summary>
 public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 
@@ -106,6 +107,13 @@ public sealed record LoadMessage(
     Dictionary<Item, int> PlayerItems, Dictionary<Item, int> DealerItems,
     int? ItemsPerBox = null, int? LoadIndex = null,
     List<Item>? PlayerTray = null, List<Item>? DealerTray = null) : BridgeMessage;
+
+/// <summary>
+/// The player chose to shoot themselves (Target is always Player): the gun is coming up, and the
+/// shot goes off about two seconds later, with its own <see cref="ShotMessage"/>. Says nothing about
+/// the shell. Not part of the load replay. From protocol 14.
+/// </summary>
+public sealed record AimMessage(Side Target) : BridgeMessage;
 
 /// <summary>A shot was fired. Result is what fired (after any inverter). Damage is 0 for a blank.</summary>
 public sealed record ShotMessage(Side Shooter, Side Target, Shell Result, int Damage) : BridgeMessage;

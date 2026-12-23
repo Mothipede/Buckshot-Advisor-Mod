@@ -43,11 +43,13 @@ public sealed class LiveMode(IAdviceSink sink)
     private string? _lastProblem;
     // Key of the position whose advice is on screen (null when a status is up).
     private UInt128? _lastAdvised;
+    private bool _advisedSelfShot;  // that advice was to shoot yourself (or either side)
     private EarlySolve? _early;     // the player's next position, searched ahead of their turn
     private bool _atTable = true; // until the bridge says otherwise
     private bool _waitForLoad;     // a phase is on screen: whatever advice was current is stale
     private bool _matchEnded;      // its status stays up while the game changes scenes
     private bool _afterLoss;       // lost, and back in the restroom without the menu in between
+    private bool _pillsTaken;      // double or nothing's pills taken, and still in the restroom
     private bool _afterRoundWon;   // the next item box is the first of a new round
     private int _statusCount;      // statuses shown so far, so a delayed change knows nothing came since
     private int _flash;            // the flash on screen (0: none); a later one cancels its end
@@ -386,6 +388,7 @@ public sealed class LiveMode(IAdviceSink sink)
             case PhaseMessage phase: OnPhase(phase); return;
             case NameMessage name: OnName(name); return;
             case PicksMessage picks: OnPicks(picks); return;
+            case AimMessage { Target: Side.Player }: OnAim(); return;
         }
         // Everything else is about the table: ignore it while not at one.
         if (_atTable) OnTable(message, replayed);
@@ -464,7 +467,10 @@ public sealed class LiveMode(IAdviceSink sink)
         if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is not { } status) return;
         // Straight back in the restroom after a lost run (double or nothing): say so there too.
         _afterLoss = phase.Phase == "Lost" || (_afterLoss && phase.Phase is "Door" or "Pills");
-        if (_afterLoss && phase.Phase != "Lost") status = AfterLoss(status);
+        // The pills are only gone from the restroom once they are taken (the game does it while the screen is dark).
+        _pillsTaken = phase.Phase == "Door" && (before == "Pills" || _pillsTaken);
+        if (_pillsTaken) status = PillsTakenStatus;
+        else if (_afterLoss && phase.Phase != "Lost") status = AfterLoss(status);
         // Add any achievement note under it.
         if (_bridgeVersion >= AchievementBridgeVersion) status = AdviceText.WithNote(status, _achievements.PhaseNote(phase, before));
         MatchStats? stats = null;
@@ -506,6 +512,20 @@ public sealed class LiveMode(IAdviceSink sink)
         _picks = picks.Picks ?? ""; // a malformed message may carry none
         if (boxGone && _boxStatus != null) ShowStatus(HoldOnStatus);
         else if (_boxStatus is { } box) ShowBox(box);
+    }
+
+    /// <summary>
+    /// The player is about to shoot themselves: "Why?" in place of the advice, if the advice was
+    /// something else, a live shell would kill them, and as far as the panel knows it is live or more
+    /// likely live than blank. The shot, and whatever follows it, then takes over as always.
+    /// </summary>
+    private void OnAim()
+    {
+        // Only over the player's advice.
+        if (!_atTable || _lastAdvised == null || _advisedSelfShot || !PlayersTurnInPlay()) return;
+        var state = Position().State;
+        int damage = state.SawActive ? 2 : 1;
+        if (state.PlayerHp <= damage && state.ChanceCurrentLive() > 0.5) ShowStatus(WhyStatus);
     }
 
     /// <summary>A message about the table: the trackers, the recap, the luck flashes and the panel.</summary>
@@ -856,6 +876,7 @@ public sealed class LiveMode(IAdviceSink sink)
         _lastAdvised = key; // only once it's really on screen, so a failure is retried
         // Note the advised move for the recap, then work out the reasons.
         var ranked = advice.Ranked;
+        _advisedSelfShot = advice.Best?.Move == Advice.EitherShot || (ranked.Count > 0 && ranked[0].Move.Kind == MoveKind.ShootSelf);
         if (ranked.Count > 0 && advice.Best is { } best)
             _recap.OnAdvice(ranked[0].Move, eitherShot: best.Move == Advice.EitherShot, eitherEject: best.Move == Advice.EitherEject, label: best.Move, winChance: best.WinChance);
         var shown = ranked.Take(Advice.MaxOptions).ToArray();
