@@ -19,7 +19,7 @@ line of play to the end of the load, and tells you the move most likely to win, 
 | **Companion** | Walks you through the match between turns: the item box, the dealer's turn, the cut wire, double or nothing. |
 | **Achievements** | Points out Steam achievements you can earn right now, and skips the ones Steam says you have. For example, it tells you when you're 2 item types or fewer away from **Full House** (all 9 kinds of item in one turn). |
 | **Luck** | Flags shots that went the unlikely way (3 in 10 or less), for you and the dealer. |
-| **Recap** | After a match: how often you followed the advice, your luck, and a heart-monitor graph of your win chance move by move. |
+| **Recap** | After a match: how often you followed the advice, your luck, and a heart-monitor graph of your win chance move by move. The detailed stats stay available until you leave for the next match. |
 | **Updates** | Warns you if a game update breaks what the mod reads, or if a newer mod version is out. |
 | **Bug reports** | `Ctrl+Alt+I` fills in GitHub's bug form with the table and the advice. After a crash, a pop-up at the menu offers to report it. Nothing is sent until you submit it on GitHub. |
 
@@ -103,7 +103,7 @@ tampered with. To stay safe:
 | `Ctrl+Alt+I` | Report a bug: opens GitHub's bug form with the table filled in. Add a note (up to 300 characters), the session log or the other mods found. 3 reports a match; nothing is sent until you submit it there |
 | `Ctrl+Alt+Q` | Close it until the game's next start |
 | **Speaker** | Mute the mod's sounds |
-| **i** | Explain the moves and list the hotkeys (click one to use it) |
+| **i** | Explain the moves and list the hotkeys (click one to use it). It holds still while it's open; open it again for the latest reasons |
 | **Eye** | Blind mode: hide the moves, keep the odds |
 | **v** / **^** | Expand or collapse the details |
 | **_** | Shrink to a small tab |
@@ -171,7 +171,7 @@ While the game is minimized or behind another window, the overlay hides itself a
 - **Near ties** (`Core/Recommender.cs`). Within 0.1 points it prefers looking first. Within a point it
   prefers smoking when hurt, shooting a dealer on 1 HP, and putting spare cuffs on the shot. Using up an
   item only to make room for the next box has to gain at least 0.3 points. On a sure win it takes the
-  fastest kill.
+  fastest kill. On 1 HP, expired medicine that is needed anyway goes before everything but cigarettes.
 
 ### Going back to the old brain
 
