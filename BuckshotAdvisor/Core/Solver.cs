@@ -787,5 +787,39 @@ public sealed class Solver
                     moves.Add(new Move(MoveKind.UseItem, Item.Adrenaline, item));
             }
         }
+        AddRoomMakers(s, moves);
+    }
+
+    /// <summary>
+    /// On the last shell with a tray too full for the next box: the moves that use up an item for nothing but its
+    /// place. The new item is often worth more, up to 10 points of win chance on the last health point. Earlier in the
+    /// load the item can still do something, so there these moves wait.
+    /// </summary>
+    private static void AddRoomMakers(GameState s, List<Move> moves)
+    {
+        if (s.Remaining != 1 || s.Turn != Side.Player || ReloadNormal.ItemsInTheWay(s) == 0) return;
+        bool live = s.ChanceCurrentLive() == 1;
+        if (live && s.DealerHp == 1) return; // there is no next box
+        bool saw = s.PlayerItems[(int)Item.Handsaw] > 0 && Rules.CanUse(s, Item.Handsaw);
+        // With the shot, which stays the one a player takes on this shell. A sawn-off blank goes at the dealer, though:
+        // nobody points that at himself. On a live the saw is no waste, so it is only listed next to the cuffs.
+        if (s.PlayerItems[(int)Item.Handcuffs] > 0 && Rules.CanUse(s, Item.Handcuffs))
+        {
+            moves.Add(new Move(live ? MoveKind.ShootOpponent : MoveKind.ShootSelf, WithCuffs: true));
+            if (saw) moves.Add(new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: true));
+        }
+        if (saw && !live) moves.Add(new Move(MoveKind.ShootOpponent, WithSaw: true));
+        // By themselves. Beer racks the shell, so only a blank, and under a sawn-off barrel it is on the list already.
+        foreach (var item in (ReadOnlySpan<Item>)[Item.MagnifyingGlass, Item.Cigarettes, Item.Beer])
+            if (s.PlayerItems[(int)item] > 0 && (item == Item.Beer ? !live && !s.SawActive : !Rules.IsUseful(s, item)))
+                moves.Add(new Move(MoveKind.UseItem, item));
+    }
+
+    /// <summary>Whether a move only makes room for the next box (see <see cref="AddRoomMakers"/>).</summary>
+    public static bool OnlyMakesRoom(GameState s, Move m)
+    {
+        var makers = new List<Move>();
+        AddRoomMakers(s, makers);
+        return makers.Contains(m);
     }
 }
