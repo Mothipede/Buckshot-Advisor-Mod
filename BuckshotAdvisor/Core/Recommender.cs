@@ -26,6 +26,12 @@ public static partial class Recommender
     public const double LookMargin = 0.001;
 
     /// <summary>
+    /// How much using up an item only to make room for the next box has to gain. It looks like a waste, so it
+    /// isn't advised for next to nothing.
+    /// </summary>
+    public const double RoomMargin = 0.003;
+
+    /// <summary>
     /// Same moves, reordered for the player: a near-tied look goes first, everything else keeps the
     /// solver's order. The dealer's moves are left alone.
     /// </summary>
@@ -75,6 +81,13 @@ public static partial class Recommender
             return WithBestShotShown(SmokeFirst(normal, ranked, best));
         }
 
+        // Making room for the next box goes behind the best move that does something, unless it gains enough.
+        if (Solver.OnlyMakesRoom(normal, ranked[0].Move))
+        {
+            int usual = ranked.FindIndex(m => !Solver.OnlyMakesRoom(normal, m.Move));
+            if (usual > 0 && ranked[usual].WinChance > best - RoomMargin) MoveTo(ranked, usual, 0);
+        }
+
         // Otherwise, a look within LookMargin of the best goes first.
         bool looked = false, cuffed = false;
         foreach (var item in new[] { Item.MagnifyingGlass, Item.BurnerPhone })
@@ -100,7 +113,8 @@ public static partial class Recommender
             //    Not on a known blank that is worth as much shot at yourself: that keeps the turn and the cuffs.
             var top = ranked[0].Move;
             bool blankAtSelf = chance == 0 && ranked.Any(m => m.Move == new Move(MoveKind.ShootSelf) && m.WinChance >= best - Odds.Sure);
-            if (!blankAtSelf && normal.PlayerItems[(int)Item.Handcuffs] >= 2 && top.Kind != MoveKind.UseItem && !top.WithCuffs)
+            //    Nor on the last shell, where there is no turn left to skip.
+            if (!blankAtSelf && normal.Remaining > 1 && normal.PlayerItems[(int)Item.Handcuffs] >= 2 && top.Kind != MoveKind.UseItem && !top.WithCuffs)
                 cuffed = PromoteNearTie(ranked, best, m => m.Kind == top.Kind && m.WithSaw == top.WithSaw && m.WithSmoke == top.WithSmoke && m.WithCuffs);
         }
 

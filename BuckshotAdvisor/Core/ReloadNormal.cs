@@ -47,9 +47,15 @@ public static partial class ReloadNormal
     public static int PacksInTheWay(GameState s)
     {
         int packs = s.PlayerItems[(int)Item.Cigarettes];
-        if (packs == 0 || !s.RealDealer || !s.CannotHeal(Side.Player) || RoundOf(s) != 2) return 0;
-        return Math.Clamp(s.PlayerItems.Sum() + s.ItemsPerBox - ReloadModel.Slots, 0, packs);
+        return packs > 0 && s.CannotHeal(Side.Player) ? Math.Min(ItemsInTheWay(s), packs) : 0;
     }
+
+    /// <summary>
+    /// Final round: how many items of the next box won't fit on the player's tray as it is now. Only counted there,
+    /// because the box is known (4) and the score knows what a full tray costs.
+    /// </summary>
+    public static int ItemsInTheWay(GameState s) =>
+        s.RealDealer && RoundOf(s) == 2 ? Math.Max(0, s.PlayerItems.Sum() + s.ItemsPerBox - ReloadModel.Slots) : 0;
 
     /// <summary>Chance the player wins the round from the end of load <see cref="GameState.LoadIndex"/>.</summary>
     public static double Evaluate(GameState s)

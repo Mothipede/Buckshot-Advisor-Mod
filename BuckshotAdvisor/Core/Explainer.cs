@@ -63,6 +63,7 @@ public static class Explainer
         if (groups.Count > 1) summary += $" Overall you win {Pct(total)}.";
         lines.Add(summary);
         if (SureLine(s, total) is { } sure) lines.Add(sure);
+        if (Solver.OnlyMakesRoom(s, move)) lines.Add("Your tray is too full for the next box, so using this up makes room for a new item.");
         if (OpponentItemsLine(s) is { } items) lines.Add(items);
 
         return new Explanation(move, total, branches, lines);

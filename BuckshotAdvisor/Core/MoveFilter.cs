@@ -3,10 +3,9 @@ namespace BuckshotAdvisor.Core;
 /// <summary>
 /// Drops moves that can never do better than another move the solver still offers, so the search visits
 /// fewer positions. It only removes a move when some kept move is at least as good for the mover in every
-/// line of play, so the answers stay the same. The one place where the score at the end of a load can
-/// disagree is round 3 (<see cref="ReloadNormal"/>) with more than 4 items on the player's tray: it may then
-/// rate a tray higher with an item less, because the next box fits. Using items up for that alone lost in
-/// played-out rounds, except for the packs below, so those moves stay out as well.
+/// line of play, so the answers stay the same. The one exception is round 3 (<see cref="ReloadNormal"/>) with
+/// more than 4 items on the player's tray: a tray with an item less can then be better, because the next box fits.
+/// The solver adds the moves that make room for it back on the last shell.
 ///
 /// Two facts the rules lean on:
 /// <list type="bullet">
