@@ -53,7 +53,8 @@ public class InfoBloomTests
     public void TheSameMoveAgainDoesNotStartOver()
     {
         var bloom = new InfoBloom();
-        bloom.OnReasons("Shoot the dealer", quiet: true);
+        bloom.OnReasons("Shoot the dealer");
+        bloom.Stop();
         bloom.OnReasons("Shoot the dealer");
         Assert.False(bloom.Active);
 
@@ -122,16 +123,18 @@ public class InfoBloomTests
         Assert.Equal(0, bloom.Amount(Peak));
     }
 
-    // With the info view already open, a new move is noted without glowing.
+    // Reasons that arrive with the info view open aren't in it: the button glows for them once it closes.
     [Fact]
-    public void WithTheInfoViewOpenItOnlyNotesTheMove()
+    public void ReasonsMissedInTheInfoViewGlowOnceItCloses()
     {
         var bloom = new InfoBloom();
-        bloom.OnReasons("Shoot yourself", quiet: true);
-        Assert.False(bloom.Active);
+        bloom.OnReasons("Shoot yourself");
+        bloom.Stop(); // the info view opened
+        bloom.OnReasons("Use Beer");
+        Assert.Equal(0, bloom.Amount(Peak, shown: false)); // still open
 
-        bloom.OnReasons("Shoot yourself"); // back on the advice, same move: nothing new
-        Assert.False(bloom.Active);
+        bloom.Amount(10_000); // closed
+        Assert.Equal(BloomPulse.FirstStrength, bloom.Amount(10_000 + Peak), 3);
     }
 
     // The glow starts when the reasons arrive, not with the advice alone.
