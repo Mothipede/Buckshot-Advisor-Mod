@@ -1327,32 +1327,46 @@ public class LiveModeTests
         Assert.StartsWith("The dealer got you this time. Recap: you followed the advice on", sink.Status[^1]);
     }
 
-    // The stats window comes with the recap, not before.
+    // Every death offers the stats: the match so far when the defibrillator brings the player back
+    // (once shot down, again in the restroom), and all of it with the recap when the match is lost.
     [Fact]
-    public void TheMatchStatsComeWithTheRecapOnly()
+    public void EveryDeathOffersTheMatchStats()
     {
-        var (sink, _) = Play(
+        var (sink, live) = Play(
             new HelloMessage(3, "singleplayer"),
             Load(1, 1, 2, 2), PlayerTurn,
             new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
             new PhaseMessage("Died", 1),
             new HelloMessage(3, "unsupported"),
-            new HelloMessage(3, "singleplayer"));
-        Assert.Empty(sink.Stats); // a death mid-match: no recap yet, so no stats
+            new HelloMessage(3, "singleplayer"),
+            new PhaseMessage("Revived", 1));
+        Assert.Equal("The defibrillator brought you back. Move through the door for another go at round 1.", sink.Status[^1]);
+        Assert.Equal(2, sink.Stats.Count);
+        foreach (var soFar in sink.Stats)
+        {
+            var move = Assert.Single(soFar.Moves);
+            Assert.Equal(sink.Advice[0].Best!.Move, move.Advice);
+            Assert.Equal(sink.Advice[0].Best!.WinChance, move.Before, 9);
+            Assert.Equal(0, move.After); // the round ended with the player down
+        }
 
-        var (ended, _) = Play(
-            new HelloMessage(3, "singleplayer"),
-            Load(1, 1, 2, 2), PlayerTurn,
-            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0),
-            new PhaseMessage("Died", 1),
-            new HelloMessage(3, "unsupported"),
-            new HelloMessage(3, "singleplayer"),
-            new PhaseMessage("Lost"));
-        var stats = Assert.Single(ended.Stats);
-        var move = Assert.Single(stats.Moves);
-        Assert.Equal(ended.Advice[0].Best!.Move, move.Advice);
-        Assert.Equal(ended.Advice[0].Best!.WinChance, move.Before, 9);
-        Assert.Equal(0, move.After); // the round ended with the player down
+        // The match goes on and adds to the same stats.
+        live.OnMessage(new PhaseMessage("Hallway"));
+        live.OnMessage(Load(1, 1, 2, 2));
+        live.OnMessage(PlayerTurn);
+        live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0));
+        live.OnMessage(new PhaseMessage("Lost"));
+        Assert.Contains("of 2 moves", sink.Status[^1]);
+        Assert.Equal(3, sink.Stats.Count);
+        Assert.Equal(2, sink.Stats[^1].Moves.Count);
+    }
+
+    // Brought back in a match with no advised move played (the game reopened after a death): nothing to offer.
+    [Fact]
+    public void ARevivalWithNoMovesOffersNoStats()
+    {
+        var (sink, _) = Play(new HelloMessage(3, "singleplayer"), new PhaseMessage("Revived", 2));
+        Assert.Empty(sink.Stats);
     }
 
     // Dying from expired medicine in double or nothing ends the run, like being shot: the recap comes
@@ -1396,7 +1410,7 @@ public class LiveModeTests
             new PhaseMessage("Lost"));
 
         Assert.Equal("The dealer got you this time.", sink.Status[^1]); // nothing from the old match
-        Assert.Empty(sink.Stats);
+        Assert.Single(sink.Stats); // the death's own, and none with the new match's end
     }
 
     // A reconnect at the end screen keeps the recap showing.

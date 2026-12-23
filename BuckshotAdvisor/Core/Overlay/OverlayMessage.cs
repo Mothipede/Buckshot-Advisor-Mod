@@ -20,7 +20,7 @@ namespace BuckshotAdvisor.Core.Overlay;
 ///                                      (OverlayForm.ShowGameUpdated), until the player acknowledges it
 ///   {"type":"stats","stats":{"moves":[...]}}
 ///                                      the moves of the match just ended, after the status with its
-///                                      recap: the panel offers the detailed stats window until the
+///                                      recap, or so far, after a death it goes on from: the panel offers the detailed stats window until the
 ///                                      next match (see StatusText.KeepsStats)
 ///
 /// Two lines go the other way, on the overlay's standard output:

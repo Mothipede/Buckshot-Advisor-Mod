@@ -45,13 +45,24 @@ public static class StatusText
     public const string DoorStatus = "Get yourself ready, then go through the door.",
         PillsStatus = "Take the pills or not, get yourself ready, then go through the door.";
 
+    /// <summary>The start of the restroom's status after the defibrillator brought the player back.</summary>
+    public const string RevivedStatus = "The defibrillator brought you back.";
+
     /// <summary>
-    /// Whether the ended match's detailed stats stay on offer under <paramref name="status"/>: back in
-    /// the restroom (where a lost double or nothing run restarts within seconds) or outside a match.
+    /// Whether <paramref name="status"/> is a death the match goes on after: the player shot down, then
+    /// brought back. The stats on offer are those of the match so far.
+    /// </summary>
+    public static bool MatchGoesOn(string status) =>
+        status.StartsWith(DiedStatus, StringComparison.Ordinal) || status.StartsWith(RevivedStatus, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether the detailed stats stay on offer under <paramref name="status"/>: back in the restroom
+    /// after any death (a lost double or nothing run restarts there within seconds) or outside a match.
     /// Any other status drops them, so they are gone once the player leaves the restroom.
     /// </summary>
     public static bool KeepsStats(string status) =>
-        IsOutOfMatch(status) || status.StartsWith(DoorStatus, StringComparison.Ordinal) || status.StartsWith(PillsStatus, StringComparison.Ordinal);
+        IsOutOfMatch(status) || status.StartsWith(RevivedStatus, StringComparison.Ordinal)
+        || status.StartsWith(DoorStatus, StringComparison.Ordinal) || status.StartsWith(PillsStatus, StringComparison.Ordinal);
 
     /// <summary>Shown when cheat mode is on but the game still has a bridge from before it.</summary>
     public const string OldBridgeStatus = "Cheat mode needs the newer game bridge. Run the advisor's setup again, then restart the game.";
@@ -78,8 +89,8 @@ public static class StatusText
         "Door" => DoorStatus,
         "Pills" => PillsStatus,
         "Revived" => round is { } n
-            ? $"The defibrillator brought you back. Move through the door for another go at round {n}."
-            : "The defibrillator brought you back. Go through the door.",
+            ? $"{RevivedStatus} Move through the door for another go at round {n}."
+            : $"{RevivedStatus} Go through the door.",
         "Hallway" => "Build up some courage, then go through the next door.",
         "Seat" => SeatStatus,
         "WaiverOffered" => "Pick up the waiver.",
