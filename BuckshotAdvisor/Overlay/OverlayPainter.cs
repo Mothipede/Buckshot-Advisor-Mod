@@ -926,8 +926,8 @@ internal static partial class OverlayPainter
 
     /// <summary>
     /// The line that says which key goes back, in the middle of its row, both ways, by its ink:
-    /// <paramref name="gap"/> clear above and below the letters. The whole line has a soft bloom, half as strong as
-    /// the version's check mark, and <paramref name="key"/> a stronger one.
+    /// <paramref name="gap"/> clear above and below the letters. The words are a little dimmer than
+    /// <paramref name="key"/> and have a soft bloom; the key has none, so it stays sharp.
     /// </summary>
     private static Row BackRow(string before, string key, string after, Font font, Color color, float gap, float scale)
     {
@@ -938,14 +938,16 @@ internal static partial class OverlayPainter
             float x = r.X + (r.Width - ink.Width) / 2 - ink.Left;
             float y = MathF.Round(r.Y + gap - ink.Top); // whole pixels, so the letters land where Ink measured them
             var box = new RectangleF(x, y, ink.Right + 4 * gap, ink.Bottom + 2 * gap);
-            // What the key's bloom has over the line's goes first, so the two add up under the text.
-            BloomWord(g, text, font, color, box, Typographic, WordCell(g, text, before.Length, key.Length, font, box, Typographic), scale, KeyBloom - LineBloom);
-            DrawBloomed(g, text, font, color, box, Typographic, scale, LineBloom);
+            var cell = WordCell(g, text, before.Length, key.Length, font, box, Typographic);
+            BloomWord(g, text, font, color, box, Typographic, RectangleF.FromLTRB(box.Left, box.Top, cell.Left, box.Bottom), scale, BackLineBloom);
+            BloomWord(g, text, font, color, box, Typographic, RectangleF.FromLTRB(cell.Right, box.Top, box.Right, box.Bottom), scale, BackLineBloom);
+            DrawParts(g, text, font, color, box, Typographic, (0, BackLineAlpha), (before.Length, 255), (before.Length + key.Length, BackLineAlpha));
         });
     }
 
-    // How strong the bloom on the go-back line is, against the version's check mark: the line's, and its key's.
-    private const float LineBloom = 0.5f, KeyBloom = 0.65f;
+    // The go-back line's words: their brightness against the key's 255, and their bloom against the version's check mark.
+    private const int BackLineAlpha = 230;
+    private const float BackLineBloom = 0.4f;
 
     /// <summary>A hotkey's line: its keys on the left, what it does dim on the right.</summary>
     private static Row HotkeyRow(string keys, string what, Font font, OverlayTheme t) =>
@@ -956,26 +958,33 @@ internal static partial class OverlayPainter
             DrawKeys(g, keys, font, t, r);
         });
 
-    // A hotkey's text and its last letter, against the headings' 255: dimmer than they are, the letter a bit less so.
-    private const int KeysAlpha = 204, KeyLetterAlpha = 230;
+    // A hotkey's brightness against the headings' 255: its text, the part from the l of Ctrl on, and its letter.
+    // VT323's thin "Ctr" looks duller than the "l+Alt+" after it, so that is a bit dimmer to even them out.
+    private const int KeysAlpha = 179, KeysMiddleAlpha = 166, KeyLetterAlpha = 242;
+
+    /// <summary>A hotkey ("- Ctrl+Alt+P") with its letter brighter than the rest.</summary>
+    private static void DrawKeys(Graphics g, string keys, Font font, OverlayTheme t, RectangleF r) =>
+        DrawParts(g, keys, font, t.Text, r, OneLine, (0, KeysAlpha), (keys.IndexOf('+') - 1, KeysMiddleAlpha), (keys.Length - 1, KeyLetterAlpha));
 
     /// <summary>
-    /// A hotkey ("- Ctrl+Alt+P") with its letter a little brighter than the rest: the line drawn twice, each
-    /// time clipped to its own part, so the letters stay where they are in one piece.
+    /// A line in parts of their own brightness, each given by where it starts: the whole line drawn once for
+    /// each part, clipped to it, so the letters stay where they are in one piece.
     /// </summary>
-    private static void DrawKeys(Graphics g, string keys, Font font, OverlayTheme t, RectangleF r)
+    private static void DrawParts(Graphics g, string line, Font font, Color color, RectangleF r, StringFormat format, params (int At, int Alpha)[] parts)
     {
-        var letter = WordCell(g, keys, keys.Length - 1, 1, font, r, OneLine);
-        using var brush = new SolidBrush(Color.FromArgb(KeysAlpha, t.Text));
-        using var bright = new SolidBrush(Color.FromArgb(KeyLetterAlpha, t.Text));
-        var saved = g.Save();
-        using (var hole = new Region(letter)) g.ExcludeClip(hole);
-        Text(g, keys, font, brush, r, OneLine);
-        g.Restore(saved);
-        saved = g.Save();
-        g.IntersectClip(letter);
-        Text(g, keys, font, bright, r, OneLine);
-        g.Restore(saved);
+        // Measured in a taller box: a row is lower than VT323's whole line, and GDI+ can leave out a line that doesn't fit.
+        var room = new RectangleF(r.X, r.Y, r.Width, 3 * r.Height);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            // From this part's first letter to the next one's; the first and last also take what is outside the letters.
+            float left = i == 0 ? r.Left - r.Height : WordCell(g, line, parts[i].At, 1, font, room, format).Left;
+            float right = i + 1 == parts.Length ? r.Right + r.Height : WordCell(g, line, parts[i + 1].At, 1, font, room, format).Left;
+            using var brush = new SolidBrush(Color.FromArgb(parts[i].Alpha, color));
+            var saved = g.Save();
+            g.IntersectClip(RectangleF.FromLTRB(left, r.Top - r.Height, right, r.Bottom + r.Height));
+            Text(g, line, font, brush, r, format);
+            g.Restore(saved);
+        }
     }
 
     /// <summary>Where <paramref name="line"/>, drawn in <paramref name="r"/>, puts the characters from <paramref name="at"/>.</summary>
