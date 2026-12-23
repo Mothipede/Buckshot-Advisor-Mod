@@ -1355,6 +1355,31 @@ public class LiveModeTests
         Assert.Equal(0, move.After); // the round ended with the player down
     }
 
+    // Dying from expired medicine in double or nothing ends the run, like being shot: the recap comes
+    // with the medicine as its last move, and nothing of it is left for the next run.
+    [Fact]
+    public void DyingFromMedicineInDoubleOrNothingEndsTheRun()
+    {
+        var medicine = new Dictionary<Item, int> { [Item.ExpiredMedicine] = 1 };
+        var nothing = new Dictionary<Item, int>();
+        var (sink, _) = Play(
+            new HelloMessage(3, "singleplayer"),
+            Health(1, 4) with { DoubleOrNothing = true, PlayerItems = medicine },
+            Load(1, 1, 1, 4) with { PlayerItems = medicine }, PlayerTurn,
+            new ItemMessage(Side.Player, Item.ExpiredMedicine, Medicine: MedicineResult.Hurt),
+            Health(0, 4) with { DoubleOrNothing = true, PlayerItems = nothing },
+            new PhaseMessage("Lost"),
+            new HelloMessage(3, "unsupported"),  // the death scene
+            new HelloMessage(3, "singleplayer"), // a new run, back in the restroom
+            new PhaseMessage("Pills"),
+            new PhaseMessage("Lost"));
+
+        Assert.StartsWith("The dealer got you this time. Recap:", sink.Status[^3]);
+        Assert.StartsWith(StatusText.PillsStatus, sink.Status[^2]);
+        Assert.Equal("The dealer got you this time.", sink.Status[^1]);
+        Assert.Equal(0, Assert.Single(Assert.Single(sink.Stats).Moves).After);
+    }
+
     // Quitting during the death scene drops the recap.
     [Fact]
     public void QuittingToTheMenuDuringTheDeathSceneDropsItsRecap()

@@ -42,7 +42,7 @@ internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 /// <see cref="NoticeWindow"/> with the match's moves, see <see cref="OverlayPainter.PaintMatchStats"/>) in
 /// the middle of the screen; while it is open the same button hides it, and while it is tucked into its tab
 /// the button maximizes it. A double or nothing run shows one game at a time, picked with the window's game
-/// buttons under its title. It goes with the recap.
+/// buttons under its title. The button outlasts the recap in the restroom and the menu, until the next match.
 ///
 /// <see cref="ShowAdvice"/>, <see cref="ShowStatus(string)"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
@@ -189,8 +189,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private readonly System.Windows.Forms.Timer _caretBlink = new() { Interval = CaretBlinkMs };
 
     // ---- the detailed stats window, offered with the end-of-match recap ----
-    private MatchStats? _stats;         // the match just ended, while its recap is on the panel
-    private NoticeWindow? _statsWindow; // open until the button hides it, or the recap goes
+    private MatchStats? _stats;         // the match just ended, until the next one (see StatusText.KeepsStats)
+    private NoticeWindow? _statsWindow; // open until the button hides it, or the stats go
     private StatsView? _statsView;      // how it is set (taller, scrolled, minimized), while open
     private System.Windows.Forms.Timer? _gameAnim; // its game buttons fading or blooming, while they are
     private long _gameFadeStart = -GameFadeMs, _gameHoverStart; // when the last game was picked, and the mouse came onto a game button
@@ -278,7 +278,14 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         if (sameStatus && waiverName == _waiverName) return; // already showing it
         // A letter typed on the waiver lands in its slot at once, like a key strike: no print-in.
         bool typing = sameStatus && waiverName != null && _waiverName != null;
-        if (!sameStatus) DropStats(); // a new status: the recap's stats are gone with it
+        if (!sameStatus)
+        {
+            // Back in the restroom or the menu, the ended match's stats (and their window) stay.
+            if (!StatusText.KeepsStats(message)) DropStats();
+            // Their button moves with the new text: unlit until the mouse is on it again.
+            _statsHover = false;
+            if (_glowTarget is (StatsGlow, int)) GlowUnder(null);
+        }
         // Back at the menu, or the game is gone: no match on, and the next match's bug reports start over.
         if (StatusText.IsOutOfMatch(message)) { _inMatch = false; _matchOver = true; }
         if (StatusText.EndsPlay(message)) _inMatch = false; // shot down, or the dealer beaten: blind mode dulls until the next advice
@@ -329,7 +336,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         if (IsHandleCreated && Visible) { Repaint(); Tick(); }
     });
 
-    /// <summary>Forgets the stats and closes their window: the recap they belong to is no longer on the panel.</summary>
+    /// <summary>Forgets the stats and closes their window: the match they belong to is no longer the last one.</summary>
     private void DropStats()
     {
         _stats = null;

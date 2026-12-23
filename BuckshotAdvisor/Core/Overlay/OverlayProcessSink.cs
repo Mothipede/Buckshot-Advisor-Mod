@@ -46,6 +46,7 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
     // What a reopened overlay needs to show the same as before: the advice or status, then the
     // explanations or match stats that go with it.
     private string? _lastMain, _lastExplain;
+    private bool _lastIsStats; // _lastExplain is match stats, which outlast some statuses
     private bool _cheat; // cheat mode as last sent; a reopened overlay is told when it's on
     private double _volume; // the game's volume as last sent; a reopened overlay is told it too
 
@@ -273,8 +274,18 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
             bool caughtUp = false;
             if (m != null)
             {
-                if (m.Type is OverlayMessage.ExplainType or OverlayMessage.StatsType) { _lastExplain = line; caughtUp = true; } // each comes after its main one
-                else if (m.Type is OverlayMessage.AdviceType or OverlayMessage.StatusType) { _lastMain = line; _lastExplain = null; caughtUp = true; }
+                if (m.Type is OverlayMessage.ExplainType or OverlayMessage.StatsType)
+                {
+                    _lastExplain = line; // each comes after its main one
+                    _lastIsStats = m.Type == OverlayMessage.StatsType;
+                    caughtUp = true;
+                }
+                else if (m.Type is OverlayMessage.AdviceType or OverlayMessage.StatusType)
+                {
+                    _lastMain = line;
+                    if (!(_lastIsStats && m.Status is { } status && StatusText.KeepsStats(status))) _lastExplain = null;
+                    caughtUp = true;
+                }
             }
             // The overlay isn't running: start it again (not if the player quit, or it just started).
             if (!IsRunning())
