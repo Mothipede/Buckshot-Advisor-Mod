@@ -68,6 +68,7 @@ internal sealed class NoticeWindow : LayeredForm
     private readonly Action<int, Point, bool, float>? _dragZone; // the mouse at this point on that zone; true on the press; this window's scale
     private int _zoneDrag = -1;                    // the zone being dragged, while it is
     private Point? _at;                           // its top left once dragged; till then, the middle of the screen
+    private int? _keptTop;                        // its top on another page (see TurnPage), instead of the middle
     private Point _dragMouse, _dragFrom;         // where the mouse went down, and where the window was
     private bool _pressed, _dragging;
 
@@ -144,6 +145,7 @@ internal sealed class NoticeWindow : LayeredForm
     private RefreshJitter? _refresh;
     private long _refreshStart;
     private Point? _presentedAt; // where the last frame went
+    private bool _otherPage;   // the next paint is another page: the screen switches on again
     private bool _shownBefore; // only its first show switches the screen on, not each time it follows the overlay back
 
     /// <summary>Paints the content again (hover, scroll, size or theme changed) and shows it.</summary>
@@ -155,10 +157,22 @@ internal sealed class NoticeWindow : LayeredForm
         _content?.Dispose();
         _content = _paint(Glows(_hover) ? -1 : _hover, DpiScale, out _buttons); // a glowing button is lit over the frame instead
         if (_chrome?.Size != _content.Size) DropFrames();
-        // The screen switches on at the first show and into or out of its tab (the tab only glows).
-        if (!_shownBefore || wasTab != _content.Tab) StartRefresh();
+        // The screen switches on at the first show, into or out of its tab (the tab only glows) and on another page.
+        if (!_shownBefore || wasTab != _content.Tab || _otherPage) StartRefresh();
+        _otherPage = false;
         _shownBefore = true;
         Present();
+    }
+
+    /// <summary>
+    /// What it shows next is another page (the stats window's info page), or with <paramref name="away"/> false
+    /// the first one again: its screen switches on again with the next paint. A window in the middle of the
+    /// screen keeps its top where it is while away, so the button that turned the page stays under the mouse.
+    /// </summary>
+    public void TurnPage(bool away)
+    {
+        _otherPage = true;
+        _keptTop = away && _content != null ? Place(_content.Size).Y : null;
     }
 
     /// <summary>
@@ -293,7 +307,8 @@ internal sealed class NoticeWindow : LayeredForm
         {
             // Not dragged yet: centre it on the game's screen (or the main one).
             var area = HomeArea?.Invoke() ?? (Screen.PrimaryScreen ?? Screen.FromHandle(Handle)).WorkingArea;
-            return new Point(area.Left + (area.Width - size.Width) / 2, area.Top + (area.Height - size.Height) / 2);
+            int top = _keptTop is { } kept ? Math.Max(area.Top, Math.Min(kept, area.Bottom - size.Height)) : area.Top + (area.Height - size.Height) / 2;
+            return new Point(area.Left + (area.Width - size.Width) / 2, top);
         }
         // Dragged: keep it on the screens.
         var all = SystemInformation.VirtualScreen;

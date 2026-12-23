@@ -35,6 +35,8 @@ internal sealed class StatsView
     public float[] Glow { get; set; } = [];
     /// <summary>Tucked into a small tab by its [_] button, like the panel; a click on the tab opens it again.</summary>
     public bool Minimized { get; set; }
+    /// <summary>Its [i] button is on: the page that explains the graph and the columns, in place of them.</summary>
+    public bool Info { get; set; }
     public int FirstRow { get; set; }
 }
 
@@ -46,11 +48,15 @@ internal sealed class StatsView
 /// <see cref="ScrollArea"/>, from <see cref="ScrollTop"/>, is where the table's thumb runs (see
 /// <see cref="ScrollThumb"/>). <see cref="MaxFirst"/> is the furthest first line the table scrolls to: 0 when
 /// it all fits, or on the tab. <see cref="Rows"/> is how many lines the table has: the moves of the game on
-/// show, not the whole run.
+/// show, not the whole run. <see cref="Info"/> is the [i] button's zone, and the one after it the info
+/// page's "Press i again to go back" line's (empty while the page isn't up).
 /// </summary>
 internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int Minimize, int Scroll, RectangleF ScrollArea = default, float ScrollTop = 0, float From = 0, float To = 1,
-    int MaxFirst = 0, GameStrip Games = default, int Rows = 0)
+    int MaxFirst = 0, GameStrip Games = default, int Rows = 0, int Info = -1)
 {
+    /// <summary>Whether a zone opens or closes the info page: the [i] button, or the page's line that goes back.</summary>
+    public bool TogglesInfo(int zone) => Info >= 0 && (zone == Info || zone == Info + 1);
+
     /// <summary>The game a zone is the button of (a double or nothing run), -1 for the rest.</summary>
     public int Game(int zone) => Games.Count > 1 && zone >= Games.First && zone < Games.First + Games.Count ? zone - Games.First : -1;
 
@@ -766,20 +772,8 @@ internal static partial class OverlayPainter
         using var fonts = new Fonts(t, scale);
         float inner = InnerWidth(InfoWidth, t, scale);
         var rows = new List<Row>();
-        // A section's heading, a size up from the lines under it, over a very faint dashed line, then
-        // a little room.
-        using var headingFont = t.FontAt(16, scale);
-        void Heading(string text, float room = 4)
-        {
-            string caps = Caps(t, text);
-            float h = headingFont.GetHeight(96f), width = MeasureWidth(caps, headingFont);
-            rows.Add(new(h + 3 * scale, (g, r) =>
-            {
-                using (var brush = new SolidBrush(t.Text)) Text(g, caps, headingFont, brush, new RectangleF(r.X, r.Y, r.Width, h), OneLine);
-                DrawDashedLine(g, r.X, r.X + width, MathF.Round(r.Y + h) + 0.5f, 55, scale); // the scroll fade's line, as long as the heading
-            }));
-            rows.Add(Spacer(room * scale));
-        }
+        using var headingFont = t.FontAt(InfoHeadingSize, scale);
+        void Heading(string text) => AddInfoHeading(rows, text, headingFont, t, scale);
         // The reasons, when they had arrived.
         if (why is { Count: > 0 })
         {
@@ -796,14 +790,9 @@ internal static partial class OverlayPainter
         Heading("How the numbers work");
         // Each point: what it explains as a label, the same size as the text but brighter, then the
         // explanation dim beneath it, so the list scans.
-        using var labelFont = t.FontAt(12, scale);
-        var labelColor = Blend(t.Dim, t.Text, 0.6f); // dimmer than the hotkeys, brighter than the text
-        foreach (var (term, text) in AdviceText.HowItWorks)
-        {
-            rows.Add(TextRow(Caps(t, term), labelFont, labelColor));
-            rows.Add(Paragraph(text, fonts.Small, t.Dim, inner));
-            rows.Add(Spacer(7 * scale));
-        }
+        using var labelFont = t.FontAt(InfoLabelSize, scale);
+        var labelColor = InfoLabelColor(t);
+        foreach (var (term, text) in AdviceText.HowItWorks) AddInfoPoint(rows, term, text, labelFont, fonts.Small, t, inner, scale);
         rows.Add(Divider(t, scale));
         Heading(view.Blind ? "Blind mode (on)" : "Blind mode (the eye)");
         foreach (var (term, text) in AdviceText.BlindMode(view.Blind))
@@ -816,16 +805,7 @@ internal static partial class OverlayPainter
         Heading("Hotkeys");
         RectangleF modeSwitch = default;
         var hotkeyLines = new List<(string Keys, RectangleF At)>();
-        // A line that can be clicked, a little wider than its words.
-        // On whole pixels, top and bottom: next to each other, two lit lines meet with no gap and no overlap.
-        Row Clickable(string keys, Row row) => row with
-        {
-            Draw = (g, r) =>
-            {
-                row.Draw(g, r);
-                hotkeyLines.Add((keys, RectangleF.FromLTRB(r.Left - 3 * scale, MathF.Round(r.Top), r.Right + 3 * scale, MathF.Round(r.Bottom))));
-            },
-        };
+        Row Clickable(string keys, Row row) => ClickableRow(row, scale, at => hotkeyLines.Add((keys, at)));
         foreach (var (keys, what) in AdviceText.Hotkeys)
         {
             string label = "- " + keys;
@@ -839,7 +819,7 @@ internal static partial class OverlayPainter
         // Centred between the two lines (or the line and the bottom), with the gap a heading has under
         // a line above and below it. The i stays lower case, the same letter as on the [i] button.
         // The line is a button too, lit under the mouse like the hotkeys.
-        rows.Add(Clickable(PanelImage.BackKey, BackRow(Caps(t, "Press "), PanelImage.BackKey, Caps(t, " again to go back"), fonts.Body, t.Text, Ink("H", fonts.Body).Top, scale)));
+        rows.Add(Clickable(PanelImage.BackKey, BackLine(fonts.Body, t, scale)));
         if (t.HasFrame)
         {
             // The easter egg's only clue, set apart at the very bottom.
@@ -855,6 +835,50 @@ internal static partial class OverlayPainter
         image.HotkeyLines = hotkeyLines;
         return image;
     }
+
+    // The info views' sizes: a section's heading, and the label over each point.
+    private const float InfoHeadingSize = 16, InfoLabelSize = 12;
+
+    /// <summary>The labels in an info view: dimmer than the hotkeys, brighter than the text.</summary>
+    private static Color InfoLabelColor(OverlayTheme t) => Blend(t.Dim, t.Text, 0.6f);
+
+    /// <summary>A section's heading in an info view, a size up from the lines under it, over a very faint dashed line, then a little room.</summary>
+    private static void AddInfoHeading(List<Row> rows, string text, Font font, OverlayTheme t, float scale)
+    {
+        string caps = Caps(t, text);
+        float h = font.GetHeight(96f), width = MeasureWidth(caps, font);
+        rows.Add(new(h + 3 * scale, (g, r) =>
+        {
+            using (var brush = new SolidBrush(t.Text)) Text(g, caps, font, brush, new RectangleF(r.X, r.Y, r.Width, h), OneLine);
+            DrawDashedLine(g, r.X, r.X + width, MathF.Round(r.Y + h) + 0.5f, 55, scale); // the scroll fade's line, as long as the heading
+        }));
+        rows.Add(Spacer(4 * scale));
+    }
+
+    /// <summary>A point in an info view: what it explains as a label, the explanation dim beneath it.</summary>
+    private static void AddInfoPoint(List<Row> rows, string term, string text, Font labelFont, Font font, OverlayTheme t, float width, float scale)
+    {
+        rows.Add(TextRow(Caps(t, term), labelFont, InfoLabelColor(t)));
+        rows.Add(Paragraph(text, font, t.Dim, width));
+        rows.Add(Spacer(7 * scale));
+    }
+
+    /// <summary>
+    /// A line that can be clicked, a little wider than its words; where it went goes to <paramref name="placed"/>.
+    /// On whole pixels, top and bottom: next to each other, two lit lines meet with no gap and no overlap.
+    /// </summary>
+    private static Row ClickableRow(Row row, float scale, Action<RectangleF> placed) => row with
+    {
+        Draw = (g, r) =>
+        {
+            row.Draw(g, r);
+            placed(RectangleF.FromLTRB(r.Left - 3 * scale, MathF.Round(r.Top), r.Right + 3 * scale, MathF.Round(r.Bottom)));
+        },
+    };
+
+    /// <summary>An info view's "Press i again to go back" line.</summary>
+    private static Row BackLine(Font font, OverlayTheme t, float scale) =>
+        BackRow(Caps(t, "Press "), PanelImage.BackKey, Caps(t, " again to go back"), font, t.Text, Ink("H", font).Top, scale);
 
     /// <summary>
     /// The minimized panel: a small tab that opens it again when clicked (all of it is the button).
@@ -1858,6 +1882,9 @@ internal static partial class OverlayPainter
     /// With a move hovered (<paramref name="hover"/>, -1 for none) the trace gets a cursor on that
     /// move, its table line is lit, and a box beside it gives the whole advice (the table cuts long
     /// ones), the win chance at that move and the next, followed or not, and any luck.
+    ///
+    /// With its [i] button on (<see cref="StatsView.Info"/>) the window shows <see cref="StatsInfoRows"/>
+    /// instead, at the same size (taller only if that page needs it).
     /// </summary>
     public static PanelImage PaintMatchStats(MatchStats stats, StatsView view, float scale, Size room, int hover, out StatsLayout layout, float zoom = 1)
     {
@@ -1870,9 +1897,10 @@ internal static partial class OverlayPainter
         var moves = stats.Moves;
         int n = moves.Count;
         // One hover zone per move on the trace, one per table line, then the Taller, minimize and
-        // scroll zones, then (more than one game) a button per game and the games' scroll bar.
-        var hits = new RectangleF[2 * n + 3 + (games > 1 ? games + 1 : 0)];
-        int button = 2 * n, minimize = 2 * n + 1, scroll = 2 * n + 2;
+        // scroll zones, the [i] button and the info page's line that goes back, then (more than one
+        // game) a button per game and the games' scroll bar.
+        int button = 2 * n, minimize = 2 * n + 1, scroll = 2 * n + 2, info = 2 * n + 3, firstGame = 2 * n + 5;
+        var hits = new RectangleF[firstGame + (games > 1 ? games + 1 : 0)];
         var strip = new GameStrip();
         RectangleF scrollArea = default;
         // Minimized: just the tab, which opens it again.
@@ -1919,7 +1947,7 @@ internal static partial class OverlayPainter
         // The games' buttons, if more than one: as wide as their words, side by side, scrolling sideways
         // under a bar of their own when they don't all fit across the window.
         using var gameFont = t.FontAt(13, scale);
-        Row? gameRow = games > 1 ? GameStripRow(games, view, innerW, gameFont, hits, 2 * n + 3, hover, t, scale, s => strip = s) : null;
+        Row? gameRow = games > 1 ? GameStripRow(games, view, innerW, gameFont, hits, firstGame, hover, t, scale, s => strip = s) : null;
 
         // Everything but the table's lines, then as many lines as the window has room for.
         float above = frame + TitleHeight * scale / zoom + (gameRow is { } g0 ? g0.Height + GameStripGap * scale : 0) + fonts.Head.GetHeight(96f) + fonts.Small.GetHeight(96f)
@@ -2001,9 +2029,12 @@ internal static partial class OverlayPainter
             rows.Add(PanelButtonRow(view.Tall ? AdviceText.StatsShorterLabel : AdviceText.StatsTallerLabel, hover == button, hits, button, t, scale));
         }
         float width = (innerW + frame) / scale;
+        // The info page in place of all that: none of it is drawn, so its zones stay empty.
+        if (view.Info)
+            rows = StatsInfoRows(innerW, rows.Sum(r => r.Height), room.Height - frame - TitleHeight * scale / zoom, hover == info + 1, at => hits[info + 1] = at, t, scale);
         var image = Compose(rows, new PanelView(Locked: true), width, t, scale, titleScale: scale / zoom); // draws the rows, so hits are set; the title bar at the panel's size
 
-        // Draw the minimize button and the hover box over the finished image.
+        // Draw the minimize and [i] buttons and the hover box over the finished image.
         using (var g = Graphics.FromImage(image.Content))
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -2013,14 +2044,51 @@ internal static partial class OverlayPainter
             float ts = scale / zoom, edge = (t.HasFrame ? FrameInset : 0) + Padding, size = ButtonSize * ts;
             hits[minimize] = new RectangleF(image.Size.Width - edge * scale - size, edge * scale, size, size);
             using (var font = t.FontAt(12, ts)) DrawButton(g, hits[minimize], "_", font, false, t, ts); // unlit under the mouse, like the panel's [_]
+            // The [i] button left of it, lit while its page is up; the i's dot sits high in VT323: down a touch, like the panel's.
+            hits[info] = hits[minimize] with { X = hits[minimize].X - size - ButtonGap * ts };
+            using (var font = t.FontAt(12, ts)) DrawButton(g, hits[info], PanelImage.BackKey, font, view.Info, t, ts, down: 2 * ts);
             if (hovered >= 0 && tipNear is { } near)
             {
                 var bounds = RectangleF.Inflate(new RectangleF(PointF.Empty, image.Size), -(inset + pad), -(inset + pad));
                 DrawMoveTip(g, hovered, moves[hovered], MoveTipWidthFor(g, moves, t, fonts, scale), near, bounds, t, fonts, scale);
             }
         }
-        layout = new StatsLayout(hits, button, minimize, scroll, scrollArea, scrollArea.Y, n == 0 ? 0 : (float)first / n, n == 0 ? 1 : (float)(first + shown) / n, maxFirst, strip, n);
+        layout = new StatsLayout(hits, button, minimize, scroll, scrollArea, scrollArea.Y, n == 0 ? 0 : (float)first / n, n == 0 ? 1 : (float)(first + shown) / n, maxFirst, strip, n, info);
         return image;
+    }
+
+    /// <summary>
+    /// The stats window's info page: what the graph and each column show (<see cref="AdviceText.StatsHowItWorks"/>),
+    /// and the panel's line that goes back at the bottom, between its two dashed lines, lit with <paramref name="backLit"/>, its place given to
+    /// <paramref name="backAt"/>. The rows fill <paramref name="height"/>, so the window keeps its size; a page that
+    /// needs more makes it taller, up to <paramref name="most"/>, and past that is drawn smaller to fit.
+    /// </summary>
+    private static List<Row> StatsInfoRows(float width, float height, float most, bool backLit, Action<RectangleF> backAt, OverlayTheme t, float scale)
+    {
+        for (float size = scale; ; size *= 0.95f)
+        {
+            // Not disposed: the rows draw with them later (the finalizer frees them, like any Font).
+            Font heading = t.FontAt(InfoHeadingSize, size), label = t.FontAt(InfoLabelSize, size);
+            var fonts = new Fonts(t, size);
+            var rows = new List<Row>();
+            AddInfoHeading(rows, AdviceText.StatsInfoTitle, heading, t, size);
+            foreach (var (term, text) in AdviceText.StatsHowItWorks) AddInfoPoint(rows, term, text, label, fonts.Small, t, width, size);
+            float lineScale = size;
+            var back = BackLine(fonts.Body, t, size);
+            Row[] end = [Divider(t, size), ClickableRow(back with
+            {
+                Draw = (g, r) =>
+                {
+                    back.Draw(g, r);
+                    if (backLit) DrawHoverLift(g, RectangleF.Inflate(r, 3 * lineScale, 0), 1, lineScale);
+                },
+            }, size, backAt), Divider(t, size)];
+            float spare = height - rows.Sum(r => r.Height) - end.Sum(r => r.Height);
+            if (spare < height - most && size > scale / 2) continue; // too tall for the screen
+            if (spare > 0) rows.Add(Spacer(spare));
+            rows.AddRange(end);
+            return rows;
+        }
     }
 
     /// <summary>
