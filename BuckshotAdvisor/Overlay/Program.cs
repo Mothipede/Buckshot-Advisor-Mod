@@ -24,8 +24,8 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 41), placed in cell N of a
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
-//   BuckshotAdvisor.Overlay --moments-demo [N]  the pills taken ("LET IT RIDE!!!") and "Why?", with the screens
-//                                          before and after them, in turn; 1 to 7: one of them, placed in
+//   BuckshotAdvisor.Overlay --moments-demo [N]  the pills taken ("LET IT RIDE!!!"), "Why?" and every kind of death, with
+//                                          the screens around them, in turn; 1 to 11: one of them, placed in
 //                                          cell N of a grid
 //   BuckshotAdvisor.Overlay --alternatives-demo N  the expanded card with runner-up moves on 4, 2 and 1
 //                                          lines (1-3), and the same with achievement notes (4-6);
@@ -144,7 +144,7 @@ internal static class Program
                 break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --crash-demo | --notes-demo 1-41 | --waiver-demo | --moments-demo [1-7] | --alternatives-demo 1-7 | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --crash-demo | --notes-demo 1-41 | --waiver-demo | --moments-demo [1-11] | --alternatives-demo 1-7 | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
                 return 1;
 #else
             default:
@@ -331,7 +331,7 @@ internal static class Program
         };
     }
 
-    /// <summary>The --moments-demo: the restroom before and after the pills, then an advice, the shot at yourself against it, the death, and the restroom.</summary>
+    /// <summary>The --moments-demo: the restroom before and after the pills, then an advice, the shot at yourself against it, the death on purpose and not, the restroom after each kind of death, and a win.</summary>
     private static readonly Action<OverlayForm>[] MomentsDemo =
     [
         form => form.ShowStatus(StatusText.PillsStatus),
@@ -347,8 +347,19 @@ internal static class Program
         }),
         form => form.ShowStatus(StatusText.WhyStatus),
         form => form.ShowStatus(StatusText.SuicideStatus),
-        form => form.ShowStatus(StatusText.AfterLoss(StatusText.PillsStatus, bySelf: true)),
+        form => form.ShowStatus(StatusText.PhaseStatus("Died")!),
+        form => BackInTheRestroom(form, StatusText.AfterLoss(StatusText.PillsStatus, bySelf: true)),
+        form => BackInTheRestroom(form, StatusText.AfterLoss(StatusText.PillsStatus)),
+        form => BackInTheRestroom(form, StatusText.PhaseStatus("Revived", 1)!),
+        form => ShowStatsDemo(form, ""),
     ];
+
+    /// <summary>The restroom's status after a death, with the stats button under it.</summary>
+    private static void BackInTheRestroom(OverlayForm form, string status)
+    {
+        form.ShowStatus(status);
+        form.ShowMatchStats(new MatchStats(DefaultStatsDemo));
+    }
 
     /// <summary>The --crash-demo's crash log: a few status lines, then the overlay's crash.</summary>
     private const string CrashDemoLog = """
