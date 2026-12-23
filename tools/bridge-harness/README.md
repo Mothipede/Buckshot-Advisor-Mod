@@ -38,5 +38,8 @@ Scenarios (each prints PASS or FAIL):
 - `aim`: the player turning the gun on themselves is said at once (`{"type":"aim",...}`, protocol 14),
   before the shell leaves; no other shot is, and a reconnect doesn't repeat it.
 
+- `pills_yes`, `pills_no`: the answer to double or nothing's pills. A yes sends `PillsTaken` within a
+  few frames, then `Door` once the game has taken them; a no, or picking up the bottle, sends nothing.
+
 Every scenario also checks that a shell leaving the gun or being inverted (the array changing in
 place) is never taken for a load. Not run by CI, which has no Godot.

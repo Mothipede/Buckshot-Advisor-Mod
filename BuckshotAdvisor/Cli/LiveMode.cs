@@ -49,7 +49,6 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _waitForLoad;     // a phase is on screen: whatever advice was current is stale
     private bool _matchEnded;      // its status stays up while the game changes scenes
     private bool _afterLoss;       // lost, and back in the restroom without the menu in between
-    private bool _pillsTaken;      // double or nothing's pills taken, and still in the restroom
     private bool _afterRoundWon;   // the next item box is the first of a new round
     private int _statusCount;      // statuses shown so far, so a delayed change knows nothing came since
     private int _flash;            // the flash on screen (0: none); a later one cancels its end
@@ -466,11 +465,8 @@ public sealed class LiveMode(IAdviceSink sink)
         // Show the phase's status (the first box of a round gets its own words).
         if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is not { } status) return;
         // Straight back in the restroom after a lost run (double or nothing): say so there too.
-        _afterLoss = phase.Phase == "Lost" || (_afterLoss && phase.Phase is "Door" or "Pills");
-        // The pills are only gone from the restroom once they are taken (the game does it while the screen is dark).
-        _pillsTaken = phase.Phase == "Door" && (before == "Pills" || _pillsTaken);
-        if (_pillsTaken) status = PillsTakenStatus;
-        else if (_afterLoss && phase.Phase != "Lost") status = AfterLoss(status);
+        _afterLoss = phase.Phase == "Lost" || (_afterLoss && phase.Phase is "Door" or "Pills" or "PillsTaken");
+        if (_afterLoss && phase.Phase is "Door" or "Pills") status = AfterLoss(status);
         // Add any achievement note under it.
         if (_bridgeVersion >= AchievementBridgeVersion) status = AdviceText.WithNote(status, _achievements.PhaseNote(phase, before));
         MatchStats? stats = null;

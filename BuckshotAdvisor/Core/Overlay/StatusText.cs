@@ -45,7 +45,7 @@ public static class StatusText
     public const string DoorStatus = "Get yourself ready, then go through the door.",
         PillsStatus = "Take the pills or not, get yourself ready, then go through the door.";
 
-    /// <summary>In the restroom once double or nothing's pills are taken, in place of <see cref="DoorStatus"/>.</summary>
+    /// <summary>From the yes to double or nothing's pills until the screen is back; then <see cref="DoorStatus"/>.</summary>
     public const string PillsTakenStatus = "LET IT RIDE!!!";
 
     /// <summary>As the player shoots themselves against the advice with a shell that would kill them (see LiveMode.OnAim).</summary>
@@ -103,6 +103,7 @@ public static class StatusText
         "Menu" => MenuStatus,
         "Door" => DoorStatus,
         "Pills" => PillsStatus,
+        "PillsTaken" => PillsTakenStatus,
         "Revived" => round is { } n
             ? $"{RevivedStatus} Move through the door for another go at round {n}."
             : $"{RevivedStatus} Go through the door.",
