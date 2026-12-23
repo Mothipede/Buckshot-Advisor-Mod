@@ -46,14 +46,14 @@ public abstract record BridgeMessage;
 /// 5: "volume"; 6: "compat" and loads that replace the shells left; 7: "replay"; 8: the cash on
 /// "DoubleOrNothing"; 9: the achievements a phase can earn; 10: those on "Door" and "Table" too;
 /// 11: the items used and the achievements on a turn; 12: the order of the trays and which load it
-/// is; 13: whether the items carry over; 14: "aim"), PROTOCOL_VERSION in advisor_bridge.gd.
+/// is; 13: whether the items carry over; 14: "aim" and the "PillsTaken" phase), PROTOCOL_VERSION in advisor_bridge.gd.
 /// </summary>
 public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 
 /// <summary>
 /// Where the player is, sent when it changes and again after a reconnect. The intro: "Splash"
 /// (the game's opening logo, before the menu), "Menu", "Door" ("Pills" while double or nothing can be
-/// picked; "Revived" after dying), "Hallway" (through the restroom door, before the backroom door),
+/// picked, "PillsTaken" for the two seconds after a yes; "Revived" after dying), "Hallway" (through the restroom door, before the backroom door),
 /// "Seat" (walking to the table), "WaiverOffered" (the waiver on the table, to pick up), "Waiver" (picked
 /// up, the name machine; "God" while the typed name is GOD), "Rounds" (the health counter shows the round,
 /// then the health), "Items" ("ItemsFull" once the player's item slots are all taken with items still in

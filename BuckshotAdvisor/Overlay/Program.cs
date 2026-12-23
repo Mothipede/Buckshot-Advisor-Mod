@@ -25,7 +25,7 @@ namespace BuckshotAdvisor.Overlay;
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
 //   BuckshotAdvisor.Overlay --moments-demo [N]  the pills taken ("LET IT RIDE!!!") and "Why?", with the screens
-//                                          before and after them, in turn; 1 to 5: one of them, placed in
+//                                          before and after them, in turn; 1 to 6: one of them, placed in
 //                                          cell N of a grid
 //   BuckshotAdvisor.Overlay --alternatives-demo N  the expanded card with runner-up moves on 4, 2 and 1
 //                                          lines (1-3), and the same with achievement notes (4-6);
@@ -144,7 +144,7 @@ internal static class Program
                 break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --crash-demo | --notes-demo 1-41 | --waiver-demo | --moments-demo [1-5] | --alternatives-demo 1-7 | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --crash-demo | --notes-demo 1-41 | --waiver-demo | --moments-demo [1-6] | --alternatives-demo 1-7 | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
                 return 1;
 #else
             default:
@@ -336,6 +336,7 @@ internal static class Program
     [
         form => form.ShowStatus(StatusText.PillsStatus),
         form => form.ShowStatus(StatusText.PillsTakenStatus),
+        form => form.ShowStatus(StatusText.DoorStatus),
         form => form.ShowAdvice(new Advice
         {
             Turn = Side.Player,

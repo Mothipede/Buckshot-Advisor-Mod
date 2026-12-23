@@ -319,7 +319,8 @@ public class LiveModeTests
         foreach (var (phase, status) in new[]
         {
             ("Pills", "Take the pills or not, get yourself ready, then go through the door."),
-            ("Door", "LET IT RIDE!!!"), // the pills taken
+            ("PillsTaken", "LET IT RIDE!!!"),
+            ("Door", "Get yourself ready, then go through the door."),
             ("Hallway", "Build up some courage, then go through the next door."),
             ("Seat", "Steady your nerves."), // the walking line goes after a moment (here at once)
             ("WaiverOffered", "Pick up the waiver."),
@@ -1409,30 +1410,19 @@ public class LiveModeTests
         Assert.Equal(StatusText.PillsStatus, sink.Status[^1]);
     }
 
-    // The pills taken: the restroom says so until the player leaves it, also when the phase is sent again.
-    [Fact]
-    public void TakingThePillsSaysLetItRideUntilTheDoor()
+    // The yes to the pills shows for the two seconds of the fade; then the restroom's usual line is back, with
+    // the loss before it and the stats still on offer if the last run was lost.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TakingThePillsSaysLetItRideUntilTheScreenIsBack(bool afterLoss)
     {
-        var (sink, live) = Play(new HelloMessage(3, "singleplayer"), new PhaseMessage("Pills"), new PhaseMessage("Door"), new PhaseMessage("Door"));
-        Assert.Equal(["LET IT RIDE!!!", "LET IT RIDE!!!"], sink.Status[^2..]);
-        live.OnMessage(new PhaseMessage("Hallway"));
-        Assert.Equal(StatusText.PhaseStatus("Hallway"), sink.Status[^1]);
-        // A new game without the pills on offer: the usual line.
-        live.OnMessage(new PhaseMessage("Menu"));
-        live.OnMessage(new PhaseMessage("Door"));
-        Assert.Equal(StatusText.DoorStatus, sink.Status[^1]);
-        // Walked past the pills: nothing about them.
-        live.OnMessage(new PhaseMessage("Pills"));
-        live.OnMessage(new PhaseMessage("Hallway"));
-        Assert.Equal(StatusText.PhaseStatus("Hallway"), sink.Status[^1]);
-    }
-
-    // After a lost run, the pills taken again: the loss is old news, but its stats stay on offer.
-    [Fact]
-    public void TakingThePillsAfterALossKeepsTheStats()
-    {
-        var (sink, _) = Play(new HelloMessage(3, "singleplayer"), new PhaseMessage("Lost"), new PhaseMessage("Pills"), new PhaseMessage("Door"));
-        Assert.Equal(StatusText.PillsTakenStatus, sink.Status[^1]);
+        var (sink, live) = Play(new HelloMessage(3, "singleplayer"));
+        if (afterLoss) live.OnMessage(new PhaseMessage("Lost"));
+        foreach (string phase in new[] { "Pills", "PillsTaken", "Door" }) live.OnMessage(new PhaseMessage(phase));
+        string Line(string status) => afterLoss ? StatusText.AfterLoss(status) : status;
+        Assert.Equal([Line(StatusText.PillsStatus), "LET IT RIDE!!!", Line(StatusText.DoorStatus)], sink.Status[^3..]);
+        Assert.True(StatusText.KeepsStats(sink.Status[^2], sink.Status[^3]));
         Assert.True(StatusText.KeepsStats(sink.Status[^1], sink.Status[^2]));
     }
 

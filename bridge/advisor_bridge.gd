@@ -50,7 +50,7 @@ const QUICK_RETRY_FOR := 30.0   # seconds after the game starts; after that (or 
 # A connect to a closed port on this PC can hang for about 2 s on Windows before it is refused. While
 # retrying quickly, an attempt still pending after this long is dropped and a fresh one made.
 const QUICK_CONNECT_WAIT := 0.5
-const PROTOCOL_VERSION := 14    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table; 11: "usedThisTurn" and "achieved" on turn; 12: "playerTray", "dealerTray" and "loadIndex"; 13: "itemsCarryOver"; 14: "aim"
+const PROTOCOL_VERSION := 14    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table; 11: "usedThisTurn" and "achieved" on turn; 12: "playerTray", "dealerTray" and "loadIndex"; 13: "itemsCarryOver"; 14: "aim" and the "PillsTaken" phase
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -163,7 +163,7 @@ var _medicine := {}           # message, hp_before, wait
 const PHASE_SECONDS := 0.25   # how often to look
 # The intro's phases, in the order they happen. Rounds, Items and Charges share a rank: the health
 # counter shows the round, then the box comes, then the counter boots up again for the charges.
-const TABLE_PHASES := {"Door": 0, "Pills": 0, "Revived": 0, "Hallway": 1, "Seat": 2, "WaiverOffered": 3, "Waiver": 4, "God": 4, "Rounds": 5, "Items": 5, "ItemsFull": 5, "Charges": 5, "Loading": 6, "Table": 7}
+const TABLE_PHASES := {"Door": 0, "Pills": 0, "PillsTaken": 0, "Revived": 0, "Hallway": 1, "Seat": 2, "WaiverOffered": 3, "Waiver": 4, "God": 4, "Rounds": 5, "Items": 5, "ItemsFull": 5, "Charges": 5, "Loading": 6, "Table": 7}
 const SPLASH_SECONDS := 6.5     # the logo is gone by then; the game's own intro timer runs to 9
 const LAST_ROUND := 2         # PlayerData.currentBatchIndex of the third and final round
 const PLAYER_SLOTS := 8       # the player's item grid (ItemManager.GrabItem checks for 8)
@@ -190,6 +190,8 @@ var _phase_sent := ""         # the last phase line queued, to re-send it when w
 # never asked about again (see _achieved).
 var _steam_answers := {}
 var _intro: Node              # IntroManager: the restroom and the two doors
+var _pill_flicker_reset := -1  # the frame the pill bottle last stopped flickering (see _on_pill_choice_animation)
+var _pills_taken := false     # "yes" to the pills, at this table
 # The player has seen the backroom door in the intro.
 var _saw_backroom_door := false
 var _past_intro := false      # the shells have been out at this table
@@ -419,6 +421,8 @@ func _update_game_nodes(delta: float) -> void:
 	# A table: remember its managers and start this table fresh.
 	_rm = rm
 	_intro = found.get("res://scripts/IntroManager.gd", [null])[0]
+	_pill_flicker_reset = -1
+	_pills_taken = false
 	_saw_backroom_door = false
 	_saw_cash_lid = false
 	_desk_since_load = false
@@ -444,6 +448,10 @@ func _update_game_nodes(delta: float) -> void:
 		_hook(_dig(source, ["animator_shotgun"]), _on_shotgun_animation)
 	# The player's hands say which item the player is using (beer, magnifier, phone).
 	_hook(_dig(_interaction, ["animator_playerHands"]), _on_player_hands_animation)
+
+	# The pills: which answer the player gives.
+	_hook(_dig(_intro, ["anim_pillflicker"]), _on_pill_flicker_animation)
+	_hook(_dig(_intro, ["animator_pillchoice"]), _on_pill_choice_animation)
 
 	# Check the game still has what we read, then take in the table as it stands.
 	_check_fields()
@@ -512,6 +520,20 @@ func _on_shotgun_animation(anim_name: StringName) -> void:
 	# Like the phase it is not part of the load replay: after a reconnect that moment is gone.
 	if who == ["Player", "Player"]:
 		_queue({"type": "aim", "target": "Player"})
+
+
+# The answer to the pills (IntroManager.SelectedPill): both answers put the choice away ("hide"), but
+# only a yes stops the bottle's flicker in the same call, just before. Picking the bottle up stops it
+# too, seconds earlier. Sent at once, before the screen goes dark.
+func _on_pill_flicker_animation(anim_name: StringName) -> void:
+	if String(anim_name) == "RESET":
+		_pill_flicker_reset = Engine.get_process_frames()
+
+
+func _on_pill_choice_animation(anim_name: StringName) -> void:
+	if String(anim_name) == "hide" and _pill_flicker_reset == Engine.get_process_frames():
+		_pills_taken = true
+		_phase_in = 0.0  # don't wait for the next look
 
 
 # The player's hands: note what they're about to use, and how long to watch for its result.
@@ -827,6 +849,8 @@ func _watch_turn() -> void:
 # Where the player is before the first load, read from what the game's own scripts switch on:
 #   Door     the restroom (IntroManager), until the backroom door has been used
 #   Pills    instead of Door while double or nothing's pills can still be taken (see _pills_offered)
+#   PillsTaken  from the yes to the pills until the game has taken them, about two seconds later while
+#            the screen is dark (RoundManager.endless); then Door
 #   Hallway  through the bathroom door (IntroManager.animator_camera "camera exit bathroom"), the
 #            club's music opening up, until the backroom door is used
 #   Seat     IntroManager.intbranch_backroomdoor was clickable and no longer is: walking in to the
@@ -908,7 +932,9 @@ func _table_phase(through_backroom_door: bool) -> String:
 		return "Hallway"
 	if _revived():
 		return "Revived"
-	return "Pills" if _pills_offered() else "Door"
+	if _pills_offered():
+		return "PillsTaken" if _pills_taken else "Pills"
+	return "Door"
 
 
 # After the intro, checked in this order:

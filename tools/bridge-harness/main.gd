@@ -21,6 +21,8 @@ var desk: Control
 # The shotgun, whose animations say who shoots whom.
 var shotgun_anim: AnimationPlayer
 var scenario := ""
+# The restroom, for the pills scenarios.
+var intro: Node
 
 func _ready() -> void:
 	# The scenario named after "--", "replace" by default.
@@ -49,6 +51,9 @@ func _ready() -> void:
 		_finish(await _check_state_changes())
 		return
 
+	if scenario.begins_with("pills_"):
+		_finish(await _check_pills())
+		return
 	if scenario == "aim":
 		_finish(await _check_aim())
 		return
@@ -143,6 +148,29 @@ func _check_reconnect() -> String:
 	if replayed != first.slice(0, count) or count != first.size():
 		return "the replay (%d lines) isn't the load so far (%d lines)" % [count, first.size()]
 	return ""
+
+# The pills in the restroom, step by step as the game's IntroManager does it: the bottle picked up,
+# the choice, and two seconds after a yes the run set to double or nothing.
+func _check_pills() -> String:
+	var yes := scenario == "pills_yes"
+	await _secs(0.5)
+	intro.anim_pillflicker.play("RESET")  # the bottle picked up
+	await _secs(0.6)
+	_mark("answer")
+	if yes:
+		intro.anim_pillflicker.play("RESET")
+	intro.animator_pillchoice.play("hide")
+	await _frames(3)
+	var phases := func(): return _between("--- answer", "").filter(func(l): return l.contains("\"type\":\"phase\"")).map(func(l): return JSON.parse_string(l)["phase"])
+	if phases.call() != (["PillsTaken"] if yes else []):
+		return "right after the answer: %s" % [phases.call()]
+	await _secs(1.0)
+	if yes:
+		rm.endless = true
+	else:
+		intro.anim_pillflicker.play("flicker pill")
+	await _secs(0.6)
+	return "" if phases.call() == (["PillsTaken", "Door"] if yes else []) else "after the fade: %s" % [phases.call()]
 
 # The gun coming up at the player by their own hand is said at once, before any shell leaves; no
 # other shot is, and a reconnect doesn't bring it back.
@@ -361,16 +389,26 @@ func _build_table(dealer_script: bool, rounds: bool) -> void:
 	rm.shellSpawner = spawner
 	rm.itemManager = items
 	rm.dealerAI = _make("DealerIntelligence" if dealer_script else "", rm)
+	if scenario.begins_with("pills_"):
+		intro = _make("IntroManager", self)
+		intro.animator_camera = _animations(intro, [])
+		intro.anim_pillflicker = _animations(intro, ["RESET", "flicker pill"])
+		intro.animator_pillchoice = _animations(intro, ["show", "hide"])
 	if dealer_script:
-		shotgun_anim = AnimationPlayer.new()
-		var shots := AnimationLibrary.new()
-		for name in ["player shoot self", "player shoot dealer", "enemy shoot self", "enemy shoot player"]:
-			shots.add_animation(name, Animation.new())
-		shotgun_anim.add_animation_library("", shots)
-		rm.dealerAI.add_child(shotgun_anim)
+		shotgun_anim = _animations(rm.dealerAI, ["player shoot self", "player shoot dealer", "enemy shoot self", "enemy shoot player"])
 		rm.dealerAI.animator_shotgun = shotgun_anim
 	if rounds:
 		_set_round(1, 2)
+
+# An AnimationPlayer under parent with an empty animation for each name.
+func _animations(parent: Node, names: Array) -> AnimationPlayer:
+	var player := AnimationPlayer.new()
+	var library := AnimationLibrary.new()
+	for name in names:
+		library.add_animation(name, Animation.new())
+	player.add_animation_library("", library)
+	parent.add_child(player)
+	return player
 
 # Takes in what's arrived, then a marker line to split the output by.
 func _mark(what: String) -> void:
@@ -404,6 +442,6 @@ func _read() -> void:
 		_buf = _buf.substr(at + 1)
 		var type = JSON.parse_string(line).get("type")
 		# The box scenarios check the walkthrough's phases and picks too.
-		var skipped := ["volume", "name"] if scenario.begins_with("box_") else ["volume", "phase", "picks", "name"]
+		var skipped := ["volume", "name"] if scenario.begins_with("box_") or scenario.begins_with("pills_") else ["volume", "phase", "picks", "name"]
 		if type not in skipped:
 			lines.append(line)
