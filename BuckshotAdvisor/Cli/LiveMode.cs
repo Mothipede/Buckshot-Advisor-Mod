@@ -2,7 +2,6 @@ using System.Net.Sockets;
 using BuckshotAdvisor.Core;
 using BuckshotAdvisor.Core.Bridge;
 using BuckshotAdvisor.Core.Overlay;
-using BuckshotAdvisor.Installer;
 using static BuckshotAdvisor.Core.Overlay.StatusText;
 
 namespace BuckshotAdvisor.Cli;
@@ -34,8 +33,8 @@ public sealed class LiveMode(IAdviceSink sink)
 
     // Every message and switch is handled under this lock, one at a time.
     private readonly object _gate = new();
-    private KnowledgeTracker _tracker = NewTracker(cheat: false);                  // what the player can see
-    private KnowledgeTracker _cheatTracker = NewTracker(cheat: true);  // the same, plus the real shell order
+    private KnowledgeTracker _tracker = new();                  // what the player can see
+    private KnowledgeTracker _cheatTracker = new(cheat: true);  // the same, plus the real shell order
     private bool _cheat;            // cheat mode is on: advise from _cheatTracker
     private int? _bridgeVersion;    // the protocol the game's bridge said hello with (null: no hello yet)
     private readonly AchievementWatch _achievements = new(); // Steam's answers, and what the notes go by
@@ -408,9 +407,6 @@ public sealed class LiveMode(IAdviceSink sink)
             sink.ShowGameUpdated(compat.Missing);
         }
     }
-
-    // A tracker for the brain the player chose. Without the order of the trays, positions go to the old one.
-    private static KnowledgeTracker NewTracker(bool cheat) => new(cheat, BrainChoice.Old);
 
     private void OnHello(HelloMessage hello)
     {

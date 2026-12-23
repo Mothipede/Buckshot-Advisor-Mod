@@ -3,8 +3,8 @@ using BuckshotAdvisor.Core.Bridge;
 
 namespace BuckshotAdvisor.Tests;
 
-/// <summary>The dealer's real item loop and the learned end-of-load scores (<see cref="GameState.RealDealer"/>).</summary>
-public class NewBrainTests
+/// <summary>The dealer's item loop and the learned end-of-load scores.</summary>
+public class BrainTests
 {
     private static GameState Table(int live, int blank, Item[] player, Item[] dealer, bool don = false, Side turn = Side.Dealer, int hp = 4, int maxHp = 4)
     {
@@ -16,7 +16,6 @@ public class NewBrainTests
         foreach (var i in player) s.PlayerItems[(int)i]++;
         foreach (var i in dealer) s.DealerItems[(int)i]++;
         s.LayTrays([.. player], [.. dealer]);
-        Assert.True(s.RealDealer);
         return s;
     }
 
@@ -225,7 +224,7 @@ public class NewBrainTests
         {
             var s = new GameState
             {
-                MaxHp = maxHp, PlayerHp = r.Next(1, maxHp + 1), DealerHp = r.Next(1, maxHp + 1), RealDealer = true,
+                MaxHp = maxHp, PlayerHp = r.Next(1, maxHp + 1), DealerHp = r.Next(1, maxHp + 1),
                 DoubleOrNothing = don, SuddenDeath = !don && maxHp == 6, LoadIndex = r.Next(5), ItemsPerBox = 4,
             };
             for (int k = r.Next(8); k > 0; k--) { int i = r.Next(kinds); if (s.PlayerItems[i] < most[i]) s.PlayerItems[i]++; }
@@ -344,12 +343,62 @@ public class NewBrainTests
         }
         const string trays = "\"playerTray\":[\"Beer\"],\"dealerTray\":[\"MagnifyingGlass\",\"Beer\"]";
         var s = After(trays);
-        Assert.True(s.RealDealer);
         Assert.Equal(3, s.LoadIndex);
         Assert.Equal([Item.MagnifyingGlass, Item.Beer], GameState.Unpack(s.DealerOrder));
-        // An older bridge, and trays that don't fit the counts, give the old brain.
-        Assert.False(After("\"cheat\":false").RealDealer);
-        Assert.False(After("\"playerTray\":[\"Beer\"],\"dealerTray\":[\"Beer\"]").RealDealer);
+        // An item missing from a tray goes at the end.
+        Assert.Equal([Item.Beer, Item.MagnifyingGlass], GameState.Unpack(After("\"playerTray\":[\"Beer\"],\"dealerTray\":[\"Beer\"]").DealerOrder));
+        // An older bridge sends no trays: the usual order.
+        s = After("\"cheat\":false");
+        Assert.Equal([Item.Beer], GameState.Unpack(s.PlayerOrder));
+        Assert.Equal([Item.MagnifyingGlass, Item.Beer], GameState.Unpack(s.DealerOrder));
+    }
+
+    /// <summary>Whatever trays come in, the ones kept hold exactly the items the counts say, and there is advice.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnyTraysGiveAdvice(bool don)
+    {
+        var r = new Random(4);
+        int kinds = don ? GameState.ItemKinds : 5;
+        for (int n = 0; n < 300; n++)
+        {
+            Item[] Draw() => [.. Enumerable.Range(0, r.Next(5)).Select(_ => (Item)r.Next(kinds))];
+            List<Item>? Sent() => r.Next(3) == 0 ? null : [.. Draw(), .. r.Next(4) == 0 ? new[] { (Item)99 } : []];
+            var s = Table(r.Next(1, 3), r.Next(1, 3), Draw(), Draw(), don, Side.Player);
+            s.LayTrays(Sent(), Sent());
+            foreach (var side in new[] { Side.Player, Side.Dealer })
+            {
+                var counts = new int[GameState.ItemKinds];
+                foreach (var item in GameState.Unpack(side == Side.Player ? s.PlayerOrder : s.DealerOrder)) counts[(int)item]++;
+                Assert.Equal(s.ItemsOf(side), counts);
+            }
+            var solver = new Solver();
+            var moves = solver.Analyze(s, 20_000);
+            Assert.NotEmpty(moves);
+            Assert.All(moves, m => Assert.InRange(m.WinChance, 0, 1));
+        }
+    }
+
+    // Healths no round of the game has, from a state file typed by hand.
+    [Fact]
+    public void AnyHealthGivesAScore()
+    {
+        foreach (bool suddenDeath in new[] { false, true })
+        for (int max = 1; max <= 15; max++)
+        for (int p = 1; p <= max; p++)
+        for (int d = 1; d <= max; d++)
+        {
+            double Score(int mine, int his)
+            {
+                var s = new GameState { MaxHp = max, PlayerHp = mine, DealerHp = his, SuddenDeath = suddenDeath, ItemsPerBox = 4 };
+                s.PlayerItems[(int)Item.Cigarettes] = s.DealerItems[(int)Item.Cigarettes] = 2;
+                s.Normalize();
+                return Solver.Heuristic(s);
+            }
+            Assert.True(Score(p, d) is > 0 and < 1);
+            if (p < max) Assert.True(Score(p + 1, d) >= Score(p, d), $"{max}: {p}-{d}");
+        }
     }
 
     [Fact]
@@ -359,17 +408,16 @@ public class NewBrainTests
         s.LoadIndex = 2; s.DealerCall = 1; s.DealerEarlierCall = 3; s.DealerSawCigs = true;
         var back = StateDto.Parse(System.Text.Json.JsonSerializer.Serialize(StateDto.From(s), StateDto.Options));
         Assert.Equal(s.Key(), back.Key());
-        Assert.Equal((true, 2, s.DealerOrder), (back.RealDealer, back.LoadIndex, back.DealerOrder));
+        Assert.Equal((2, s.DealerOrder), (back.LoadIndex, back.DealerOrder));
     }
 
-    // An item the game doesn't have can't be packed into the order: the old brain answers.
+    // An item the game doesn't have can't be packed into the order.
     [Fact]
-    public void ATrayWithAnUnknownItemIsNotUsed()
+    public void AnUnknownItemIsLeftOut()
     {
         var s = Table(2, 2, [], [Item.Beer]);
         s.LayTrays([], [Item.Beer, (Item)99]);
-        Assert.False(s.RealDealer);
-        Assert.Equal(0u, s.DealerOrder);
+        Assert.Equal([Item.Beer], GameState.Unpack(s.DealerOrder));
     }
 
     [Theory]

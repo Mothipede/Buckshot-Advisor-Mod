@@ -30,6 +30,9 @@ public sealed class GameState
     // One slot per entry in Item, used to size the item arrays.
     public const int ItemKinds = 9;
 
+    /// <summary>Item slots on each side of the table (the game's ItemManager checks for 8).</summary>
+    public const int Slots = 8;
+
     /// <summary>The most of each item a side can hold in double or nothing, in the order of <see cref="Item"/>.</summary>
     internal static readonly int[] DoubleOrNothingLimits = [3, 1, 2, 3, 1, 1, 8, 2, 1];
 
@@ -106,21 +109,14 @@ public sealed class GameState
     /// How many items each side takes from the box at the next load (the game's
     /// RoundClass.numberOfItemsToGrab for this load, which the next load of the round repeats), or 0
     /// when unknown or there is no box. New items only fit in empty slots: see
-    /// <see cref="ReloadModel.RestockHealth"/>.
+    /// <see cref="ReloadNormal.ItemsInTheWay"/>.
     /// </summary>
     public int ItemsPerBox { get; set; }
 
     /// <summary>
-    /// The new brain: the dealer follows the game's own item loop (<see cref="DealerPolicy"/>), which needs
-    /// the tray orders below, and the end of a load is scored by <see cref="ReloadNormal"/> or
-    /// <see cref="ReloadDon"/>. Off (an older bridge), the dealer has one fixed item order and
-    /// <see cref="ReloadModel"/> scores the end of a load.
-    /// </summary>
-    public bool RealDealer { get; set; }
-
-    /// <summary>
     /// Both trays in the order the game keeps them, 4 bits an item (<see cref="Item"/> + 1), the first
-    /// item lowest. Only kept with <see cref="RealDealer"/>.
+    /// item lowest. The dealer uses his items in this order (<see cref="DealerPolicy"/>). Always the same
+    /// items as the counts: see <see cref="LayTrays"/>.
     /// </summary>
     public uint DealerOrder { get; set; }
     public uint PlayerOrder { get; set; }
@@ -188,26 +184,37 @@ public sealed class GameState
     }
 
     /// <summary>
-    /// Notes the order of both trays, which decides what the dealer uses first, and turns the new brain
-    /// on. An older bridge doesn't send them, or they don't fit the counts: then the old brain answers.
+    /// Notes the order of both trays, which decides what the dealer uses first. The counts decide which items
+    /// there are: an item in a tray that they don't have is left out, and one that is missing from the tray (all
+    /// of them when an older bridge or a hand-written state file gives no order) goes at the end, in
+    /// <see cref="AssumedOrder"/>.
     /// </summary>
     public void LayTrays(List<Item>? player, List<Item>? dealer)
     {
-        RealDealer = player != null && dealer != null && Fits(player, PlayerItems) && Fits(dealer, DealerItems);
-        PlayerOrder = RealDealer ? Pack(player!) : 0;
-        DealerOrder = RealDealer ? Pack(dealer!) : 0;
+        PlayerOrder = Pack(Matching(player, PlayerItems));
+        DealerOrder = Pack(Matching(dealer, DealerItems));
 
-        static bool Fits(List<Item> tray, int[] counts)
+        static List<Item> Matching(List<Item>? tray, int[] counts)
         {
-            var seen = new int[ItemKinds];
-            foreach (var item in tray)
-            {
-                if (!Enum.IsDefined(item)) return false;
-                seen[(int)item]++;
-            }
-            return tray.Count <= 8 && seen.AsSpan().SequenceEqual(counts);
+            var missing = (int[])counts.Clone();
+            var order = new List<Item>();
+            foreach (var item in tray ?? [])
+                if (Enum.IsDefined(item) && missing[(int)item]-- > 0) order.Add(item);
+            foreach (var item in AssumedOrder)
+                for (; missing[(int)item] > 0; missing[(int)item]--) order.Add(item);
+            return order;
         }
     }
+
+    /// <summary>
+    /// The order items are taken to lie in when it isn't known: healing first, then what tells or changes the
+    /// shell, then the cuffs, and last the saw and adrenaline.
+    /// </summary>
+    private static readonly Item[] AssumedOrder =
+    [
+        Item.Cigarettes, Item.ExpiredMedicine, Item.MagnifyingGlass, Item.Beer, Item.Inverter, Item.BurnerPhone,
+        Item.Handcuffs, Item.Handsaw, Item.Adrenaline,
+    ];
 
     // The order without the first copy of the item; the ones after it move up.
     private static uint Without(uint order, Item item)
@@ -225,7 +232,6 @@ public sealed class GameState
     /// <summary>Takes a used or stolen item out of its owner's tray order. The counts are the caller's.</summary>
     internal void Spend(Side owner, Item item)
     {
-        if (!RealDealer) return;
         if (owner == Side.Player) PlayerOrder = Without(PlayerOrder, item);
         else DealerOrder = Without(DealerOrder, item);
     }
@@ -276,7 +282,6 @@ public sealed class GameState
         SuddenDeath = o.SuddenDeath;
         ItemsCarryOver = o.ItemsCarryOver;
         ItemsPerBox = o.ItemsPerBox;
-        RealDealer = o.RealDealer;
         DealerOrder = o.DealerOrder;
         PlayerOrder = o.PlayerOrder;
         DealerAimSelf = o.DealerAimSelf;
@@ -305,8 +310,9 @@ public sealed class GameState
     }
 
     /// <summary>
-    /// Makes sure Known has one entry per remaining shell, and that in the final round a side on 2 HP
-    /// counts as cut (1 HP): the game can show 2 for a moment before the wire is cut.
+    /// Makes sure Known has one entry per remaining shell, that the trays hold the items the counts say
+    /// (<see cref="LayTrays"/>), and that in the final round a side on 2 HP counts as cut (1 HP): the game can
+    /// show 2 for a moment before the wire is cut.
     /// </summary>
     public void Normalize()
     {
@@ -323,6 +329,7 @@ public sealed class GameState
             Array.Copy(Known, k, Math.Min(Known.Length, k.Length));
             Known = k;
         }
+        LayTrays(Unpack(PlayerOrder), Unpack(DealerOrder));
     }
 
     // Small helpers so callers can ask about either side by Side.
@@ -432,7 +439,7 @@ public sealed class GameState
             his = his * 9 + (uint)DealerItems[i];
         }
         // 1 + 36 + 10 + 14 bits, then 29 for each tray. PositionTable uses the top three bits of both halves.
-        return new UInt128((ItemsCarryOver ? 1UL << 60 : 0) | head << 24 | (RealDealer ? DealerMemory() : 0) << 14 | tail, (ulong)mine << 32 | his);
+        return new UInt128((ItemsCarryOver ? 1UL << 60 : 0) | head << 24 | DealerMemory() << 14 | tail, (ulong)mine << 32 | his);
     }
 
     /// <summary>What the dealer remembers in 10 bits, without what can't matter any more this load.</summary>

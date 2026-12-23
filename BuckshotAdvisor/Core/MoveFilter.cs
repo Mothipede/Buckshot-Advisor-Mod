@@ -29,7 +29,7 @@ public static class MoveFilter
             // Racking the last shell just spends the beer: shooting it is at least as good
             // (the last shell's type is always settled by the counts, see the one-shell case below).
             // Except a blank under a sawn-off barrel: the shot wastes the saw, the beer keeps it for the next load.
-            return m.Item == Item.Beer && s.Remaining == 1 && !(s.RealDealer && s.SawActive && s.ChanceCurrentLive() == 0);
+            return m.Item == Item.Beer && s.Remaining == 1 && !(s.SawActive && s.ChanceCurrentLive() == 0);
         }
 
         // Chance the chambered shell is live, and who is who.

@@ -157,8 +157,6 @@ While the game is minimized or behind another window, the overlay hides itself a
   order they lie on the table. Only a few rare cases of what he remembers are left out.
 - **Empty gun** (`Core/ReloadNormal.cs`, `Core/ReloadDon.cs`). The position is scored from the HP and
   items each side carries into the next load, with scores learned from simulated rounds.
-  `Core/ReloadModel.cs` is the older score, for the old brain and for a bridge that doesn't send the
-  order of the items.
 - **Final round.** At 2 HP or less a side's wire is cut: it drops to 1 HP and can't heal, so
   cigarettes and medicine do nothing. Not in double or nothing. You move first after a reload and
   a side only smokes on its own turn, so the empty-gun score here counts cigarettes by whether they
@@ -172,12 +170,6 @@ While the game is minimized or behind another window, the overlay hides itself a
   item only to make room for the next box has to gain at least 0.3 points. On a sure win it takes the
   fastest kill. On 1 HP, expired medicine that is needed anyway goes before everything but cigarettes.
 
-### Going back to the old brain
-
-The brain up to version 1.7.0 is still there. Run `BuckshotAdvisor.exe` in the app folder without the
-game open, type **B** and press Enter; doing it again brings the new one back. Or type
-`BuckshotAdvisor brain old` (`brain new`) in a terminal. It counts from the next time the game starts.
-
 ## How well it plays
 
 Follow the advice every move and you win about **97 in 100** normal matches and **85 in 100** double
@@ -189,7 +181,7 @@ recorded real games (28 shots, no mismatch).
 
 ### Success rate
 
-| Mode | Matches | Won | 95 % range | Old brain (1.7.0) | No advisor |
+| Mode | Matches | Won | 95 % range | Version 1.7.0 | No advisor |
 |---|---|---|---|---|---|
 | Normal | 20,000 | **97.0 %** | 96.8-97.2 % | 93.6 % | 13.7 % |
 | Double or nothing | 5,000 | **84.7 %** | 83.7-85.7 % | 79.3 % | 0.5 % |
@@ -247,7 +239,7 @@ Tested on a slow laptop, roughly in the slowest 10 % of PCs in the [Steam Hardwa
 | Original | 14.9 % lower |
 | Optimized (`Ctrl+Alt+E`) | 11.1 % lower |
 
-*Note: on faster PCs the gap would be smaller. Measured around version 1.6.5, before the new brain.*
+*Note: on faster PCs the gap would be smaller. Measured around version 1.6.5, before the brain of 1.8.0.*
 
 ## Fair play
 

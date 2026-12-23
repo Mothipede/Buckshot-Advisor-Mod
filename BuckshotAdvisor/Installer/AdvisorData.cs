@@ -5,7 +5,6 @@ namespace BuckshotAdvisor.Installer;
 /// the app folder (<see cref="AppFolder"/>) and the game folder (<see cref="BridgeInstaller"/>).
 /// It holds:
 ///   game-folder.txt     where the bridge went (<see cref="GameFolderMemory"/>)
-///   brain.txt           which brain gives the advice (<see cref="BrainChoice"/>)
 ///   overlay-corner.txt  the overlay's corner (Core.Overlay.CornerMemory)
 ///   overlay-muted.txt   whether the mute button is on (Core.Overlay.MuteMemory)
 ///   session.log         the last session's status lines (Cli.GameSession.HideConsoleAndLog)

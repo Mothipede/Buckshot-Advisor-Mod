@@ -28,7 +28,7 @@ public static partial class ReloadNormal
     // Packs on the tray and packs left after smoking, for each of those six.
     private static readonly int[] PacksHeld = [0, 1, 2, 1, 2, 2], PacksLeft = [0, 1, 2, 0, 0, 1];
     // Healths in round 3 are 1, 3, 4, 5 and 6 (2 cuts the wire, which leaves 1), numbered 0 to 4.
-    private const int Healths = 5, HealthPairs = Healths * Healths;
+    private const int Round3MaxHp = 6, Healths = 5, HealthPairs = Healths * Healths;
     // What the network sees of a tray: each item's count (0 to 8; packs as above), and how many are left.
     private const int Counts3 = (Kinds + 1) * 9;
     // One side's weights: tray to layer 1, per health pair a gain and a shift for layer 1 and a shift for
@@ -76,7 +76,7 @@ public static partial class ReloadNormal
         var table = Round3Tables[next - 1].Value;
         int packs = Math.Min(s.PlayerItems[(int)Item.Cigarettes], MaxCigarettes), hisPacks = Math.Min(s.DealerItems[(int)Item.Cigarettes], MaxCigarettes);
         // With the wire cut (1 health) smoking does nothing.
-        int smokes = p == 1 ? 0 : Math.Min(packs, s.MaxHp - p);
+        int smokes = p == 1 ? 0 : Math.Min(packs, Math.Min(s.MaxHp, Round3MaxHp) - p);
         if (smokes > 0) packs = smokes == 2 ? SmokesTwo : packs == 2 ? SmokesOneKeepsOne : SmokesOne;
         int pair = Math.Max(p + smokes - 2, 0) * Healths + Math.Max(d - 2, 0);
         int mine = Round3Slot(0, pair, Round3TrayId[Round3Code(s.PlayerItems, packs)]),

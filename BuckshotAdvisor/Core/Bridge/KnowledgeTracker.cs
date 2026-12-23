@@ -19,13 +19,13 @@ namespace BuckshotAdvisor.Core.Bridge;
 /// orders and behaves exactly as it always has. Live mode keeps one of each, so switching cheat
 /// mode off goes straight back to the player's own knowledge.
 /// </summary>
-public sealed class KnowledgeTracker(bool cheat = false, bool oldBrain = false)
+public sealed class KnowledgeTracker(bool cheat = false)
 {
     /// <summary>True for the cheat-mode tracker, which uses the real shell order.</summary>
     public bool Cheat { get; } = cheat;
 
     /// <summary>A new tracker of the same kind, which has seen nothing yet.</summary>
-    public KnowledgeTracker Fresh() => new(Cheat, oldBrain);
+    public KnowledgeTracker Fresh() => new(Cheat);
 
     /// <summary>The last real shell order the bridge sent for this load (cheat mode), or null.</summary>
     private Shell[]? _truth;
@@ -113,7 +113,7 @@ public sealed class KnowledgeTracker(bool cheat = false, bool oldBrain = false)
             LoadIndex = m.LoadIndex ?? 0,
             DealerSawCigs = State.DealerSawCigs && !OnClearedTable(m),
         };
-        if (!oldBrain) State.LayTrays(m.PlayerTray, m.DealerTray);
+        State.LayTrays(m.PlayerTray, m.DealerTray);
         // A clean slate: any earlier desync is forgotten.
         HasLoad = true;
         OutOfSyncReason = null;
@@ -144,7 +144,7 @@ public sealed class KnowledgeTracker(bool cheat = false, bool oldBrain = false)
         State.DoubleOrNothing = m.DoubleOrNothing;
         State.SuddenDeath = m.SuddenDeath;
         State.ItemsCarryOver = m.ItemsCarryOver;
-        if (!oldBrain) State.LayTrays(m.PlayerTray, m.DealerTray);
+        State.LayTrays(m.PlayerTray, m.DealerTray);
     }
 
     private void UseItem(ItemMessage m)

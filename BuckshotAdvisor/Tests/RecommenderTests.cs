@@ -78,17 +78,15 @@ public class RecommenderTests
         Assert.Equal(new Move(MoveKind.UseItem, Item.Adrenaline, Item.Handcuffs), ranked[0].Move);
     }
 
-    // In a position from a real game, the advice is to look first.
+    // With both sides on the last point, the advice is to look first.
     [Fact]
-    public void TheRealGamePositionSaysLookFirst()
+    public void OnTheLastPointTheAdviceIsToLookFirst()
     {
-        var state = State(RealGame);
+        var state = State("""{ "live": 1, "blank": 2, "playerHp": 1, "dealerHp": 1, "maxHp": 4, "playerItems": { "MagnifyingGlass": 1 } }""");
         var solver = new Solver();
         var advice = Advice.From(state, solver.Analyze(state, 60_000), solver);
 
         Assert.Equal("Use Magnifying Glass, then decide", advice.Best!.Move);
-        // 5/6 against a worst-case dealer; the game's own dealer is weaker, so at least that.
-        Assert.True(advice.Best.WinChance >= 5.0 / 6 - 1e-9, $"{advice.Best.WinChance}");
     }
 
     // Looking goes first when it's nearly as good as the best move.

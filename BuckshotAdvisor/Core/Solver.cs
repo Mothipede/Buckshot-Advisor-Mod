@@ -206,7 +206,7 @@ public sealed class Solver
 
     // Whether the player's moves are ranked by this round and the next one together.
     private static bool CountsItemsLeft(GameState s) =>
-        s is { ItemsCarryOver: true, RealDealer: true, DoubleOrNothing: true, Turn: Side.Player };
+        s is { ItemsCarryOver: true, DoubleOrNothing: true, Turn: Side.Player };
 
     /// <summary>
     /// The player's win chance as things stand, for a position where the dealer is to move. Unlike
@@ -431,7 +431,7 @@ public sealed class Solver
     // by the real shells, so what an inverted one became (he fires or racks it before the player moves, so the player
     // learns nothing early), or whether his phone call told him this one.
     private static bool FindsOut(GameState s) =>
-        s.RealDealer && ((s.DoubleOrNothing && s.CurrentInverted) || (s.DealerCall > 0 && !s.DealerThought && !DealerPolicy.KnowsShell(s)));
+        (s.DoubleOrNothing && s.CurrentInverted) || (s.DealerCall > 0 && !s.DealerThought && !DealerPolicy.KnowsShell(s));
 
     // The average over the moves the game's dealer would pick.
     private Outlook DealerMove(GameState s, int shotsLeft, Outlook floor)
@@ -512,19 +512,18 @@ public sealed class Solver
 
     /// <summary>
     /// Win chance for a position we don't search further: the end of the load, or past the horizon.
-    /// It is the chance to win the following loads, moving first after the reload: a learned score with
-    /// <see cref="GameState.RealDealer"/>, else <see cref="ReloadModel"/>, which counts held items as
-    /// extra health. That score knows nothing of the shells still in the gun, so in double or nothing it is
+    /// It is the chance to win the following loads, moving first after the reload: a learned score
+    /// (<see cref="ReloadNormal"/>, <see cref="ReloadDon"/>). That score knows nothing of the shells still in the gun, so in double or nothing it is
     /// lowered when the dealer is about to use them (<see cref="DealerToMove"/>).
     /// </summary>
     public static double Heuristic(GameState s)
     {
         double score = Score(s);
-        if (s.RealDealer && s.DoubleOrNothing && s.Remaining > 0 && s.Turn == Side.Dealer)
+        if (s.DoubleOrNothing && s.Remaining > 0 && s.Turn == Side.Dealer)
             return score / (score + (1 - score) * DealerToMove);
         // A saw on the gun survives only when beer racks the last shell: it then doubles the player's
         // first shot of the next load.
-        if (!s.SawActive || !s.RealDealer || s.Remaining > 0) return score;
+        if (!s.SawActive || s.Remaining > 0) return score;
         var spare = s.Clone();
         spare.PlayerItems[(int)Item.Handsaw]++;
         return score + SawOnGun * Math.Max(0, Score(spare) - score);
@@ -544,7 +543,7 @@ public sealed class Solver
     private const double SawOnGun = 0.7;
 
     private static double Score(GameState s) =>
-        !s.RealDealer ? ReloadModel.Evaluate(s) : s.DoubleOrNothing ? ReloadDon.Evaluate(s) : ReloadNormal.Evaluate(s);
+        s.DoubleOrNothing ? ReloadDon.Evaluate(s) : ReloadNormal.Evaluate(s);
 
     /// <summary>
     /// The win chance after each outcome of a move, in the order of <see cref="Rules.Apply(GameState, Move)"/>, as
@@ -703,10 +702,10 @@ public sealed class Solver
     {
         Item.MagnifyingGlass or Item.Beer => Rules.CanUse(s, item),
         // The dealer only calls with more than two shells left, and one is fired before his turn.
-        Item.BurnerPhone => s.RealDealer && s.Remaining > 3,
+        Item.BurnerPhone => s.Remaining > 3,
         // He leaves medicine alone on his last point, but his cigarettes only hold him off until they are smoked, and
         // smoking lifts him off that point. He has no turn after the last shell.
-        Item.ExpiredMedicine => s.RealDealer && s.Remaining > 1 && (s.DealerHp > 1 || s.DealerItems[(int)Item.Cigarettes] > 0),
+        Item.ExpiredMedicine => s.Remaining > 1 && (s.DealerHp > 1 || s.DealerItems[(int)Item.Cigarettes] > 0),
         _ => false,
     };
 

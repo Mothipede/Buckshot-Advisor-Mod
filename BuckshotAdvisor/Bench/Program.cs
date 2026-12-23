@@ -5,10 +5,10 @@ using BuckshotAdvisor.Cli;
 
 // Usage (from the repository root, Release build recommended):
 //   dotnet run -c Release --project BuckshotAdvisor/Bench -- success [--mode normal|don] [--matches N]
-//        [--budget ms] [--threads N] [--seed N] [--player advisor|old|naive] [--cheat yes]
+//        [--budget ms] [--threads N] [--seed N] [--player advisor|naive] [--cheat yes]
 //     Plays N full matches with the advisor's pick on every move, against the dealer model.
 //     "--player naive" is a baseline for comparison: no items, shoot the dealer when a live is at
-//     least as likely as a blank, else yourself. "--player old" is the brain up to version 1.7.0.
+//     least as likely as a blank, else yourself.
 //     "--cheat yes" plays with cheat mode on: the advisor sees every shell.
 //   dotnet run -c Release --project BuckshotAdvisor/Bench -- accuracy [--positions N] [--budget ms]
 //        [--reference ms] [--mode normal|don] [--threads N] [--seed N] [--hard yes] [--compare ms]
@@ -26,7 +26,7 @@ var mode = opts.GetValueOrDefault("mode", "normal") is "don" or "double" ? Match
 int threads = Int("threads", Environment.ProcessorCount);
 // Every parallel loop runs on at most that many threads.
 var parallel = new ParallelOptions { MaxDegreeOfParallelism = threads };
-bool naive = opts.GetValueOrDefault("player") == "naive", oldBrain = opts.GetValueOrDefault("player") == "old";
+bool naive = opts.GetValueOrDefault("player") == "naive";
 bool cheat = opts.GetValueOrDefault("cheat") == "yes";
 int seed = Int("seed", 1);
 
@@ -51,11 +51,7 @@ int Success(int matches, int budgetMs)
     Parallel.For(0, matches, parallel, i =>
     {
         // Each match gets its own seeded random numbers, so a run can be repeated.
-        Func<GameState, Move> player = naive ? MatchSimulator.NaivePick : v =>
-        {
-            if (oldBrain) v.RealDealer = false;
-            return MatchSimulator.AdvisorPick(v, budgetMs);
-        };
+        Func<GameState, Move> player = naive ? MatchSimulator.NaivePick : v => MatchSimulator.AdvisorPick(v, budgetMs);
         var sim = new MatchSimulator(new Random(Seeds.Match(seed, i)), player, cheat: cheat);
         results[i] = sim.Play(mode);
         int d = Interlocked.Increment(ref done);
@@ -64,7 +60,7 @@ int Success(int matches, int budgetMs)
 
     // Print the totals, then each round's win rate.
     int won = results.Count(r => r.Won);
-    Console.WriteLine($"Mode: {mode}, {matches} matches, {(naive ? "naive player" : $"{(oldBrain ? "old brain" : "advisor")}, budget {budgetMs} ms")}{(cheat ? ", cheat mode" : "")}, seed {seed}");
+    Console.WriteLine($"Mode: {mode}, {matches} matches, {(naive ? "naive player" : $"advisor, budget {budgetMs} ms")}{(cheat ? ", cheat mode" : "")}, seed {seed}");
     Console.WriteLine($"Matches won: {won} = {Stats.Format(won, matches)}");
     for (int r = 0; r < 3; r++)
     {

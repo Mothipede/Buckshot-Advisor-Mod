@@ -16,10 +16,6 @@ public class BrainWarmUpTests
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"took {clock.Elapsed}"); // about a second
     }
 
-    // Trays that don't fit the counts would quietly warm up the older dealer model instead.
-    [Fact]
-    public void WarmsUpTheBrainARealTurnUses() => Assert.True(StateDto.Parse(BrainWarmUp.Position).RealDealer);
-
     // The first thing the game says is the splash phase.
     [Fact]
     public void TheGamesFirstLineIsTheSplash()
