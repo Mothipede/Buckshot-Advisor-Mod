@@ -192,7 +192,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private NoticeWindow? _statsWindow; // open until the button hides it, or the recap goes
     private StatsView? _statsView;      // how it is set (taller, scrolled, minimized), while open
     private System.Windows.Forms.Timer? _gameAnim; // its game buttons fading or blooming, while they are
-    private long _gameFadeStart = -GameFadeMs; // when the last game was picked
+    private long _gameFadeStart = -GameFadeMs, _gameHoverStart; // when the last game was picked, and the mouse came onto a game button
     private const int GameFadeMs = 140; // a game button's light handing over, outside performance mode
     private const int StatsWheelRows = 1; // table lines the stats window scrolls per notch of the wheel: one, so none is skipped
 
@@ -410,10 +410,13 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         int ticked = -1;
         window.Hovered += zone =>
         {
-            // Onto another game button: it glows.
-            bool ontoGame = place.Game(zone) >= 0 && zone != overZone;
+            // Onto another game button: it starts lit, at the top of a swell.
+            if (place.Game(zone) >= 0 && zone != overZone)
+            {
+                _gameHoverStart = _clock.ElapsedMilliseconds;
+                if (!Performance) AnimateGameButtons(window, view, place.Games.Count, GameUnderMouse);
+            }
             overZone = zone;
-            if (ontoGame && !Performance) AnimateGameButtons(window, view, place.Games.Count, GameUnderMouse);
             // Which move (or button) the mouse is on now.
             int move = place.Move(zone);
             int target = move >= 0 ? move : zone == button || zone == minimize || place.Game(zone) >= 0 ? stats.Moves.Count + zone : -1;
@@ -470,12 +473,16 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         if (view.Glow.Length != games) view.Glow = new float[games];
         if (_gameAnim != null) return; // already going: it picks up the change
         var glow = new HoverGlow<int>(); // by game
+        long since = _gameHoverStart;
         var timer = _gameAnim = new System.Windows.Forms.Timer { Interval = FastFrameMs };
         timer.Tick += (_, _) =>
         {
             long now = _clock.ElapsedMilliseconds;
             view.GameLight = RefreshJitter.Ease((now - _gameFadeStart) / (float)GameFadeMs);
-            if (!Performance && underMouse() is >= 0 and var hovered) glow.Hover(hovered, now);
+            // The swell counts from when the mouse came on, not from this frame, also when it left and came back in between.
+            if (since != _gameHoverStart) glow.Leave();
+            since = _gameHoverStart;
+            if (!Performance && underMouse() is >= 0 and var hovered) glow.Hover(hovered, since);
             else glow.Leave();
             glow.Advance(now);
             for (int i = 0; i < view.Glow.Length; i++) view.Glow[i] = glow.Amount(i);
