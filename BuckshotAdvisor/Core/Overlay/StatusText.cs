@@ -31,10 +31,10 @@ public static class StatusText
         status.StartsWith(MenuStatus, StringComparison.Ordinal) || status.StartsWith(WaitingForGame, StringComparison.Ordinal);
 
     /// <summary>
-    /// Any death, for the few seconds until the restroom or the menu; the start of the restroom's status
+    /// The start of any death's status, for the few seconds until the restroom or the menu; the start of the restroom's status
     /// after a lost run, by who ended it (see <see cref="AfterLoss"/>); and the dealer beaten.
     /// </summary>
-    public const string DiedStatus = "You died.", LostStatus = "The dealer got you this time.",
+    public const string DiedStatus = "You died", LostStatus = "The dealer got you this time.",
         SelfLostStatus = "You got yourself this time.", WonStatus = "You beat the dealer. Nice.";
 
     /// <summary>
@@ -55,6 +55,9 @@ public static class StatusText
 
     /// <summary>As the player shoots themselves against the advice with a shell that would kill them (see LiveMode.OnAim).</summary>
     public const string WhyStatus = "Why?";
+
+    /// <summary>A death by the shot that got <see cref="WhyStatus"/>: the player did it on purpose.</summary>
+    public const string SuicideStatus = DiedStatus + " (suicide).";
 
     /// <summary>The start of the restroom's status after the defibrillator brought the player back.</summary>
     public const string RevivedStatus = "The defibrillator brought you back.";
@@ -132,7 +135,7 @@ public static class StatusText
         "RoundWon" => round is { } n and >= 1 and <= 2
             ? $"Round {n} won. On to round {n + 1}."
             : "Round won. On to the next one.",
-        "Died" or "Lost" => DiedStatus,
+        "Died" or "Lost" => DiedStatus + ".",
         "Won" => WonStatus,
         "DoubleOrNothing" => "Double or nothing? Your call.",
         "CashOut" => "Open the briefcase to take the cash.",

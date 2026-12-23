@@ -1466,8 +1466,37 @@ public class LiveModeTests
         live.OnMessage(Health(0, 2));
         live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Live, 1));
         live.OnMessage(new PhaseMessage("Died", 1));
-        Assert.Equal(["Why?", StatusText.PhaseStatus("Died", 1)!], sink.Status[statuses..]);
+        Assert.Equal(["Why?", "You died (suicide)."], sink.Status[statuses..]);
         Assert.Single(sink.Advice);
+    }
+
+    // Only the shot that got the "Why?" counts as on purpose: not a gamble, not one after surviving it, not the dealer's.
+    [Theory]
+    [InlineData("Died")]
+    [InlineData("Lost")]
+    public void OnlyTheShotThatGotTheWhyIsASuicide(string end)
+    {
+        // A gamble that went wrong: more likely blank.
+        var (sink, live) = Play(new HelloMessage(14, "singleplayer"), Load(1, 2, 1, 2), PlayerTurn, AimAtSelf);
+        live.OnMessage(Health(0, 2));
+        live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Live, 1));
+        live.OnMessage(new PhaseMessage(end));
+        Assert.Equal("You died.", sink.Status[^1]);
+
+        // Survived the "Why?", then the dealer shoots.
+        (sink, live) = Play(new HelloMessage(14, "singleplayer"), Load(3, 1, 1, 2), PlayerTurn, AimAtSelf,
+            new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0), PlayerTurn,
+            Health(1, 1), new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1),
+            Health(0, 1), new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1), new PhaseMessage(end));
+        Assert.Contains("Why?", sink.Status);
+        Assert.Equal("You died.", sink.Status[^1]);
+
+        // On purpose: also when a reconnect sends the phase again.
+        (sink, live) = Play(new HelloMessage(14, "singleplayer"), Load(3, 1, 1, 2), PlayerTurn, AimAtSelf,
+            Health(0, 2), new ShotMessage(Side.Player, Side.Player, Shell.Live, 1),
+            new PhaseMessage(end), new HelloMessage(14, "singleplayer"), new PhaseMessage(end));
+        Assert.Equal("You died (suicide).", sink.Status[^1]);
+        Assert.True(StatusText.EndsPlay(sink.Status[^1]));
     }
 
     // A blank after all: the next turn's advice comes as usual.
