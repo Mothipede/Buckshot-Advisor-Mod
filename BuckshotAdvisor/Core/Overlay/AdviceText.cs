@@ -230,6 +230,27 @@ public static class AdviceText
     /// <summary>The stats window's title, and what its trace shows.</summary>
     public const string StatsTitle = "Match stats", StatsTraceLabel = "Your win chance, move by move";
 
+    /// <summary>The heading of the stats window's info page (its [i] button).</summary>
+    public const string StatsInfoTitle = "How to read this panel";
+
+    /// <summary>The stats window's info page: the graph, then each column of the table, in the table's order.</summary>
+    public static IReadOnlyList<(string Term, string Text)> StatsHowItWorks { get; } =
+    [
+        ("The graph", "Your chance to win the round at each move, from your first move on the left to the last on the right, if you keep playing the best moves. "
+            + "It reaches 100% when you win a round and 0% when you lose one. A straight jump up or down after that is the next round starting. "
+            + "The arrows mark the highest and lowest points, and the dot is where it ended. "
+            + "Shaded parts were played in blind mode (a bar along the top) or cheat mode (red, a bar along the bottom). "
+            + "Point at a move, on the graph or in the table, to see its details."),
+        ("#", "The move's number, in the order you played them."),
+        ("Advice", "The best move at that point, as the advisor showed it."),
+        ("You", "\"Followed\" means you played the advice. \"Ignored\" means you did something else."),
+        ("Blind", "Ticked if blind mode was on for that move, so the advice was hidden."),
+        ("Cheat", "Ticked if cheat mode was on for that move, so you could see the shells."),
+        ("Luck", "A shot that went a way it had a 30% chance or less of going. \"Lucky\" and \"Unlucky\" are your shots, \"Dealer lucky\" and \"Dealer unlucky\" are his. "
+            + "It doesn't count when the shooter could know the shell, like you in cheat mode."),
+        ("+/-", "How far your win chance moved by your next move, or by the end of the round. Green is up, red is down."),
+    ];
+
     /// <summary>The button at the bottom of the stats window when its table doesn't fit: make it taller, or back to shorter.</summary>
     public const string StatsTallerLabel = "Taller", StatsShorterLabel = "Shorter";
 

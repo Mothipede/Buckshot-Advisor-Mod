@@ -189,6 +189,14 @@ public class OverlayTests
         Assert.DoesNotContain(AdviceText.HowItWorks, p => p.Text.Contains("worst case"));
     }
 
+    // The stats window's info page explains the graph, then every column, and gives the luck flashes' real limit.
+    [Fact]
+    public void TheStatsInfoPageExplainsTheGraphAndEveryColumn()
+    {
+        Assert.Equal(["The graph", "#", "Advice", "You", "Blind", "Cheat", "Luck", "+/-"], AdviceText.StatsHowItWorks.Select(p => p.Term));
+        Assert.Contains($"{StatusText.FlashAtMost * 100:0}% chance or less", AdviceText.StatsHowItWorks.Single(p => p.Term == "Luck").Text);
+    }
+
     // Advice with no moves doesn't throw.
     [Fact]
     public void EmptyAdviceIsSafe()

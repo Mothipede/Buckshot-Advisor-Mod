@@ -362,8 +362,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             open.KeepOnTop();
             return;
         }
-        // Its zones are the moves to hover on the trace, the Taller/Shorter button and the minimize
-        // button (on the tab, the whole tab); the panel's button (Hide detailed stats by then) closes it.
+        // Its zones are the moves to hover on the trace, the Taller/Shorter button, the [i] button (and
+        // its page's line that goes back) and the minimize button (on the tab, the whole tab); the panel's button (Hide detailed stats by then) closes it.
         // It can be dragged anywhere, and opens in the middle of the screen.
         var view = _statsView = new StatsView();
         int button = -1, minimize = -1, scroll = -1;
@@ -383,8 +383,9 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             scroll = layout.Scroll;
             place = layout;
             return image;
-        }, zones: true, isButton: i => i == button || i == minimize || place.Game(i) >= 0, wheel: delta =>
+        }, zones: true, isButton: i => i == button || i == minimize || place.TogglesInfo(i) || place.Game(i) >= 0, wheel: delta =>
         {
+            if (view.Info) return false; // the info page has nothing to scroll
             if (place.Games.MaxScroll > 0 && (place.Game(overZone) >= 0 || overZone == place.Games.BarZone))
             {
                 float before = view.GameScroll;
@@ -410,10 +411,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             if (pressed) grab = ScrollThumb.Grab(p.Y, ScrollThumb.Rect(place.ScrollArea, place.ScrollTop, place.From, place.To, scale));
             float from = ScrollThumb.FromAt(p.Y, grab, place.ScrollArea, place.ScrollTop, place.To - place.From, scale);
             view.FirstRow = Math.Max(0, (int)Math.Round(from * place.Rows)); // the game on show's lines; the painter keeps it within the table
-        }) { HomeArea = StatsHomeArea, Zoom = NoticeZoom, GlowsOnHover = i => i == button || i == minimize }; // the game buttons glow their own way
+        }) { HomeArea = StatsHomeArea, Zoom = NoticeZoom, GlowsOnHover = i => i == button || i == minimize || place.TogglesInfo(i) }; // the game buttons glow their own way
         // A tiny tap each time the hover lands on another move, on the trace or in the table. Only on
         // a change of move, and never closer together than HoverTickMs, so a quick sweep stays a patter.
-        // Its Taller/Shorter and minimize buttons tap the same way, like every button.
+        // Its Taller/Shorter, [i] and minimize buttons tap the same way, like every button.
         int ticked = -1;
         window.Hovered += zone =>
         {
@@ -426,7 +427,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             overZone = zone;
             // Which move (or button) the mouse is on now.
             int move = place.Move(zone);
-            int target = move >= 0 ? move : zone == button || zone == minimize || place.Game(zone) >= 0 ? stats.Moves.Count + zone : -1;
+            int target = move >= 0 ? move : zone == button || zone == minimize || place.TogglesInfo(zone) || place.Game(zone) >= 0 ? stats.Moves.Count + zone : -1;
             if (target == ticked) return;
             ticked = target;
             if (target >= 0) HoverTick();
@@ -434,9 +435,9 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         window.TipEntered += HoverTick;
         window.Clicked += i =>
         {
-            // Only the Taller/Shorter, minimize and game buttons do anything here.
+            // Only the Taller/Shorter, minimize, [i] (and its page's line that goes back) and game buttons do anything here.
             int game = place.Game(i);
-            if (i != button && i != minimize && game < 0) return;
+            if (i != button && i != minimize && !place.TogglesInfo(i) && game < 0) return;
             _sound.Play(SoundCue.Button);
             if (game >= 0)
             {
@@ -450,6 +451,11 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                 if (!Performance) AnimateGameButtons(window, view, place.Games.Count, GameUnderMouse);
             }
             else if (i == button) view.Tall = !view.Tall;
+            else if (place.TogglesInfo(i))
+            {
+                view.Info = !view.Info;
+                window.TurnPage(away: view.Info);
+            }
             else
             {
                 view.Minimized = !view.Minimized;
