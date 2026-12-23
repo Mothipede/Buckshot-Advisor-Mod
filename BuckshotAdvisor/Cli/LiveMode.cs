@@ -50,6 +50,7 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _matchEnded;      // its status stays up while the game changes scenes
     private bool _afterLoss;       // lost, and back in the restroom without the menu in between
     private bool _hurtBySelf;      // what last cost the player health was their own shot or medicine
+    private bool _askedWhy;        // "Why?" went up for the shot being fired, or the one that just killed the player
     private bool _lostBySelf;      // and so it was when the run was lost
     private bool _afterRoundWon;   // the next item box is the first of a new round
     private int _statusCount;      // statuses shown so far, so a delayed change knows nothing came since
@@ -470,6 +471,7 @@ public sealed class LiveMode(IAdviceSink sink)
         // Straight back in the restroom after a lost run (double or nothing): say so there too.
         _afterLoss = phase.Phase == "Lost" || (_afterLoss && phase.Phase is "Door" or "Pills" or "PillsTaken");
         if (_afterLoss && phase.Phase is "Door" or "Pills") status = AfterLoss(status, _lostBySelf);
+        if (phase.Phase is "Died" or "Lost" && _hurtBySelf && _askedWhy) status = SuicideStatus;
         // Add any achievement note under it.
         if (_bridgeVersion >= AchievementBridgeVersion) status = AdviceText.WithNote(status, _achievements.PhaseNote(phase, before));
         MatchStats? stats = null;
@@ -537,7 +539,7 @@ public sealed class LiveMode(IAdviceSink sink)
         if (!_atTable || _lastAdvised == null || _advisedSelfShot || !PlayersTurnInPlay()) return;
         var state = Position().State;
         int damage = state.SawActive ? 2 : 1;
-        if (state.PlayerHp <= damage && state.ChanceCurrentLive() > 0.5) ShowStatus(WhyStatus);
+        if (state.PlayerHp <= damage && state.ChanceCurrentLive() > 0.5) { _askedWhy = true; ShowStatus(WhyStatus); }
     }
 
     /// <summary>A message about the table: the trackers, the recap, the luck flashes and the panel.</summary>
@@ -560,6 +562,7 @@ public sealed class LiveMode(IAdviceSink sink)
             ItemMessage { By: Side.Player, Medicine: MedicineResult.Hurt } => true,
             _ => _hurtBySelf,
         };
+        if (message is LoadMessage or TurnMessage or ShotMessage { Result: Shell.Blank }) _askedWhy = false; // survived
         _achievements.Track(message, bridgeCounts: _bridgeVersion >= UsedCountBridgeVersion);
 
         // A health drop in a state line is a shot about to be reported (its line follows), not news.

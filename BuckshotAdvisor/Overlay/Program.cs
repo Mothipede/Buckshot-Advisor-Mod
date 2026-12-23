@@ -346,7 +346,7 @@ internal static class Program
             PlayerHp = 1, DealerHp = 2, MaxHp = 4, Depth = 3, Exact = true,
         }),
         form => form.ShowStatus(StatusText.WhyStatus),
-        form => form.ShowStatus(StatusText.PhaseStatus("Died")!),
+        form => form.ShowStatus(StatusText.SuicideStatus),
         form => form.ShowStatus(StatusText.AfterLoss(StatusText.PillsStatus, bySelf: true)),
     ];
 
