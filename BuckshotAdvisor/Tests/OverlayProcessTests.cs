@@ -95,6 +95,7 @@ public class OverlayProcessTests
                 sink.KeepRunning();
                 Assert.Equal(2, sink.Starts);
                 sink.KeepRunning(); // running now: sends nothing more
+                WaitUntil(() => File.Exists(received)); // copying: a slow start would be killed by the closing below
             } // closing its input ends the copy
 
             string text = "";
@@ -133,6 +134,7 @@ public class OverlayProcessTests
 
                 sink.RestartAfter = TimeSpan.Zero;
                 sink.KeepRunning();
+                WaitUntil(() => File.Exists(received)); // copying: a slow start would be killed by the closing below
             } // closing its input ends the copy
 
             string text = "";
