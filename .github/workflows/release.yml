@@ -67,6 +67,50 @@ jobs:
             artifacts/BuckshotAdvisorSetup.exe
             artifacts/BuckshotAdvisor-portable.zip
 
+  # The same downloads without the check for a newer release, for Nexus Mods, which doesn't allow mods
+  # to go online. Only kept with the run, never attached to the GitHub Release.
+  nexus:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      # Always the plain version in Directory.Build.props.
+      - name: Build installer and zip
+        shell: pwsh
+        run: |
+          [xml]$props = Get-Content BuckshotAdvisor/Directory.Build.props -Raw
+          ./packaging/build-release.ps1 -Version "$("$($props.Project.PropertyGroup.Version)".Trim())" -NoUpdateCheck
+          if (-not (Test-Path artifacts/BuckshotAdvisorSetup.exe)) { throw "the installer wasn't built" }
+
+      # Neither the address nor the web client may be left in the app's own files.
+      - name: Check that it can't go online
+        shell: pwsh
+        run: |
+          foreach ($dll in Get-ChildItem artifacts/app/BuckshotAdvisor*.dll) {
+            $bytes = [IO.File]::ReadAllBytes($dll.FullName)
+            $text = [Text.Encoding]::Latin1.GetString($bytes)
+            $wide = [Text.Encoding]::Latin1.GetString([Text.Encoding]::Unicode.GetBytes("api.github.com"))
+            if ($text.Contains($wide) -or $text.Contains("System.Net.Http")) { throw "$($dll.Name) still has the update check" }
+          }
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: BuckshotAdvisor-nexus
+          path: |
+            artifacts/BuckshotAdvisorSetup.exe
+            artifacts/BuckshotAdvisor-portable.zip
+
   # Tags only: attach the downloads to a GitHub Release.
   release:
     needs: build

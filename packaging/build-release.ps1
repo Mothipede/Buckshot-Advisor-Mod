@@ -3,10 +3,11 @@
 #   artifacts/BuckshotAdvisor-portable.zip   the same app as a zip: unzip, double-click BuckshotAdvisor.exe
 # Both are self-contained: players don't need .NET installed.
 #
-# Usage (Windows, from the repository root):  pwsh packaging/build-release.ps1 [-Version 1.2.3]
+# Usage (Windows, from the repository root):  pwsh packaging/build-release.ps1 [-Version 1.2.3] [-NoUpdateCheck]
 # Without -Version it builds the version in BuckshotAdvisor/Directory.Build.props, marked "-dev" for
 # the installer. The app itself always gets the plain number, so the panel's version tag shows.
-param([string]$Version = "")
+# -NoUpdateCheck leaves out the check for a newer release, so the app never goes online (for Nexus Mods).
+param([string]$Version = "", [switch]$NoUpdateCheck)
 # Stop at the first error.
 $ErrorActionPreference = "Stop"
 
@@ -28,6 +29,7 @@ Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
 # first. Code that runs hot (the search) is still recompiled fully optimised while it runs, so the
 # advice is as fast as before.
 $common = @("-c", "Release", "-r", "win-x64", "--self-contained", "-o", $app, "-p:DebugType=none", "-p:PublishReadyToRun=true", "-p:Version=$($Version -replace '-.*$','')")
+if ($NoUpdateCheck) { $common += "-p:NoUpdateCheck=true" }
 dotnet publish (Join-Path $root "BuckshotAdvisor/Overlay/BuckshotAdvisor.Overlay.csproj") @common
 if ($LASTEXITCODE) { throw "publishing the overlay failed" }
 dotnet publish (Join-Path $root "BuckshotAdvisor/Launcher/BuckshotAdvisor.Launcher.csproj") @common

@@ -4,10 +4,14 @@
   (packaging/build-release.ps1 passes -p:Version), so bump this with each release.
   The product version in the files' properties is the plain version too, without the SDK's
   "+<commit hash>" on the end.
+
+  -p:NoUpdateCheck=true leaves out the start-up check for a newer release (Core/Overlay/ModUpdate.cs),
+  for sites that don't allow a mod to go online.
 -->
 <Project>
   <PropertyGroup>
     <Version>1.8.1</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <DefineConstants Condition="'$(NoUpdateCheck)' == 'true'">$(DefineConstants);NO_UPDATE_CHECK</DefineConstants>
   </PropertyGroup>
 </Project>

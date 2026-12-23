@@ -23,18 +23,23 @@ public sealed record ModUpdateResult(ModUpdateState State, Version? Latest);
 /// <summary>
 /// Asks GitHub once, at start-up, for the newest release of the mod and compares it with the running
 /// build. Read-only and silent: any failure (no network, a timeout, an unexpected answer) gives
-/// <see cref="ModUpdateState.Unknown"/>, which shows nothing.
+/// <see cref="ModUpdateState.Unknown"/>, which shows nothing. A build with NO_UPDATE_CHECK (see
+/// Directory.Build.props) has no code for it at all and always gives Unknown.
 /// </summary>
 public static class ModUpdate
 {
+#if !NO_UPDATE_CHECK
     /// <summary>GitHub's API for the newest published release (drafts and pre-releases are left out).</summary>
     public const string LatestReleaseApi = "https://api.github.com/repos/alexmartheze/Buckshot-Advisor-Mod/releases/latest";
+#endif
 
     /// <summary>The page the pop-up's button opens.</summary>
     public const string ReleasesPage = "https://github.com/alexmartheze/Buckshot-Advisor-Mod/releases/latest";
 
+#if !NO_UPDATE_CHECK
     // Give up on GitHub after this long.
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(6);
+#endif
 
     /// <summary>
     /// A release tag as a three-part version: "v1.2.4" and "1.2.4" give 1.2.4, "v1.3" gives 1.3.0, and
@@ -97,6 +102,10 @@ public static class ModUpdate
     /// Fetches the newest release and compares it with <paramref name="current"/>. Never throws; a
     /// development build doesn't ask at all.
     /// </summary>
+#if NO_UPDATE_CHECK
+    public static Task<ModUpdateResult> CheckAsync(Version? current, CancellationToken cancel = default) =>
+        Task.FromResult(new ModUpdateResult(ModUpdateState.Unknown, null));
+#else
     public static async Task<ModUpdateResult> CheckAsync(Version? current, CancellationToken cancel = default)
     {
         // Development builds don't ask.
@@ -117,4 +126,5 @@ public static class ModUpdate
         }
         catch (Exception) { return new(ModUpdateState.Unknown, null); } // offline, timeout, TLS, anything: say nothing
     }
+#endif
 }
