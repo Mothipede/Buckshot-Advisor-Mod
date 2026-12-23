@@ -35,5 +35,8 @@ Scenarios (each prints PASS or FAIL):
   or nothing, an item added or used, the same items in another order) sends exactly one state line,
   holding the new value; frames with nothing changed send none.
 
+- `aim`: the player turning the gun on themselves is said at once (`{"type":"aim",...}`, protocol 14),
+  before the shell leaves; no other shot is, and a reconnect doesn't repeat it.
+
 Every scenario also checks that a shell leaving the gun or being inverted (the array changing in
 place) is never taken for a load. Not run by CI, which has no Godot.

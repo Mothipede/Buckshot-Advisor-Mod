@@ -18,6 +18,8 @@ var spawner: Node
 var items: Node
 var box_anim: AnimationPlayer
 var desk: Control
+# The shotgun, whose animations say who shoots whom.
+var shotgun_anim: AnimationPlayer
 var scenario := ""
 
 func _ready() -> void:
@@ -45,6 +47,10 @@ func _ready() -> void:
 		return
 	if scenario == "state_changes":
 		_finish(await _check_state_changes())
+		return
+
+	if scenario == "aim":
+		_finish(await _check_aim())
 		return
 
 	# Every other scenario: shells go in, the round is won with them, then a new load.
@@ -136,6 +142,35 @@ func _check_reconnect() -> String:
 	var replayed: Array = after.slice(2, 2 + count)
 	if replayed != first.slice(0, count) or count != first.size():
 		return "the replay (%d lines) isn't the load so far (%d lines)" % [count, first.size()]
+	return ""
+
+# The gun coming up at the player by their own hand is said at once, before any shell leaves; no
+# other shot is, and a reconnect doesn't bring it back.
+func _check_aim() -> String:
+	_set_round(1, 2)
+	spawner.sequenceArray = _shells(["live", "blank", "blank"])
+	await _frames(10)
+	for shot in ["player shoot dealer", "enemy shoot self", "enemy shoot player", "player shoot self"]:
+		_mark(shot)
+		shotgun_anim.play(shot)
+		await _frames(10)
+		var aims := _between("--- " + shot, "").filter(func(l): return l.contains("\"type\":\"aim\""))
+		if aims.size() != (1 if shot == "player shoot self" else 0):
+			return "%d aim lines for \"%s\"" % [aims.size(), shot]
+	if _between("--- player shoot self", "").any(func(l): return l.contains("\"type\":\"shot\"")):
+		return "a shot before the shell left"
+	rm.health_player = 3
+	await _frames(10)
+	if not _between("--- player shoot self", "").any(func(l): return l.contains("\"type\":\"shot\"")):
+		return "no shot once the health dropped"
+	_mark("dropped")
+	peer.disconnect_from_host()
+	peer = null
+	await _wait_connected()
+	await get_tree().create_timer(0.5).timeout
+	await _frames(10)
+	if _between("--- dropped", "").any(func(l): return l.contains("\"type\":\"aim\"")):
+		return "the aim came again with the replay"
 	return ""
 
 # The table line: one change, one state line, saying it; frames with nothing changed send nothing,
@@ -326,6 +361,14 @@ func _build_table(dealer_script: bool, rounds: bool) -> void:
 	rm.shellSpawner = spawner
 	rm.itemManager = items
 	rm.dealerAI = _make("DealerIntelligence" if dealer_script else "", rm)
+	if dealer_script:
+		shotgun_anim = AnimationPlayer.new()
+		var shots := AnimationLibrary.new()
+		for name in ["player shoot self", "player shoot dealer", "enemy shoot self", "enemy shoot player"]:
+			shots.add_animation(name, Animation.new())
+		shotgun_anim.add_animation_library("", shots)
+		rm.dealerAI.add_child(shotgun_anim)
+		rm.dealerAI.animator_shotgun = shotgun_anim
 	if rounds:
 		_set_round(1, 2)
 

@@ -319,7 +319,7 @@ public class LiveModeTests
         foreach (var (phase, status) in new[]
         {
             ("Pills", "Take the pills or not, get yourself ready, then go through the door."),
-            ("Door", "Get yourself ready, then go through the door."),
+            ("Door", "LET IT RIDE!!!"), // the pills taken
             ("Hallway", "Build up some courage, then go through the next door."),
             ("Seat", "Steady your nerves."), // the walking line goes after a moment (here at once)
             ("WaiverOffered", "Pick up the waiver."),
@@ -1408,6 +1408,117 @@ public class LiveModeTests
         live.OnMessage(new PhaseMessage("Pills"));
         Assert.Equal(StatusText.PillsStatus, sink.Status[^1]);
     }
+
+    // The pills taken: the restroom says so until the player leaves it, also when the phase is sent again.
+    [Fact]
+    public void TakingThePillsSaysLetItRideUntilTheDoor()
+    {
+        var (sink, live) = Play(new HelloMessage(3, "singleplayer"), new PhaseMessage("Pills"), new PhaseMessage("Door"), new PhaseMessage("Door"));
+        Assert.Equal(["LET IT RIDE!!!", "LET IT RIDE!!!"], sink.Status[^2..]);
+        live.OnMessage(new PhaseMessage("Hallway"));
+        Assert.Equal(StatusText.PhaseStatus("Hallway"), sink.Status[^1]);
+        // A new game without the pills on offer: the usual line.
+        live.OnMessage(new PhaseMessage("Menu"));
+        live.OnMessage(new PhaseMessage("Door"));
+        Assert.Equal(StatusText.DoorStatus, sink.Status[^1]);
+        // Walked past the pills: nothing about them.
+        live.OnMessage(new PhaseMessage("Pills"));
+        live.OnMessage(new PhaseMessage("Hallway"));
+        Assert.Equal(StatusText.PhaseStatus("Hallway"), sink.Status[^1]);
+    }
+
+    // After a lost run, the pills taken again: the loss is old news, but its stats stay on offer.
+    [Fact]
+    public void TakingThePillsAfterALossKeepsTheStats()
+    {
+        var (sink, _) = Play(new HelloMessage(3, "singleplayer"), new PhaseMessage("Lost"), new PhaseMessage("Pills"), new PhaseMessage("Door"));
+        Assert.Equal(StatusText.PillsTakenStatus, sink.Status[^1]);
+        Assert.True(StatusText.KeepsStats(sink.Status[^1], sink.Status[^2]));
+    }
+
+    private static readonly AimMessage AimAtSelf = new(Side.Player);
+
+    // A shot at yourself that is likely live and would kill you, against the advice: "Why?", then the death as always.
+    [Fact]
+    public void ADeadlyShotAtYourselfAgainstTheAdviceGetsAWhy()
+    {
+        var (sink, live) = Play(new HelloMessage(14, "singleplayer"), Load(2, 1, 1, 2), PlayerTurn);
+        int statuses = sink.Status.Count;
+        live.OnMessage(AimAtSelf);
+        Assert.Equal("Why?", sink.Status[^1]);
+        live.OnMessage(Health(0, 2));
+        live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Live, 1));
+        live.OnMessage(new PhaseMessage("Died", 1));
+        Assert.Equal(["Why?", StatusText.PhaseStatus("Died", 1)!], sink.Status[statuses..]);
+        Assert.Single(sink.Advice);
+    }
+
+    // A blank after all: the next turn's advice comes as usual.
+    [Fact]
+    public void SurvivingAWhyGoesOnWithTheAdvice()
+    {
+        var (sink, live) = Play(new HelloMessage(14, "singleplayer"), Load(2, 1, 1, 2), PlayerTurn, AimAtSelf);
+        live.OnMessage(new ShotMessage(Side.Player, Side.Player, Shell.Blank, 0));
+        live.OnMessage(PlayerTurn);
+        Assert.Equal(2, sink.Advice.Count);
+        Assert.Equal(1, sink.Advice[^1].ChanceLive, 6);
+    }
+
+    // A shell seen live counts whatever the counts say; one seen blank, or likely blank, never does.
+    [Theory]
+    [InlineData(1, 7, Shell.Live, true)]
+    [InlineData(7, 1, Shell.Blank, false)]
+    [InlineData(1, 7, null, false)]
+    [InlineData(2, 2, null, false)]
+    public void TheWhyGoesByWhatThePlayerCanKnow(int live, int blank, Shell? seen, bool why)
+    {
+        var (sink, session) = Play(new HelloMessage(14, "singleplayer"), Load(live, blank, 1, 2), PlayerTurn);
+        if (seen is { } shell)
+        {
+            session.OnMessage(new RevealMessage(0, shell, Item.MagnifyingGlass));
+            session.OnMessage(PlayerTurn);
+        }
+        session.OnMessage(AimAtSelf);
+        Assert.Equal(why, sink.Status[^1] == "Why?");
+    }
+
+    // Only a shot that would kill: 1 health, 2 with the saw on, or 2 in the final round.
+    [Theory]
+    [InlineData(1, false, false, true)]
+    [InlineData(2, false, false, false)]
+    [InlineData(2, true, false, true)]
+    [InlineData(3, true, false, false)]
+    [InlineData(2, false, true, true)]
+    public void TheWhyIsOnlyForAShotThatKills(int hp, bool saw, bool finalRound, bool why)
+    {
+        var (sink, live) = Play(new HelloMessage(14, "singleplayer"), Load(2, 1, hp, 4),
+            new StateMessage(hp, 4, 4, new(), new(), false, false, saw, SuddenDeath: finalRound), PlayerTurn, AimAtSelf);
+        Assert.Equal(why, sink.Status[^1] == "Why?");
+    }
+
+    // The dealer's shots, and dying to the medicine, never get one.
+    [Fact]
+    public void NoWhyForTheDealerOrTheMedicine()
+    {
+        var (sink, live) = Play(new HelloMessage(14, "singleplayer"), Load(2, 1, 1, 2), PlayerTurn);
+        live.OnMessage(new ItemMessage(Side.Player, Item.ExpiredMedicine, Medicine: MedicineResult.Hurt));
+        live.OnMessage(Health(0, 2));
+        live.OnMessage(new PhaseMessage("Died", 1));
+        Assert.DoesNotContain("Why?", sink.Status);
+
+        (sink, live) = Play(new HelloMessage(14, "singleplayer"), Load(2, 2, 1, 2), PlayerTurn,
+            new ShotMessage(Side.Player, Side.Dealer, Shell.Blank, 0));
+        live.OnMessage(AimAtSelf); // stray: it is his turn
+        live.OnMessage(Health(0, 2));
+        live.OnMessage(new ShotMessage(Side.Dealer, Side.Player, Shell.Live, 1));
+        live.OnMessage(new PhaseMessage("Died", 1));
+        Assert.DoesNotContain("Why?", sink.Status);
+    }
+
+    // The aim survives the trip from the bridge.
+    [Fact]
+    public void TheAimSurvivesTheWire() =>
+        Assert.Equal(AimAtSelf, BridgeJson.Parse("""{"target":"Player","type":"aim"}"""));
 
     // Quitting during the death scene drops the recap.
     [Fact]

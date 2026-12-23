@@ -45,6 +45,12 @@ public static class StatusText
     public const string DoorStatus = "Get yourself ready, then go through the door.",
         PillsStatus = "Take the pills or not, get yourself ready, then go through the door.";
 
+    /// <summary>In the restroom once double or nothing's pills are taken, in place of <see cref="DoorStatus"/>.</summary>
+    public const string PillsTakenStatus = "LET IT RIDE!!!";
+
+    /// <summary>As the player shoots themselves against the advice with a shell that would kill them (see LiveMode.OnAim).</summary>
+    public const string WhyStatus = "Why?";
+
     /// <summary>The start of the restroom's status after the defibrillator brought the player back.</summary>
     public const string RevivedStatus = "The defibrillator brought you back.";
 
@@ -70,6 +76,7 @@ public static class StatusText
     private static bool InRestroom(string status) =>
         status.StartsWith(AfterLoss(DoorStatus), StringComparison.Ordinal) || status.StartsWith(AfterLoss(PillsStatus), StringComparison.Ordinal)
         || status.StartsWith(RevivedStatus, StringComparison.Ordinal)
+        || status.StartsWith(PillsTakenStatus, StringComparison.Ordinal)
         || status.StartsWith(DoorStatus, StringComparison.Ordinal) || status.StartsWith(PillsStatus, StringComparison.Ordinal);
 
     /// <summary>Shown when cheat mode is on but the game still has a bridge from before it.</summary>

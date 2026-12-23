@@ -239,6 +239,23 @@ public class CheatModeTests
         Assert.Equal(2.0 / 3, sink.Advice[^1].ChanceLive, 6);
     }
 
+    // Cheat mode shows the shells, so a live one counts for "Why?" whatever the odds; without it the odds decide.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheWhyUsesTheRealShellOnlyInCheatMode(bool cheat)
+    {
+        var (live, sink, _) = NewLive();
+        live.OnMessage(new HelloMessage(14, "singleplayer"));
+        live.SetCheat(cheat);
+        live.OnMessage(Load(1, 3));
+        live.OnMessage(new StateMessage(1, 4, 4, new(), new(), false, false, false));
+        live.OnMessage(Order(L, B, B, B));
+        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(new AimMessage(Side.Player));
+        Assert.Equal(cheat, sink.Status[^1] == "Why?");
+    }
+
     // With a status up there is no position to redo: the next turn brings the advice.
     [Fact]
     public void SwitchingWhileAStatusIsUpLeavesTheStatus()

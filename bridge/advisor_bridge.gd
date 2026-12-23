@@ -50,7 +50,7 @@ const QUICK_RETRY_FOR := 30.0   # seconds after the game starts; after that (or 
 # A connect to a closed port on this PC can hang for about 2 s on Windows before it is refused. While
 # retrying quickly, an attempt still pending after this long is dropped and a fresh one made.
 const QUICK_CONNECT_WAIT := 0.5
-const PROTOCOL_VERSION := 13    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table; 11: "usedThisTurn" and "achieved" on turn; 12: "playerTray", "dealerTray" and "loadIndex"; 13: "itemsCarryOver"
+const PROTOCOL_VERSION := 14    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table; 11: "usedThisTurn" and "achieved" on turn; 12: "playerTray", "dealerTray" and "loadIndex"; 13: "itemsCarryOver"; 14: "aim"
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -508,6 +508,10 @@ func _on_shotgun_animation(anim_name: StringName) -> void:
 		"damage": int(_rm.get("currentShotgunDamage")), "sent": false,
 	}
 	_medicine_done()  # whatever the medicine did, it's done before anyone shoots
+	# The player has the gun on themselves, about two seconds before it fires (ShotgunShooting.Shoot).
+	# Like the phase it is not part of the load replay: after a reconnect that moment is gone.
+	if who == ["Player", "Player"]:
+		_queue({"type": "aim", "target": "Player"})
 
 
 # The player's hands: note what they're about to use, and how long to watch for its result.

@@ -24,6 +24,9 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --notes-demo N an achievement note example (1 to 41), placed in cell N of a
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
+//   BuckshotAdvisor.Overlay --moments-demo [N]  the pills taken ("LET IT RIDE!!!") and "Why?", with the screens
+//                                          before and after them, in turn; 1 to 5: one of them, placed in
+//                                          cell N of a grid
 //   BuckshotAdvisor.Overlay --alternatives-demo N  the expanded card with runner-up moves on 4, 2 and 1
 //                                          lines (1-3), and the same with achievement notes (4-6);
 //                                          7: the card and a status in turn, the expand button on then off
@@ -98,6 +101,16 @@ internal static class Program
             case "--stats-demo": form.Shown += (_, _) => ShowStatsDemo(form, args.Length > 1 ? args[1] : ""); break;
             case "--popups-demo": form.Shown += (_, _) => { form.ShowModOutdated(new Version(9, 9, 9)); form.Post(OverlayMessage.GameUpdated()); }; break;
             case "--waiver-demo": form.Shown += (_, _) => StartWaiverDemo(form); break;
+            case "--moments-demo" when args.Length > 1 && int.TryParse(args[1], out int moment) && moment >= 1 && moment <= MomentsDemo.Length:
+                form.PlaceInGrid(moment - 1, MomentsDemo.Length);
+                form.Shown += (_, _) => MomentsDemo[moment - 1](form);
+                break;
+            case "--moments-demo":
+                form.Shown += (_, _) => StartBackground("moments demo", () =>
+                {
+                    for (int i = 0; ; i++) { MomentsDemo[i % MomentsDemo.Length](form); Thread.Sleep(3500); }
+                });
+                break;
             case "--crash-demo": form.Shown += (_, _) => form.ShowCrashNotice(CrashDemoLog); break;
             case "--alternatives-demo" when args.Length > 1 && args[1] == "7":
                 // The expanded card, then a status with the view still expanded (the button is off), in turn.
@@ -131,7 +144,7 @@ internal static class Program
                 break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --crash-demo | --notes-demo 1-41 | --waiver-demo | --alternatives-demo 1-7 | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --crash-demo | --notes-demo 1-41 | --waiver-demo | --moments-demo [1-5] | --alternatives-demo 1-7 | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
                 return 1;
 #else
             default:
@@ -317,6 +330,23 @@ internal static class Program
                 new Achievements.Hint("Saw off the barrel, then shoot yourself with a live round for \"Going Out With Style!\"", Unknown: true)) : null,
         };
     }
+
+    /// <summary>The --moments-demo: the restroom before and after the pills, then an advice, the shot at yourself against it, and the death.</summary>
+    private static readonly Action<OverlayForm>[] MomentsDemo =
+    [
+        form => form.ShowStatus(StatusText.PillsStatus),
+        form => form.ShowStatus(StatusText.PillsTakenStatus),
+        form => form.ShowAdvice(new Advice
+        {
+            Turn = Side.Player,
+            Options = [new("Shoot the dealer", 0.74), new("Shoot yourself", 0.21)],
+            ChanceLive = 2 / 3.0, Live = 2, Blank = 1,
+            Shells = [ShellKnowledge.Unknown, ShellKnowledge.Unknown, ShellKnowledge.Unknown],
+            PlayerHp = 1, DealerHp = 2, MaxHp = 4, Depth = 3, Exact = true,
+        }),
+        form => form.ShowStatus(StatusText.WhyStatus),
+        form => form.ShowStatus(StatusText.PhaseStatus("Died", 1)!),
+    ];
 
     /// <summary>The --crash-demo's crash log: a few status lines, then the overlay's crash.</summary>
     private const string CrashDemoLog = """
