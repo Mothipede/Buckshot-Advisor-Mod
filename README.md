@@ -148,7 +148,8 @@ While the game is minimized or behind another window, the overlay hides itself a
 
 - **Expectimax search** (`Core/Solver.cs`). Every move for both sides and every way the shells can
   fall, weighted by chance. Small loads are solved exactly. Big ones go as deep as 1.5 seconds
-  allows (iterative deepening, with a position cache keyed by a packed 119-bit state).
+  allows (iterative deepening, with a position cache keyed by a packed 119-bit state). If that isn't the
+  whole load, it goes on in the background while the dealer loads the gun, for up to 8 seconds.
 - **Rules** (`Core/Rules.cs`). Every item, the saw's double damage, cuffs, the inverter, and the
   adrenaline steal.
 - **The dealer** (`Core/DealerPolicy.cs`) copies the game's own dealer: a coin flip on unknown
@@ -165,7 +166,8 @@ While the game is minimized or behind another window, the overlay hides itself a
   get smoked before the wire is cut.
 - **Items that carry over.** After the third round of a double or nothing run the game leaves the items
   on the table if you double again. In that round the advice therefore goes by the chance to win it and
-  the next one; the win chance on the panel stays this round's.
+  the next one, which counts half as much, with learned worths for the items left (`Core/KeptItems.cs`).
+  The win chance on the panel stays this round's.
 - **Near ties** (`Core/Recommender.cs`). Within 0.1 points it prefers looking first, within a point
   smoking when hurt, and on a sure win the fastest kill.
 
@@ -177,7 +179,7 @@ game open, type **B** and press Enter; doing it again brings the new one back. O
 
 ## How well it plays
 
-Follow the advice every move and you win about **97 in 100** normal matches and **84 in 100** double
+Follow the advice every move and you win about **97 in 100** normal matches and **85 in 100** double
 or nothing runs. Its pick is the best move **99 %** of the time.
 
 **These are simulated games, not real ones,** played on a copy of the game's table and dealer written
@@ -187,17 +189,17 @@ from its scripts. They hold as long as that copy plays like the real game.
 
 | Mode | Matches | Won | 95 % range | Old brain (1.7.0) | No advisor |
 |---|---|---|---|---|---|
-| Normal | 20,000 | **96.9 %** | 96.7-97.1 % | 93.6 % | 13.7 % |
-| Double or nothing | 5,000 | **84.5 %** | 83.4-85.5 % | 79.3 % | 0.5 % |
+| Normal | 20,000 | **97.0 %** | 96.8-97.2 % | 93.6 % | 13.7 % |
+| Double or nothing | 5,000 | **84.7 %** | 83.7-85.7 % | 79.3 % | 0.5 % |
 
 "No advisor" is a player who uses no items and shoots whoever the odds favour. Numbers up to 1.7.0
 came from a simpler copy of the game, so they can't be compared with these.
 
 - **Normal.** Rounds 1 and 2 are replayed if lost, so round 3 decides it. Won at the first try:
-  round 1 83.5 % (no items, mostly luck), round 2 93.1 %, round 3 96.9 %.
-- **Double or nothing.** All three rounds in a row: 94.4 %, 95.1 % and 94.2 % each.
+  round 1 83.5 % (no items, mostly luck), round 2 93.1 %, round 3 97.0 %.
+- **Double or nothing.** All three rounds in a row: 94.4 %, 95.2 % and 94.3 % each.
   Round 3 is a little lower because the advice saves items for the next run: over 5,000 runs, winning
-  round 3 and the next run's first round went from 89.3 % to 91.4 %, and round 3 alone from 94.7 % to 93.7 %.
+  round 3 and the next run's first round went from 89.3 % to 92.1 %, and round 3 alone from 94.7 % to 94.6 %.
 
 ### Accuracy
 
@@ -208,7 +210,7 @@ How often its move (1.5 seconds of thinking) matches the best move found with 20
 |---|---|---|---|---|---|
 | Everyday | Normal | 2,000 | **99.4 %** | 98.9-99.6 % | 0.60 points (max 0.97) |
 | Everyday | Double or nothing | 2,000 | **99.8 %** | 99.5-99.9 % | 0.60 points (max 0.97) |
-| Hard | Double or nothing | 80 | **91 %** | 83-96 % | 1.00 points (max 1.57) |
+| Hard | Double or nothing | 80 | **92.5 %** | 85-97 % | 0.76 points (max 1.69) |
 
 - **Everyday** positions are solved exactly 99.9 % of the time. Most "wrong" picks are on
   purpose: within 1 point of the best move it smokes when hurt or puts a spare pair of cuffs on the shot.
