@@ -7,18 +7,21 @@ namespace BuckshotAdvisor.Core;
 internal sealed class PositionTable
 {
     /// <summary>
-    /// A stored result: its two values (see <see cref="Solver"/>), how deep it looked (up to 15), and whether it
-    /// was exact. To fit 32 bytes the last two sit in the top three bits of High and of Low, which a key leaves free.
+    /// A stored result: its score, how deep it looked, whether it was exact, and for each of its two numbers whether
+    /// the real one may be lower (the search stops once it can't matter). To fit 32 bytes all but the score sits in
+    /// the top three bits of High and of Low, which a key leaves free.
     /// </summary>
     public struct Entry
     {
         internal ulong High, Low;
-        public double Value, Chance;
-        // Depth, then a bit for exact and one that is 0 in an unused place.
-        private readonly int Info => (int)(High >> KeyBits << 3 | Low >> KeyBits);
-        public readonly int Depth => Info >> 2;
-        public readonly bool Exact => (Low >> KeyBits & 2) != 0;
+        internal Solver.Outlook Score;
+        /// <summary>For a result that isn't exact: how many shots ahead it looked, up to 7.</summary>
+        public readonly int Depth => (int)(High >> KeyBits);
+        public readonly bool Exact => Depth == 0;
         public readonly bool Used => (Low >> KeyBits & 1) != 0;
+        /// <summary>Whether it answers a search with this floor (see <see cref="Solver"/>).</summary>
+        internal readonly bool Serves(Solver.Outlook floor) =>
+            ((Low >> KeyBits & 2) == 0 || Score.Rank <= floor.Rank) && ((Low >> KeyBits & 4) == 0 || Score.Chance <= floor.Chance);
         internal readonly bool Holds(ulong high, ulong low) => (Low & KeyPart) == low && (High & KeyPart) == high;
     }
 
@@ -67,8 +70,8 @@ internal sealed class PositionTable
         return found.Used;
     }
 
-    /// <summary>Stores a result, over an older one for the same position.</summary>
-    public void Store(UInt128 key, double value, double chance, int depth, bool exact)
+    /// <summary>Stores the result of a search with this floor, over an older one for the same position.</summary>
+    internal void Store(UInt128 key, Solver.Outlook score, Solver.Outlook floor, int depth, bool exact)
     {
         ulong high = (ulong)(key >> 64), low = (ulong)key;
         ref var e = ref Find(_entries, high, low);
@@ -77,10 +80,10 @@ internal sealed class PositionTable
             Grow();
             e = ref Find(_entries, high, low);
         }
-        uint info = (uint)Math.Min(depth, 15) << 2 | (exact ? 2u : 0) | 1;
-        e.High = high | (ulong)(info >> 3) << KeyBits;
-        e.Low = low | (ulong)(info & 7) << KeyBits;
-        (e.Value, e.Chance) = (value, chance);
+        ulong info = 1 | (score.Rank <= floor.Rank ? 2ul : 0) | (score.Chance <= floor.Chance ? 4ul : 0);
+        e.High = high | (exact ? 0 : (ulong)Math.Min(depth, 7)) << KeyBits;
+        e.Low = low | info << KeyBits;
+        e.Score = score;
     }
 
     /// <summary>
