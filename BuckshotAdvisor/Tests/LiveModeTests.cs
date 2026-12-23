@@ -1389,9 +1389,24 @@ public class LiveModeTests
             new PhaseMessage("Lost"));
 
         Assert.StartsWith("The dealer got you this time. Recap:", sink.Status[^3]);
-        Assert.StartsWith(StatusText.PillsStatus, sink.Status[^2]);
+        Assert.StartsWith("The dealer got you this time. Take the pills or not, get yourself ready, then go through the door.", sink.Status[^2]);
         Assert.Equal("The dealer got you this time.", sink.Status[^1]);
         Assert.Equal(0, Assert.Single(Assert.Single(sink.Stats).Moves).After);
+    }
+
+    // The restroom says the run was lost right after it, also when the phase is sent again; not in a new game from the menu.
+    [Fact]
+    public void TheRestroomSaysTheRunWasLostOnlyRightAfterIt()
+    {
+        var (sink, live) = Play(new HelloMessage(3, "singleplayer"), new PhaseMessage("Pills"));
+        Assert.Equal(StatusText.PillsStatus, sink.Status[^1]); // the first game of the session
+        live.OnMessage(new PhaseMessage("Lost"));
+        live.OnMessage(new PhaseMessage("Pills"));
+        live.OnMessage(new PhaseMessage("Pills"));
+        Assert.Equal(StatusText.AfterLoss(StatusText.PillsStatus), sink.Status[^1]);
+        live.OnMessage(new PhaseMessage("Menu"));
+        live.OnMessage(new PhaseMessage("Pills"));
+        Assert.Equal(StatusText.PillsStatus, sink.Status[^1]);
     }
 
     // Quitting during the death scene drops the recap.

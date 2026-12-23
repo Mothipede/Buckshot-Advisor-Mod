@@ -64,8 +64,12 @@ public static class StatusText
     public static bool KeepsStats(string status, string? previous) =>
         IsOutOfMatch(status) || (InRestroom(status) && previous?.StartsWith(MenuStatus, StringComparison.Ordinal) != true);
 
+    /// <summary>The restroom's <paramref name="status"/> right after a lost run: what happened first, then what to do.</summary>
+    public static string AfterLoss(string status) => $"{LostStatus} {status}";
+
     private static bool InRestroom(string status) =>
-        status.StartsWith(RevivedStatus, StringComparison.Ordinal)
+        status.StartsWith(AfterLoss(DoorStatus), StringComparison.Ordinal) || status.StartsWith(AfterLoss(PillsStatus), StringComparison.Ordinal)
+        || status.StartsWith(RevivedStatus, StringComparison.Ordinal)
         || status.StartsWith(DoorStatus, StringComparison.Ordinal) || status.StartsWith(PillsStatus, StringComparison.Ordinal);
 
     /// <summary>Shown when cheat mode is on but the game still has a bridge from before it.</summary>

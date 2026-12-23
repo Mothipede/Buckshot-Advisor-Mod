@@ -375,7 +375,7 @@ internal static class Program
             + "\n\nYou\nLucky 1\nUnlucky 1\n\nDealer\nLucky 2\nUnlucky 0");
         form.ShowMatchStats(new MatchStats(moves, games));
         // The stats stay on offer under the restroom's status.
-        if (variant == "restroom") form.ShowStatus(StatusText.PhaseStatus("Pills")!);
+        if (variant == "restroom") form.ShowStatus(StatusText.AfterLoss(StatusText.PhaseStatus("Pills")!));
         if (variant == "revived") form.ShowStatus(StatusText.PhaseStatus("Revived", 1)!);
     }
 
