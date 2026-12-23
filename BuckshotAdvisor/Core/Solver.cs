@@ -72,6 +72,12 @@ public sealed class Solver
     /// <summary>Cap on stored positions, so a long search can't eat all the memory (about 64 bytes each).</summary>
     private const int MaxEntries = 4_000_000;
 
+    /// <summary>
+    /// Where <see cref="AnalyzeWholeLoad"/> gives up. Its table then stays at 128 MB next to the game, and more than nine in
+    /// ten of the loads it is needed for fit.
+    /// </summary>
+    private const int MaxEntriesWholeLoad = 2_000_000;
+
     // Transposition table: state key -> stored result.
     private readonly PositionTable _table = new();
     // Positions and lists used over and over while searching.
@@ -86,14 +92,41 @@ public sealed class Solver
     private bool _mustFinish;
     // For each move of the last finished Analyze: the values of its outcomes, in the order of Rules.Apply.
     private Dictionary<Move, double[]> _outcomes = [];
-    // Whether the items left count too (see CountsItemsLeft). The search then works out two numbers for every
-    // position in one go, each with the moves that are best for it: the chance to win this round and the next one,
-    // which the functions below return and which ranks the moves, and the chance to win this round, which they
-    // leave in _chance. Otherwise the two are the same.
+    // Whether the items left count too (see CountsItemsLeft and Outlook).
     private bool _countItemsLeft;
-    private double _chance;
     // Set from another thread by Stop().
     private volatile bool _stopped;
+    // The search stops at this many stored positions.
+    private int _maxEntries = int.MaxValue;
+    // A big table was let go, but its memory not handed back yet (see Release).
+    private bool _toHandBack;
+
+    /// <summary>
+    /// What a position is worth to the player: the number that ranks the moves, and the chance to win this round.
+    /// They are the same unless the items left count too: then Rank is the chance to win this round and the next
+    /// one. One search works out both, each with the moves that are best for it.
+    /// </summary>
+    internal readonly record struct Outlook(double Rank, double Chance)
+    {
+        /// <summary>As a floor: every position has to be worked out in full.</summary>
+        public static readonly Outlook NoFloor = new(double.NegativeInfinity, double.NegativeInfinity);
+        /// <summary>No position is worth more than a certain win.</summary>
+        public static readonly Outlook SureWin = new(1, 1);
+        public static Outlook operator *(double p, Outlook s) => new(p * s.Rank, p * s.Chance);
+        public static Outlook operator +(Outlook a, Outlook b) => new(a.Rank + b.Rank, a.Chance + b.Chance);
+        public static Outlook operator -(Outlook a, Outlook b) => new(a.Rank - b.Rank, a.Chance - b.Chance);
+        public static Outlook Max(Outlook a, Outlook b) => new(Math.Max(a.Rank, b.Rank), Math.Max(a.Chance, b.Chance));
+        public static Outlook Min(Outlook a, Outlook b) => new(Math.Min(a.Rank, b.Rank), Math.Min(a.Chance, b.Chance));
+        public bool IsWithin(Outlook floor) => Rank <= floor.Rank && Chance <= floor.Chance;
+
+        /// <summary>
+        /// This sum with the numbers that rest on a part kept within what was needed of it: those may be too high, so
+        /// they are held to the floor. Without that a rounding could pass one off as a real number above it.
+        /// </summary>
+        public Outlook Held(Outlook floor, Outlook part, Outlook needed) => new(
+            part.Rank <= needed.Rank ? Math.Min(Rank, floor.Rank) : Rank,
+            part.Chance <= needed.Chance ? Math.Min(Chance, floor.Chance) : Chance);
+    }
 
     /// <summary>Defaults to the game's own dealer AI; <see cref="DealerModel.Perfect"/> is the worst case.</summary>
     public DealerModel Dealer { get; init; } = DealerModel.Realistic;
@@ -115,12 +148,15 @@ public sealed class Solver
     /// <summary>
     /// Lets go of the stored results once nothing more is asked of this search. The runtime would hold on to a
     /// big search's memory, hundreds of megabytes next to the game, so it is told to hand that back now (about 10 ms).
+    /// With <paramref name="handBack"/> off that waits for the next call.
     /// </summary>
-    public void Release()
+    public void Release(bool handBack = true)
     {
-        bool big = _table.IsBig;
+        _toHandBack |= _table.IsBig;
         _table.Clear();
-        if (big) GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        if (!handBack || !_toHandBack) return;
+        _toHandBack = false;
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
     }
 
     /// <summary>
@@ -129,7 +165,24 @@ public sealed class Solver
     /// ignores the budget: the same search, step for step, as an earlier one that reached that depth,
     /// so it gives the same numbers.
     /// </summary>
-    public List<MoveValue> Analyze(GameState state, int timeBudgetMs = 1500, int depth = 0)
+    public List<MoveValue> Analyze(GameState state, int timeBudgetMs = 1500, int depth = 0) =>
+        Rate(state, d => Deepen(state, timeBudgetMs, depth, d));
+
+    /// <summary>
+    /// Like <see cref="Analyze"/>, but only an answer for the whole load will do: <see cref="Exact"/> is false when it
+    /// isn't found in time or the load is too big.
+    /// </summary>
+    public List<MoveValue> AnalyzeWholeLoad(GameState state, int timeBudgetMs) =>
+        Rate(state, rate =>
+        {
+            Start(timeBudgetMs);
+            _maxEntries = MaxEntriesWholeLoad;
+            TryWholeLoad(state.Remaining, timeBudgetMs, rate);
+            _maxEntries = int.MaxValue;
+        });
+
+    // Rates the moves for the depths that search asks for, and returns the last ones.
+    private List<MoveValue> Rate(GameState state, Action<Action<int>> search)
     {
         // Fix up Known and final-round health before searching.
         state.Normalize();
@@ -142,7 +195,7 @@ public sealed class Solver
         }
         _countItemsLeft = Dealer == DealerModel.Realistic && CountsItemsLeft(state);
         List<MoveValue> best = [];
-        Deepen(state, timeBudgetMs, depth, d =>
+        search(d =>
         {
             var outcomes = new Dictionary<Move, double[]>();
             best = RateMoves(state, d, outcomes);
@@ -164,7 +217,7 @@ public sealed class Solver
         state.Normalize();
         _countItemsLeft = false;
         double value = 0;
-        Deepen(state, timeBudgetMs, 0, d => value = Value(state, d));
+        Deepen(state, timeBudgetMs, 0, d => value = Value(state, d, Outlook.NoFloor).Chance);
         return value;
     }
 
@@ -190,17 +243,40 @@ public sealed class Solver
         }
     }
 
-    // Runs rate for the whole load, or when that takes too long for 1 shot ahead, then 2, ... until the time
-    // is up. With a depth it only does the steps up to that depth (see Analyze).
-    private void Deepen(GameState state, int timeBudgetMs, int depth, Action<int> rate)
+    // Start fresh: new clock, empty table, nothing found yet.
+    private void Start(int timeBudgetMs)
     {
-        // Start fresh: new clock, empty table, nothing found yet.
         _clock = System.Diagnostics.Stopwatch.StartNew();
         _budgetMs = timeBudgetMs;
         _table.Clear();
         NodesEvaluated = 0;
         DepthReached = 0;
         Exact = false;
+    }
+
+    // Runs rate for the whole load. False when the time was too short.
+    private bool TryWholeLoad(int shots, int timeBudgetMs, Action<int> rate)
+    {
+        _mustFinish = false;
+        _budgetMs = timeBudgetMs;
+        try
+        {
+            _pool.Reset();
+            rate(shots);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        DepthReached = shots;
+        return Exact = true;
+    }
+
+    // Runs rate for the whole load, or when that takes too long for 1 shot ahead, then 2, ... until the time
+    // is up. With a depth it only does the steps up to that depth (see Analyze).
+    private void Deepen(GameState state, int timeBudgetMs, int depth, Action<int> rate)
+    {
+        Start(timeBudgetMs);
 
         // Never look deeper than the number of shells left.
         int deepest = depth > 0 ? Math.Min(depth, state.Remaining) : state.Remaining;
@@ -210,21 +286,8 @@ public sealed class Solver
         // leaves the steps below too little and loses rounds. They start from what it stored.
         if (depth == 0 && deepest > 1)
         {
-            _mustFinish = false;
-            _budgetMs = timeBudgetMs / 8;
-            try
-            {
-                _pool.Reset();
-                rate(deepest);
-                DepthReached = deepest;
-                Exact = true;
-                return;
-            }
-            catch (OperationCanceledException)
-            {
-                if (_stopped) return;
-                _budgetMs = timeBudgetMs;
-            }
+            if (TryWholeLoad(deepest, timeBudgetMs / 8, rate) || _stopped) return;
+            _budgetMs = timeBudgetMs;
         }
         for (int d = 1; d <= Math.Max(1, deepest); d++)
         {
@@ -262,8 +325,9 @@ public sealed class Solver
             var mark = _pool.Used;
             Rules.Apply(state, m, _pool);
             var values = outcomes[m] = new double[_pool.Outcomes.Count - mark.Outcomes];
-            result.Add(new MoveValue(m, ValueOfOutcomes(mark, next, values)));
-            chances?.Add(m, _chance);
+            var score = ValueOfOutcomes(mark, next, Outlook.NoFloor, values);
+            result.Add(new MoveValue(m, score.Rank));
+            chances?.Add(m, score.Chance);
         }
         // The player wants the highest win chance, the dealer the lowest.
         bool maximise = state.Turn == Side.Player;
@@ -275,80 +339,68 @@ public sealed class Solver
         return chances == null ? best : [.. best.Select(m => new MoveValue(m.Move, chances[m.Move], m.WinChance))];
     }
 
-    // The score of a position not searched further. If the items carry over, a win still to come is worth what
-    // the items left after one usually are.
-    private double EndOfLoad(GameState s)
+    // The score of a position that isn't searched any further, if it is one: someone is dead, the gun is empty or the
+    // depth limit was reached.
+    private bool IsSettled(GameState s, int shotsLeft, out Outlook score)
     {
-        _chance = Heuristic(s);
-        return _countItemsLeft ? _chance * ReloadDon.UsualNextRound : _chance;
+        if (s.PlayerHp <= 0) score = default;
+        else if (s.DealerHp <= 0) score = new Outlook(_countItemsLeft ? ReloadDon.NextRound(s) : 1, 1);
+        else if (s.Remaining == 0 || shotsLeft == 0)
+        {
+            if (s.Remaining > 0) _hitHorizon = true;
+            double chance = Heuristic(s);
+            // If the items carry over, a win still to come is worth what the items left after one usually are.
+            score = new Outlook(_countItemsLeft ? chance * ReloadDon.UsualNextRound : chance, chance);
+        }
+        else
+        {
+            score = default;
+            return false;
+        }
+        return true;
     }
 
-    // Win chance for the player from position s, looking shotsLeft shots ahead.
-    private double Value(GameState s, int shotsLeft)
-    {
-        // Someone is dead: certain loss or certain win.
-        if (s.PlayerHp <= 0) return _chance = 0;
-        if (s.DealerHp <= 0)
-        {
-            _chance = 1;
-            return _countItemsLeft ? ReloadDon.NextRound(s) : 1;
-        }
-        // Gun is empty or the depth limit was reached: estimate instead of searching.
-        if (s.Remaining == 0) return EndOfLoad(s);
-        if (shotsLeft == 0) { _hitHorizon = true; return EndOfLoad(s); }
+    /// <summary>
+    /// What position s is worth, looking shotsLeft shots ahead. The caller already has <paramref name="floor"/>
+    /// from another move, so lower numbers don't have to be worked out: for those anything from the real number up
+    /// to the floor may come back.
+    /// </summary>
+    private Outlook Value(GameState s, int shotsLeft, Outlook floor) =>
+        IsSettled(s, shotsLeft, out var score) ? score : Search(s, s.Key(), shotsLeft, floor);
 
+    // Value for a position that isn't settled, with its key.
+    private Outlook Search(GameState s, UInt128 key, int shotsLeft, Outlook floor)
+    {
         // Reuse a stored result if it looked at least as deep (or was exact).
-        UInt128 key = s.Key();
-        if (_table.TryGet(key, out var e) && (e.Exact || e.Depth >= shotsLeft))
+        if (_table.TryGet(key, out var e) && (e.Exact || e.Depth >= shotsLeft) && e.Serves(floor))
         {
             if (!e.Exact) _hitHorizon = true;
-            _chance = e.Chance;
-            return e.Value;
+            return e.Score;
         }
         // Every 1024 positions, check whether to stop.
-        if ((++NodesEvaluated & 1023) == 0 && (_stopped || (!_mustFinish && _clock.ElapsedMilliseconds > _budgetMs)))
+        if ((++NodesEvaluated & 1023) == 0 && (_stopped || _table.Count >= _maxEntries || (!_mustFinish && _clock.ElapsedMilliseconds > _budgetMs)))
             throw new OperationCanceledException();
 
         // Track horizon hits for this position on its own, then merge back.
         bool outerHit = _hitHorizon;
         _hitHorizon = false;
-        double value, chance;
-        bool gameDealer = s.Turn == Side.Dealer && Dealer == DealerModel.Realistic;
-        if (gameDealer && s.RealDealer && s.DoubleOrNothing && s.CurrentInverted)
+        Outlook value;
+        if (s.Turn == Side.Dealer && Dealer == DealerModel.Realistic)
         {
-            // Double or nothing: the dealer goes by the real shells, so first settle what an inverted one became.
-            // He fires or racks it before the player moves, so the player learns nothing early.
             var mark = _pool.Used;
-            Rules.Settle(s, _pool);
-            value = ValueOfOutcomes(mark, shotsLeft);
-            chance = _chance;
-        }
-        else if (gameDealer && s.RealDealer && s.DealerCall > 0 && !s.DealerThought && !DealerPolicy.KnowsShell(s))
-        {
-            // Double or nothing: first settle whether his phone call tells him this shell.
-            var mark = _pool.Used;
-            Rules.Remember(s, _pool);
-            value = ValueOfOutcomes(mark, shotsLeft);
-            chance = _chance;
-        }
-        else if (gameDealer)
-        {
-            // Average over the moves the game's dealer would pick.
-            var (p, m, other) = DealerPolicy.Next(s);
-            value = p * ExpectedValue(s, m, shotsLeft);
-            chance = p * _chance;
-            if (p < 1)
+            if (FindsOut(s))
             {
-                value += (1 - p) * ExpectedValue(s, other, shotsLeft);
-                chance += (1 - p) * _chance;
+                // Double or nothing: first settle what he finds out about the shell by himself.
+                if (s.DoubleOrNothing && s.CurrentInverted) Rules.Settle(s, _pool); else Rules.Remember(s, _pool);
+                value = ValueOfOutcomes(mark, shotsLeft, floor);
             }
+            else value = DealerMove(s, shotsLeft, floor);
         }
         else
         {
             // Player (or perfect dealer): pick the best move for whoever is moving.
             bool maximise = s.Turn == Side.Player;
-            value = maximise ? double.NegativeInfinity : double.PositiveInfinity;
-            chance = value;
+            value = maximise ? Outlook.NoFloor : new Outlook(double.PositiveInfinity, double.PositiveInfinity);
             // The moves go on top of the pool's list, and come off again once all are tried.
             var moves = _pool.Moves;
             int first = moves.Count;
@@ -356,12 +408,12 @@ public sealed class Solver
             int end = moves.Count;
             for (int i = first; i < end; i++)
             {
-                double v = ExpectedValue(s, moves[i], shotsLeft);
-                value = maximise ? Math.Max(value, v) : Math.Min(value, v);
-                chance = maximise ? Math.Max(chance, _chance) : Math.Min(chance, _chance);
+                value = maximise
+                    ? Outlook.Max(value, ExpectedValue(s, moves[i], shotsLeft, Outlook.Max(floor, value)))
+                    : Outlook.Min(value, ExpectedValue(s, moves[i], shotsLeft, floor));
                 // Win chances live in [0, 1]: nothing can beat a certain win (or a certain loss for the dealer).
-                // When the items left count, a certain win can still be bettered, and its value stays under 1.
-                if (maximise ? value >= 1 : value <= 0) break;
+                // When the items left count, a certain win can still be bettered, and its rank stays under 1.
+                if (maximise ? value.Rank >= 1 : value.Rank <= 0) break;
             }
             moves.RemoveRange(first, end - first);
         }
@@ -371,9 +423,50 @@ public sealed class Solver
 
         // Memory cap reached: start the table over.
         if (_table.Count >= MaxEntries) _table.Clear();
-        _table.Store(key, value, chance, shotsLeft, exact);
-        _chance = chance;
+        _table.Store(key, value, floor, shotsLeft, exact);
         return value;
+    }
+
+    // Whether the game's dealer is about to learn something about the chambered shell that the player doesn't see: he goes
+    // by the real shells, so what an inverted one became (he fires or racks it before the player moves, so the player
+    // learns nothing early), or whether his phone call told him this one.
+    private static bool FindsOut(GameState s) =>
+        s.RealDealer && ((s.DoubleOrNothing && s.CurrentInverted) || (s.DealerCall > 0 && !s.DealerThought && !DealerPolicy.KnowsShell(s)));
+
+    // The average over the moves the game's dealer would pick.
+    private Outlook DealerMove(GameState s, int shotsLeft, Outlook floor)
+    {
+        var (p, m, other) = DealerPolicy.Next(s);
+        if (p == 1) return ExpectedValue(s, m, shotsLeft, floor);
+        // The first move doesn't matter if even a certain win after the other one can't lift the two above the floor.
+        var rest = (1 - p) * Outlook.SureWin;
+        var needed = 1 / p * (floor - rest);
+        var first = ExpectedValue(s, m, shotsLeft, needed);
+        if (first.IsWithin(needed)) return Outlook.Min(floor, p * first + rest);
+        var neededNext = 1 / (1 - p) * (floor - p * first);
+        var second = ExpectedValue(s, other, shotsLeft, neededNext);
+        return (p * first + (1 - p) * second).Held(floor, first, needed).Held(floor, second, neededNext);
+    }
+
+    // Follows the items the game's dealer is sure to use next, as long as each has one possible result. The positions
+    // on the way then needn't be stored.
+    private GameState AfterSureItems(GameState s, int shotsLeft)
+    {
+        if (shotsLeft == 0 || Dealer != DealerModel.Realistic) return s;
+        while (s.Turn == Side.Dealer && s.PlayerHp > 0 && s.DealerHp > 0 && s.Remaining > 0 && !FindsOut(s))
+        {
+            var (p, m, _) = DealerPolicy.Next(s);
+            if (p < 1 || m.Kind != MoveKind.UseItem) break;
+            var outcomes = _pool.Outcomes;
+            int at = outcomes.Count;
+            Rules.Apply(s, m, _pool);
+            bool sure = outcomes.Count == at + 1;
+            var next = outcomes[at].S;
+            outcomes.RemoveRange(at, outcomes.Count - at);
+            if (!sure) break;
+            s = next;
+        }
+        return s;
     }
 
     /// <summary>
@@ -477,39 +570,93 @@ public sealed class Solver
         // Save the search flags so valuing doesn't disturb a running search.
         bool saveFinish = _mustFinish, saveHit = _hitHorizon;
         _mustFinish = true;
-        try
-        {
-            Value(s, shotsLeft);
-            return _chance;
-        }
+        try { return Value(s, shotsLeft, Outlook.NoFloor).Chance; }
         finally { _mustFinish = saveFinish; _hitHorizon = saveHit; }
     }
 
-    private double ExpectedValue(GameState s, Move m, int shotsLeft)
+    private Outlook ExpectedValue(GameState s, Move m, int shotsLeft, Outlook floor)
     {
         // Items don't use up a shot; shots move one step closer to the horizon.
         int next = m.Kind == MoveKind.UseItem ? shotsLeft : shotsLeft - 1;
         var mark = _pool.Used;
         Rules.Apply(s, m, _pool);
-        return ValueOfOutcomes(mark, next);
+        return ValueOfOutcomes(mark, next, floor);
     }
 
-    // The value of the outcomes added to the pool since mark, weighted by their chances. Hands them back.
-    // With each, also notes every outcome's own win chance there.
-    private double ValueOfOutcomes(SearchPool.Mark mark, int shotsLeft, double[]? each = null)
+    // The value of the outcomes added to the pool since mark, weighted by their chances. Hands them back. Like Value it can
+    // stop at the floor. With each, also notes every outcome's own win chance there.
+    private Outlook ValueOfOutcomes(SearchPool.Mark mark, int shotsLeft, Outlook floor, double[]? each = null)
     {
-        double total = 0, chance = 0;
-        for (int i = mark.Outcomes, end = _pool.Outcomes.Count; i < end; i++)
+        var outcomes = _pool.Outcomes;
+        int from = mark.Outcomes, n = outcomes.Count - from;
+        if (n == 1 && each == null)
         {
-            var (p, n) = _pool.Outcomes[i];
-            if (p <= 0) continue;
-            double value = Value(n, shotsLeft);
-            if (each != null) each[i - mark.Outcomes] = _chance;
-            total += p * value;
-            chance += p * _chance;
+            var only = Value(AfterSureItems(outcomes[from].S, shotsLeft), shotsLeft, floor);
+            _pool.Release(mark);
+            return only;
         }
+        // For each outcome the most it can be worth, and how much it is expected to take off that: -1 once it is known.
+        Span<Outlook> top = stackalloc Outlook[n];
+        Span<double> loss = stackalloc double[n];
+        Span<UInt128> keys = stackalloc UInt128[n];
+        Outlook most = default;
+        // What is settled or stored already costs nothing, so count that first.
+        for (int i = 0; i < n; i++)
+        {
+            var (p, s) = outcomes[from + i];
+            loss[i] = -1;
+            if (p <= 0) continue;
+            outcomes[from + i] = (p, s = AfterSureItems(s, shotsLeft));
+            if (!IsSettled(s, shotsLeft, out top[i]))
+            {
+                keys[i] = s.Key();
+                // Without a stored result the dealer's turn is the likeliest to be bad news.
+                double guess = s.Turn == Side.Player ? 0.9 : 0.5;
+                top[i] = Outlook.SureWin;
+                bool known = false;
+                if (_table.TryGet(keys[i], out var e))
+                {
+                    guess = e.Score.Chance;
+                    if (e.Exact || e.Depth >= shotsLeft)
+                    {
+                        // (Leaning on a number from the horizon makes this result one too.)
+                        if (!e.Exact) _hitHorizon = true;
+                        top[i] = e.Score;
+                        known = e.Serves(Outlook.NoFloor);
+                    }
+                }
+                if (!known) loss[i] = p * Math.Max(0, 1 - guess);
+            }
+            most += p * top[i];
+        }
+        bool rankHeld = false, chanceHeld = false;
+        Outlook total;
+        while (true)
+        {
+            if (most.IsWithin(floor)) { total = Outlook.Min(floor, most); break; }
+            // The outcome that looks worst goes first: it is the quickest to show that the move can't matter.
+            int next = 0;
+            for (int i = 1; i < n; i++) if (loss[i] > loss[next]) next = i;
+            if (n == 0 || loss[next] < 0)
+            {
+                total = default;
+                for (int i = 0; i < n; i++) total += outcomes[from + i].P * top[i];
+                // A number that rests on one that may be too high mustn't pass for a real one above the floor by a rounding.
+                total = new Outlook(rankHeld ? Math.Min(floor.Rank, total.Rank) : total.Rank,
+                    chanceHeld ? Math.Min(floor.Chance, total.Chance) : total.Chance);
+                break;
+            }
+            var (p, s) = outcomes[from + next];
+            var needed = 1 / p * (floor - most) + top[next];
+            var value = Search(s, keys[next], shotsLeft, needed);
+            loss[next] = -1;
+            most += p * (value - top[next]);
+            top[next] = value;
+            rankHeld |= value.Rank <= needed.Rank;
+            chanceHeld |= value.Chance <= needed.Chance;
+        }
+        if (each != null) for (int i = 0; i < n; i++) each[i] = top[i].Chance;
         _pool.Release(mark);
-        _chance = chance;
         return total;
     }
 

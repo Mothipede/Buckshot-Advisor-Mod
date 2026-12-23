@@ -24,6 +24,11 @@ public sealed class LiveMode(IAdviceSink sink)
     /// finishing an item, so by the time the player can act it is usually done already.
     /// </summary>
     public const int SolveBudgetMs = 1500;
+    /// <summary>
+    /// How long it may think on, in the background, when that wasn't enough for the whole load. Nearly always that is the
+    /// first move of a load, while the dealer is still putting the shells in. The player never waits for it.
+    /// </summary>
+    private const int ThinkOnMs = 8000;
     private const int DealerTurnBudgetMs = 300; // the dealer's turn card: he acts again within a second or two
 
     // Every message and switch is handled under this lock, one at a time.
@@ -570,7 +575,71 @@ public sealed class LiveMode(IAdviceSink sink)
     }
 
     /// <summary>A search started before the player's turn, for the position it was started on.</summary>
-    private sealed record EarlySolve(UInt128 Key, Solver Solver, Task<Advice?> Advice);
+    private sealed class EarlySolve(UInt128 key, GameState state)
+    {
+        private readonly Solver _solver = new(), _whole = new();
+        private readonly TaskCompletionSource<Advice?> _advice = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // The advice for the whole load, once the search that thinks on has it.
+        private volatile Advice? _better;
+
+        public UInt128 Key => key;
+
+        public void Stop()
+        {
+            _solver.Stop();
+            _whole.Stop();
+        }
+
+        /// <summary>
+        /// The best advice there is now: waits only for the first search, and ends the one that thinks on. Null when
+        /// the search was stopped.
+        /// </summary>
+        public (Advice Advice, Solver Solver)? Take()
+        {
+            var first = _advice.Task.GetAwaiter().GetResult();
+            _whole.Stop();
+            return _better is { } better ? (better, _whole) : first != null ? (first, _solver) : null;
+        }
+
+        public void Run()
+        {
+            try
+            {
+                var advice = Solve(_solver, state.Clone());
+                bool done = advice == null || _solver.Exact;
+                // Its results aren't needed for the reasons, and the next search needs the room.
+                if (!done) _solver.Release(handBack: false);
+                _advice.SetResult(advice);
+                if (done) return;
+            }
+            catch (Exception e)
+            {
+                _advice.TrySetException(e);
+                return;
+            }
+            ThinkOn();
+        }
+
+        private void ThinkOn()
+        {
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal; // the game goes first
+            Advice? advice = null;
+            try
+            {
+                var moves = _whole.AnalyzeWholeLoad(state, ThinkOnMs);
+                if (_whole.Exact) advice = Advice.From(state, moves, _whole);
+            }
+            catch (Exception)
+            {
+                // The first advice stands.
+            }
+            // Stopped for the player's turn: handing back the memory halts everything for a moment, so the advice goes first.
+            if (_whole.Stopped) Thread.Sleep(500);
+            // The reasons come from what the search noted, not from its stored results.
+            _whole.Release();
+            _better = advice;
+        }
+    }
 
     /// <summary>
     /// When the game has handed the turn to the player but isn't ready for them yet (the bridge's
@@ -587,12 +656,11 @@ public sealed class LiveMode(IAdviceSink sink)
         if (key == _lastAdvised || _early?.Key == key) return;
 
         // Stop the older search: this position replaces it.
-        _early?.Solver.Stop();
+        _early?.Stop();
         // Not RunInBackground: the advice waits for this one, so it must always run. Its own thread,
         // not the thread pool, so it starts at once even while pool threads are busy or blocked.
-        var solver = new Solver();
-        _early = new EarlySolve(key, solver, Task.Factory.StartNew(() => Solve(solver, state),
-            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+        _early = new EarlySolve(key, state);
+        Task.Factory.StartNew(_early.Run, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     // The advice for the position, or null when the search was stopped on the way.
@@ -610,10 +678,10 @@ public sealed class LiveMode(IAdviceSink sink)
         // The early search was for this position: wait for it to finish.
         if (early?.Key == key)
         {
-            try { if (early.Advice.GetAwaiter().GetResult() is { } ready) return (ready, early.Solver); }
+            try { if (early.Take() is { } ready) return ready; }
             catch (Exception) { /* solve it again below */ }
         }
-        else early?.Solver.Stop();
+        else early?.Stop();
         // Otherwise search now.
         var solver = new Solver();
         return (Solve(solver, state)!, solver); // nobody else can stop this one
