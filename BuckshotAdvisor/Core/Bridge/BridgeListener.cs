@@ -45,11 +45,21 @@ public sealed class BridgeListener : IAsyncDisposable
     /// <summary>The port actually in use (useful after asking for port 0).</summary>
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
-    /// <summary>Starts listening. Throws <see cref="SocketException"/> if the port is taken.</summary>
+    /// <summary>
+    /// Takes the port, without reading anything yet: a game that connects waits, and what it sends is
+    /// kept until <see cref="Start"/>. Throws <see cref="SocketException"/> if the port is taken.
+    /// </summary>
+    public void Listen() => _listener.Start();
+
+    /// <summary>
+    /// Starts taking in the game's messages (and the port, if <see cref="Listen"/> hasn't). Attach the
+    /// events first: the bridge says where the game is only once, so a message nobody hears is lost.
+    /// Throws <see cref="SocketException"/> if the port is taken.
+    /// </summary>
     public void Start()
     {
         // Accept connections in the background.
-        _listener.Start();
+        _listener.Start(); // does nothing if it is listening already
         _acceptLoop = AcceptLoopAsync(_stop.Token);
     }
 

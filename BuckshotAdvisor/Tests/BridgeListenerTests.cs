@@ -80,6 +80,23 @@ public class BridgeListenerTests : IAsyncLifetime
         Assert.Equal(BridgeJson.Serialize(new TurnMessage(Side.Player)), Next());
     }
 
+    // What the game sends before the listener is started waits for it, instead of getting lost.
+    [Fact]
+    public async Task MessagesSentBeforeTheStartAreKept()
+    {
+        await using var listener = new BridgeListener(port: 0);
+        listener.Listen();
+        using var game = new TcpClient();
+        await game.ConnectAsync(IPAddress.Loopback, listener.Port);
+        await SendAsync(game, "{\"type\":\"phase\",\"phase\":\"Menu\"}\n");
+        await Task.Delay(100);
+
+        var heard = new TaskCompletionSource<BridgeMessage>();
+        listener.MessageReceived += m => heard.TrySetResult(m);
+        listener.Start();
+        Assert.Equal(new PhaseMessage("Menu"), await heard.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
     // A character split over two reads still arrives whole.
     [Fact]
     public async Task ASplitCharacterArrivesWhole()

@@ -249,8 +249,8 @@ public sealed class LiveMode(IAdviceSink sink)
         // Send everything to both when there's an overlay.
         var sink = Connect(listener, console, window);
 
-        // Start listening; a busy port means another advisor is already running.
-        try { listener.Start(); }
+        // Take the port; a busy one means another advisor is already running.
+        try { listener.Listen(); }
         catch (SocketException e)
         {
             Console.Error.WriteLine($"Port {port} is busy ({e.Message}). Is Buckshot Advisor already open?");
@@ -260,7 +260,7 @@ public sealed class LiveMode(IAdviceSink sink)
         console.ShowStatus(window is { Problem: null }
             ? "Buckshot Advisor is running. Ctrl+Alt+Q (or Ctrl+C here) to quit."
             : "Buckshot Advisor is running. Ctrl+C to quit.");
-        ShowFirstStatus(sink, WaitingForGame);
+        ShowFirstStatus(sink, listener, WaitingForGame);
 
         // Wait until Ctrl+C or Ctrl+Alt+Q.
         var quit = new TaskCompletionSource<bool>();
@@ -304,10 +304,14 @@ public sealed class LiveMode(IAdviceSink sink)
         return sink;
     }
 
-    /// <summary>Puts up the panel's first status; the brain then warms up while the game starts (see <see cref="BrainWarmUp"/>).</summary>
-    internal static void ShowFirstStatus(IAdviceSink sink, string status)
+    /// <summary>
+    /// Puts up the panel's first status, and only then lets the game's messages in, so it can't cover one
+    /// of them. The brain then warms up while the game starts (see <see cref="BrainWarmUp"/>).
+    /// </summary>
+    internal static void ShowFirstStatus(IAdviceSink sink, BridgeListener listener, string status)
     {
         sink.ShowStatus(status);
+        listener.Start();
         BrainWarmUp.Start();
     }
 
