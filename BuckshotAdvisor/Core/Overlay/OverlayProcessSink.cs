@@ -47,6 +47,7 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
     // explanations or match stats that go with it.
     private string? _lastMain, _lastExplain;
     private bool _lastIsStats; // _lastExplain is match stats, which outlast some statuses
+    private string? _lastStatus; // the last status sent, which decides that with the one after it
     private bool _cheat; // cheat mode as last sent; a reopened overlay is told when it's on
     private double _volume; // the game's volume as last sent; a reopened overlay is told it too
 
@@ -283,7 +284,8 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
                 else if (m.Type is OverlayMessage.AdviceType or OverlayMessage.StatusType)
                 {
                     _lastMain = line;
-                    if (!(_lastIsStats && m.Status is { } status && StatusText.KeepsStats(status))) _lastExplain = null;
+                    if (!(_lastIsStats && m.Status is { } status && StatusText.KeepsStats(status, _lastStatus))) _lastExplain = null;
+                    _lastStatus = m.Status;
                     caughtUp = true;
                 }
             }

@@ -280,8 +280,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         bool typing = sameStatus && waiverName != null && _waiverName != null;
         if (!sameStatus)
         {
-            // Back in the restroom or the menu, the ended match's stats (and their window) stay.
-            if (!StatusText.KeepsStats(message)) DropStats();
+            // Back in the restroom after a death, or in the menu, the stats (and their window) stay.
+            if (!StatusText.KeepsStats(message, _status)) DropStats();
             // Their button moves with the new text: unlit until the mouse is on it again.
             _statsHover = false;
             if (_glowTarget is (StatsGlow, int)) GlowUnder(null);

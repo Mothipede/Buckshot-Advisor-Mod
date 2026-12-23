@@ -81,18 +81,26 @@ public class NewButtonsBloomTests
         Assert.False(StatusText.IsOutOfMatch("Sign the waiver."));
     }
 
-    // The ended match's stats stay on offer in the restroom and the menu, notes or not, and go once the next match is on its way.
+    // The stats stay on offer in the restroom after a death and in the menu, notes or not, and go once the next match is on its way.
     [Fact]
     public void TheStatsStayInTheRestroomAndTheMenu()
     {
         foreach (string phase in new[] { "Door", "Pills", "Revived", "Menu" })
         {
-            Assert.True(StatusText.KeepsStats(StatusText.PhaseStatus(phase)!));
-            Assert.True(StatusText.KeepsStats(AdviceText.WithNote(StatusText.PhaseStatus(phase)!, "A note.")));
+            Assert.True(StatusText.KeepsStats(StatusText.PhaseStatus(phase)!, StatusText.LostStatus));
+            Assert.True(StatusText.KeepsStats(AdviceText.WithNote(StatusText.PhaseStatus(phase)!, "A note."), StatusText.LostStatus));
         }
-        Assert.True(StatusText.KeepsStats(StatusText.WaitingForGame)); // shown for a moment on the way to the menu
+        Assert.True(StatusText.KeepsStats(StatusText.WaitingForGame, StatusText.PillsStatus)); // shown for a moment on the way to the menu
         foreach (string phase in new[] { "Splash", "Died", "Hallway", "Seat", "Waiver", "Items", "Loading", "Lost", "Won", "Ending" })
-            Assert.False(StatusText.KeepsStats(StatusText.PhaseStatus(phase)!));
+            Assert.False(StatusText.KeepsStats(StatusText.PhaseStatus(phase)!, StatusText.LostStatus));
+    }
+
+    // A new game started from the menu has nothing played yet: its restroom doesn't show the last match's stats.
+    [Fact]
+    public void ANewGameFromTheMenuDropsTheStats()
+    {
+        foreach (string phase in new[] { "Door", "Pills", "Revived" })
+            Assert.False(StatusText.KeepsStats(StatusText.PhaseStatus(phase)!, StatusText.MenuStatus));
     }
 
     // Shot down and brought back, the match goes on; lost or over, it doesn't.

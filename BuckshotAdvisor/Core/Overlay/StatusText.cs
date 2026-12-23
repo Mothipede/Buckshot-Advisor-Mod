@@ -56,12 +56,16 @@ public static class StatusText
         status.StartsWith(DiedStatus, StringComparison.Ordinal) || status.StartsWith(RevivedStatus, StringComparison.Ordinal);
 
     /// <summary>
-    /// Whether the detailed stats stay on offer under <paramref name="status"/>: back in the restroom
-    /// after any death (a lost double or nothing run restarts there within seconds) or outside a match.
-    /// Any other status drops them, so they are gone once the player leaves the restroom.
+    /// Whether the detailed stats stay on offer when <paramref name="status"/> follows <paramref name="previous"/>:
+    /// back in the restroom after any death (a lost double or nothing run restarts there within seconds)
+    /// or outside a match. Any other status drops them, so they are gone once the player leaves the
+    /// restroom. So does the restroom reached from the menu: that is a new game, with nothing played yet.
     /// </summary>
-    public static bool KeepsStats(string status) =>
-        IsOutOfMatch(status) || status.StartsWith(RevivedStatus, StringComparison.Ordinal)
+    public static bool KeepsStats(string status, string? previous) =>
+        IsOutOfMatch(status) || (InRestroom(status) && previous?.StartsWith(MenuStatus, StringComparison.Ordinal) != true);
+
+    private static bool InRestroom(string status) =>
+        status.StartsWith(RevivedStatus, StringComparison.Ordinal)
         || status.StartsWith(DoorStatus, StringComparison.Ordinal) || status.StartsWith(PillsStatus, StringComparison.Ordinal);
 
     /// <summary>Shown when cheat mode is on but the game still has a bridge from before it.</summary>
