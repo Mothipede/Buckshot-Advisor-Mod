@@ -8,8 +8,9 @@ namespace BuckshotAdvisor.Core;
 /// beats acting on odds. So a look within <see cref="LookMargin"/> of the best move is put first and
 /// shown as "…, then decide". Without such a look, moves within <see cref="NearTie"/> of the best
 /// give way to the one that presses: shooting a dealer on 1 HP, and cuffing the shot when you hold
-/// spare cuffs. An item-use advice always keeps the best plain shot among the shown alternatives.
-/// Win chances are never changed, only the order.
+/// spare cuffs. Before all of that go cigarettes that heal, and on the last point of health
+/// medicine that is needed anyway. An item-use advice always keeps the best plain shot among the shown
+/// alternatives. Win chances are never changed, only the order.
 /// </summary>
 public static partial class Recommender
 {
@@ -130,7 +131,7 @@ public static partial class Recommender
             if (j > 0 && ranked[j].WinChance >= ranked[0].WinChance - Odds.Sure) MoveTo(ranked, j, 0);
         }
 
-        return WithBestShotShown(SmokeFirst(normal, ranked, best));
+        return WithBestShotShown(SmokeFirst(normal, MedicineFirst(normal, ranked, best), best));
     }
 
     /// <summary>
@@ -143,6 +144,23 @@ public static partial class Recommender
         if (!Rules.IsUseful(s, Item.Cigarettes)) return ranked;
         int cig = ranked.FindIndex(m => m.Move.Kind == MoveKind.UseItem && m.Move.Item == Item.Cigarettes);
         if (cig > 0 && ranked[cig].WinChance >= best - NearTie) MoveTo(ranked, cig, 0);
+        return ranked;
+    }
+
+    /// <summary>
+    /// On the last point of health, expired medicine goes before anything but cigarettes when no move is worth
+    /// more: the plan then comes to it anyway, and if the gamble kills, no time went into the moves before it.
+    /// When a look or a racked shell can still save the player the gamble, that is worth more and stays first.
+    /// With more health it can't kill, and an equal score doesn't mean it is needed, so the order is left alone.
+    /// </summary>
+    private static List<MoveValue> MedicineFirst(GameState s, List<MoveValue> ranked, double best)
+    {
+        // Can't kill, can't heal, or lost whatever the player does.
+        if (s.PlayerHp != 1 || !Rules.IsUseful(s, Item.ExpiredMedicine) || Odds.IsSureLoss(best)) return ranked;
+        // The player's own, or the dealer's through adrenaline.
+        int medicine = ranked.FindIndex(m => m.WinChance >= best - Odds.Sure
+            && m.Move.Kind == MoveKind.UseItem && (m.Move.Stolen ?? m.Move.Item) == Item.ExpiredMedicine);
+        if (medicine > 0) MoveTo(ranked, medicine, 0);
         return ranked;
     }
 

@@ -93,7 +93,7 @@ public class PreferenceTests
     public void TheNewBrainsAdviceKeepsEveryPreference(int round)
     {
         var r = new Random(10 + round);
-        int smoked = 0, looked = 0, either = 0, cuffed = 0, finished = 0;
+        int smoked = 0, medicine = 0, looked = 0, either = 0, cuffed = 0, finished = 0;
         for (int n = 0; n < 2500; n++)
         {
             var s = Table(r, round, maxShells: 3);
@@ -112,26 +112,35 @@ public class PreferenceTests
             bool smoke = Rules.IsUseful(s, Item.Cigarettes) && Near(Find(m => Uses(m, Item.Cigarettes)));
             if (smoke) { smoked++; Assert.True(Uses(top, Item.Cigarettes), Say()); continue; }
 
-            // 2. Then the magnifying glass, then the phone, when there is something to see.
+            // 2. Medicine on the last point goes before the rest when nothing is worth more.
+            static bool Medicine(Move m) => Uses(m, Item.ExpiredMedicine) || m.Stolen == Item.ExpiredMedicine;
+            if (!sure && s.PlayerHp == 1 && Rules.IsUseful(s, Item.ExpiredMedicine) && Near(Find(Medicine), Odds.Sure))
+            {
+                medicine++;
+                Assert.True(Medicine(top), Say());
+                continue;
+            }
+
+            // 3. Then the magnifying glass, then the phone, when there is something to see.
             bool Look(Item i) => Rules.IsUseful(s, i) && Near(Find(m => Uses(m, i)), Recommender.LookMargin);
             if (!sure && Look(Item.MagnifyingGlass)) { looked++; Assert.True(Uses(top, Item.MagnifyingGlass), Say()); continue; }
             if (!sure && Look(Item.BurnerPhone)) { looked++; Assert.True(Uses(top, Item.BurnerPhone), Say()); continue; }
 
-            // 3. A dealer on his last point is shot at rather than waited on.
+            // 4. A dealer on his last point is shot at rather than waited on.
             if (!sure && s.DealerHp == 1 && chance > 0 && Near(Find(m => m.Kind == MoveKind.ShootOpponent)))
             {
                 finished++;
                 Assert.NotEqual(MoveKind.ShootSelf, top.Kind);
             }
 
-            // 4. Spare cuffs go on the shot (a shell you know keeps the plain shot when that scores higher).
+            // 5. Spare cuffs go on the shot (a shell you know keeps the plain shot when that scores higher).
             if (!sure && chance is > 0 and < 1 && s.PlayerItems[(int)Item.Handcuffs] >= 2 && top.Kind != MoveKind.UseItem && !top.WithCuffs)
             {
                 cuffed++;
                 Assert.False(Near(Find(m => m == top with { WithCuffs = true })), Say());
             }
 
-            // 5. A known blank: on the last shell, or with a dealer who skips his turn, it doesn't matter who is shot.
+            // 6. A known blank: on the last shell, or with a dealer who skips his turn, it doesn't matter who is shot.
             if (chance == 0 && s.Remaining == 1 && top.Kind != MoveKind.UseItem)
             {
                 either++;
@@ -141,13 +150,13 @@ public class PreferenceTests
             if (chance == 0 && top is { Kind: MoveKind.ShootOpponent, IsPlain: true } && Find(m => m == new Move(MoveKind.ShootSelf)) is { } self)
                 Assert.True(self.WinChance < ranked[0].WinChance - Odds.Sure || s.DealerCuffed, Say());
 
-            // 6. Item advice always shows what shooting would give.
+            // 7. Item advice always shows what shooting would give.
             if (top.Kind == MoveKind.UseItem && ranked.Any(m => m.Move.Kind != MoveKind.UseItem))
                 Assert.Contains(ranked.Take(Recommender.BestShotSlot + 1), m => m.Move.Kind != MoveKind.UseItem);
 
             string Say() => $"{System.Text.Json.JsonSerializer.Serialize(StateDto.From(s), StateDto.Options)}\n{string.Join("\n", ranked)}";
         }
         // Every rule came up.
-        Assert.True(smoked > 50 && looked > 20 && either > 20 && finished > 20 && (cuffed > 0 || round == 4), $"{smoked} {looked} {either} {cuffed} {finished}");
+        Assert.True(smoked > 50 && looked > 20 && either > 20 && finished > 20 && (cuffed > 0 || round == 4) && (medicine > 5 || round != 4), $"{smoked} {medicine} {looked} {either} {cuffed} {finished}");
     }
 }

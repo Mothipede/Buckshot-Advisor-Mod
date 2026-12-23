@@ -112,4 +112,51 @@ public class TieBreakTests
         ]);
         Assert.Equal(MoveKind.ShootOpponent, far[0].Move.Kind);
     }
+
+    // Medicine that is needed anyway goes first on the last point of health: a look, an inverter and the shots wait.
+    [Theory]
+    [InlineData(1, 0.60, true)]
+    [InlineData(1, 0.5999, false)] // something else can still save the gamble
+    [InlineData(2, 0.60, false)]   // it can't kill yet
+    public void NeededMedicineGoesFirstOnTheLastPoint(int hp, double medicine, bool first)
+    {
+        var s = State(2, 2, hp: hp);
+        s.PlayerItems[(int)Item.ExpiredMedicine] = s.PlayerItems[(int)Item.Inverter] = s.PlayerItems[(int)Item.MagnifyingGlass] = 1;
+        var ranked = Recommender.Rank(s, [
+            Value(new Move(MoveKind.UseItem, Item.Inverter), 0.60),
+            Value(new Move(MoveKind.UseItem, Item.MagnifyingGlass), 0.60),
+            Value(new Move(MoveKind.UseItem, Item.ExpiredMedicine), medicine),
+            Value(new Move(MoveKind.ShootOpponent), 0.50),
+        ]);
+        Assert.Equal(first ? Item.ExpiredMedicine : Item.MagnifyingGlass, ranked[0].Move.Item);
+        Assert.Contains(ranked.Take(Recommender.BestShotSlot + 1), m => m.Move.Kind == MoveKind.ShootOpponent);
+    }
+
+    // Cigarettes still go before it: they take the player off the last point.
+    [Fact]
+    public void CigarettesGoBeforeNeededMedicine()
+    {
+        var s = State(2, 2, hp: 1);
+        s.PlayerItems[(int)Item.ExpiredMedicine] = s.PlayerItems[(int)Item.Cigarettes] = 1;
+        var ranked = Recommender.Rank(s, [
+            Value(new Move(MoveKind.UseItem, Item.ExpiredMedicine), 0.60),
+            Value(new Move(MoveKind.UseItem, Item.Cigarettes), 0.595),
+        ]);
+        Assert.Equal(Item.Cigarettes, ranked[0].Move.Item);
+    }
+
+    // The search's own numbers: flipping the shell first comes to the same, and only wastes time if the medicine kills.
+    [Fact]
+    public void MedicineGoesBeforeTheInverterOnTheSearchsOwnNumbers()
+    {
+        var s = StateDto.Parse("""
+            { "live": 1, "blank": 1, "playerHp": 1, "dealerHp": 3, "maxHp": 3, "doubleOrNothing": true, "itemsPerBox": 2, "loadIndex": 1,
+              "playerItems": { "Inverter": 1, "ExpiredMedicine": 1 }, "dealerItems": { "Adrenaline": 1 },
+              "playerTray": ["ExpiredMedicine", "Inverter"], "dealerTray": ["Adrenaline"] }
+            """);
+        var moves = new Solver().Analyze(s, 20_000);
+        double Of(Item item) => moves.Single(m => m.Move == new Move(MoveKind.UseItem, item)).WinChance;
+        Assert.Equal(Of(Item.Inverter), Of(Item.ExpiredMedicine), 9);
+        Assert.Equal(Item.ExpiredMedicine, Recommender.Rank(s, moves)[0].Move.Item);
+    }
 }
