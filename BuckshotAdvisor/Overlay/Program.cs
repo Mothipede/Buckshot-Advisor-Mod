@@ -11,9 +11,11 @@ namespace BuckshotAdvisor.Overlay;
 //   BuckshotAdvisor.Overlay --demo         cycles through example positions (also the default)
 //   BuckshotAdvisor.Overlay --file s.json  shows a state file and its reasons (the info view), re-solved whenever the file changes
 //   BuckshotAdvisor.Overlay --stats-demo   an example end-of-match recap, with its detailed stats button
-//                                          ("--stats-demo mixed": a long match with blind and cheat mode switched on and off at random;
-//                                          "--stats-demo repeats": highs and lows reached again, with cheat mode only, "repeats-blind" with blind mode only and no luck;
-//                                          "starts-high", "starts-low": a match that starts on its high or low, held a move, and gets back to it later;
+//                                          ("--stats-demo mixed": a long match with blind and cheat mode
+//                                          switched on and off at random; "repeats": highs and lows reached
+//                                          again, with cheat mode only, "repeats-blind" with blind mode only
+//                                          and no luck; "starts-high", "starts-low": a match that starts on
+//                                          its high or low, held a move, and gets back to it later;
 //                                          "layout-baseline", "layout-normal", "layout-max": the cheat-only one at the table's
 //                                          baseline (no luck, a three-part move), with a little luck, and with the longest advice and luck;
 //                                          "games", "games-many": a double or nothing run of 3 and of 30 games)
@@ -31,8 +33,8 @@ namespace BuckshotAdvisor.Overlay;
 //   with --stats-demo, --stats-cell N OF opens the stats window too, in cell N of a two-column grid
 //   add --splash to open on the splash line ("by Møth." then "Loading...") rather than "Waiting..."
 // Hotkeys: Ctrl+Alt+O show/hide, Ctrl+Alt+P move to the next corner, Ctrl+Alt+Q quit (the advisor too),
-// Ctrl+Alt+E performance mode on or off, Ctrl+Alt+I the bug report pop-up. Hidden with Ctrl+Alt+O, only Ctrl+Alt+O works; hidden because
-// the game is minimized or in the background, none of them do.
+// Ctrl+Alt+E performance mode on or off, Ctrl+Alt+I the bug report pop-up. Hidden with Ctrl+Alt+O, only
+// Ctrl+Alt+O works; hidden because the game is minimized or in the background, none of them do.
 internal static class Program
 {
     [STAThread]
@@ -129,7 +131,7 @@ internal static class Program
                 break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --crash-demo | --notes-demo 1-41 | --waiver-demo | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --crash-demo | --notes-demo 1-41 | --waiver-demo | --alternatives-demo 1-7 | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
                 return 1;
 #else
             default:
@@ -376,17 +378,17 @@ internal static class Program
     /// <summary>The stats demo's usual match: blind mode, then both, then cheat mode alone.</summary>
     private static readonly MoveStat[] DefaultStatsDemo =
     [
-            new("Use the magnifying glass", true, 0.58, 0.64),
-            new("Shoot the dealer", true, 0.64, 0.71, "Lucky"),
-            new("Shoot yourself", true, 0.71, 0.55, "Unlucky", Blind: true),
-            new("Use the beer", false, 0.55, 0.49, Blind: true),
-            new("Shoot the dealer", true, 0.49, 0.44, "Dealer lucky", Blind: true),
-            new("Shoot the dealer", true, 0.82, 0.91, Blind: true, Cheat: true),
-            new("Use the handsaw, then shoot the dealer", true, 0.91, 1, Blind: true, Cheat: true),
-            new("Shoot yourself", true, 1, 1, Blind: true, Cheat: true),
-            new("Use the handcuffs", true, 0.88, 0.94, Cheat: true),
-            new("Shoot the dealer", false, 0.94, 0.79, Cheat: true),
-            new("Shoot the dealer", true, 0.79, 0, "Dealer lucky", Cheat: true),
+        new("Use the magnifying glass", true, 0.58, 0.64),
+        new("Shoot the dealer", true, 0.64, 0.71, "Lucky"),
+        new("Shoot yourself", true, 0.71, 0.55, "Unlucky", Blind: true),
+        new("Use the beer", false, 0.55, 0.49, Blind: true),
+        new("Shoot the dealer", true, 0.49, 0.44, "Dealer lucky", Blind: true),
+        new("Shoot the dealer", true, 0.82, 0.91, Blind: true, Cheat: true),
+        new("Use the handsaw, then shoot the dealer", true, 0.91, 1, Blind: true, Cheat: true),
+        new("Shoot yourself", true, 1, 1, Blind: true, Cheat: true),
+        new("Use the handcuffs", true, 0.88, 0.94, Cheat: true),
+        new("Shoot the dealer", false, 0.94, 0.79, Cheat: true),
+        new("Shoot the dealer", true, 0.79, 0, "Dealer lucky", Cheat: true),
     ];
 
     /// <summary>
@@ -524,9 +526,9 @@ internal static class Program
         void Changed(object? _, FileSystemEventArgs __) => debounce.Change(150, Timeout.Infinite);
         watcher.Changed += Changed;
         watcher.Created += Changed;
-        // Solve once as soon as the window is up.
         watcher.Renamed += (s, e) => Changed(s, e); // editors that save by renaming a temp file
         watcher.EnableRaisingEvents = true;
+        // Solve once as soon as the window is up.
         form.Shown += (_, _) => debounce.Change(0, Timeout.Infinite);
         return new Disposables(watcher, debounce);
     }

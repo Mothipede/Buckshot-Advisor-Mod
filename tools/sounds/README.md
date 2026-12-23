@@ -12,8 +12,8 @@ few rounds of prototypes:
    `BuckshotAdvisor/Core/Overlay/Sounds.cs`.
 
 `6_metal_screw_turn.py` writes a fourth round of screw-turn prototypes (two takes each), metal
-scrapes and bites to replace the first ratchet (`python3 6_metal_screw_turn.py out/round-4/`). The scrape (C) and grind (D) first takes are the two
-screw turns.
+scrapes and bites to replace the first ratchet (`python3 6_metal_screw_turn.py out/round-4/`). The scrape
+(C) and grind (D) first takes are the two screw turns.
 
 The levels are baked into the files. In the game they also play at the game's own volume. `lucky.wav` and
 `unlucky.wav` were later turned down 5% (peaks 4374 to 4155 and 4957 to 4709); the script's levels for them

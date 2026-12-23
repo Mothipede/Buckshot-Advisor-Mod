@@ -42,10 +42,11 @@ internal sealed class StatsView
 /// Where things are on a painted stats window: <see cref="Zones"/> to hover (the trace's slices, the
 /// table's lines, empty while scrolled out of sight, the Taller/Shorter button, the minimize button,
 /// which on the tab is the whole tab, then the table's scroll strip, empty when it all fits), and
-/// which of them are those. <see cref="Move"/> says which move a zone stands for, -1 for none. <see cref="ScrollArea"/>, from
-/// <see cref="ScrollTop"/>, is where the table's thumb runs (see <see cref="ScrollThumb"/>). <see cref="MaxFirst"/>
-/// is the furthest first line the table scrolls to: 0 when it all fits, or on the tab. <see cref="Rows"/> is
-/// how many lines the table has: the moves of the game on show, not the whole run.
+/// which of them are those. <see cref="Move"/> says which move a zone stands for, -1 for none.
+/// <see cref="ScrollArea"/>, from <see cref="ScrollTop"/>, is where the table's thumb runs (see
+/// <see cref="ScrollThumb"/>). <see cref="MaxFirst"/> is the furthest first line the table scrolls to: 0 when
+/// it all fits, or on the tab. <see cref="Rows"/> is how many lines the table has: the moves of the game on
+/// show, not the whole run.
 /// </summary>
 internal readonly record struct StatsLayout(RectangleF[] Zones, int Button, int Minimize, int Scroll, RectangleF ScrollArea = default, float ScrollTop = 0, float From = 0, float To = 1,
     int MaxFirst = 0, GameStrip Games = default, int Rows = 0)
@@ -80,7 +81,8 @@ internal readonly record struct GameStrip(int First = -1, int Count = 0, Rectang
 /// Moving bits baked into the content: <see cref="Time"/> (seconds) drives the hopping dots of a "Waiting..." message.
 /// With <see cref="Live"/>, those moving bits are not drawn but handed to it, so the window can draw just them
 /// again each frame over the rest of the content, painted once (see <see cref="PanelImage.Animate"/>).
-/// With <see cref="Still"/> (performance mode), nothing moves: the dots rest, and the waiver's next slot and the thanks line are drawn lit once.
+/// With <see cref="Still"/> (performance mode), nothing moves: the dots rest, and the waiver's next slot and
+/// the thanks line are drawn lit once.
 /// </summary>
 internal readonly record struct Effects(double Time = 0, LiveParts? Live = null, bool Still = false);
 
@@ -145,16 +147,25 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
     public Size Size => Content.Size;
     /// <summary>The minimized tab, which has a slimmer frame and no screws.</summary>
     public bool Tab { get; } = tab;
-    /// <summary>The detailed stats button under the recap (show, hide while open, or maximize while tucked away), where it is on <see cref="Content"/>.</summary>
+    /// <summary>
+    /// The detailed stats button under the recap (show, hide while open, or maximize while tucked away),
+    /// where it is on <see cref="Content"/>.
+    /// </summary>
     public RectangleF[] StatsButtons { get; init; } = [];
-    /// <summary>The info view's mode switch, where it is on <see cref="Content"/>: a click switches the mode, like Ctrl+Alt+E. Empty elsewhere.</summary>
+    /// <summary>
+    /// The info view's mode switch, where it is on <see cref="Content"/>: a click switches the mode, like
+    /// Ctrl+Alt+E. Empty elsewhere.
+    /// </summary>
     public RectangleF ModeSwitch { get; set; }
     /// <summary>
     /// The info view's hotkey lines, each with its keys ("Ctrl+Alt+P") and where it is on <see cref="Content"/>:
     /// a click does what the hotkey does. On the mode key's line the switch is its own button: the line's glow goes around it.
     /// </summary>
     public IReadOnlyList<(string Keys, RectangleF At)> HotkeyLines { get; set; } = [];
-    /// <summary>A tab's "click to open", left off <see cref="Content"/>: drawn each frame by <see cref="OverlayPainter.DrawTabHint"/>, pulsing.</summary>
+    /// <summary>
+    /// A tab's "click to open", left off <see cref="Content"/>: drawn each frame by
+    /// <see cref="OverlayPainter.DrawTabHint"/>, pulsing.
+    /// </summary>
     public TabHint? Hint { get; init; }
     /// <summary>The spots with hover boxes (shells, health, win meter, update mark), where they are on <see cref="Content"/>.</summary>
     public IReadOnlyList<HoverSpot> Tips { get; init; } = [];
@@ -216,20 +227,22 @@ internal sealed class PanelImage(Bitmap content, bool tab, IReadOnlyList<BoltSpo
 /// <see cref="AdviceCard"/> (the words and numbers) and an <see cref="OverlayTheme"/> (the look).
 /// All sizes are in 96-DPI pixels and multiplied by <c>scale</c>.
 ///
-/// Layout, top to bottom: a title bar with the info, expand and minimize buttons, then the move,
-/// the win chance with a meter, the shells and the next-shell odds. Expanded, it adds the charges
-/// (you / dealer), the shell counts and the runner-up moves. The info view explains the numbers.
+/// Layout, top to bottom: a title bar with the info, mute, blind mode, expand and minimize buttons, the
+/// charges (you / dealer), the move, the win chance with a meter, the shells with their counts and the
+/// next-shell odds, then any achievement notes. Expanded, it adds the runner-up moves. The info view
+/// explains the numbers.
 /// </summary>
 internal static partial class OverlayPainter
 {
     // Panel sizes in 96-dpi pixels: widths, the frame's inset, padding, title bar and button sizes.
+    private const float PanelWidth = 350, InfoWidth = 400, FrameInset = 10, TabInset = 5, Padding = 12, TitleHeight = 20, ButtonSize = 16;
+    private const float RiggedExtra = 2; // cheat mode's extra width, for the RIGGED tag
+
     /// <summary>
     /// The panel's width outside the info view: a touch wider in cheat mode, for room between the
     /// version and the buttons beside the RIGGED tag. It grows away from its corner.
     /// </summary>
     private static float CompactWidth(OverlayTheme t) => PanelWidth + (t.IsRigged ? RiggedExtra : 0);
-    private const float RiggedExtra = 2; // cheat mode's extra width, for the RIGGED tag
-    private const float PanelWidth = 350, InfoWidth = 400, FrameInset = 10, TabInset = 5, Padding = 12, TitleHeight = 20, ButtonSize = 16;
 
     /// <summary>The theme used when none is passed. Set once at start-up.</summary>
     public static OverlayTheme Theme { get; set; } = OverlayTheme.Roulette;
@@ -366,9 +379,9 @@ internal static partial class OverlayPainter
 
     private static PanelImage PaintStatusRows(string status, PanelView view, OverlayTheme t, float scale, Effects fx, string? waiverName, StatsButtons stats, out RectangleF[] statsHits)
     {
-        // Under the recap: one button that shows the stats window, hides it while it is open, or
-        // maximizes it while it is tucked into its tab; lit under the mouse, like the window's Taller/Shorter.
-        // Under the recap: offer the stats button, unless the panel is locked.
+        // Under the recap, unless the panel is locked: one button that shows the stats window, hides it while
+        // it is open, or maximizes it while it is tucked into its tab; lit under the mouse, like the
+        // window's Taller/Shorter.
         bool offer = stats.Offered && !view.Locked;
         var hits = new RectangleF[offer ? 1 : 0];
         statsHits = hits;
@@ -519,7 +532,10 @@ internal static partial class OverlayPainter
             else DrawHoppingDots(g, font, brush, x, step, y, scale, fx.Time, fx.Still);
         });
 
-    /// <summary>The three dots after a waiting line, at <paramref name="time"/> seconds: each hops in turn, a little after the one before it.</summary>
+    /// <summary>
+    /// The three dots after a waiting line, at <paramref name="time"/> seconds: each hops in turn, a little
+    /// after the one before it.
+    /// </summary>
     private static void DrawHoppingDots(Graphics g, Font font, Brush brush, float x, float step, float y, float scale, double time, bool still = false)
     {
         for (int i = 0; i < 3; i++)
@@ -627,11 +643,6 @@ internal static partial class OverlayPainter
     /// <summary>A line that ends in "..." after some words: it gets the hopping dots.</summary>
     private static bool EndsInDots(string line) => line.EndsWith("...", StringComparison.Ordinal) && line.Length > 3;
 
-    /// <summary>
-    /// The waiver's name slots (<see cref="AdviceText.WaiverNameSlots"/>), filled with the letters
-    /// typed in the game so far in a typewriter face, like the waiver's own print. The next slot to
-    /// fill has a bright underline, like the machine's marker.
-    /// </summary>
     /// <summary>Seconds for the next waiver slot's line to go from bright to dull and back.</summary>
     public const double WaiverPulseSeconds = 1.2;
 
@@ -640,6 +651,11 @@ internal static partial class OverlayPainter
         (int)(from.A + (to.A - from.A) * amount), (int)(from.R + (to.R - from.R) * amount),
         (int)(from.G + (to.G - from.G) * amount), (int)(from.B + (to.B - from.B) * amount));
 
+    /// <summary>
+    /// The waiver's name slots (<see cref="AdviceText.WaiverNameSlots"/>), filled with the letters
+    /// typed in the game so far in a typewriter face, like the waiver's own print. The next slot to
+    /// fill has a bright underline, like the machine's marker.
+    /// </summary>
     private static Row WaiverRow(string name, OverlayTheme t, float scale, Effects fx)
     {
         // Slot width, gap between slots, and underline thickness.
@@ -1138,7 +1154,10 @@ internal static partial class OverlayPainter
     private static float SidePad(Graphics g, Font font, StringFormat format) =>
         (g.MeasureString("I", font, PointF.Empty, format).Width - g.MeasureString("I", font, PointF.Empty, Typographic).Width) / 2;
 
-    /// <summary>In a box: the box moved so the line(s) GDI+ places in it (top, middle or bottom, per <paramref name="format"/>) land sharp.</summary>
+    /// <summary>
+    /// In a box: the box moved so the line(s) GDI+ places in it (top, middle or bottom, per
+    /// <paramref name="format"/>) land sharp.
+    /// </summary>
     private static void Text(Graphics g, string s, Font font, Brush brush, RectangleF box, StringFormat? format = null)
     {
         var align = format?.LineAlignment ?? StringAlignment.Near;
@@ -1185,10 +1204,6 @@ internal static partial class OverlayPainter
         }
     }
 
-    /// <summary>
-    /// "(Steam achievement)" under an achievement note, after an arrow drawn by hand (the panel's
-    /// font has no arrows) that comes down from the note and turns right, pointing at it.
-    /// </summary>
     /// <summary>
     /// Achievement notes in the version label's size, without the prompt, wrapping from the edge,
     /// the Steam tag after its arrow. Nothing when there are none.
@@ -1256,10 +1271,14 @@ internal static partial class OverlayPainter
         });
     }
 
+    /// <summary>
+    /// "(Steam achievement)" under an achievement note, after an arrow drawn by hand (the panel's
+    /// font has no arrows) that comes down from the note and turns right, pointing at it.
+    /// </summary>
     private static Row TaggedRow(string text, Font font, Color color, float scale)
     {
         float h = font.GetHeight(96f);
-        var (indent, _) = NoteColumns(font, scale);
+        var (indent, left) = NoteColumns(font, scale);
         return new(h, (g, r) =>
         {
             using var brush = new SolidBrush(color);
@@ -1274,8 +1293,7 @@ internal static partial class OverlayPainter
                 g.FillRectangle(brush, tip - i, mid - i, w, w);
                 g.FillRectangle(brush, tip - i, mid + i, w, w);
             }
-            float left = r.X + indent + 8 * scale + 1 * scale; // where it has always been
-            Text(g, text, font, brush, new RectangleF(left, r.Y, r.Width - (left - r.X), h), OneLine); // the font's own padding adds a little more
+            Text(g, text, font, brush, new RectangleF(r.X + left, r.Y, r.Width - left, h), OneLine); // the font's own padding adds a little more
         });
     }
 
@@ -1315,7 +1333,7 @@ internal static partial class OverlayPainter
             // row, the lean shared out evenly on both sides.
             var saved = g.Transform;
             g.TranslateTransform(centered ? r.X + (width - w) / 2 + Slant * h / 2 : r.X + Slant * h, r.Y);
-            g.MultiplyTransform(new System.Drawing.Drawing2D.Matrix(1, 0, -Slant, 1, 0, 0));
+            g.MultiplyTransform(new Matrix(1, 0, -Slant, 1, 0, 0));
             using var brush = new SolidBrush(color);
             if (centered)
             {
@@ -1685,7 +1703,7 @@ internal static partial class OverlayPainter
         g.DrawPath(edge, path);
     }
 
-    // ---- the pop-ups (see NoticeWindow): game updated, mod update available ----
+    // ---- the pop-ups (see NoticeWindow): game updated, mod update available, after a crash ----
 
     private const float PopupWidth = 300, PopupButtonHeight = 22, PopupButtonGap = 10;
 
@@ -1927,7 +1945,7 @@ internal static partial class OverlayPainter
             if (hovered >= 0 && tipNear is { } near)
             {
                 var bounds = RectangleF.Inflate(new RectangleF(PointF.Empty, image.Size), -(inset + pad), -(inset + pad));
-                DrawMoveTip(g, hovered, moves[hovered], MoveTipWidthFor(g, moves, t, fonts, scale), near, besideLine: true, bounds, t, fonts, scale);
+                DrawMoveTip(g, hovered, moves[hovered], MoveTipWidthFor(g, moves, t, fonts, scale), near, bounds, t, fonts, scale);
             }
         }
         layout = new StatsLayout(hits, button, minimize, scroll, scrollArea, scrollArea.Y, n == 0 ? 0 : (float)first / n, n == 0 ? 1 : (float)(first + shown) / n, maxFirst, strip, n);
@@ -1935,10 +1953,10 @@ internal static partial class OverlayPainter
     }
 
     /// <summary>
-    /// The stats window's game buttons for a double or nothing run, under its title: GAME 1, GAME 2... side by side,
-    /// the one on show lit like the mode switch's lit half (handed over with a quick fade, see
-    /// <see cref="StatsView.GameLight"/>) and framed, the one under the mouse a little brighter, swelling (see <see cref="StatsView.Glow"/>).
-    /// When they are wider than the window they scroll sideways (<see cref="StatsView.GameScroll"/>),
+    /// The stats window's game buttons for a double or nothing run, under its title: GAME 1, GAME 2... side
+    /// by side, the one on show lit like the mode switch's lit half (handed over with a quick fade, see
+    /// <see cref="StatsView.GameLight"/>) and framed, the one under the mouse a little brighter, swelling (see
+    /// <see cref="StatsView.Glow"/>). When they are wider than the window they scroll sideways (<see cref="StatsView.GameScroll"/>),
     /// with a slim bar above them showing which part is in sight. Their zones go into
     /// <paramref name="hits"/> from <paramref name="first"/>, then the bar's; <paramref name="placed"/>
     /// gets where it all ended up.
@@ -2114,8 +2132,7 @@ internal static partial class OverlayPainter
         float widest = 0;
         foreach (var m in moves)
         {
-            string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Blind ? " · " + Caps(t, AdviceText.BlindLabel) : "")
-                + (m.Cheat ? " · " + Caps(t, AdviceText.CheatLabel) : "");
+            string you = FollowedLine(m, t) + (m.Cheat ? " · " + Caps(t, AdviceText.CheatLabel) : "");
             widest = Math.Max(widest, g.MeasureString(Caps(t, m.Advice), fonts.Body, PointF.Empty, OneLine).Width);
             widest = Math.Max(widest, g.MeasureString(you, fonts.Small, PointF.Empty, OneLine).Width);
             widest = Math.Max(widest, g.MeasureString(Caps(t, AdviceText.ChanceStep(m.Before, m.After)), fonts.Small, PointF.Empty, OneLine).Width);
@@ -2124,14 +2141,17 @@ internal static partial class OverlayPainter
         return Math.Max(MoveTipWidth * scale, MathF.Ceiling(widest) + 2 * 8 * scale + 2 * scale); // its padding each side, and a hair to spare
     }
 
+    /// <summary>"Followed" or "Ignored · Blind mode", for the move box; cheat mode comes after it, in its own colour.</summary>
+    private static string FollowedLine(MoveStat m, OverlayTheme t) =>
+        Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Blind ? " · " + Caps(t, AdviceText.BlindLabel) : "");
+
     /// <summary>
     /// The box for the move under the mouse: "Move 5" and the change, the whole advice (wrapped), the
     /// win chance at that move and the next, followed or ignored, and any luck. Beside the trace's
-    /// cursor (<paramref name="besideLine"/>: right of <paramref name="near"/>, or left where there is
-    /// no room), or under the table line <paramref name="near"/> (over it near the bottom), kept within
+    /// cursor, right of <paramref name="near"/> (or left where there is no room), kept within
     /// <paramref name="bounds"/>.
     /// </summary>
-    private static void DrawMoveTip(Graphics g, int index, MoveStat m, float width, RectangleF near, bool besideLine, RectangleF bounds, OverlayTheme t, Fonts fonts, float scale)
+    private static void DrawMoveTip(Graphics g, int index, MoveStat m, float width, RectangleF near, RectangleF bounds, OverlayTheme t, Fonts fonts, float scale)
     {
         // Box size and the text it holds; never wider than the window it is in (then the advice wraps).
         float pad = 8 * scale, w = Math.Min(width, bounds.Width), inner = w - 2 * pad;
@@ -2139,27 +2159,17 @@ internal static partial class OverlayPainter
         string head = Caps(t, AdviceText.MoveLabel(index + 1)), change = AdviceText.Change(m.Change);
         string advice = Caps(t, m.Advice);
         string chance = Caps(t, AdviceText.ChanceStep(m.Before, m.After));
-        string you = Caps(t, AdviceText.FollowedLabel(m.Followed)) + (m.Blind ? " · " + Caps(t, AdviceText.BlindLabel) : "");
+        string you = FollowedLine(m, t);
         string? cheat = m.Cheat ? Caps(t, AdviceText.CheatLabel) : null; // after it and a dot, in cheat mode's red
         bool lucky = m.Luck is { Length: > 0 }; // on a line of its own: beside the rest it ran out of room
         float adviceH = (float)Math.Ceiling(g.MeasureString(advice, fonts.Body, (int)inner).Height);
         // Height: heading, advice, chance, followed, and luck if any.
         float h = 2 * pad + small + 2 * scale + adviceH + 4 * scale + (lucky ? 3 : 2) * small;
 
-        float x, y;
         // Beside the trace's cursor: to its right, or left where there's no room.
-        if (besideLine)
-        {
-            float cx = near.X + near.Width / 2, gap = 12 * scale;
-            x = cx + gap + w <= bounds.Right ? cx + gap : cx - gap - w;
-            y = near.Y + near.Height / 2 - h / 2;
-        }
-        else
-        {
-            // Under the table line, or over it near the bottom.
-            x = near.X + 24 * scale; // under the advice column
-            y = near.Bottom + 4 * scale + h <= bounds.Bottom ? near.Bottom + 4 * scale : near.Y - 4 * scale - h;
-        }
+        float cx = near.X + near.Width / 2, gap = 12 * scale;
+        float x = cx + gap + w <= bounds.Right ? cx + gap : cx - gap - w;
+        float y = near.Y + near.Height / 2 - h / 2;
         var box = new RectangleF(Math.Clamp(x, bounds.Left, Math.Max(bounds.Left, bounds.Right - w)), Math.Clamp(y, bounds.Top, Math.Max(bounds.Top, bounds.Bottom - h)), w, h);
 
         DrawTipBox(g, box, t, scale);
@@ -2290,8 +2300,9 @@ internal static partial class OverlayPainter
 
     /// <summary>
     /// A move's luck, each part in its colour: what went against you (Unlucky, Dealer lucky) in red,
-    /// what went your way (Lucky, Dealer unlucky) in the theme's green (Good, which stays green in cheat mode, as Followed does), Lucky with a soft bloom. Left to right from <paramref name="x"/>,
-    /// cut off at <paramref name="right"/>.
+    /// what went your way (Lucky, Dealer unlucky) in the theme's green (Good, which stays green in cheat
+    /// mode, as Followed does), Lucky with a soft bloom. Left to right from <paramref name="x"/>, cut off at
+    /// <paramref name="right"/>.
     /// </summary>
     private static void DrawLuck(Graphics g, string luck, Font font, float x, float y, float right, float height)
     {
@@ -2576,16 +2587,16 @@ internal static partial class OverlayPainter
     }
 
     /// <summary>
-    /// The box behind the content: frame (if the theme has one) and screen, at any size. Without
-    /// <paramref name="screws"/> the frame has none: the game-updated pop-up, whose corners hide nothing.
+    /// The box behind the content: frame (if the theme has one; a <paramref name="tab"/>'s has no screws) and
+    /// screen, at any size.
     /// </summary>
     /// <param name="screwAngles">For a pop-up: its screws at these angles, for show (the panel's turn and come out).</param>
     /// <param name="leaveOutScrew">The panel's screw twitching under the mouse (see <see cref="ScrewWiggle"/>), left
     /// off so the frame can be kept while <see cref="DrawPanelScrew"/> draws that one screw each frame; -1 for none.</param>
-    public static void DrawChrome(Graphics g, Size size, bool tab, float scale, bool screws = true, float[]? screwAngles = null, int leaveOutScrew = -1)
+    public static void DrawChrome(Graphics g, Size size, bool tab, float scale, float[]? screwAngles = null, int leaveOutScrew = -1)
     {
         var t = Theme;
-        if (t.HasFrame) DrawFrame(g, new RectangleF(0, 0, size.Width, size.Height), t, scale, screws: screws && !tab, screwAngles, leaveOutScrew);
+        if (t.HasFrame) DrawFrame(g, new RectangleF(0, 0, size.Width, size.Height), t, scale, screws: !tab, screwAngles, leaveOutScrew);
         DrawScreen(g, ScreenRect(size, tab, scale), t, scale);
     }
 
@@ -2693,8 +2704,8 @@ internal static partial class OverlayPainter
     /// The version beside the panel's name (see <see cref="AdviceText.VersionLabel"/>): the overlay's
     /// own build version, which is the advisor's (both get it from BuckshotAdvisor/Directory.Build.props).
     /// </summary>
-    private static readonly Version? BuildVersion = typeof(OverlayPainter).Assembly.GetName().Version;
-    private static readonly string? VersionLabel = AdviceText.VersionLabel(BuildVersion);
+    internal static readonly Version? BuildVersion = typeof(OverlayPainter).Assembly.GetName().Version;
+    internal static readonly string? VersionLabel = AdviceText.VersionLabel(BuildVersion);
 
     /// <summary>
     /// What the start-up check found (<see cref="ModUpdate"/>), shown as a small mark after the
@@ -2996,7 +3007,10 @@ internal static partial class OverlayPainter
         return right < 0 ? RectangleF.Empty : RectangleF.FromLTRB(left - 4, top - 4, right + 1 - 4, bottom + 1 - 4);
     });
 
-    /// <summary>How far below the drawing point the middle of a capital's ink is (see <see cref="Ink"/>), the same with or without padding.</summary>
+    /// <summary>
+    /// How far below the drawing point the middle of a capital's ink is (see <see cref="Ink"/>), the same
+    /// with or without padding.
+    /// </summary>
     private static float CapMiddle(Font font) { var h = Ink("H", font); return h.Top + h.Height / 2; }
 
     /// <summary>
@@ -3004,7 +3018,7 @@ internal static partial class OverlayPainter
     /// panel's screws, the ones that come out, have screwdriver scratches around them; a pop-up's don't.
     /// Screw <paramref name="leaveOut"/> (the twitching one) is left off; its scratches stay.
     /// </summary>
-    private static void DrawFrame(Graphics g, RectangleF r, OverlayTheme t, float scale, bool screws = true, float[]? screwAngles = null, int leaveOut = -1)
+    private static void DrawFrame(Graphics g, RectangleF r, OverlayTheme t, float scale, bool screws, float[]? screwAngles, int leaveOut)
     {
         // The rounded metal box with a light-to-dark gradient and a thin edge.
         using var path = Rounded(r, 9 * scale);
@@ -3064,7 +3078,6 @@ internal static partial class OverlayPainter
         g.DrawEllipse(rim, c.X - s / 2, c.Y - s / 2, s, s);
     }
 
-    /// <summary>The dark screen, a little brighter at the top, with scanlines.</summary>
     /// <summary>How round the screen's corners are.</summary>
     public static float ScreenRadius(RectangleF r, float scale) =>
         Math.Min((Theme.HasFrame ? 5 : 10) * scale, Math.Min(r.Width, r.Height) / 2);
@@ -3072,6 +3085,7 @@ internal static partial class OverlayPainter
     /// <summary>The screen's rounded outline, to clip to it.</summary>
     public static GraphicsPath ScreenPath(RectangleF screen, float scale) => Rounded(screen, ScreenRadius(screen, scale));
 
+    /// <summary>The dark screen, a little brighter at the top, with scanlines.</summary>
     private static void DrawScreen(Graphics g, RectangleF r, OverlayTheme t, float scale)
     {
         if (r.Width < 1 || r.Height < 1) return;
@@ -3216,7 +3230,7 @@ internal static partial class OverlayPainter
         return path;
     }
 
-    /// <summary>The four text sizes for one paint, in the theme's font.</summary>
+    /// <summary>The text sizes for one paint, in the theme's font.</summary>
     private sealed class Fonts : IDisposable
     {
         public Font Head { get; }

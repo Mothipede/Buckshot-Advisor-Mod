@@ -124,7 +124,8 @@ internal static class ScrollThumb
 
     /// <summary>
     /// The <c>from</c> (0 to 1, not clamped) with the thumb held <paramref name="grab"/> below its top
-    /// at <paramref name="y"/>; <paramref name="span"/> is the part in view (<c>to - from</c>), which sets the thumb's length. The reverse of <see cref="Rect"/>.
+    /// at <paramref name="y"/>; <paramref name="span"/> is the part in view (<c>to - from</c>), which sets the
+    /// thumb's length. The reverse of <see cref="Rect"/>.
     /// </summary>
     public static float FromAt(float y, float grab, RectangleF area, float top, float span, float scale)
     {

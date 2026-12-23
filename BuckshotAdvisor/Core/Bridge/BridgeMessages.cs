@@ -51,15 +51,16 @@ public sealed record HelloMessage(int Version, string Mode) : BridgeMessage;
 
 /// <summary>
 /// Where the player is, sent when it changes and again after a reconnect. The intro: "Splash"
-/// (the game's opening logo, before the menu), "Menu",
-/// "Door" ("Pills" while double or nothing can be picked; "Revived" after dying), "Hallway"
-/// (through the restroom door, before the backroom door), "Seat" (walking to the table), "WaiverOffered"
-/// (the waiver on the table, to pick up), "Waiver" (picked up, the name machine; "God" while the typed name is GOD), "Rounds" (the health counter shows the round, then the health), "Items"
-/// ("ItemsFull" once the player's item slots are all taken with items still in the box), "Charges" (the counter boots up after the box), then,
-/// after the load message, "Loading" (the dealer loads the shells shown) and "Table" (the shotgun
-/// is back for the player's turn). The match: "Table", "Reload" (the gun ran dry), "Rounds", "Charges",
-/// "Items", "Loading", "FinalRound", "ClearingTable" (the last round's items swept off before the box), "RoundWon", "Died", "Lost", "Won", "DoubleOrNothing",
-/// "CashOut", "Savor" (the camera on the cash), "Ending".
+/// (the game's opening logo, before the menu), "Menu", "Door" ("Pills" while double or nothing can be
+/// picked; "Revived" after dying), "Hallway" (through the restroom door, before the backroom door),
+/// "Seat" (walking to the table), "WaiverOffered" (the waiver on the table, to pick up), "Waiver" (picked
+/// up, the name machine; "God" while the typed name is GOD), "Rounds" (the health counter shows the round,
+/// then the health), "Items" ("ItemsFull" once the player's item slots are all taken with items still in
+/// the box), "Charges" (the counter boots up after the box), then, after the load message, "Loading" (the
+/// dealer loads the shells shown) and "Table" (the shotgun is back for the player's turn). The match:
+/// "Table", "Reload" (the gun ran dry), "Rounds", "Charges", "Items", "Loading", "FinalRound",
+/// "ClearingTable" (the last round's items swept off before the box), "RoundWon", "Died", "Lost", "Won",
+/// "DoubleOrNothing", "CashOut", "Savor" (the camera on the cash), "Ending".
 /// Round is the round on the game's indicator (1-3), only for phases that name one
 /// ("RoundWon", "Died", "Revived"). Not part of the load replay, and it also comes after an
 /// "unsupported" hello (the main menu). Names this version doesn't know are ignored.

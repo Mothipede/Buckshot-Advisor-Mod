@@ -1,5 +1,4 @@
 using BuckshotAdvisor.Core;
-using BuckshotAdvisor.Core.Overlay;
 
 namespace BuckshotAdvisor.Tests;
 

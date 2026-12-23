@@ -63,11 +63,12 @@ public static class BrainWarmUp
     {
         try
         {
-            // Run the same steps a player's turn does: solve, word the advice, explain it.
             // The end-of-load tables are built the first time they are needed; build them now instead.
             // Only the old brain reads ReloadModel's.
             if (BrainChoice.Old) _ = ReloadModel.SuddenDeathWinChance(1, 1, 0, 0, FinalRoundMaxHp);
             ReloadNormal.WarmUp();
+
+            // The same steps as a player's turn: solve, word the advice, explain it.
             var state = StateDto.Parse(Position);
             state.Normalize();
             var solver = new Solver();

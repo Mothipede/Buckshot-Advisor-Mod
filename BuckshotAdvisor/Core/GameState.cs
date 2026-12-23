@@ -30,6 +30,9 @@ public sealed class GameState
     // One slot per entry in Item, used to size the item arrays.
     public const int ItemKinds = 9;
 
+    /// <summary>The most of each item a side can hold in double or nothing, in the order of <see cref="Item"/>.</summary>
+    internal static readonly int[] DoubleOrNothingLimits = [3, 1, 2, 3, 1, 1, 8, 2, 1];
+
     /// <summary>Live shells still in the gun, including the chambered one.</summary>
     public int Live { get; set; }
     /// <summary>Blank shells still in the gun, including the chambered one.</summary>

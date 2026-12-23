@@ -56,8 +56,8 @@ internal sealed class HatchStage : LayeredForm
         if (IsHandleCreated && Visible) KeepOnTop();
     }
 
-    /// <summary>The bottom of the screen the overlay is on: loose parts fall past it and are gone.</summary>
-    private float ScreenBottom => (Owner != null ? Screen.FromHandle(Owner.Handle) : Screen.PrimaryScreen)!.Bounds.Bottom;
+    /// <summary>The screen the overlay is on: loose parts fall past its bottom and are gone.</summary>
+    private Rectangle ScreenBounds => (Owner != null ? Screen.FromHandle(Owner.Handle) : Screen.PrimaryScreen)!.Bounds;
 
     /// <summary>A screw came out at <paramref name="at"/> (screen pixels): it hops and drops.</summary>
     public void DropScrew(PointF at, float angle)
@@ -165,7 +165,7 @@ internal sealed class HatchStage : LayeredForm
         _lastTick = now;
 
         // Move every screw; drop the ones that left the screen.
-        float bottom = ScreenBottom;
+        float bottom = ScreenBounds.Bottom;
         foreach (var s in _screws) s.Step(dt);
         if (_screws.RemoveAll(s => s.Gone(bottom)) > 0) ScrewGone?.Invoke();
         // Move the panel; drop it once it's gone.
@@ -202,8 +202,7 @@ internal sealed class HatchStage : LayeredForm
         // Kept inside the screen, every side: a panel swinging past the edge is cut off there. A
         // window mostly off the screen can stop being drawn over a full-screen game, so the panel
         // would vanish until it swung back.
-        var screen = (Owner != null ? Screen.FromHandle(Owner.Handle) : Screen.PrimaryScreen)!.Bounds;
-        box.Intersect(screen);
+        box.Intersect(ScreenBounds);
         if (box.Width <= 0 || box.Height <= 0) return;
 
         // Draw the frame on a transparent bitmap the size of the box.

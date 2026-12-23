@@ -6,8 +6,8 @@ namespace BuckshotAdvisor.Overlay;
 
 /// <summary>
 /// Puts a picture on a layered window with per-pixel alpha (see <see cref="LayeredForm"/>): the overlay
-/// panel, its pop-ups, and the stage the cheat hatch's falling screws and swinging panel are drawn on. Fully clear pixels let clicks
-/// through to the game underneath.
+/// panel, its pop-ups, and the stage the cheat hatch's falling screws and swinging panel are drawn on.
+/// Fully clear pixels let clicks through to the game underneath.
 /// A window that presents a picture every frame keeps one of these: its drawing buffer (a memory
 /// DC with a DIB section selected into it) is made once and only made again when the size changes.
 /// </summary>
@@ -88,12 +88,10 @@ internal sealed class LayeredWindow : IDisposable
 /// </summary>
 internal abstract class LayeredForm : Form
 {
-    private readonly bool _noActivateOnClick;
+    private readonly bool _noActivateOnClick, _takesKeyboard;
 
     /// <summary>The window's drawing buffer, kept between frames.</summary>
     protected LayeredWindow Surface { get; } = new();
-
-    private readonly bool _takesKeyboard;
 
     /// <param name="noActivateOnClick">A click doesn't activate it either (WM_MOUSEACTIVATE), so it never takes focus from the game.</param>
     /// <param name="takesKeyboard">

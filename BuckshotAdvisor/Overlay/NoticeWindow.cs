@@ -1,3 +1,4 @@
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 
 namespace BuckshotAdvisor.Overlay;
@@ -5,9 +6,12 @@ namespace BuckshotAdvisor.Overlay;
 /// <summary>
 /// A pop-up put up by <see cref="OverlayForm"/>, one at a time: the game is newer than the mod (the
 /// advisor sent {"type":"gameUpdated"}: the bridge found game scripts or fields missing, see
-/// Core.Bridge.CompatMessage; <see cref="OverlayPainter.PaintGameUpdated"/>), or a newer release of
-/// the mod is out (<see cref="Core.Overlay.ModUpdate"/>; <see cref="OverlayPainter.PaintModOutdated"/>).
-/// The detailed stats window at the end of a match is one too, apart from the queue, with no buttons:
+/// Core.Bridge.CompatMessage; <see cref="OverlayPainter.PaintGameUpdated"/>), a newer release of the mod is
+/// out (<see cref="Core.Overlay.ModUpdate"/>; <see cref="OverlayPainter.PaintModOutdated"/>), or the advisor
+/// crashed last time (<see cref="OverlayPainter.PaintCrashNotice"/>).
+/// The bug report (<see cref="OverlayPainter.PaintBugReport"/>), which takes typing, and its question before
+/// it closes (<see cref="OverlayPainter.PaintBugDiscard"/>) are apart from that queue.
+/// The detailed stats window at the end of a match is too, with no buttons:
 /// the panel's hide button closes it (<see cref="OverlayPainter.PaintMatchStats"/>). Its painter gives
 /// hover zones instead (one per move on the trace and in the table): pointing at one repaints it with
 /// that move's box. Only the zones it says are buttons (Taller/Shorter) take a click, and the window
@@ -72,8 +76,13 @@ internal sealed class NoticeWindow : LayeredForm
     /// <param name="wheel">With zones: the wheel turned by this much over the window; true when that changed what it shows.</param>
     /// <param name="movable">It can be dragged anywhere by any part that isn't a button; it opens in the middle of the screen.</param>
     /// <param name="isDragZone">With zones: which of them are dragged in place, like a scroll thumb, instead of clicked.</param>
-    /// <param name="dragZone">Such a zone pressed (true) or dragged on (false) at a point on the window; it is painted again after. Gets this window's scale, which can differ from the panel's.</param>
-    /// <param name="typing">A click on it takes the keyboard, and what is typed comes out of <see cref="Typed"/>: the bug report's box.</param>
+    /// <param name="dragZone">
+    /// Such a zone pressed (true) or dragged on (false) at a point on the window; it is painted again after.
+    /// Gets this window's scale, which can differ from the panel's.
+    /// </param>
+    /// <param name="typing">
+    /// A click on it takes the keyboard, and what is typed comes out of <see cref="Typed"/>: the bug report's box.
+    /// </param>
     public NoticeWindow(string title, Painter paint, bool zones = false, Func<int, bool>? isButton = null, Func<int, bool>? wheel = null, bool movable = false,
         Func<int, bool>? isDragZone = null, Action<int, Point, bool, float>? dragZone = null, bool typing = false) : base(noActivateOnClick: false, takesKeyboard: typing)
     {
@@ -125,8 +134,6 @@ internal sealed class NoticeWindow : LayeredForm
     // Only the frame is put together each tick: the content is painted again on a change, and the
     // frame and screen once per size and theme. Frame times are the panel's (see
     // OverlayForm.TransitionFrameMs and RestFrameMs): smooth while the screen switches on.
-    private const int FadeInMs = 700;
-    private const double ScanBarSeconds = 7;
     private static readonly float[] ScrewAngles = [35, 110, 160, 70]; // for show: these screws don't turn
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = OverlayForm.RestFrameMs };
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
@@ -229,9 +236,9 @@ internal sealed class NoticeWindow : LayeredForm
         // Each frame: the frame, then the content, then the hover box and scan bar.
         using (var g = Graphics.FromImage(_frame))
         {
-            g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+            g.CompositingMode = CompositingMode.SourceCopy;
             g.DrawImageUnscaled(_chrome, 0, 0);
-            g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
+            g.CompositingMode = CompositingMode.SourceOver;
             // How far the screen is through switching on, and its glow.
             long t = _clock.ElapsedMilliseconds - _refreshStart;
             var refresh = _refresh;
@@ -262,7 +269,7 @@ internal sealed class NoticeWindow : LayeredForm
                 // The hover box, only once the screen has settled.
                 if (_tip >= 0 && _tip < _content.Tips.Count && (refresh?.Settled(t) ?? true))
                     OverlayPainter.DrawHoverTip(g, _content.Tips[_tip].Box, _content.Tips[_tip], screen, DpiScale);
-                if (!OverlayForm.Performance) OverlayPainter.DrawScanBar(g, screen, (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0), DpiScale);
+                if (!OverlayForm.Performance) OverlayPainter.DrawScanBar(g, screen, (float)(_clock.Elapsed.TotalSeconds / OverlayForm.ScanBarSeconds % 1.0), DpiScale);
                 if (refresh != null && !refresh.Done(t)) RefreshEffect.Apply(_frame, g, screen, refresh, t, DpiScale);
                 else if (refresh != null) StopRefresh();
             }
@@ -270,7 +277,7 @@ internal sealed class NoticeWindow : LayeredForm
         var at = Place(size);
         _presentedAt = at;
         // Fade in from dark after a theme change (in performance mode, it's just there).
-        float light = OverlayForm.Performance ? 1 : Math.Clamp((_clock.ElapsedMilliseconds - _fadeInStart) / (float)FadeInMs, 0, 1);
+        float light = OverlayForm.Performance ? 1 : Math.Clamp((_clock.ElapsedMilliseconds - _fadeInStart) / (float)OverlayForm.FadeInMs, 0, 1);
         if (light < 1)
         {
             using var dark = OverlayForm.Darken(_frame, RefreshJitter.Ease(light)); // eases out, like the panel's
@@ -310,18 +317,6 @@ internal sealed class NoticeWindow : LayeredForm
         _dragging = false;
         _dragMouse = MousePosition;
         _dragFrom = Place(_content.Size);
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        // Free the timer, the content and the frames.
-        if (disposing)
-        {
-            _timer.Dispose();
-            _content?.Dispose();
-            DropFrames();
-        }
-        base.Dispose(disposing);
     }
 
     // Covers the first show too. Hidden, the frames stop and the content and frames are let go.
@@ -486,5 +481,17 @@ internal sealed class NoticeWindow : LayeredForm
         if (!_zones) { Close(); return; }
         Repaint(); // a button on a window with zones changes it, and it stays
         Rehover();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        // Free the timer, the content and the frames.
+        if (disposing)
+        {
+            _timer.Dispose();
+            _content?.Dispose();
+            DropFrames();
+        }
+        base.Dispose(disposing);
     }
 }

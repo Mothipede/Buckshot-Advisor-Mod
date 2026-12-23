@@ -71,8 +71,8 @@ public sealed class MultiAdviceSink(params IAdviceSink[] sinks) : IAdviceSink
 }
 
 /// <summary>
-/// The cheat switch behind the overlay's screws (<see cref="OverlayProcessSink"/>): raised from a
-/// background thread with true when the player switches cheat mode on, false when off.
+/// The overlay's switches (<see cref="OverlayProcessSink"/>): cheat mode, behind its screws, and blind
+/// mode. Both events are raised from a background thread.
 /// </summary>
 public interface ICheatSwitch
 {

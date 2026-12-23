@@ -157,7 +157,7 @@ public sealed class BridgeListener : IAsyncDisposable
     public bool Send(BridgeMessage message)
     {
         // One JSON line, as the bridge expects.
-        var bytes = System.Text.Encoding.UTF8.GetBytes(BridgeJson.Serialize(message) + "\n");
+        var bytes = Encoding.UTF8.GetBytes(BridgeJson.Serialize(message) + "\n");
         lock (_writeGate)
         {
             // No game connected right now.

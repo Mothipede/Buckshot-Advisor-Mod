@@ -136,8 +136,8 @@ While the game is minimized or behind another window, the overlay hides itself a
 
 1. **Bridge** (`bridge/advisor_bridge.gd`) runs inside the game. It sends shell counts, every shot
    and its result, beer ejects, your magnifier and phone results, inverters, HP, items, cuffs and
-   the game phase. While the game starts it looks for the advisor every quarter second, so the panel comes up fast;
-   after that it retries every 2 seconds, and re-sends the load if the advisor starts late.
+   the game phase. While the game starts it looks for the advisor every quarter second, so the panel
+   comes up fast; after that it retries every 2 seconds, and re-sends the load if the advisor starts late.
 2. **Tracker** (`Core/Bridge/KnowledgeTracker.cs`) turns those events into a `GameState`: shells
    left, what's known about each, HP, items, whose turn.
 3. **Live mode** (`Cli/LiveMode.cs`) solves the position on your turn, adds the reasons, and keeps
@@ -277,9 +277,11 @@ BuckshotAdvisor/
   Cli/           live mode, the recap, setup and simulate
   Installer/     puts the bridge in the game and takes it out cleanly
   Overlay/       the overlay window (WinForms)
+  Launcher/      starts the advisor with the game, without a console window
   Bench/         simulated matches and accuracy checks
   Tests/         xUnit tests
 bridge/          the script that runs inside the game
+tools/           Godot tests for that script, and the program that made the overlay's sounds
 packaging/       the installer and release build
 ```
 

@@ -130,8 +130,8 @@ public static class AdviceText
     ];
 
     /// <summary>
-    /// The info view's note on the eye button next to [i], one paragraph per entry, some with a label. The first one ends
-    /// by saying what pressing the eye does now: turn blind mode on, or (while it's on) off again.
+    /// The info view's note on the eye button next to [i], one paragraph per entry, some with a label. The
+    /// first one ends by saying what pressing the eye does now: turn blind mode on, or (while it's on) off again.
     /// </summary>
     public static IReadOnlyList<(string? Term, string Text)> BlindMode(bool on) =>
     [
@@ -152,7 +152,10 @@ public static class AdviceText
         ("Ctrl+Alt+Q", "Close the advisor"),
     ];
 
-    /// <summary>The mode hotkey: on the info view its line shows a switch, <see cref="OriginalMode"/> or <see cref="OptimizedMode"/> lit, instead of its text.</summary>
+    /// <summary>
+    /// The mode hotkey: on the info view its line shows a switch, <see cref="OriginalMode"/> or
+    /// <see cref="OptimizedMode"/> lit, instead of its text.
+    /// </summary>
     public const string ModeHotkey = "Ctrl+Alt+E";
     public const string OriginalMode = "Original", OptimizedMode = "Optimized";
 
@@ -166,10 +169,10 @@ public static class AdviceText
     public const string CheatSwitchWhat = "(The advisor also sees what the dealer knows: the real shells in the gun)";
 
     /// <summary>
-    /// How much it helps, from the bench's 3,000 or more simulated matches per mode (see the README's "How well
-    /// it plays"). Update with the README when the numbers are run again.
+    /// How much it helps, from the bench's simulated matches: without it, the success rates in the README's
+    /// "How well it plays"; with it, 3,000 matches per mode with "--cheat yes". Update when they are run again.
     /// </summary>
-    public const string CheatSwitchNote = "Note: in testing it won 99.9% of normal matches instead of 96.4%, and 99.5% of double or nothing runs instead of 84.5%";
+    public const string CheatSwitchNote = "Note: in testing it won 99.9% of normal matches instead of 97.0%, and 99.5% of double or nothing runs instead of 84.7%";
 
     /// <summary>How many letters the game's waiver takes (SignatureManager has six slots).</summary>
     public const int WaiverNameSlots = 6;
@@ -304,8 +307,8 @@ public static class AdviceText
     public static string ExactChanceTip(double chance)
     {
         // Only true certainties read 100.00% or 0.00%.
-        double shown = chance >= 1 - Odds.Sure ? 100
-            : chance <= Odds.Sure ? 0
+        double shown = Odds.IsSureWin(chance) ? 100
+            : Odds.IsSureLoss(chance) ? 0
             : Math.Clamp(Math.Round(chance * 100, 2, MidpointRounding.AwayFromZero), 0.01, 99.99);
         return shown.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "% win chance";
     }

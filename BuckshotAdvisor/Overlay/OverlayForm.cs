@@ -1,5 +1,7 @@
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using BuckshotAdvisor.Core.Overlay;
+using BuckshotAdvisor.Installer;
 using static BuckshotAdvisor.Overlay.NativeMethods;
 
 namespace BuckshotAdvisor.Overlay;
@@ -8,35 +10,41 @@ namespace BuckshotAdvisor.Overlay;
 internal enum Corner { TopRight, BottomRight, BottomLeft, TopLeft }
 
 /// <summary>
-/// The overlay window: borderless, topmost, never focused, not in the taskbar or
-/// Alt+Tab. It is only on screen while the game is in front (see <see cref="GameWindowTracker"/>),
-/// or while there is no game window yet.
-/// It is a layered window whose pixels come from <see cref="OverlayPainter"/> through
-/// UpdateLayeredWindow. After each change the box glides to its new size and the screen switches back on in jittery sections (see RefreshJitter).
+/// The overlay window: borderless, topmost, never focused, not in the taskbar or Alt+Tab. It is only on
+/// screen while the game is in front (see <see cref="GameWindowTracker"/>), or while there is no game
+/// window yet.
+///
+/// It is a layered window whose pixels come from <see cref="OverlayPainter"/> through UpdateLayeredWindow.
+/// After each change the box glides to its new size and the screen switches back on in jittery sections
+/// (see <see cref="RefreshJitter"/>).
 /// While the panel is up, a ~14 fps timer keeps the charges breathing (the last one flickers), the
 /// text wavering slightly and a faint scan bar rolling, like an old screen. Only the frame is
 /// recomposed for that: the text is painted once per change and the frame/screen once per size.
 /// Minimized to its tab or hidden, the timer stops.
 /// A panel taller than the screen's working area (the info view, on a small or zoomed screen) is
 /// cut to fit and scrolls with the mouse wheel under a fixed title bar; the text is never shrunk.
-/// Its buttons (info, expand, minimize to a small tab) can be clicked without taking focus from the game; everything
-/// else is on global hotkeys.
+/// Its buttons (info, mute, blind mode, expand, minimize to a small tab) can be clicked without taking focus
+/// from the game; the rest is on global hotkeys, which the info view's list can also be clicked for.
+///
 /// The four corner screws hide the cheat switch (see <see cref="CheatHatch"/>): each comes out after a few
 /// clicks and drops off the screen, the panel swings on the last one (<see cref="HatchStage"/>) and the
 /// circuit board behind it (<see cref="HatchPainter"/>) has the switch. Flipping it tells the advisor on
 /// standard output, the board goes dark and the panel fades back in, red while cheat mode is on.
+///
 /// After a game update the bridge can't fully read, a pop-up (<see cref="NoticeWindow"/>) sits
 /// in the middle of the screen, over the game and the panel, until the player acknowledges it. At
 /// start-up the overlay asks GitHub once for the mod's newest release (<see cref="ModUpdate"/>): a small
 /// mark after the version says whether this is it, and if a newer one is out a pop-up says so, once per
-/// launch. The pop-ups take turns: never two on screen at once.
+/// launch. The launch after a crash asks whether to report it. The pop-ups take turns: never two on screen
+/// at once. The bug report (Ctrl+Alt+I) is one of its own, see <see cref="OpenBugReport"/>.
+///
 /// At the end of a match the recap gets a button that opens the detailed stats window (a
 /// <see cref="NoticeWindow"/> with the match's moves, see <see cref="OverlayPainter.PaintMatchStats"/>) in
 /// the middle of the screen; while it is open the same button hides it, and while it is tucked into its tab
 /// the button maximizes it. A double or nothing run shows one game at a time, picked with the window's game
-/// buttons under its title. It goes with the recap. The info view's mode switch can be clicked, like
-/// Ctrl+Alt+E. <see cref="ShowAdvice"/>,
-/// <see cref="ShowStatus(string)"/> and <see cref="Post"/> may be called from any thread.
+/// buttons under its title. It goes with the recap.
+///
+/// <see cref="ShowAdvice"/>, <see cref="ShowStatus(string)"/> and <see cref="Post"/> may be called from any thread.
 /// </summary>
 internal sealed class OverlayForm : LayeredForm, IAdviceSink
 {
@@ -44,8 +52,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private const int HotkeyToggle = 1, HotkeyCorner = 2, HotkeyQuit = 3, HotkeyPerformance = 4, HotkeyBugReport = 5;
     // Each hotkey's id and its key, with Ctrl+Alt.
     private static readonly (int Id, Keys Key)[] Hotkeys = [(HotkeyToggle, Keys.O), (HotkeyCorner, Keys.P), (HotkeyQuit, Keys.Q), (HotkeyPerformance, Keys.E), (HotkeyBugReport, Keys.I)];
-    // Gap from the screen edge, in 96-dpi pixels.
-    private const float Margin96 = 16;
+    /// <summary>The least room left between the stats window and the screen's edges, in 96-dpi pixels.</summary>
+    private const float StatsMargin96 = 16;
     /// <summary>The panel's gap to the screen's corner, every corner alike: tucked in close, as the panel has grown wider.</summary>
     private const float CornerMargin96 = 4;
 
@@ -89,13 +97,15 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     /// <summary>The frame time at rest, for the panel and the pop-ups.</summary>
     internal static int RestFrameMs => Performance ? LiteRestMs : IdleFrameMs;
-    // How long the charges take to breathe once, and the scan bar to roll down.
-    private const double PulseSeconds = 2.6, ScanBarSeconds = 7;
+    // How long the charges take to breathe once, and the scan bar to roll down (the pop-ups' too).
+    private const double PulseSeconds = 2.6;
+    internal const double ScanBarSeconds = 7;
     private Bitmap? _chrome; // frame and screen for the current size, drawn once per size
     private (Size Size, bool Tab, int Screws, int LeftOut) _chromeKey;
     // Whether the flickering last charge was lit on the previous frame.
     private bool _lastChargeOn = true;
-    private bool _statsHover;         // performance mode: the mouse is on the show/hide stats button, so it is lit (otherwise it glows, see _hoverGlow)
+    // Performance mode: the mouse is on the show/hide stats button, so it is lit (otherwise it glows, see _hoverGlow).
+    private bool _statsHover;
     private int _hoverTip = -1;       // the hover spot under the mouse (shell, health, meter, update mark), its box shown, -1 for none
     private object? _hoverTarget;     // what the mouse is over that ticks: a button, the stats button or a hover spot
     private long _lastHoverTick = -HoverTickMs;
@@ -131,7 +141,9 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private readonly bool _startedByGame;
 
     // ---- the cheat hatch behind the screws ----
-    private const int LeverMs = 220, HoldMs = 280, DarkMs = 480, FadeInMs = 700;
+    private const int LeverMs = 220, HoldMs = 280, DarkMs = 480;
+    /// <summary>How long the panel, and any pop-up, takes to fade back in once cheat mode was switched.</summary>
+    internal const int FadeInMs = 700;
     private const float ScrewHit96 = 8; // click slack around a screw's centre: the heads are tiny
     private readonly CheatHatch _hatch = OverlayPainter.Screws;
     private readonly ScrewWiggle _wiggle = new(); // a screw twitching as the mouse comes onto it (original mode only)
@@ -158,7 +170,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     // ---- sounds, at the game's volume (see SoundOut) ----
     private readonly SoundOut _sound = new() { Muted = MuteMemory.Load() }; // the mute button, as it was left
 
-    // ---- the pop-ups (see NoticeWindow): game updated, mod update available ----
+    // ---- the pop-ups (see NoticeWindow): game updated, mod update available, after a crash ----
     private NoticeWindow? _notice;                            // on screen (or waiting for the panel) until a button is clicked
     private readonly NoticeOrder<Func<NoticeWindow>> _notices = new(); // the next ones, one at a time: the mod update first
     private bool _gameUpdatedPutUp, _modOutdatedPutUp;        // each once per overlay: dismissed stays dismissed
@@ -180,16 +192,11 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private NoticeWindow? _statsWindow; // open until the button hides it, or the recap goes
     private StatsView? _statsView;      // how it is set (taller, scrolled, minimized), while open
     private System.Windows.Forms.Timer? _gameAnim; // its game buttons fading or blooming, while they are
-    private long _gameFadeStart = -GameFadeMs, _gameHoverStart; // when the last game was picked, and the mouse came onto a game button
+    private long _gameFadeStart = -GameFadeMs; // when the last game was picked
     private const int GameFadeMs = 140; // a game button's light handing over, outside performance mode
-    // A game button's glow under the mouse, outside performance mode: the same glow every other button
-    // gets (see HoverGlow). The panel buttons' slow swells at this many times their speed, between this
-    // share of the full glow and all of it; once the mouse leaves, it fades from wherever it was to
-    // nothing, twice as quickly as it dims.
-    private const int GlowSpeed = HoverGlow<int>.Speed;
-    private const float GlowLow = HoverGlow<int>.Low;
-    private const float GlowFadePerMs = HoverGlow<int>.FadePerMs;
     private const int StatsWheelRows = 1; // table lines the stats window scrolls per notch of the wheel: one, so none is skipped
+
+    // ---- the buttons under the mouse ----
     private const int HoverTickMs = 35;   // the closest two hover ticks may come
     // Outside performance mode: the title-bar button or stats button under the mouse glows like the
     // stats window's game buttons, and fades once the mouse leaves (in performance mode the stats
@@ -349,8 +356,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             return;
         }
         // Its zones are the moves to hover on the trace, the Taller/Shorter button and the minimize
-        // button (on the tab, the whole tab); the panel's button (Hide detailed stats by then) closes it. It can be dragged
-        // anywhere, and opens in the middle of the screen.
+        // button (on the tab, the whole tab); the panel's button (Hide detailed stats by then) closes it.
+        // It can be dragged anywhere, and opens in the middle of the screen.
         var view = _statsView = new StatsView();
         int button = -1, minimize = -1, scroll = -1;
         StatsLayout place = default;
@@ -360,7 +367,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         var window = new NoticeWindow(AdviceText.StatsTitle, (int hover, float scale, out RectangleF[] zones) =>
         {
             var area = GameWorkArea();
-            int margin = 2 * (int)(Margin96 * scale);
+            int margin = 2 * (int)(StatsMargin96 * scale);
             view.Framed = !Performance;
             var image = OverlayPainter.PaintMatchStats(stats, view, scale, new Size(area.Width - margin, area.Height - margin), hover, out var layout, NoticeZoom);
             zones = layout.Zones;
@@ -403,13 +410,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         int ticked = -1;
         window.Hovered += zone =>
         {
-            // Onto another game button: it starts lit, at the top of a swell.
-            if (place.Game(zone) >= 0 && zone != overZone)
-            {
-                _gameHoverStart = _clock.ElapsedMilliseconds;
-                if (!Performance) AnimateGameButtons(window, view, place.Games.Count, GameUnderMouse);
-            }
+            // Onto another game button: it glows.
+            bool ontoGame = place.Game(zone) >= 0 && zone != overZone;
             overZone = zone;
+            if (ontoGame && !Performance) AnimateGameButtons(window, view, place.Games.Count, GameUnderMouse);
             // Which move (or button) the mouse is on now.
             int move = place.Move(zone);
             int target = move >= 0 ? move : zone == button || zone == minimize || place.Game(zone) >= 0 ? stats.Moves.Count + zone : -1;
@@ -457,35 +461,25 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     /// <summary>
     /// Animates the stats window's game buttons outside performance mode: the light easing over to
-    /// a newly picked game in <see cref="GameFadeMs"/>, the button under the mouse glowing with the
-    /// panel buttons' later swells (<see cref="BloomPulse"/>, <see cref="GlowSpeed"/> times as fast),
-    /// and every other button's glow fading out from wherever it was. Paints the window again each
-    /// frame while any of that is going; stops once none is.
+    /// a newly picked game in <see cref="GameFadeMs"/>, and the hover glow every other button gets (see
+    /// <see cref="HoverGlow{T}"/>). Paints the window again each frame while any of that is going; stops
+    /// once none is.
     /// </summary>
     private void AnimateGameButtons(NoticeWindow window, StatsView view, int games, Func<int> underMouse)
     {
         if (view.Glow.Length != games) view.Glow = new float[games];
         if (_gameAnim != null) return; // already going: it picks up the change
-        long last = _clock.ElapsedMilliseconds;
+        var glow = new HoverGlow<int>(); // by game
         var timer = _gameAnim = new System.Windows.Forms.Timer { Interval = FastFrameMs };
         timer.Tick += (_, _) =>
         {
             long now = _clock.ElapsedMilliseconds;
-            float fade = (now - last) * GlowFadePerMs;
-            last = now;
             view.GameLight = RefreshJitter.Ease((now - _gameFadeStart) / (float)GameFadeMs);
-            int hovered = Performance ? -1 : underMouse();
-            bool glowing = false;
-            for (int i = 0; i < view.Glow.Length; i++)
-            {
-                // Under the mouse: the swells, from the top of one, so it lights at once and then breathes.
-                if (i == hovered)
-                    view.Glow[i] = GlowLow + (1 - GlowLow) * BloomPulse.Amount(GlowSpeed * (now - _gameHoverStart) + BloomPulse.FirstCycleMs + BloomPulse.LaterPulseMs / 2) / BloomPulse.LaterStrength;
-                else
-                    view.Glow[i] = Math.Max(0, view.Glow[i] - fade);
-                glowing |= view.Glow[i] > 0;
-            }
-            if (window.IsDisposed || (view.GameLight >= 1 && !glowing))
+            if (!Performance && underMouse() is >= 0 and var hovered) glow.Hover(hovered, now);
+            else glow.Leave();
+            glow.Advance(now);
+            for (int i = 0; i < view.Glow.Length; i++) view.Glow[i] = glow.Amount(i);
+            if (window.IsDisposed || (view.GameLight >= 1 && !glow.Active))
             {
                 view.GameLight = 1;
                 Array.Clear(view.Glow);
@@ -511,10 +505,9 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     /// <summary>
     /// Puts up the game-updated pop-up in the middle of the screen, over the game and the panel (which
-    /// carries on as usual).
-    /// Once: after Acknowledge it doesn't come back for this overlay. It waits for the splash and the start-up release
-    /// check, and if that finds a newer mod it goes up after the mod-update pop-up is closed (see
-    /// <see cref="ShowNextNotice"/>).
+    /// carries on as usual). Once: after Acknowledge it doesn't come back for this overlay. It waits for the
+    /// splash and the start-up release check, and if that finds a newer mod it goes up after the mod-update
+    /// pop-up is closed (see <see cref="ShowNextNotice"/>).
     /// </summary>
     private void ShowGameUpdated()
     {
@@ -534,10 +527,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     {
         // All of it on a pool thread, setting up the web request included, so the panel's first
         // messages aren't kept waiting behind it; the rest comes back here, on the UI thread.
-        // This build's version.
-        var version = typeof(OverlayForm).Assembly.GetName().Version;
         var cancel = _closing.Token;
-        var result = await Task.Run(() => ModUpdate.CheckAsync(version, cancel));
+        var result = await Task.Run(() => ModUpdate.CheckAsync(OverlayPainter.BuildVersion, cancel));
         if (IsDisposed || _closing.IsCancellationRequested) return;
         // Show the mark after the version, and the pop-up if a newer one is out.
         if (result.State != ModUpdateState.Unknown)
@@ -619,13 +610,13 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // What the report is about, as it is now.
         var advice = _advice;
         bool cheat = _cheat, blind = _view.Blind, performance = Performance;
-        var mods = BugReport.FindOtherMods(BuckshotAdvisor.Installer.GameFolderMemory.Load());
+        var mods = BugReport.FindOtherMods(GameFolderMemory.Load());
         var view = _bugView = new BugReportView
         {
             HasTable = advice?.State != null,
             // Offered only when it is there and can be read, so a tick does add it; otherwise a red line says why not.
             LogFound = BugReport.ReadSessionLog() != null,
-            LogMissing = !File.Exists(BuckshotAdvisor.Installer.AdvisorData.SessionLogPath),
+            LogMissing = !File.Exists(AdvisorData.SessionLogPath),
             ModsFound = mods.Count,
             ReportsUsed = _reportsUsed, InMatch = _inMatch,
         };
@@ -698,7 +689,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                     _reportsUsed++;
                     OpenInBrowser(new BugReport
                     {
-                        Version = AdviceText.VersionLabel(typeof(OverlayForm).Assembly.GetName().Version),
+                        Version = OverlayPainter.VersionLabel,
                         Advice = advice, Cheat = cheat, Blind = blind, Performance = performance,
                         Note = view.Text,
                         SessionLog = view.Log ? BugReport.ReadSessionLog() : null,
@@ -817,7 +808,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
                 if (button == 0)
                     OpenInBrowser(new BugReport
                     {
-                        Version = AdviceText.VersionLabel(typeof(OverlayForm).Assembly.GetName().Version),
+                        Version = OverlayPainter.VersionLabel,
                         CrashLog = log,
                     }.Url());
                 CrashLog.Forget(); // reported or let go: only a new crash is asked about
@@ -841,8 +832,9 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     /// <summary>
     /// Shows the next waiting pop-up once none is up, so two never overlap: nothing before the release
     /// check is done or while the splash is on the panel (they wait for the menu's "Waiting for a
-    /// singleplayer game..."), then the mod update, the crash and the game warning in that order (<see cref="NoticeOrder{T}"/>). If the overlay is hidden
-    /// right now (game not in front, Ctrl+Alt+O), it shows when the overlay does (see <see cref="ApplyVisibility"/>).
+    /// singleplayer game..."), then the mod update, the crash and the game warning in that order
+    /// (<see cref="NoticeOrder{T}"/>). If the overlay is hidden right now (game not in front, Ctrl+Alt+O), it
+    /// shows when the overlay does (see <see cref="ApplyVisibility"/>).
     /// </summary>
     private void ShowNextNotice()
     {
@@ -1208,7 +1200,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
 
     private (int Slot, int Count)? _statsGrid; // a preview's stats window: its cell of a two-column grid
 
-    /// <summary>For previews: the stats window opens in the middle of cell <paramref name="slot"/> of <paramref name="count"/>, two to a row.</summary>
+    /// <summary>
+    /// For previews: the stats window opens in the middle of cell <paramref name="slot"/> of
+    /// <paramref name="count"/>, two to a row.
+    /// </summary>
     internal void PlaceStatsInGrid(int slot, int count) => _statsGrid = (slot, count);
 
     /// <summary>For previews: opens the stats window, as its button on the panel does.</summary>
@@ -1357,17 +1352,18 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         FollowWithPopup();
     }
 
+    /// <summary>The other windows, open or not: the stats window first, so a pop-up comes out on top of it.</summary>
+    private NoticeWindow?[] Popups => [_statsWindow, _notice, _bugWindow, _bugConfirm];
+
     /// <summary>
-    /// The pop-up on screen copies the panel: on screen exactly when the panel is, until
-    /// acknowledged. The stats window too. It follows the panel's actual state on every call, not the wanted one: setting
-    /// Visible lets Windows run other messages, so a quick minimize and restore can call
-    /// <see cref="ApplyVisibility"/> again from inside it, and an outer call's wish is stale by the
-    /// time it finishes.
+    /// The pop-ups and the stats window copy the panel: on screen exactly when the panel is, until closed.
+    /// They follow the panel's actual state on every call, not the wanted one: setting Visible lets Windows
+    /// run other messages, so a quick minimize and restore can call <see cref="ApplyVisibility"/> again from
+    /// inside it, and an outer call's wish is stale by the time it finishes.
     /// </summary>
     private void FollowWithPopup()
     {
-        // The stats window first, so a pop-up comes out on top of it.
-        foreach (var window in new[] { _statsWindow, _notice, _bugWindow, _bugConfirm })
+        foreach (var window in Popups)
         {
             if (window is not { IsDisposed: false } || window.Visible == Visible) continue;
             window.Visible = Visible;
@@ -1587,10 +1583,10 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         // What the mouse is over now, for the hover tick.
         object? target = _hatch.BoardShown ? null
             : ButtonAt(e.Location) is { } b ? b
-            : StatsButtonAt(e.Location) is var s and >= 0 ? (object)("stats", s)
+            : StatsButtonAt(e.Location) is var s and >= 0 ? (StatsGlow, s)
             : OverModeSwitch(e.Location) ? "mode"
-            : HotkeyLineAt(e.Location) is var hotkeyLine and >= 0 ? (object)(HotkeyGlow, hotkeyLine)
-            : tip >= 0 ? (object)("tip", tip) : null;
+            : HotkeyLineAt(e.Location) is var hotkeyLine and >= 0 ? (HotkeyGlow, hotkeyLine)
+            : tip >= 0 ? ("tip", tip) : null;
         if (Equals(target, _hoverTarget)) return;
         _hoverTarget = target;
         if (target != null) HoverTick();
@@ -1638,8 +1634,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     }
 
     /// <summary>
-    /// The quiet tap of a hover, for a button or a hover spot coming under the mouse (here, in the stats window or a pop-up).
-    /// Never closer together than HoverTickMs, so a quick sweep stays a patter.
+    /// The quiet tap of a hover, for a button or a hover spot coming under the mouse (here, in the stats
+    /// window or a pop-up). Never closer together than <see cref="HoverTickMs"/>, so a quick sweep stays a patter.
     /// </summary>
     private void HoverTick()
     {
@@ -1726,7 +1722,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
             var plate = ComposeFrame(size, long.MaxValue, 0, (float)(_clock.Elapsed.TotalSeconds / ScanBarSeconds % 1.0));
             using (var g = Graphics.FromImage(plate))
             {
-                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
                 float s = (OverlayPainter.ScrewSize + 1) * DpiScale;
                 using var frame = new SolidBrush(OverlayPainter.Theme.Frame);
                 g.FillEllipse(frame, pivotCentre.X - s / 2, pivotCentre.Y - s / 2, s, s);
@@ -1902,7 +1898,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _chrome = null;
         // Only re-fade the other windows if the colours actually changed.
         if (OverlayPainter.Theme.IsRigged == wasRigged) return;
-        foreach (var window in new[] { _statsWindow, _notice, _bugWindow, _bugConfirm })
+        foreach (var window in Popups)
             if (window is { IsDisposed: false }) window.Retheme();
     }
 
@@ -1931,8 +1927,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     }
 
     /// <summary>
-    /// Moved, hidden or rescaled halfway: the screws go back in and the panel is whole again. The
-    /// switch, if it was flipped, stays flipped.
+    /// The screen's scale changed halfway: the screws go back in and the panel is whole again. The switch,
+    /// if it was flipped, stays flipped.
     /// </summary>
     private void PutPanelBack()
     {

@@ -15,8 +15,9 @@ namespace BuckshotAdvisor.Core.Overlay;
 /// When the overlay crashes, what it wrote to its error output (the runtime's report of the
 /// exception) goes into the session log, which is kept for the next launch (<see cref="CrashLog"/>).
 ///
-/// The overlay talks back on its standard output for one thing only: the cheat switch behind its
-/// screws (<see cref="CheatSwitched"/>). The cheat state is sent again to an overlay that restarted.
+/// The overlay talks back on its standard output for its two switches only: the cheat switch behind its
+/// screws (<see cref="CheatSwitched"/>) and blind mode, the eye button (<see cref="BlindSwitched"/>). The
+/// cheat state is sent again to an overlay that restarted.
 ///
 /// Never throws: if the overlay is missing or not on Windows, updates are dropped and
 /// <see cref="Problem"/> says why. Dispose closes the overlay.
@@ -115,7 +116,7 @@ public sealed class OverlayProcessSink : IAdviceSink, ICheatSwitch, IDisposable
             {
                 UseShellExecute = false,
                 RedirectStandardInput = true,
-                RedirectStandardOutput = true, // the cheat switch, see ReadSwitches
+                RedirectStandardOutput = true, // the cheat and blind switches, see ReadSwitches
                 RedirectStandardError = true, // a crash's report, see OnExited
                 CreateNoWindow = true,
                 StandardInputEncoding = new System.Text.UTF8Encoding(false),

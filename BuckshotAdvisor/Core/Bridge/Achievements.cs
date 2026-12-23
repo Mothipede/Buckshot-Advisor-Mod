@@ -10,14 +10,15 @@ namespace BuckshotAdvisor.Core.Bridge;
 /// </summary>
 public static class Achievements
 {
+    // Achievement ids as the game names them, with where the game unlocks each.
     public const string Cash70K = "ach1";         // EndingManager.BeginEnding: cashed out, at the end of any run
     public const string BronzeGates = "ach2";     // Heaven._ready: died for good (the last round of a normal match)
-    // Achievement ids as the game names them, with where the game unlocks each.
     public const string ChasingLosses = "ach3";   // IntroManager.SelectedPill: the pills taken
     public const string Nope = "ach5";            // EndingManager.BeginEnding: cashed out of double or nothing, never doubled
     public const string Doubled140K = "ach6";     // the same, after doubling at least once
     public const string Million1000K = "ach7";    // the same, over 1,000,000
-    public const string CoinFlip = "ach8";        // ShotgunShooting: a blank at yourself with as many live as blank, no magnifying glass or burner phone this turn
+    // ShotgunShooting: a blank at yourself with as many live as blank, no magnifying glass or burner phone this turn
+    public const string CoinFlip = "ach8";
     public const string KnowWhenToQuit = "ach10"; // DeathManager.MainDeathRoutine: died in double or nothing over 1,000,000
     public const string NameTaken = "ach11";      // SignatureManager.Input_Enter: GOD entered on the waiver
     public const string FullHouse = "ach12";      // all 9 kinds of item used in one turn (stolen ones count)
@@ -50,9 +51,9 @@ public static class Achievements
 
     /// <summary>
     /// The note for the phase, or null. "Door" and "Pills": the leaderboard (High Rollers). "Pills":
-    /// take them (Chasing Losses). "Hallway": stay a minute
-    /// (Soak It In). "Waiver": enter GOD (Name Taken). "DoubleOrNothing": what cashing out now unlocks
-    /// (70K always, Nope! before doubling, 140K after, 1000K over 1,000,000), in one line.
+    /// take them (Chasing Losses). "Hallway": stay a minute (Soak It In). "Waiver": enter GOD (Name
+    /// Taken). "DoubleOrNothing": what cashing out now unlocks (70K always, Nope! before doubling, 140K
+    /// after, 1000K over 1,000,000), in one line.
     /// </summary>
     public static string? Note(PhaseMessage phase) => phase.Phase switch
     {
@@ -88,7 +89,7 @@ public static class Achievements
     private static Hint? Leaderboard(PhaseMessage phase) =>
         HintFor(phase.Has(HighRollers), $"Look at the leaderboard for {Names(HighRollers)}");
 
-    /// <summary>The cheapest way to find what Steam says about an achievement: true, false or null (no answer).</summary>
+    /// <summary>Looks up what Steam says about an achievement: true, false or null (no answer).</summary>
     public delegate bool? Answers(string id);
 
     /// <summary>
@@ -96,9 +97,9 @@ public static class Achievements
     /// with the shotgun, each while Steam doesn't say they have it. <paramref name="used"/> is what
     /// the game counts as used this turn (RoundManager.playerCurrentTurnItemArray, stolen items too).
     /// Bronze Gates: the last round of a normal match. Coin Flip: as many live as blank (as the
-    /// shells really are, after an inverter too), the magnifying glass and burner phone unused. Why? and Going Out With Style!: holding the
-    /// magnifying glass or the handsaw, or having used it. Full House: 2 or fewer kinds of item
-    /// short of all 9.
+    /// shells really are, after an inverter too), the magnifying glass and burner phone unused. Why? and
+    /// Going Out With Style!: holding the magnifying glass or the handsaw, or having used it. Full House: 2
+    /// or fewer kinds of item short of all 9.
     /// </summary>
     public static string? TurnNote(GameState state, IReadOnlySet<Item> used, Answers has)
     {

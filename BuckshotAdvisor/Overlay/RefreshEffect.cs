@@ -77,14 +77,14 @@ internal static class RefreshEffect
         using var small = new Bitmap(screen.Width / 4, screen.Height / 4, PixelFormat.Format32bppPArgb);
         using (var sg = Graphics.FromImage(small))
         {
-            sg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+            sg.InterpolationMode = InterpolationMode.HighQualityBilinear;
             sg.DrawImage(frame, new Rectangle(Point.Empty, small.Size), screen, GraphicsUnit.Pixel);
         }
         using var glow = new Bitmap(screen.Width, screen.Height, PixelFormat.Format32bppPArgb);
         using (var gg = Graphics.FromImage(glow))
         {
-            gg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
-            gg.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            gg.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            gg.PixelOffsetMode = PixelOffsetMode.Half;
             gg.DrawImage(small, new Rectangle(Point.Empty, glow.Size));
         }
         // Added onto the screen's pixels, colour by colour (alpha untouched).
@@ -121,7 +121,10 @@ internal static class RefreshEffect
     private static (Rectangle Screen, Rectangle Whole, float Radius) _maskKey;
     private static bool[]? _mask;
 
-    /// <summary>For each pixel of <paramref name="screen"/>, row by row: whether <see cref="OutsideCorner"/> cuts it off. Worked out once per size.</summary>
+    /// <summary>
+    /// For each pixel of <paramref name="screen"/>, row by row: whether <see cref="OutsideCorner"/> cuts it
+    /// off. Worked out once per size.
+    /// </summary>
     private static bool[] CornerMask(Rectangle screen, Rectangle whole, float radius)
     {
         if (_mask != null && _maskKey == (screen, whole, radius)) return _mask;
