@@ -104,11 +104,10 @@ public class NewButtonsBloomTests
             Assert.False(StatusText.KeepsStats(StatusText.PhaseStatus(phase)!, StatusText.MenuStatus));
     }
 
-    // Shot down and brought back, the match goes on; lost or over, it doesn't.
+    // Brought back, the match goes on; lost or over, it doesn't.
     [Fact]
     public void AMatchGoesOnAfterTheDefibrillator()
     {
-        Assert.True(StatusText.MatchGoesOn(StatusText.PhaseStatus("Died", 1)!));
         Assert.True(StatusText.MatchGoesOn(StatusText.PhaseStatus("Revived", 1)!));
         Assert.True(StatusText.MatchGoesOn(StatusText.PhaseStatus("Revived")!));
         foreach (string phase in new[] { "Lost", "Ending", "Pills", "Door", "Menu" })
@@ -120,9 +119,9 @@ public class NewButtonsBloomTests
     public void TheEndOfPlayStatusesAreKnown()
     {
         Assert.True(StatusText.EndsPlay(StatusText.PhaseStatus("Won")!));
-        Assert.True(StatusText.EndsPlay(StatusText.PhaseStatus("Lost")! + " Your recap..."));
+        Assert.True(StatusText.EndsPlay(StatusText.AfterLoss(StatusText.PillsStatus)));
         Assert.True(StatusText.EndsPlay(StatusText.PhaseStatus("Died", 2)!));
-        Assert.True(StatusText.EndsPlay(StatusText.PhaseStatus("Died")!));
+        Assert.True(StatusText.EndsPlay(StatusText.PhaseStatus("Lost")!));
         Assert.False(StatusText.EndsPlay(StatusText.PhaseStatus("RoundWon", 1)!));
         Assert.False(StatusText.EndsPlay(StatusText.PhaseStatus("Revived", 2)!));
         Assert.False(StatusText.EndsPlay(StatusText.PhaseStatus("DoubleOrNothing")!));

@@ -19,7 +19,7 @@ line of play to the end of the load, and tells you the move most likely to win, 
 | **Companion** | Walks you through the match between turns: the item box, the dealer's turn, the cut wire, double or nothing. |
 | **Achievements** | Points out Steam achievements you can earn right now, and skips the ones Steam says you have. For example, it tells you when you're 2 item types or fewer away from **Full House** (all 9 kinds of item in one turn). |
 | **Luck** | Flags shots that went the unlikely way (3 in 10 or less), for you and the dealer. |
-| **Recap** | After a match: how often you followed the advice, your luck, and a heart-monitor graph of your win chance move by move. The detailed stats are there after every death too, until you leave the bathroom again. |
+| **Recap** | After a win: how often you followed the advice, your luck, and a heart-monitor graph of your win chance move by move. After a death the bathroom offers the detailed stats, until you leave it again. |
 | **Updates** | Warns you if a game update breaks what the mod reads, or if a newer mod version is out. |
 | **Bug reports** | `Ctrl+Alt+I` fills in GitHub's bug form with the table and the advice. After a crash, a pop-up at the menu offers to report it. Nothing is sent until you submit it on GitHub. |
 

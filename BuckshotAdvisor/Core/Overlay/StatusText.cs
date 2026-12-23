@@ -30,15 +30,20 @@ public static class StatusText
     public static bool IsOutOfMatch(string status) =>
         status.StartsWith(MenuStatus, StringComparison.Ordinal) || status.StartsWith(WaitingForGame, StringComparison.Ordinal);
 
-    /// <summary>The start of the statuses for the player shot down, the match lost and the dealer beaten.</summary>
-    public const string DiedStatus = "Shot down", LostStatus = "The dealer got you this time.", WonStatus = "You beat the dealer. Nice.";
+    /// <summary>
+    /// Any death, for the few seconds until the restroom or the menu; the start of the restroom's status
+    /// after a lost run, by who ended it (see <see cref="AfterLoss"/>); and the dealer beaten.
+    /// </summary>
+    public const string DiedStatus = "You died.", LostStatus = "The dealer got you this time.",
+        SelfLostStatus = "You got yourself this time.", WonStatus = "You beat the dealer. Nice.";
 
     /// <summary>
-    /// Whether <paramref name="status"/> ends the play at the table: the player shot down (before the
-    /// defibrillator), the match lost, or the dealer beaten. The next advice starts it again.
+    /// Whether <paramref name="status"/> ends the play at the table: the player dead, back in the
+    /// restroom after a lost run, or the dealer beaten. The next advice starts it again.
     /// </summary>
     public static bool EndsPlay(string status) =>
         status.StartsWith(DiedStatus, StringComparison.Ordinal) || status.StartsWith(LostStatus, StringComparison.Ordinal)
+        || status.StartsWith(SelfLostStatus, StringComparison.Ordinal)
         || status.StartsWith(WonStatus, StringComparison.Ordinal);
 
     /// <summary>In the restroom before a match, without and with double or nothing's pills on offer.</summary>
@@ -55,11 +60,10 @@ public static class StatusText
     public const string RevivedStatus = "The defibrillator brought you back.";
 
     /// <summary>
-    /// Whether <paramref name="status"/> is a death the match goes on after: the player shot down, then
-    /// brought back. The stats on offer are those of the match so far.
+    /// Whether <paramref name="status"/> is a revival: the match goes on. The stats on offer are those of the match so far.
     /// </summary>
     public static bool MatchGoesOn(string status) =>
-        status.StartsWith(DiedStatus, StringComparison.Ordinal) || status.StartsWith(RevivedStatus, StringComparison.Ordinal);
+        status.StartsWith(RevivedStatus, StringComparison.Ordinal);
 
     /// <summary>
     /// Whether the detailed stats stay on offer when <paramref name="status"/> follows <paramref name="previous"/>:
@@ -70,11 +74,16 @@ public static class StatusText
     public static bool KeepsStats(string status, string? previous) =>
         IsOutOfMatch(status) || (InRestroom(status) && previous?.StartsWith(MenuStatus, StringComparison.Ordinal) != true);
 
-    /// <summary>The restroom's <paramref name="status"/> right after a lost run: what happened first, then what to do.</summary>
-    public static string AfterLoss(string status) => $"{LostStatus} {status}";
+    /// <summary>
+    /// The restroom's <paramref name="status"/> right after a lost run: what happened first, then what to do.
+    /// <paramref name="bySelf"/>: the player's own shot or medicine ended it.
+    /// </summary>
+    public static string AfterLoss(string status, bool bySelf = false) => $"{(bySelf ? SelfLostStatus : LostStatus)} {status}";
 
     private static bool InRestroom(string status) =>
         status.StartsWith(AfterLoss(DoorStatus), StringComparison.Ordinal) || status.StartsWith(AfterLoss(PillsStatus), StringComparison.Ordinal)
+        || status.StartsWith(AfterLoss(DoorStatus, bySelf: true), StringComparison.Ordinal)
+        || status.StartsWith(AfterLoss(PillsStatus, bySelf: true), StringComparison.Ordinal)
         || status.StartsWith(RevivedStatus, StringComparison.Ordinal)
         || status.StartsWith(PillsTakenStatus, StringComparison.Ordinal)
         || status.StartsWith(DoorStatus, StringComparison.Ordinal) || status.StartsWith(PillsStatus, StringComparison.Ordinal);
@@ -123,10 +132,7 @@ public static class StatusText
         "RoundWon" => round is { } n and >= 1 and <= 2
             ? $"Round {n} won. On to round {n + 1}."
             : "Round won. On to the next one.",
-        "Died" => round is { } n
-            ? $"{DiedStatus} in round {n}. The defibrillator will bring you back."
-            : $"{DiedStatus}. The defibrillator will bring you back.",
-        "Lost" => LostStatus,
+        "Died" or "Lost" => DiedStatus,
         "Won" => WonStatus,
         "DoubleOrNothing" => "Double or nothing? Your call.",
         "CashOut" => "Open the briefcase to take the cash.",
