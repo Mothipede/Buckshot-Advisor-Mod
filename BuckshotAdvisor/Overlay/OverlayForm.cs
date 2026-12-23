@@ -332,7 +332,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         if (_advice != null) return; // the recap is gone already
         _stats = stats;
         _inMatch = false; // the match is over: blind mode stays dulled until the next one's first advice
-        _matchOver = true; // and the next one's bug reports start over
+        if (!StatusText.MatchGoesOn(_status)) _matchOver = true; // and the next one's bug reports start over
         if (IsHandleCreated && Visible) { Repaint(); Tick(); }
     });
 

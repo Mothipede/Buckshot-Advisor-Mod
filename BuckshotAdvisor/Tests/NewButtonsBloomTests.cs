@@ -85,14 +85,25 @@ public class NewButtonsBloomTests
     [Fact]
     public void TheStatsStayInTheRestroomAndTheMenu()
     {
-        foreach (string phase in new[] { "Door", "Pills", "Menu" })
+        foreach (string phase in new[] { "Door", "Pills", "Revived", "Menu" })
         {
             Assert.True(StatusText.KeepsStats(StatusText.PhaseStatus(phase)!));
             Assert.True(StatusText.KeepsStats(AdviceText.WithNote(StatusText.PhaseStatus(phase)!, "A note.")));
         }
         Assert.True(StatusText.KeepsStats(StatusText.WaitingForGame)); // shown for a moment on the way to the menu
-        foreach (string phase in new[] { "Splash", "Revived", "Hallway", "Seat", "Waiver", "Items", "Loading", "Lost", "Won", "Ending" })
+        foreach (string phase in new[] { "Splash", "Died", "Hallway", "Seat", "Waiver", "Items", "Loading", "Lost", "Won", "Ending" })
             Assert.False(StatusText.KeepsStats(StatusText.PhaseStatus(phase)!));
+    }
+
+    // Shot down and brought back, the match goes on; lost or over, it doesn't.
+    [Fact]
+    public void AMatchGoesOnAfterTheDefibrillator()
+    {
+        Assert.True(StatusText.MatchGoesOn(StatusText.PhaseStatus("Died", 1)!));
+        Assert.True(StatusText.MatchGoesOn(StatusText.PhaseStatus("Revived", 1)!));
+        Assert.True(StatusText.MatchGoesOn(StatusText.PhaseStatus("Revived")!));
+        foreach (string phase in new[] { "Lost", "Ending", "Pills", "Door", "Menu" })
+            Assert.False(StatusText.MatchGoesOn(StatusText.PhaseStatus(phase)!));
     }
 
     // Shot down, the match lost and the dealer beaten end the play: blind mode dulls with them.

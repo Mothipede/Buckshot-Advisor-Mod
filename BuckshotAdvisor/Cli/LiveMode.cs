@@ -470,12 +470,14 @@ public sealed class LiveMode(IAdviceSink sink)
             if (_recap.Take(out stats) is { } recap) status += " " + recap;
             (_endStatus, _endStats) = (status, stats);
         }
+        // Shot down, the match goes on after the revival: its moves so far, and the recap keeps counting.
+        else if (phase.Phase is "Died" or "Revived") stats = _recap.StatsSoFar();
         // The waiver and the box get extra lines under the status.
         if (phase.Phase == "Waiver") ShowWaiver(status);
         else if (phase.Phase == "Items") ShowBox(status);
         else ShowStatus(status);
         if (phase.Phase == "Seat") SettleSeat(status);
-        // With the recap: the button for the detailed stats window. Gone with the next status.
+        // After any death or the ending: the button for the detailed stats window.
         if (stats != null) Show(() => sink.ShowMatchStats(stats), adds: true);
         if (phase.Phase == "God" && GodHumWanted(fromBox: before is "Items" or "ItemsFull"))
             sink.PlayCue(SoundCue.God);

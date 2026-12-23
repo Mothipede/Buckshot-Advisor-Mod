@@ -48,7 +48,8 @@ public interface IAdviceSink
     void ShowGameUpdated(IReadOnlyList<string> missing) { }
 
     /// <summary>
-    /// The moves of the match just ended, sent right after the status with its recap. The overlay
+    /// The moves of the match just ended, sent right after the status with its recap, or of the match so
+    /// far after a death the defibrillator undoes. The overlay
     /// offers them in its detailed stats window while that status is up, and after it in the
     /// restroom and the menu (<see cref="StatusText.KeepsStats"/>); any other status or advice
     /// drops them. Sinks without the window ignore it.

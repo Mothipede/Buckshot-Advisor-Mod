@@ -348,7 +348,8 @@ internal static class Program
     /// match with both switched on and off all the way through, overlapping every way they can;
     /// "repeats" and "repeats-blind", a trace that gets back to its high and low (see
     /// <see cref="RepeatsStatsDemo"/>); "layout-baseline", "layout-normal" and "layout-max", the table's sizes;
-    /// "games" and "games-many", a double or nothing run of 3 and of 30 games.
+    /// "games" and "games-many", a double or nothing run of 3 and of 30 games; "restroom" and "revived",
+    /// the usual match with the panel back in the restroom, after a lost run and after the defibrillator.
     /// </summary>
     private static void ShowStatsDemo(OverlayForm form, string variant)
     {
@@ -373,6 +374,9 @@ internal static class Program
             + (cheated > 0 ? "\n" + AdviceText.CheatCountMark + AdviceText.CheatCount(cheated) : "")
             + "\n\nYou\nLucky 1\nUnlucky 1\n\nDealer\nLucky 2\nUnlucky 0");
         form.ShowMatchStats(new MatchStats(moves, games));
+        // The stats stay on offer under the restroom's status.
+        if (variant == "restroom") form.ShowStatus(StatusText.PhaseStatus("Pills")!);
+        if (variant == "revived") form.ShowStatus(StatusText.PhaseStatus("Revived", 1)!);
     }
 
     /// <summary>The stats demo's usual match: blind mode, then both, then cheat mode alone.</summary>

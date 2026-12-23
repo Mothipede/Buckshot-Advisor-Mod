@@ -154,9 +154,7 @@ public sealed class MatchRecap
     public string? Take(out MatchStats? stats)
     {
         // Build the stats from the recorded moves, then clear them.
-        // A game only counts with moves in it: a run cashed out right after a win has no next game.
-        int[] starts = _gameStarts.Where(s => s < _moves.Count).ToArray();
-        stats = _moves.Count > 0 ? new MatchStats(_moves.Select(m => m.ToStat()).ToArray(), starts.Length > 0 ? starts : null) : null;
+        stats = StatsSoFar();
         _moves.Clear();
         _gameStarts.Clear();
         // No recap if nothing was counted.
@@ -170,6 +168,17 @@ public sealed class MatchRecap
         _expected = null;
         _advised = _cheated = _followed = _lucky = _unlucky = _dealerLucky = _dealerUnlucky = 0;
         return recap;
+    }
+
+    /// <summary>
+    /// The match's moves up to now for the detailed stats window, or null when no advised move was
+    /// played. Nothing starts over: the match goes on (the defibrillator brings the player back).
+    /// </summary>
+    public MatchStats? StatsSoFar()
+    {
+        // A game only counts with moves in it: a run cashed out right after a win has no next game.
+        int[] starts = _gameStarts.Where(s => s < _moves.Count).ToArray();
+        return _moves.Count > 0 ? new MatchStats(_moves.Select(m => m.ToStat()).ToArray(), starts.Length > 0 ? starts : null) : null;
     }
 
     private static string LuckLabel(string word) => word switch
