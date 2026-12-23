@@ -109,6 +109,44 @@ public class OverlayProcessTests
         finally { Directory.Delete(dir, recursive: true); }
     }
 
+    // A window reopened in the restroom still gets the ended match's stats; one reopened later doesn't.
+    [Theory]
+    [InlineData(StatusText.PillsStatus, true)]
+    [InlineData(StatusText.SeatStatus, false)]
+    public void AReopenedWindowGetsTheStatsStillOnOffer(string status, bool stats)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string dir = Path.Combine(Path.GetTempPath(), $"overlay-stats-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        string started = Path.Combine(dir, "started"), received = Path.Combine(dir, "received.txt");
+        try
+        {
+            // The first window closes at once; the second copies every line it is sent to a file.
+            using (var sink = OverlayProcessSink.Start(Cmd,
+                $"/c if exist \"{started}\" (findstr \"^\" > \"{received}\") else (type nul > \"{started}\")"))
+            {
+                sink.RestartAfter = TimeSpan.FromMinutes(1);
+                WaitUntil(() => !sink.Available);
+                sink.ShowStatus(StatusText.LostStatus);
+                sink.ShowMatchStats(new MatchStats([new MoveStat("Shoot the dealer", true, 0.6, 0)]));
+                sink.ShowStatus(status);
+
+                sink.RestartAfter = TimeSpan.Zero;
+                sink.KeepRunning();
+            } // closing its input ends the copy
+
+            string text = "";
+            WaitUntil(() =>
+            {
+                try { text = File.Exists(received) ? File.ReadAllText(received) : ""; }
+                catch (IOException) { return false; }
+                return text.Contains("quit");
+            });
+            Assert.Equal(stats, text.Contains("Shoot the dealer"));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
     // Ctrl+Alt+Q keeps the overlay closed and ends live mode.
     [Fact]
     public void CtrlAltQKeepsItClosedAndTellsLiveModeToQuit()

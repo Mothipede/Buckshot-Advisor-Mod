@@ -49,7 +49,8 @@ public interface IAdviceSink
 
     /// <summary>
     /// The moves of the match just ended, sent right after the status with its recap. The overlay
-    /// offers them in its detailed stats window while that status is up; the next status or advice
+    /// offers them in its detailed stats window while that status is up, and after it in the
+    /// restroom and the menu (<see cref="StatusText.KeepsStats"/>); any other status or advice
     /// drops them. Sinks without the window ignore it.
     /// </summary>
     void ShowMatchStats(MatchStats stats) { }

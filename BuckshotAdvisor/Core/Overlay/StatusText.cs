@@ -41,6 +41,18 @@ public static class StatusText
         status.StartsWith(DiedStatus, StringComparison.Ordinal) || status.StartsWith(LostStatus, StringComparison.Ordinal)
         || status.StartsWith(WonStatus, StringComparison.Ordinal);
 
+    /// <summary>In the restroom before a match, without and with double or nothing's pills on offer.</summary>
+    public const string DoorStatus = "Get yourself ready, then go through the door.",
+        PillsStatus = "Take the pills or not, get yourself ready, then go through the door.";
+
+    /// <summary>
+    /// Whether the ended match's detailed stats stay on offer under <paramref name="status"/>: back in
+    /// the restroom (where a lost double or nothing run restarts within seconds) or outside a match.
+    /// Any other status drops them, so they are gone once the player leaves the restroom.
+    /// </summary>
+    public static bool KeepsStats(string status) =>
+        IsOutOfMatch(status) || status.StartsWith(DoorStatus, StringComparison.Ordinal) || status.StartsWith(PillsStatus, StringComparison.Ordinal);
+
     /// <summary>Shown when cheat mode is on but the game still has a bridge from before it.</summary>
     public const string OldBridgeStatus = "Cheat mode needs the newer game bridge. Run the advisor's setup again, then restart the game.";
 
@@ -63,8 +75,8 @@ public static class StatusText
     {
         "Splash" => SplashStatus,
         "Menu" => MenuStatus,
-        "Door" => "Get yourself ready, then go through the door.",
-        "Pills" => "Take the pills or not, get yourself ready, then go through the door.",
+        "Door" => DoorStatus,
+        "Pills" => PillsStatus,
         "Revived" => round is { } n
             ? $"The defibrillator brought you back. Move through the door for another go at round {n}."
             : "The defibrillator brought you back. Go through the door.",

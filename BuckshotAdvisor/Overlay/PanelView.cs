@@ -20,8 +20,8 @@ internal readonly record struct PanelView(bool Expanded = false, bool Info = fal
     public bool NoMoves { get; init; }
 
     /// <summary>
-    /// Set by the form while the end-of-match recap is up: blind mode and expand are frozen as they
-    /// were, dulled and unclickable, until the next game, the menu or a Double or Nothing run.
+    /// Set by the form while the ended match's stats are on offer (the recap, then the restroom or the
+    /// menu): blind mode and expand are frozen as they were, dulled and unclickable, until the next match.
     /// </summary>
     public bool AtRecap { get; init; }
 
