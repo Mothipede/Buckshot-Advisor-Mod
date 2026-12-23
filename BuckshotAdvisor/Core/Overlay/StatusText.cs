@@ -34,7 +34,7 @@ public static class StatusText
     /// The start of any death's status, for the few seconds until the next scene; the start of the status
     /// at the gates and in the restroom after a lost run, by who ended it (see <see cref="AfterLoss"/>); and the dealer beaten.
     /// </summary>
-    public const string DiedStatus = "You died", LostStatus = "The dealer got you this time.",
+    public const string DiedStatus = "You died", LostStatus = "The dealer killed you.",
         SelfLostStatus = "You killed yourself.", WonStatus = "You beat the dealer. Nice.";
 
     /// <summary>

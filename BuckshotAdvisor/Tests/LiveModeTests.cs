@@ -1431,7 +1431,7 @@ public class LiveModeTests
     // Back in the restroom after a lost run, the panel says who ended it: the last live shot, not an earlier one.
     [Theory]
     [InlineData(Side.Player, "You killed yourself.")]
-    [InlineData(Side.Dealer, "The dealer got you this time.")]
+    [InlineData(Side.Dealer, "The dealer killed you.")]
     public void TheRestroomSaysWhoEndedTheRun(Side last, string who)
     {
         var first = last == Side.Player ? Side.Dealer : Side.Player;
@@ -1456,7 +1456,7 @@ public class LiveModeTests
     // At the gates, after a death in the last round: who ended it, with the recap and the stats, also after a reconnect.
     [Theory]
     [InlineData(Side.Player, "You killed yourself.")]
-    [InlineData(Side.Dealer, "The dealer got you this time.")]
+    [InlineData(Side.Dealer, "The dealer killed you.")]
     public void TheGatesSayWhoEndedItWithTheRecap(Side shooter, string who)
     {
         var (sink, live) = Play(new HelloMessage(14, "singleplayer"), Load(2, 1, 1, 2), PlayerTurn,
