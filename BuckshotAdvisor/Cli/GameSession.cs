@@ -50,9 +50,11 @@ public static class GameSession
     {
         // Status lines go to the console (or the log file).
         var console = new ConsoleAdviceSink();
-        // Listen first: if `live` already has the port, leave without opening a second overlay.
+        // Take the port first: if `live` already has it, leave without opening a second overlay. The
+        // game's messages wait until the overlay is up and everything is connected (ShowFirstStatus):
+        // opening it can take seconds, and the bridge says only once that the game is at the menu.
         await using var listener = new BridgeListener(port);
-        try { listener.Start(); }
+        try { listener.Listen(); }
         catch (SocketException e)
         {
             console.ShowStatus($"Can't listen on 127.0.0.1:{port} ({e.Message}). Is `BuckshotAdvisor live` already running?");
@@ -70,7 +72,7 @@ public static class GameSession
         // The cheat switch too: the overlay's screws, and the game told to send the real shells.
         var sink = LiveMode.Connect(listener, console, window);
         // Put up the first status; the brain isn't needed until the first load, so it warms up meanwhile.
-        LiveMode.ShowFirstStatus(sink, firstStatus);
+        LiveMode.ShowFirstStatus(sink, listener, firstStatus);
         // An overlay that crashed comes back within a couple of seconds, showing what it showed.
         using var keepAlive = new Timer(_ => window.KeepRunning(), null, 2000, 2000);
 
