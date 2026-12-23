@@ -25,7 +25,7 @@ namespace BuckshotAdvisor.Overlay;
 //                                          grid so all of them can be open side by side
 //   BuckshotAdvisor.Overlay --waiver-demo  the waiver, with a name typed and deleted a letter a second
 //   BuckshotAdvisor.Overlay --moments-demo [N]  the pills taken ("LET IT RIDE!!!"), "Why?" and every kind of death, with
-//                                          the screens around them, in turn; 1 to 11: one of them, placed in
+//                                          the screens around them, in turn; 1 to 13: one of them, placed in
 //                                          cell N of a grid
 //   BuckshotAdvisor.Overlay --alternatives-demo N  the expanded card with runner-up moves on 4, 2 and 1
 //                                          lines (1-3), and the same with achievement notes (4-6);
@@ -144,7 +144,7 @@ internal static class Program
                 break;
             case "--file" when args.Length > 1: source = WatchFile(form, Path.GetFullPath(args[1])); break;
             default:
-                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --crash-demo | --notes-demo 1-41 | --waiver-demo | --moments-demo [1-11] | --alternatives-demo 1-7 | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
+                MessageBox.Show("Usage: BuckshotAdvisor.Overlay [--stdin | --demo | --stats-demo [mixed] | --popups-demo | --crash-demo | --notes-demo 1-41 | --waiver-demo | --moments-demo [1-13] | --alternatives-demo 1-7 | --file state.json] [--theme plain] [--rigged]", "Buckshot Advisor overlay");
                 return 1;
 #else
             default:
@@ -331,7 +331,7 @@ internal static class Program
         };
     }
 
-    /// <summary>The --moments-demo: the restroom before and after the pills, then an advice, the shot at yourself against it, the death on purpose and not, the restroom after each kind of death, and a win.</summary>
+    /// <summary>The --moments-demo: the restroom before and after the pills, then an advice, the shot at yourself against it, the death on purpose and not, the restroom after each kind of death, a win, and the gates after each kind of death.</summary>
     private static readonly Action<OverlayForm>[] MomentsDemo =
     [
         form => form.ShowStatus(StatusText.PillsStatus),
@@ -352,6 +352,8 @@ internal static class Program
         form => BackInTheRestroom(form, StatusText.AfterLoss(StatusText.PillsStatus)),
         form => BackInTheRestroom(form, StatusText.PhaseStatus("Revived", 1)!),
         form => ShowStatsDemo(form, ""),
+        form => ShowStatsDemo(form, "gates-self"),
+        form => ShowStatsDemo(form, "gates"),
     ];
 
     /// <summary>The restroom's status after a death, with the stats button under it.</summary>
@@ -392,7 +394,8 @@ internal static class Program
     /// "repeats" and "repeats-blind", a trace that gets back to its high and low (see
     /// <see cref="RepeatsStatsDemo"/>); "layout-baseline", "layout-normal" and "layout-max", the table's sizes;
     /// "games" and "games-many", a double or nothing run of 3 and of 30 games; "restroom" and "revived",
-    /// the usual match with the panel back in the restroom, after a lost run and after the defibrillator.
+    /// the usual match with the panel back in the restroom, after a lost run and after the defibrillator;
+    /// "gates" and "gates-self", the recap at the gates, killed by the dealer and by the player.
     /// </summary>
     private static void ShowStatsDemo(OverlayForm form, string variant)
     {
@@ -413,7 +416,12 @@ internal static class Program
         int[]? games = variant is "games" or "games-many"
             ? [.. Enumerable.Range(1, moves.Length / DefaultStatsDemo.Length - 1).Select(g => g * DefaultStatsDemo.Length)] : null;
         int followed = moves.Count(m => m.Followed), cheated = moves.Count(m => m.Cheat);
-        form.ShowStatus(StatusText.PhaseStatus("Ending")! + " " + AdviceText.RecapLine(followed, moves.Length)
+        form.ShowStatus(variant switch
+            {
+                "gates" => StatusText.LostStatus,
+                "gates-self" => StatusText.SelfLostStatus,
+                _ => StatusText.PhaseStatus("Ending")!,
+            } + " " + AdviceText.RecapLine(followed, moves.Length)
             + (cheated > 0 ? "\n" + AdviceText.CheatCountMark + AdviceText.CheatCount(cheated) : "")
             + "\n\nYou\nLucky 1\nUnlucky 1\n\nDealer\nLucky 2\nUnlucky 0");
         form.ShowMatchStats(new MatchStats(moves, games));

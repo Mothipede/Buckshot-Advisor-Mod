@@ -50,7 +50,7 @@ const QUICK_RETRY_FOR := 30.0   # seconds after the game starts; after that (or 
 # A connect to a closed port on this PC can hang for about 2 s on Windows before it is refused. While
 # retrying quickly, an attempt still pending after this long is dropped and a fresh one made.
 const QUICK_CONNECT_WAIT := 0.5
-const PROTOCOL_VERSION := 14    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table; 11: "usedThisTurn" and "achieved" on turn; 12: "playerTray", "dealerTray" and "loadIndex"; 13: "itemsCarryOver"; 14: "aim" and the "PillsTaken" phase
+const PROTOCOL_VERSION := 14    # 4: the cheat switch (reads {"type":"cheat"} back, sends "shells"); 5: "volume"; 6: "compat"; 7: "replay"; 8: "cash" on DoubleOrNothing; 9: "achieved", "doubled"; 10: "achieved" on Door and Table; 11: "usedThisTurn" and "achieved" on turn; 12: "playerTray", "dealerTray" and "loadIndex"; 13: "itemsCarryOver"; 14: "aim", the "PillsTaken" and "Heaven" phases
 const MAX_INBOX := 4096          # bytes; the advisor only ever sends short cheat lines
 const MAX_REPLAY := 500          # messages kept since the last load, re-sent after a reconnect
 const MAX_OUTBOX := 256 * 1024   # bytes; if the advisor stops reading, drop the connection
@@ -164,6 +164,7 @@ const PHASE_SECONDS := 0.25   # how often to look
 # The intro's phases, in the order they happen. Rounds, Items and Charges share a rank: the health
 # counter shows the round, then the box comes, then the counter boots up again for the charges.
 const TABLE_PHASES := {"Door": 0, "Pills": 0, "PillsTaken": 0, "Revived": 0, "Hallway": 1, "Seat": 2, "WaiverOffered": 3, "Waiver": 4, "God": 4, "Rounds": 5, "Items": 5, "ItemsFull": 5, "Charges": 5, "Loading": 6, "Table": 7}
+const HEAVEN_SCENE := "res://scenes/heaven.tscn"  # where DeathManager.MainDeathRoutine goes once the player's wire is cut
 const SPLASH_SECONDS := 6.5     # the logo is gone by then; the game's own intro timer runs to 9
 const LAST_ROUND := 2         # PlayerData.currentBatchIndex of the third and final round
 const PLAYER_SLOTS := 8       # the player's item grid (ItemManager.GrabItem checks for 8)
@@ -411,7 +412,9 @@ func _update_game_nodes(delta: float) -> void:
 		# FinishIntro), then "Menu".
 		var menu: Node = found.get("res://scripts/MenuManager.gd", [null])[0]
 		if menu == null:
-			_set_phase("")
+			# "Heaven" at the gates after a death in the last round, which last longer than the death screen.
+			var scene := get_tree().current_scene
+			_set_phase("Heaven" if scene != null and scene.scene_file_path == HEAVEN_SCENE else "")
 		else:
 			var shown = menu.get("t")  # seconds the intro has run (MenuManager.T); it ends itself at 9
 			var splash: bool = menu.get("viewing_intro") == true and not (shown is float and shown >= SPLASH_SECONDS)

@@ -31,11 +31,11 @@ public static class StatusText
         status.StartsWith(MenuStatus, StringComparison.Ordinal) || status.StartsWith(WaitingForGame, StringComparison.Ordinal);
 
     /// <summary>
-    /// The start of any death's status, for the few seconds until the restroom or the menu; the start of the restroom's status
-    /// after a lost run, by who ended it (see <see cref="AfterLoss"/>); and the dealer beaten.
+    /// The start of any death's status, for the few seconds until the next scene; the start of the status
+    /// at the gates and in the restroom after a lost run, by who ended it (see <see cref="AfterLoss"/>); and the dealer beaten.
     /// </summary>
     public const string DiedStatus = "You died", LostStatus = "The dealer got you this time.",
-        SelfLostStatus = "You got yourself this time.", WonStatus = "You beat the dealer. Nice.";
+        SelfLostStatus = "You killed yourself.", WonStatus = "You beat the dealer. Nice.";
 
     /// <summary>
     /// Whether <paramref name="status"/> ends the play at the table: the player dead, back in the
@@ -48,7 +48,7 @@ public static class StatusText
 
     /// <summary>In the restroom before a match, without and with double or nothing's pills on offer.</summary>
     public const string DoorStatus = "Get yourself ready, then go through the door.",
-        PillsStatus = "Take the pills or not, get yourself ready, then go through the door.";
+        PillsStatus = "Take the pills (or not), get yourself ready, then go through the door.";
 
     /// <summary>From the yes to double or nothing's pills until the screen is back; then <see cref="DoorStatus"/>.</summary>
     public const string PillsTakenStatus = "LET IT RIDE!!!";
@@ -78,7 +78,8 @@ public static class StatusText
         IsOutOfMatch(status) || (InRestroom(status) && previous?.StartsWith(MenuStatus, StringComparison.Ordinal) != true);
 
     /// <summary>
-    /// The restroom's <paramref name="status"/> right after a lost run: what happened first, then what to do.
+    /// The <paramref name="status"/> right after a lost run (the recap at the gates, or what to do in the
+    /// restroom), with who ended it first.
     /// <paramref name="bySelf"/>: the player's own shot or medicine ended it.
     /// </summary>
     public static string AfterLoss(string status, bool bySelf = false) => $"{(bySelf ? SelfLostStatus : LostStatus)} {status}";
@@ -136,6 +137,7 @@ public static class StatusText
             ? $"Round {n} won. On to round {n + 1}."
             : "Round won. On to the next one.",
         "Died" or "Lost" => DiedStatus + ".",
+        "Heaven" => LostStatus,
         "Won" => WonStatus,
         "DoubleOrNothing" => "Double or nothing? Your call.",
         "CashOut" => "Open the briefcase to take the cash.",

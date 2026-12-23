@@ -415,6 +415,8 @@ internal static partial class OverlayPainter
             // dealer's Unlucky green, your Unlucky and the dealer's Lucky red.
             if (AdviceText.LuckFlash(status) is { } luck)
                 rows.Add(LuckFlashRow(Shout(t, status), fonts.Body, luck.YourWay ? t.Good : t.Bad, luck.Glow, scale));
+            else if (status == AdviceText.DropFullStop(StatusText.SuicideStatus))
+                rows.Add(RedBracketRow(Shout(t, status), fonts.Body, t.Text));
             else
             {
                 // The recap line wraps without the hang's nudge, so it and its cheat mode line below
@@ -1066,6 +1068,18 @@ internal static partial class OverlayPainter
         {
             if (glow) DrawBloomed(g, text, font, color, r, OneLine, scale);
             else { using var ink = new SolidBrush(color); Text(g, text, font, ink, r, OneLine); }
+        });
+
+    /// <summary>One line whose words in brackets, at its end, are red in every theme.</summary>
+    private static Row RedBracketRow(string text, Font font, Color color) =>
+        new(font.GetHeight(96f), (g, r) =>
+        {
+            int cut = text.IndexOf('(');
+            using var ink = new SolidBrush(color);
+            using var red = new SolidBrush(OverlayTheme.CheatRed);
+            float before = MeasureWidth(text[..cut] + "X", font) - MeasureWidth("X", font); // where the bracket starts
+            Text(g, text[..(cut - 1)], font, ink, r, OneLine);
+            Text(g, text[cut..], font, red, new RectangleF(r.X + before, r.Y, r.Width - before, r.Height), OneLine);
         });
 
     /// <summary>A thin rule under a small table's heading (the recap's You and Dealer), so its lines read as one group.</summary>

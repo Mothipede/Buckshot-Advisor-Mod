@@ -54,6 +54,9 @@ func _ready() -> void:
 	if scenario.begins_with("pills_"):
 		_finish(await _check_pills())
 		return
+	if scenario == "heaven":
+		_finish(await _check_heaven())
+		return
 	if scenario == "aim":
 		_finish(await _check_aim())
 		return
@@ -171,6 +174,18 @@ func _check_pills() -> String:
 		intro.anim_pillflicker.play("flicker pill")
 	await _secs(0.6)
 	return "" if phases.call() == (["PillsTaken", "Door"] if yes else []) else "after the fade: %s" % [phases.call()]
+
+# The table gone: nothing to say in the death scene, "Heaven" once the game is at the gates.
+func _check_heaven() -> String:
+	_mark("table gone")
+	rm.queue_free()
+	await _secs(2.5)
+	var phases := func(): return _between("--- table gone", "").filter(func(l): return l.contains("\"type\":\"phase\"")).map(func(l): return JSON.parse_string(l)["phase"])
+	if phases.call() != []:
+		return "a phase in the death scene: %s" % [phases.call()]
+	get_tree().current_scene.scene_file_path = "res://scenes/heaven.tscn"
+	await _secs(2.5)
+	return "" if phases.call() == ["Heaven"] else "at the gates: %s" % [phases.call()]
 
 # The gun coming up at the player by their own hand is said at once, before any shell leaves; no
 # other shot is, and a reconnect doesn't bring it back.
@@ -442,6 +457,6 @@ func _read() -> void:
 		_buf = _buf.substr(at + 1)
 		var type = JSON.parse_string(line).get("type")
 		# The box scenarios check the walkthrough's phases and picks too.
-		var skipped := ["volume", "name"] if scenario.begins_with("box_") or scenario.begins_with("pills_") else ["volume", "phase", "picks", "name"]
+		var skipped := ["volume", "name"] if scenario.begins_with("box_") or scenario.begins_with("pills_") or scenario == "heaven" else ["volume", "phase", "picks", "name"]
 		if type not in skipped:
 			lines.append(line)

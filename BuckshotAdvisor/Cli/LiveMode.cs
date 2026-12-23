@@ -68,8 +68,9 @@ public sealed class LiveMode(IAdviceSink sink)
     private bool _typedGodHummed;    // GOD typed on the waiver already hummed once this session
     private bool _warnedGameUpdated; // the game-updated pop-up has been put up this session (see CompatMessage)
     private int _replayLeft;         // messages still to come of the bridge's replay (see ReplayMessage)
-    private MatchStats? _deathStats; // the stats of the match just died in, until the restroom or the menu offers them
-    private string? _endStatus;      // the "Lost"/"Ending" status (with the recap after a win), shown again if a reconnect re-sends the phase
+    private MatchStats? _deathStats; // the stats of the match just died in, until the gates, the restroom or the menu offers them
+    private string? _deathRecap;     // and its recap, for the gates
+    private string? _endStatus;      // the "Lost"/"Heaven"/"Ending" status (with the recap, but for "Lost"), shown again if a reconnect re-sends the phase
     private MatchStats? _endStats;   // and its detailed stats, if any
     private bool _replaySeenBefore;  // that replay is of a load this session already counted in the recap
     // What the dealer did this load that could tell him the chambered shell (see DealerMayKnowShell).
@@ -186,7 +187,7 @@ public sealed class LiveMode(IAdviceSink sink)
     public static readonly TimeSpan SeatWalkTime = TimeSpan.FromSeconds(5.5);
 
     /// <summary>Phases after which the game changes scene: their status stays up meanwhile.</summary>
-    private static bool EndsTheMatch(string phase) => phase is "Died" or "Lost" or "Ending";
+    private static bool EndsTheMatch(string phase) => phase is "Died" or "Lost" or "Heaven" or "Ending";
 
     /// <summary>Phases that come after the load they belong to, so its advice is still to come.</summary>
     private static bool KeepsTheLoad(string phase) => phase is "Loading" or "Table";
@@ -448,7 +449,7 @@ public sealed class LiveMode(IAdviceSink sink)
         _achievements.Remember(phase.Achieved);
         // A reconnect re-sends the phase on screen. The recap was taken the first time, so taking
         // it again would come back empty: show the same status and stats again instead.
-        if (_matchEnded && phase.Phase == before && phase.Phase is "Lost" or "Ending" && _endStatus is { } end)
+        if (_matchEnded && phase.Phase == before && phase.Phase is "Lost" or "Heaven" or "Ending" && _endStatus is { } end)
         {
             ShowStatus(end);
             if (_endStats is { } again) Show(() => sink.ShowMatchStats(again), adds: true);
@@ -469,17 +470,17 @@ public sealed class LiveMode(IAdviceSink sink)
         // Show the phase's status (the first box of a round gets its own words).
         if ((firstBox && phase.Phase == "Items" ? FirstBoxStatus : PhaseStatus(phase.Phase, phase.Round)) is not { } status) return;
         // Straight back in the restroom after a lost run (double or nothing): say so there too.
-        _afterLoss = phase.Phase == "Lost" || (_afterLoss && phase.Phase is "Door" or "Pills" or "PillsTaken");
+        _afterLoss = phase.Phase == "Lost" || (_afterLoss && phase.Phase is "Heaven" or "Door" or "Pills" or "PillsTaken");
         if (_afterLoss && phase.Phase is "Door" or "Pills") status = AfterLoss(status, _lostBySelf);
         if (phase.Phase is "Died" or "Lost" && _hurtBySelf && _askedWhy) status = SuicideStatus;
         // Add any achievement note under it.
         if (_bridgeVersion >= AchievementBridgeVersion) status = AdviceText.WithNote(status, _achievements.PhaseNote(phase, before));
         MatchStats? stats = null;
-        // Dead: only that, as the game moves on within seconds. The stats come with the restroom or the menu.
+        // Dead: only that, as the game moves on within seconds. The stats come with the next one.
         if (phase.Phase == "Lost")
         {
             _lostBySelf = _hurtBySelf;
-            _recap.Take(out _deathStats);
+            _deathRecap = _recap.Take(out _deathStats);
             (_endStatus, _endStats) = (status, null);
         }
         // The match goes on after the revival: its moves so far, and the recap keeps counting.
@@ -487,8 +488,15 @@ public sealed class LiveMode(IAdviceSink sink)
         else
         {
             if (phase.Phase == "Revived") stats = _recap.StatsSoFar();
-            else if (phase.Phase is "Door" or "Pills" or "Menu") stats = _deathStats;
+            else if (phase.Phase is "Heaven" or "Door" or "Pills" or "Menu") stats = _deathStats;
+            // At the gates there is time to read the recap.
+            if (phase.Phase == "Heaven")
+            {
+                status = AfterLoss(_deathRecap ?? "", _lostBySelf).TrimEnd();
+                (_endStatus, _endStats) = (status, stats);
+            }
             _deathStats = null;
+            _deathRecap = null;
         }
         // Got away with the cash: add the recap.
         if (phase.Phase == "Ending")
