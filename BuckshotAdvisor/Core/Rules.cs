@@ -76,7 +76,7 @@ public static class Rules
     {
         int first = pool.Outcomes.Count;
         ApplyCore(s, m, pool);
-        if (s.RealDealer && s.Turn == Side.Dealer)
+        if (s.Turn == Side.Dealer)
         {
             // What he counts before he moves, less the one he smokes.
             int cigs = s.DealerItems[(int)Item.Cigarettes] + (s.DealerItems[(int)Item.Adrenaline] > 0 ? s.PlayerItems[(int)Item.Cigarettes] : 0);
@@ -364,7 +364,7 @@ public static class Rules
 
             case Item.Beer:
                 // Racks the chambered shell out without firing it. A dealer who knew it was blank doesn't forget that.
-                if (n.RealDealer && n.Turn == Side.Dealer && DealerPolicy.KnowsShell(n) && DealerPolicy.DealerChanceLive(n) == 0) n.DealerAimSelf = true;
+                if (n.Turn == Side.Dealer && DealerPolicy.KnowsShell(n) && DealerPolicy.DealerChanceLive(n) == 0) n.DealerAimSelf = true;
                 Resolve(n, pop: true, pool);
                 return;
 
@@ -424,7 +424,7 @@ public static class Rules
                 }
                 // The dealer's call teaches the player nothing, and outside endless mode the dealer
                 // doesn't act on it either.
-                if (n.RealDealer && n.DoubleOrNothing && n.Remaining > 1 && n.DealerCall != GameState.KnowsAll)
+                if (n.DoubleOrNothing && n.Remaining > 1 && n.DealerCall != GameState.KnowsAll)
                 {
                     // He remembers the call before it too.
                     n.DealerEarlierCall = n.DealerCall;
@@ -464,7 +464,7 @@ public static class Rules
         // Each later position is equally likely to be the one revealed, but the game never names the
         // eighth shell: a call about that one names the seventh instead.
         const int Eighth = 7;
-        bool full = n.RealDealer && n.Remaining == Eighth + 1;
+        bool full = n.Remaining == Eighth + 1;
 
         for (int pos = 1; pos < (full ? Eighth : n.Remaining); pos++)
         {

@@ -152,9 +152,10 @@ public static partial class ReloadDon
     // The same with the items of s and these healths.
     private static double Evaluate(GameState s, int maxHp, int playerHp, int dealerHp)
     {
-        // Double or nothing rounds start on 2 to 4 health.
+        // Double or nothing rounds start on 2 to 4 health. More (a hand-written state file) is scaled down to 4.
         int max = Math.Clamp(maxHp, 2, 4);
-        int cell = Cell(max, Math.Min(playerHp, max), Math.Min(dealerHp, max));
+        int Fit(int hp) => maxHp > 4 ? Math.Min((hp * 4 + maxHp - 1) / maxHp, 4) : Math.Min(hp, max);
+        int cell = Cell(max, Fit(playerHp), Fit(dealerHp));
         double odds = Base[cell];
         int yours = cell * Row, his = yours + Kinds * Counts;
         int yourTray = 0, hisTray = 0, yourCount = 0, hisCount = 0;

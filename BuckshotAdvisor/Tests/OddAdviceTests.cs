@@ -17,7 +17,6 @@ public class OddAdviceTests
         foreach (var i in player) s.PlayerItems[(int)i]++;
         foreach (var i in dealer) s.DealerItems[(int)i]++;
         s.LayTrays([.. player], [.. dealer]);
-        Assert.True(s.RealDealer);
         return s;
     }
 

@@ -11,7 +11,7 @@ public class ReloadRound3Tests
     {
         var s = new GameState
         {
-            MaxHp = 6, SuddenDeath = true, ItemsPerBox = 4, LoadIndex = load, RealDealer = true,
+            MaxHp = 6, SuddenDeath = true, ItemsPerBox = 4, LoadIndex = load,
             PlayerHp = Healths[random.Next(5)], DealerHp = Healths[random.Next(5)],
         };
         foreach (var tray in new[] { s.PlayerItems, s.DealerItems })
@@ -56,7 +56,7 @@ public class ReloadRound3Tests
         // The wire is cut, so the two packs do nothing but fill the tray.
         var s = new GameState
         {
-            MaxHp = 6, SuddenDeath = true, ItemsPerBox = 4, LoadIndex = 2, RealDealer = true, PlayerHp = 1, DealerHp = 3,
+            MaxHp = 6, SuddenDeath = true, ItemsPerBox = 4, LoadIndex = 2, PlayerHp = 1, DealerHp = 3,
         };
         s.PlayerItems[(int)Item.Beer] = 4;
         s.PlayerItems[(int)Item.Handsaw] = 2;

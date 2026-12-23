@@ -31,11 +31,10 @@ public static partial class ReloadNormal
     /// The round this position belongs to (0 to 2), or -1 when this score doesn't cover it: double or
     /// nothing, or a health total normal rounds don't have.
     /// </summary>
-    public static int RoundOf(GameState s) => s.DoubleOrNothing ? -1 : s.MaxHp switch
+    public static int RoundOf(GameState s) => s.DoubleOrNothing ? -1 : s.SuddenDeath ? 2 : s.MaxHp switch
     {
-        2 when !s.SuddenDeath => 0,
-        4 when !s.SuddenDeath => 1,
-        6 when s.SuddenDeath => 2,
+        2 => 0,
+        4 => 1,
         _ => -1,
     };
 
@@ -55,7 +54,7 @@ public static partial class ReloadNormal
     /// because the box is known (4) and the score knows what a full tray costs.
     /// </summary>
     public static int ItemsInTheWay(GameState s) =>
-        s.RealDealer && RoundOf(s) == 2 ? Math.Max(0, s.PlayerItems.Sum() + s.ItemsPerBox - ReloadModel.Slots) : 0;
+        RoundOf(s) == 2 ? Math.Max(0, s.PlayerItems.Sum() + s.ItemsPerBox - GameState.Slots) : 0;
 
     /// <summary>Chance the player wins the round from the end of load <see cref="GameState.LoadIndex"/>.</summary>
     public static double Evaluate(GameState s)
@@ -63,7 +62,8 @@ public static partial class ReloadNormal
         if (s.PlayerHp <= 0) return 0;
         if (s.DealerHp <= 0) return 1;
         int round = RoundOf(s);
-        if (round < 0) return ReloadModel.Evaluate(s);
+        // Only a hand-written state file has such a health total. The score for double or nothing takes any of them.
+        if (round < 0) return ReloadDon.Evaluate(s);
 
         int next = Math.Clamp(s.LoadIndex + 1, 1, LastLoad);
         int p = Math.Min(s.PlayerHp, s.MaxHp), d = Math.Min(s.DealerHp, s.MaxHp);
@@ -72,7 +72,7 @@ public static partial class ReloadNormal
         if (round == 1) return Chance(ReloadRound2.LogOdds(next, TrayId[Code(s.PlayerItems)], TrayId[Code(s.DealerItems)], p, d));
 
         // Final round: 2 health means the wire is cut, which leaves 1.
-        return EvaluateRound3(s, next, p == 2 ? 1 : p, d == 2 ? 1 : d);
+        return EvaluateRound3(s, next, p == 2 ? 1 : Math.Min(p, Round3MaxHp), d == 2 ? 1 : Math.Min(d, Round3MaxHp));
     }
 
     private static double Chance(double logOdds) => 1 / (1 + Math.Exp(-logOdds));
@@ -128,7 +128,7 @@ public static partial class ReloadNormal
 
     private static int[][] AllTrays()
     {
-        const int n = ReloadModel.Slots;
+        const int n = GameState.Slots;
         var list = new List<int[]>();
         for (int a = 0; a <= n; a++)
         for (int b = 0; b <= MaxCigarettes; b++)

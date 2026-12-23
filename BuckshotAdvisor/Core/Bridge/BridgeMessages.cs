@@ -238,7 +238,7 @@ public static class BridgeJson
     // can hold: the game never sends more, and GameState.Key only records the first 8 known shells.
     private const int MaxShells = 8, MaxItems = 8;
 
-    // Health is capped at what GameState.Key can pack (4 bits, as in StateDto and ReloadModel), far
+    // Health is capped at what GameState.Key can pack (4 bits, as in StateDto), far
     // above the game's 2 to 6. A small negative is still let through, as before: the game may hold a
     // side below 0 for a moment after a sawn-off shot, and a side at 0 or less is never solved.
     private const int MaxHp = 15;

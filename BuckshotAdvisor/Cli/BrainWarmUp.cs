@@ -13,8 +13,8 @@ namespace BuckshotAdvisor.Cli;
 ///
 /// It starts a moment after the panel is up, on one background thread at low priority, and takes
 /// about a second. It touches nothing the real advice uses: every solver is its own object and
-/// the only shared tables (<see cref="ReloadModel"/>, <see cref="ReloadNormal"/>, <see cref="ReloadDon"/>) are
-/// fixed once built. Never throws.
+/// the only shared tables (<see cref="ReloadNormal"/>, <see cref="ReloadDon"/>) are fixed
+/// once built. Never throws.
 /// </summary>
 public static class BrainWarmUp
 {
@@ -24,11 +24,7 @@ public static class BrainWarmUp
     // Time limits for the warm-up searches.
     private const int SolveBudgetMs = 300, DealerBudgetMs = 60;
 
-    // The final round's starting health, for the table ReloadModel builds for it.
-    private const int FinalRoundMaxHp = 6;
-
-    // A mid-sized load with most items on both sides, so every kind of move is searched. The trays are in
-    // it because without them the search takes the older dealer model, not the one a real turn uses.
+    // A mid-sized load with most items on both sides, so every kind of move is searched.
     public const string Position = """
         { "live": 4, "blank": 4, "playerHp": 4, "dealerHp": 4, "maxHp": 4,
           "playerItems": { "MagnifyingGlass": 1, "Handsaw": 1, "Beer": 1, "Cigarettes": 1, "Handcuffs": 1, "BurnerPhone": 1, "Inverter": 1, "Adrenaline": 1 },
@@ -64,8 +60,6 @@ public static class BrainWarmUp
         try
         {
             // The end-of-load tables are built the first time they are needed; build them now instead.
-            // Only the old brain reads ReloadModel's.
-            if (BrainChoice.Old) _ = ReloadModel.SuddenDeathWinChance(1, 1, 0, 0, FinalRoundMaxHp);
             ReloadNormal.WarmUp();
 
             // The same steps as a player's turn: solve, word the advice, explain it.

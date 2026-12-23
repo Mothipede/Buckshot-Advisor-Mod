@@ -9,6 +9,13 @@ public class DealerPolicyTests
     private static GameState DealerTurn(int live, int blank) =>
         StateDto.Parse($$"""{ "live": {{live}}, "blank": {{blank}}, "playerHp": 3, "dealerHp": 3, "maxHp": 3, "turn": "Dealer" }""");
 
+    // His choice, with the items the test has put on the table laid in order first.
+    private static List<(double P, Move M)> Choose(GameState s)
+    {
+        s.LayTrays(null, null);
+        return DealerPolicy.Choose(s);
+    }
+
     // On a shell it doesn't know, the dealer flips a coin, whatever the counts.
     [Theory]
     [InlineData(3, 1)]
@@ -16,7 +23,7 @@ public class DealerPolicyTests
     [InlineData(2, 0)]
     public void FlipsACoinOnAnUnknownShellWhateverTheCounts(int live, int blank)
     {
-        var choices = DealerPolicy.Choose(DealerTurn(live, blank));
+        var choices = Choose(DealerTurn(live, blank));
         Assert.Equal(2, choices.Count);
         Assert.All(choices, c => Assert.Equal(0.5, c.P));
         Assert.Contains(choices, c => c.M.Kind == MoveKind.ShootSelf);
@@ -31,7 +38,7 @@ public class DealerPolicyTests
     {
         var s = DealerTurn(live, blank);
         s.DoubleOrNothing = true;
-        var (_, m) = Assert.Single(DealerPolicy.Choose(s));
+        var (_, m) = Assert.Single(Choose(s));
         Assert.Equal(expected, m.Kind);
     }
 
@@ -41,7 +48,7 @@ public class DealerPolicyTests
     {
         var s = DealerTurn(2, 2);
         s.DoubleOrNothing = true;
-        Assert.All(DealerPolicy.Choose(s), c => Assert.Equal(0.5, c.P));
+        Assert.All(Choose(s), c => Assert.Equal(0.5, c.P));
     }
 
     // FigureOutShell: only blanks left means it knows a blank, and turns it with its inverter.
@@ -53,7 +60,7 @@ public class DealerPolicyTests
         var s = DealerTurn(0, 3);
         s.DoubleOrNothing = doubleOrNothing;
         s.DealerItems[(int)Item.Inverter] = 1;
-        var choices = DealerPolicy.Choose(s);
+        var choices = Choose(s);
         Assert.Equal(inverts, choices.Any(c => c.M.Item == Item.Inverter));
     }
 
@@ -67,11 +74,11 @@ public class DealerPolicyTests
         s.DealerItems[(int)Item.Adrenaline] = 1;
         s.PlayerItems[(int)Item.ExpiredMedicine] = 1;
 
-        var (_, pill) = Assert.Single(DealerPolicy.Choose(s));
+        var (_, pill) = Assert.Single(Choose(s));
         Assert.Equal(Item.ExpiredMedicine, pill.Item);
         foreach (var (_, after) in Rules.Apply(s, pill))
         {
-            Assert.All(DealerPolicy.Choose(after), c => Assert.NotEqual(Item.ExpiredMedicine, c.M.Stolen));
+            Assert.All(Choose(after), c => Assert.NotEqual(Item.ExpiredMedicine, c.M.Stolen));
             // Once it has shot, a new turn may take one again.
             var shot = Rules.Apply(after, new Move(MoveKind.ShootSelf)).First(o => o.S.Turn == Side.Dealer).S;
             Assert.False(shot.DealerTookMedicine);
@@ -82,9 +89,9 @@ public class DealerPolicyTests
     [Fact]
     public void KnowsTheLastShell()
     {
-        var (_, m) = Assert.Single(DealerPolicy.Choose(DealerTurn(1, 0)));
+        var (_, m) = Assert.Single(Choose(DealerTurn(1, 0)));
         Assert.Equal(MoveKind.ShootOpponent, m.Kind);
-        (_, m) = Assert.Single(DealerPolicy.Choose(DealerTurn(0, 1)));
+        (_, m) = Assert.Single(Choose(DealerTurn(0, 1)));
         Assert.Equal(MoveKind.ShootSelf, m.Kind);
     }
 
@@ -94,7 +101,7 @@ public class DealerPolicyTests
     {
         var s = DealerTurn(1, 3);
         s.Known[0] = ShellKnowledge.Live; // the player's phone found it; the dealer can't know
-        Assert.Equal(2, DealerPolicy.Choose(s).Count);
+        Assert.Equal(2, Choose(s).Count);
     }
 
     // The dealer cuffs the player and uses beer on unknown shells.
@@ -104,10 +111,11 @@ public class DealerPolicyTests
         var s = DealerTurn(3, 2);
         s.DealerItems[(int)Item.Beer] = 1;
         s.DealerItems[(int)Item.Handcuffs] = 1;
-        var (_, first) = Assert.Single(DealerPolicy.Choose(s));
+        var (_, first) = Assert.Single(Choose(s));
         Assert.Equal(Item.Beer, first.Item);
         s.DealerItems[(int)Item.Beer] = 0;
-        Assert.All(DealerPolicy.Choose(s), c => Assert.True(c.M.WithCuffs));
+        var (_, cuffs) = Assert.Single(Choose(s));
+        Assert.Equal(new Move(MoveKind.UseItem, Item.Handcuffs), cuffs);
     }
 
     // Holding a saw, the coin decides between saw-and-shoot-you and shooting itself.
@@ -116,8 +124,8 @@ public class DealerPolicyTests
     {
         var s = DealerTurn(2, 2);
         s.DealerItems[(int)Item.Handsaw] = 1;
-        var choices = DealerPolicy.Choose(s);
-        Assert.Contains(choices, c => c.P == 0.5 && c.M == new Move(MoveKind.ShootOpponent, WithSaw: true));
+        var choices = Choose(s);
+        Assert.Contains(choices, c => c.P == 0.5 && c.M == new Move(MoveKind.UseItem, Item.Handsaw));
         Assert.Contains(choices, c => c.P == 0.5 && c.M == new Move(MoveKind.ShootSelf));
     }
 
@@ -128,13 +136,15 @@ public class DealerPolicyTests
         var s = DealerTurn(2, 2);
         s.DealerItems[(int)Item.MagnifyingGlass] = 1;
         s.DealerItems[(int)Item.Handsaw] = 1;
-        var (_, look) = Assert.Single(DealerPolicy.Choose(s));
+        var (_, look) = Assert.Single(Choose(s));
         Assert.Equal(Item.MagnifyingGlass, look.Item);
 
         var afterLook = Rules.Apply(s, look).Single(o => o.S.Known[0] == ShellKnowledge.Live).S;
         Assert.True(afterLook.DealerKnowsCurrent);
-        var (_, shot) = Assert.Single(DealerPolicy.Choose(afterLook));
-        Assert.Equal(new Move(MoveKind.ShootOpponent, WithSaw: true), shot);
+        var (_, saw) = Assert.Single(Choose(afterLook));
+        Assert.Equal(new Move(MoveKind.UseItem, Item.Handsaw), saw);
+        var (_, shot) = Assert.Single(Choose(Assert.Single(Rules.Apply(afterLook, saw)).S));
+        Assert.Equal(new Move(MoveKind.ShootOpponent), shot);
     }
 
     // With adrenaline, the dealer steals the player's items after using its own.
@@ -145,11 +155,11 @@ public class DealerPolicyTests
         s.DealerItems[(int)Item.Adrenaline] = 1;
         s.PlayerItems[(int)Item.MagnifyingGlass] = 1;
         s.DealerItems[(int)Item.Beer] = 1;
-        var (_, own) = Assert.Single(DealerPolicy.Choose(s));
+        var (_, own) = Assert.Single(Choose(s));
         Assert.Equal(new Move(MoveKind.UseItem, Item.Beer), own);
 
         s.DealerItems[(int)Item.Beer] = 0;
-        var (_, steal) = Assert.Single(DealerPolicy.Choose(s));
+        var (_, steal) = Assert.Single(Choose(s));
         Assert.Equal(new Move(MoveKind.UseItem, Item.Adrenaline, Item.MagnifyingGlass), steal);
         var after = Rules.Apply(s, steal)[0].S;
         Assert.Equal(0, after.PlayerItems[(int)Item.MagnifyingGlass]);
@@ -163,13 +173,13 @@ public class DealerPolicyTests
         var s = DealerTurn(2, 2);
         s.DealerItems[(int)Item.Adrenaline] = 1;
         s.PlayerItems[(int)Item.Handsaw] = 1;
-        var choices = DealerPolicy.Choose(s);
+        var choices = Choose(s);
         Assert.Contains(choices, c => c.P == 0.5 && c.M == new Move(MoveKind.UseItem, Item.Adrenaline, Item.Handsaw));
         Assert.Contains(choices, c => c.P == 0.5 && c.M == new Move(MoveKind.ShootSelf));
 
         // Having sawn the barrel off, it shoots you.
         var sawn = Rules.Apply(s, new Move(MoveKind.UseItem, Item.Adrenaline, Item.Handsaw))[0].S;
-        var (_, shot) = Assert.Single(DealerPolicy.Choose(sawn));
+        var (_, shot) = Assert.Single(Choose(sawn));
         Assert.Equal(MoveKind.ShootOpponent, shot.Kind);
     }
 
@@ -179,7 +189,7 @@ public class DealerPolicyTests
     {
         var s = DealerTurn(2, 2);
         s.DealerItems[(int)Item.BurnerPhone] = 1;
-        var (_, call) = Assert.Single(DealerPolicy.Choose(s));
+        var (_, call) = Assert.Single(Choose(s));
         Assert.Equal(Item.BurnerPhone, call.Item);
         var (_, after) = Assert.Single(Rules.Apply(s, call));
         Assert.All(after.Known, k => Assert.Equal(ShellKnowledge.Unknown, k));

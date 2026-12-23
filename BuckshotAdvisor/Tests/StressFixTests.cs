@@ -23,6 +23,7 @@ public class StressFixTests
         s.DoubleOrNothing = true;
         s.Turn = Side.Dealer;
         s.DealerItems[(int)Item.Inverter] = 1;
+        s.Normalize();
 
         var first = Assert.Single(DealerPolicy.Choose(s));
         Assert.Equal(new Move(MoveKind.UseItem, Item.Inverter), first.M);

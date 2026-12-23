@@ -260,40 +260,31 @@ public class RealGameCaseTests
     }
 }
 
-/// <summary>Scoring a position when the gun runs empty (<see cref="Core.ReloadModel"/>).</summary>
-public class ReloadModelTests
+/// <summary>Scoring a position when the gun runs empty (<see cref="Solver.Heuristic"/>).</summary>
+public class EndOfLoadTests
 {
+    // The score without items.
+    private static double FreshLoad(int playerHp, int dealerHp, int maxHp = 4) =>
+        Solver.Heuristic(new GameState { PlayerHp = playerHp, DealerHp = dealerHp, MaxHp = maxHp });
+
     // More HP never lowers the win chance.
     [Fact]
     public void MoreHealthNeverHurts()
     {
-        for (int p = 1; p < 8; p++)
-        for (int d = 1; d < 8; d++)
+        for (int p = 1; p < 4; p++)
+        for (int d = 1; d < 4; d++)
         {
-            Assert.True(ReloadModel.FreshLoadWinChance(p + 1, d) >= ReloadModel.FreshLoadWinChance(p, d));
-            Assert.True(ReloadModel.FreshLoadWinChance(p, d + 1) <= ReloadModel.FreshLoadWinChance(p, d));
+            Assert.True(FreshLoad(p + 1, d) > FreshLoad(p, d));
+            Assert.True(FreshLoad(p, d + 1) < FreshLoad(p, d));
         }
-    }
-
-    // Shooting with the majority beats a coin flip in an even fight, so that mode scores lower there.
-    [Theory]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    public void TheCountReadingDealerIsTougherInAnEvenFight(int hp)
-    {
-        Assert.True(ReloadModel.FreshLoadWinChance(hp, hp, doubleOrNothing: true) < ReloadModel.FreshLoadWinChance(hp, hp));
-        var normal = new GameState { PlayerHp = hp, DealerHp = hp, MaxHp = 4 };
-        var don = new GameState { PlayerHp = hp, DealerHp = hp, MaxHp = 4, DoubleOrNothing = true };
-        Assert.True(Solver.Heuristic(don) < Solver.Heuristic(normal));
     }
 
     // At even HP, acting first after a reload is an advantage.
     [Fact]
     public void MovingFirstAfterTheReloadIsAnEdgeAtEvenHealth()
     {
-        Assert.True(ReloadModel.FreshLoadWinChance(2, 2) > 0.5);
-        Assert.True(ReloadModel.FreshLoadWinChance(4, 4) > 0.5);
+        Assert.True(FreshLoad(2, 2, maxHp: 2) > 0.5);
+        Assert.True(FreshLoad(4, 4) > 0.5);
     }
 
     // The dealer's saws lower your chance.
@@ -303,38 +294,5 @@ public class ReloadModelTests
         var calm = StateDto.Parse("""{ "live": 0, "blank": 0, "playerHp": 2, "dealerHp": 2, "maxHp": 4 }""");
         var scary = StateDto.Parse("""{ "live": 0, "blank": 0, "playerHp": 2, "dealerHp": 2, "maxHp": 4, "dealerItems": { "Handsaw": 2 } }""");
         Assert.True(Solver.Heuristic(scary) < Solver.Heuristic(calm));
-    }
-
-    // On 1 HP any live round kills, so a saw adds no threat; with 2+ HP it does.
-    [Theory]
-    [InlineData(1, false)]
-    [InlineData(2, true)]
-    public void ASawOnlyThreatensHealthAboveTheLastPoint(int hp, bool hurts)
-    {
-        var calm = StateDto.Parse($$"""{ "live": 0, "blank": 0, "playerHp": {{hp}}, "dealerHp": {{hp}}, "maxHp": 4 }""");
-        var sawed = StateDto.Parse($$"""{ "live": 0, "blank": 0, "playerHp": {{hp}}, "dealerHp": {{hp}}, "maxHp": 4, "dealerItems": { "Handsaw": 1 } }""");
-        Assert.Equal(hurts, Solver.Heuristic(sawed) < Solver.Heuristic(calm) - 1e-9);
-        Assert.True(Solver.Heuristic(sawed) <= Solver.Heuristic(calm));
-    }
-
-    // Using one of several copies of an item costs less than using the only one.
-    [Theory]
-    [InlineData(Item.Handcuffs)]
-    [InlineData(Item.Handsaw)]
-    [InlineData(Item.Beer)]
-    public void SpendingOneOfSeveralCopiesCostsLessThanSpendingTheOnlyOne(Item item)
-    {
-        double With(int n)
-        {
-            var s = new GameState { PlayerHp = 2, DealerHp = 3, MaxHp = 4 };
-            s.PlayerItems[(int)item] = n;
-            return Solver.Heuristic(s);
-        }
-
-        for (int n = 1; n < 4; n++)
-        {
-            Assert.True(With(n) > With(n - 1), $"{n} {item} should beat {n - 1}");
-            Assert.True(With(n + 1) - With(n) < With(n) - With(n - 1), $"copy {n + 1} of {item} should add less than copy {n}");
-        }
     }
 }

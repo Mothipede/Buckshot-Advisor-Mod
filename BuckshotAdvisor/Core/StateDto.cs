@@ -32,10 +32,12 @@ public sealed class StateDto
     /// <summary>Items each side takes from the next box (0: unknown or none). See <see cref="GameState.ItemsPerBox"/>.</summary>
     public int ItemsPerBox { get; set; }
 
-    // The new brain's extras (see the GameState members of the same names). Left out for the old one.
-    /// <summary>Both trays in the order the game keeps them; giving both turns the new brain on.</summary>
+    /// <summary>
+    /// Both trays in the order the game keeps them. Without them one is assumed: see <see cref="GameState.LayTrays"/>.
+    /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Item>? PlayerTray { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Item>? DealerTray { get; set; }
+    // See the GameState members of the same names.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int LoadIndex { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int DealerCall { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int DealerEarlierCall { get; set; }
@@ -66,8 +68,8 @@ public sealed class StateDto
         DoubleOrNothing = s.DoubleOrNothing,
         SuddenDeath = s.SuddenDeath, ItemsCarryOver = s.ItemsCarryOver,
         ItemsPerBox = s.ItemsPerBox,
-        PlayerTray = s.RealDealer ? GameState.Unpack(s.PlayerOrder) : null,
-        DealerTray = s.RealDealer ? GameState.Unpack(s.DealerOrder) : null,
+        PlayerTray = GameState.Unpack(s.PlayerOrder),
+        DealerTray = GameState.Unpack(s.DealerOrder),
         LoadIndex = s.LoadIndex, DealerCall = s.DealerCall, DealerEarlierCall = s.DealerEarlierCall, DealerSawCigs = s.DealerSawCigs,
     };
 

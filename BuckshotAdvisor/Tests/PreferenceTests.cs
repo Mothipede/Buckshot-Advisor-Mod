@@ -4,8 +4,7 @@ using BuckshotAdvisor.Core.Overlay;
 namespace BuckshotAdvisor.Tests;
 
 /// <summary>
-/// The advice's preferences (what goes first when moves come to about the same, and how it is worded) sit
-/// on top of the brain: whichever brain gave the win chances, they order and word the moves the same.
+/// The advice's preferences: what goes first when moves come to about the same, and how it is worded.
 /// </summary>
 public class PreferenceTests
 {
@@ -14,7 +13,7 @@ public class PreferenceTests
     // Kinds of round: normal rounds 2 and 3, double or nothing.
     public static TheoryData<int> Rounds() => new() { 2, 3, 4 };
 
-    // A random table with the new brain on, some shells seen.
+    // A random table, some shells seen.
     private static GameState Table(Random r, int round, int maxShells = 5)
     {
         int max = round == 2 ? 4 : round == 3 ? 6 : r.Next(2, 5);
@@ -51,46 +50,10 @@ public class PreferenceTests
         }
     }
 
-    private static GameState OnTheOldBrain(GameState s)
-    {
-        var old = s.Clone();
-        old.LayTrays(null, null);
-        Assert.False(old.RealDealer);
-        return old;
-    }
-
     private static bool Uses(Move m, Item item) => m.Kind == MoveKind.UseItem && m.Item == item;
 
-    /// <summary>The same win chances, near ties and sure wins included, come out in the same order on both brains.</summary>
     [Theory, MemberData(nameof(Rounds))]
-    public void TheSameChancesGetTheSameOrderAndWordsOnBothBrains(int round)
-    {
-        var r = new Random(round);
-        for (int n = 0; n < 1500; n++)
-        {
-            var s = Table(r, round);
-            // Any chances, most of them close together, so every near-tie rule gets its turn.
-            double top = r.Next(4) == 0 ? 1 : 0.3 + 0.6 * r.NextDouble(), spread = r.Next(3) switch { 0 => 0.004, 1 => 0.02, _ => 0.2 };
-            var moves = Solver.LegalMoves(s, forceObvious: false)
-                .Select(m => new MoveValue(m, r.Next(4) == 0 ? top : top - spread * r.NextDouble()))
-                .OrderByDescending(m => m.WinChance).ToList();
-            var old = OnTheOldBrain(s);
-            var pressed = Solver.PreferPressOnNearTies(s, moves);
-            Assert.Equal(Solver.PreferPressOnNearTies(old, moves), pressed);
-            moves = pressed;
-
-            var mine = Recommender.Rank(s, moves);
-            Assert.Equal(Recommender.Rank(old, moves), mine);
-            Assert.Equal(Recommender.BeerOrInverterTie(old, mine), Recommender.BeerOrInverterTie(s, mine));
-            // What follows a steal is a search of its own, so its words may differ.
-            var plain = moves.Where(m => m.Move.Item != Item.Adrenaline).ToList();
-            Assert.Equal(Advice.From(old, plain, 1, true).Options, Advice.From(s, plain, 1, true).Options);
-        }
-    }
-
-    /// <summary>The preferences hold on the new brain's own numbers.</summary>
-    [Theory, MemberData(nameof(Rounds))]
-    public void TheNewBrainsAdviceKeepsEveryPreference(int round)
+    public void TheAdviceKeepsEveryPreference(int round)
     {
         var r = new Random(10 + round);
         int smoked = 0, medicine = 0, looked = 0, either = 0, cuffed = 0, finished = 0;
