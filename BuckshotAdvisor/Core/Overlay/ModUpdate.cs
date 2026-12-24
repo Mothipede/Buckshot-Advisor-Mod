@@ -28,10 +28,10 @@ public sealed record ModUpdateResult(ModUpdateState State, Version? Latest);
 public static class ModUpdate
 {
     /// <summary>GitHub's API for the newest published release (drafts and pre-releases are left out).</summary>
-    public const string LatestReleaseApi = "https://api.github.com/repos/alexmartheze/Buckshot-Advisor-Mod/releases/latest";
+    public const string LatestReleaseApi = "https://api.github.com/repos/Mothipede/Buckshot-Advisor-Mod/releases/latest";
 
     /// <summary>The page the pop-up's button opens.</summary>
-    public const string ReleasesPage = "https://github.com/alexmartheze/Buckshot-Advisor-Mod/releases/latest";
+    public const string ReleasesPage = "https://github.com/Mothipede/Buckshot-Advisor-Mod/releases/latest";
 
     // Give up on GitHub after this long.
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(6);

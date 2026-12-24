@@ -13,7 +13,7 @@ namespace BuckshotAdvisor.Core.Overlay;
 public sealed record BugReport
 {
     /// <summary>The bug form, by the file name of its template in .github/ISSUE_TEMPLATE.</summary>
-    public const string NewIssuePage = "https://github.com/alexmartheze/Buckshot-Advisor-Mod/issues/new";
+    public const string NewIssuePage = "https://github.com/Mothipede/Buckshot-Advisor-Mod/issues/new";
     public const string Template = "bug_report.yml";
 
     /// <summary>

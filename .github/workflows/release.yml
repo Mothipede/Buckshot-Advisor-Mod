@@ -89,7 +89,7 @@ jobs:
         run: sha256sum BuckshotAdvisorSetup.exe BuckshotAdvisor-portable.zip > SHA256SUMS.txt
 
       # Lets anyone check a download really came from this repository's build:
-      #   gh attestation verify <file> --repo alexmartheze/Buckshot-Advisor-Mod
+      #   gh attestation verify <file> --repo Mothipede/Buckshot-Advisor-Mod
       # Never holds up a release if GitHub can't make one.
       - name: Build provenance
         continue-on-error: true

@@ -22,8 +22,8 @@ AppId={{89B9F238-C860-4533-80CF-C9DFE037C743}
 AppName=Buckshot Advisor
 AppVersion={#AppVersion}
 AppPublisher=Møth
-AppPublisherURL=https://github.com/alexmartheze/Buckshot-Advisor-Mod
-AppSupportURL=https://github.com/alexmartheze/Buckshot-Advisor-Mod/issues
+AppPublisherURL=https://github.com/Mothipede/Buckshot-Advisor-Mod
+AppSupportURL=https://github.com/Mothipede/Buckshot-Advisor-Mod/issues
 ; Per-user folder, no folder or ready pages: setup just installs.
 DefaultDirName={localappdata}\Programs\Buckshot Advisor
 DisableDirPage=yes
