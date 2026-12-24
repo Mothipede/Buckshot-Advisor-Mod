@@ -85,9 +85,7 @@ tampered with. To stay safe:
   [Releases](https://github.com/Mothipede/Buckshot-Advisor-Mod/releases/latest) page.** Copies
   posted anywhere else (Discord, video descriptions, mod sites) may not be the real thing.
 - **Check the download** against `SHA256SUMS.txt` on the same release (every release since 1.6.5 carries it). In PowerShell,
-  `Get-FileHash .\BuckshotAdvisorSetup.exe` must print the same hash. With the
-  [GitHub CLI](https://cli.github.com) you can also check that GitHub built it:
-  `gh attestation verify BuckshotAdvisorSetup.exe --repo alexmartheze/Buckshot-Advisor-Mod`.
+  `Get-FileHash .\BuckshotAdvisorSetup.exe` must print the same hash.
 - **Unzip the portable zip into its own, new folder**, not straight into Downloads.
 - The mod never downloads or runs anything from the internet. When it says an update is out, it
   only opens the Releases page, and a bug or crash report only opens GitHub's form.
