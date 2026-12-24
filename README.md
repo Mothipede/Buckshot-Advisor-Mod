@@ -54,7 +54,7 @@ the bug report's box once you click it to type, and its sounds follow the game's
 ## Install
 
 1. Download **`BuckshotAdvisorSetup.exe`** from
-   [Releases](https://github.com/alexmartheze/Buckshot-Advisor-Mod/releases/latest). No .NET needed.
+   [Releases](https://github.com/Mothipede/Buckshot-Advisor-Mod/releases/latest). No .NET needed.
 2. Run it and click **Install**. It finds the game in your Steam libraries.
    (If Windows says "protected your PC": *More info* > *Run anyway*.)
 3. Start the game from Steam. The overlay opens and closes with it.
@@ -82,7 +82,7 @@ The downloads aren't code-signed, so Windows can't tell the real ones from a cop
 tampered with. To stay safe:
 
 - **Only download from this repository's
-  [Releases](https://github.com/alexmartheze/Buckshot-Advisor-Mod/releases/latest) page.** Copies
+  [Releases](https://github.com/Mothipede/Buckshot-Advisor-Mod/releases/latest) page.** Copies
   posted anywhere else (Discord, video descriptions, mod sites) may not be the real thing.
 - **Check the download** against `SHA256SUMS.txt` on the same release (every release since 1.6.5 carries it). In PowerShell,
   `Get-FileHash .\BuckshotAdvisorSetup.exe` must print the same hash. With the
