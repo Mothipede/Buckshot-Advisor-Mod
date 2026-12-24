@@ -11,7 +11,7 @@ line of play to the end of the load, and tells you the move most likely to win, 
 
 ## What it does
 
-| | |
+| Feature | What you get |
 |---|---|
 | **Advice** | Your best move each turn (shoot, item, adrenaline steal, saw or cuffs) and your chance of winning with it. |
 | **Odds** | The chance the next shell is live, and what's known about each shell. Hover a value for the exact number. |
