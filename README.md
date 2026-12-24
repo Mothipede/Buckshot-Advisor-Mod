@@ -81,9 +81,11 @@ that patch the game's exe.
 The downloads aren't code-signed, so Windows can't tell the real ones from a copy someone has
 tampered with. To stay safe:
 
-- **Only download from this repository's
-  [Releases](https://github.com/Mothipede/Buckshot-Advisor-Mod/releases/latest) page.** Copies
-  posted anywhere else (Discord, video descriptions, mod sites) may not be the real thing.
+- **Only download from the official pages:** this repository's
+  [Releases](https://github.com/Mothipede/Buckshot-Advisor-Mod/releases/latest),
+  [Nexus Mods](https://www.nexusmods.com/buckshotroulette/mods/39) and
+  [itch.io](https://mothipede.itch.io/buckshot-advisor). Copies posted anywhere else (Discord, video
+  descriptions, other mod sites) may not be the real thing.
 - **Check the download** against `SHA256SUMS.txt` on the same release (every release since 1.6.5 carries it). In PowerShell,
   `Get-FileHash .\BuckshotAdvisorSetup.exe` must print the same hash.
 - **Unzip the portable zip into its own, new folder**, not straight into Downloads.
@@ -242,9 +244,10 @@ Tested on a slow laptop, roughly in the slowest 10 % of PCs in the [Steam Hardwa
 ## Fair play
 
 - **Single player only.** It stays quiet in multiplayer.
-- **Only what you can see.** Never the hidden shell order or what the dealer learns. Results come
-  from the health counter, ejected shells and on-screen text. It counts cards; it doesn't see
-  through them.
+- **Fair by default.** The advice uses only what you can see, never the hidden shell order or what the
+  dealer learns. Results come from the health counter, ejected shells and on-screen text. It counts
+  cards; it doesn't see through them. An optional cheat mode, hidden in the overlay, does read the real
+  order. It's off unless you switch it on yourself.
 - **Local only.** The bridge talks to `127.0.0.1`. The only network call is one check for a newer
   release.
 - **No game files** are in this repo or the downloads.
