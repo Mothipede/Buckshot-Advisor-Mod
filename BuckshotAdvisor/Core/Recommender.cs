@@ -231,9 +231,9 @@ public static partial class Recommender
         var top = ranked[0].Move;
         if (top != beer && top != inverter) return false;
         // The solver leaves beer out on a known blank (shooting yourself does the same), so check the
-        // player can use the other item rather than looking for it in the list.
+        // player holds the other item and can use it rather than looking for it in the list.
         var other = top == beer ? inverter : beer;
-        if (!Rules.CanUse(s, other.Item!.Value)) return false;
+        if (s.PlayerItems[(int)other.Item!.Value] == 0 || !Rules.CanUse(s, other.Item.Value)) return false;
         int budget = 20_000;
         // The quickest kill the top move starts, then whether the other one matches it.
         for (int steps = 1; steps <= MaxKillSteps; steps++)
