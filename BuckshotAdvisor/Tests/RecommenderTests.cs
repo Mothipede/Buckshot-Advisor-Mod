@@ -55,6 +55,18 @@ public class RecommenderTests
         Assert.Equal(Advice.EitherEject, advice.Best!.Move);
     }
 
+    // Only one of the two in hand (the dealer holding the other doesn't count): the advice names just that one.
+    [Theory]
+    [InlineData("""{ "live": 1, "blank": 1, "playerHp": 3, "dealerHp": 1, "maxHp": 3, "known": [2, 1], "playerItems": { "Inverter": 1, "MagnifyingGlass": 1, "Cigarettes": 1 }, "dealerItems": { "Beer": 1, "Inverter": 1, "Cigarettes": 1 } }""", "Use Inverter")]
+    [InlineData("""{ "live": 1, "blank": 1, "playerHp": 2, "dealerHp": 2, "maxHp": 3, "known": [2, 1], "sawActive": true, "playerItems": { "Beer": 1, "Handcuffs": 1, "BurnerPhone": 1 }, "dealerItems": { "MagnifyingGlass": 1, "Inverter": 1 } }""", "Use Beer")]
+    public void BeerOrInverterNamesOnlyTheItemInHand(string json, string expected)
+    {
+        var state = State(json);
+        var solver = new Solver();
+        var advice = Advice.From(state, solver.Analyze(state.Clone(), 2000), solver);
+        Assert.Equal(expected, advice.Best!.Move);
+    }
+
     // With the dealer on 2 HP the inverted live only takes one: racking the blank out is no quicker, so no tie is shown.
     [Fact]
     public void BeerOrInverterIsNotNamedWithoutAQuickKill()
