@@ -1851,6 +1851,39 @@ internal static partial class OverlayPainter
         PaintNotice(AdviceText.ModOutdatedTitle, Theme.Even, AdviceText.ModOutdatedText(latest, BuildVersion),
             [AdviceText.GetUpdateLabel, AdviceText.LaterLabel], hover, scale, out buttons, zoom);
 
+    /// <summary>
+    /// The pop-up that asks before the whole advisor closes (Ctrl+Alt+Q): an amber "CLOSE BUCKSHOT ADVISOR?",
+    /// what closing means in the bug report's note style, and Close (0) and Never mind (1).
+    /// </summary>
+    public static PanelImage PaintCloseAdvisor(int hover, float scale, out RectangleF[] buttons, float zoom = 1)
+    {
+        var t = Theme;
+        using var fonts = new Fonts(t, scale);
+        string[] labels = [Caps(t, AdviceText.CloseAdvisorLabel), Caps(t, AdviceText.NeverMindLabel)];
+        var hits = new RectangleF[labels.Length];
+        var rows = new List<Row>
+        {
+            TextRow(Caps(t, AdviceText.CloseAdvisorTitle), fonts.Head, t.Even),
+            Spacer(4 * scale),
+            NoteRow(Caps(t, AdviceText.CloseAdvisorNote), fonts.Small, t, InnerWidth(PopupWidth, t, scale), scale),
+            Spacer(12 * scale),
+            new(PopupButtonHeight * scale, (g, r) =>
+            {
+                var widths = labels.Select(l => g.MeasureString(l, fonts.Body).Width + 24 * scale).ToArray();
+                float x = r.X + (r.Width - widths.Sum() - PopupButtonGap * scale) / 2;
+                for (int i = 0; i < labels.Length; i++)
+                {
+                    hits[i] = new RectangleF(x, r.Y, widths[i], r.Height);
+                    x += widths[i] + PopupButtonGap * scale;
+                    DrawButton(g, hits[i], labels[i], fonts.Body, hover == i, t, scale, down: 1 * scale);
+                }
+            }),
+        };
+        var image = Compose(rows, new PanelView(Locked: true), PopupWidth, t, scale, titleScale: scale / zoom);
+        buttons = hits;
+        return image;
+    }
+
     // ---- the detailed stats window (see OverlayForm.OpenStatsWindow) ----
 
     private const int StatsShortRows = 8;

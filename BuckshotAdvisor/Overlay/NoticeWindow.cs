@@ -10,7 +10,8 @@ namespace BuckshotAdvisor.Overlay;
 /// out (<see cref="Core.Overlay.ModUpdate"/>; <see cref="OverlayPainter.PaintModOutdated"/>), or the advisor
 /// crashed last time (<see cref="OverlayPainter.PaintCrashNotice"/>).
 /// The bug report (<see cref="OverlayPainter.PaintBugReport"/>), which takes typing, and its question before
-/// it closes (<see cref="OverlayPainter.PaintBugDiscard"/>) are apart from that queue.
+/// it closes (<see cref="OverlayPainter.PaintBugDiscard"/>) are apart from that queue, and so is the
+/// question before the advisor closes (<see cref="OverlayPainter.PaintCloseAdvisor"/>).
 /// The detailed stats window at the end of a match is too, with no buttons:
 /// the panel's hide button closes it (<see cref="OverlayPainter.PaintMatchStats"/>). Its painter gives
 /// hover zones instead (one per move on the trace and in the table): pointing at one repaints it with

@@ -100,7 +100,7 @@ tampered with. To stay safe:
 | `Ctrl+Alt+O` | Hide or show the overlay (while it's hidden, the other hotkeys do nothing) |
 | `Ctrl+Alt+E` | Switch between original and optimized mode |
 | `Ctrl+Alt+I` | Report a bug: opens GitHub's bug form with the table filled in. Add a note (up to 300 characters), the session log or the other mods found. 3 reports a match; nothing is sent until you submit it there |
-| `Ctrl+Alt+Q` | Close it until the game's next start |
+| `Ctrl+Alt+Q` | Close it until the game's next start (asks first) |
 | **Speaker** | Mute the mod's sounds |
 | **i** | Explain the moves and list the hotkeys (click one to use it). It holds still while it's open; open it again for the latest reasons |
 | **Eye** | Blind mode: hide the moves, keep the odds |
