@@ -16,7 +16,7 @@ public sealed class MatchRecap
     // Counts: advised moves, followed ones, and luck on both sides.
     private int _advised, _followed, _lucky, _unlucky, _dealerLucky, _dealerUnlucky;
     private int _cheated;  // advised moves played with cheat mode on
-    private bool _cheatOn; // cheat mode is on now, for each move's line in the stats; it carries over to the next match
+    private bool _cheatOn; // cheat mode is on now, or showed this load's shells, for each move's line in the stats; it carries over to the next match
     private bool _blind;   // blind mode is on now, for each move's line in the stats
     private string _expectedLabel = ""; // the advice as the panel worded it
     private double _expectedChance;     // and its win chance
@@ -105,7 +105,7 @@ public sealed class MatchRecap
     public void OnBlind(bool on) => _blind = on;
 
     /// <summary>
-    /// Cheat mode was switched on or off: the moves played from now on count as played with it, in
+    /// Cheat mode was switched on or off (off only counts once the load whose shells it showed is over): the moves played from now on count as played with it, in
     /// the recap and in the stats. It carries over to the next match.
     /// </summary>
     public void OnCheat(bool on) => _cheatOn = on;

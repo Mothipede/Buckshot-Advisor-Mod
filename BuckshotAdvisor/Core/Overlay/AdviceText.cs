@@ -245,7 +245,7 @@ public static class AdviceText
         ("Advice", "The best move at that point, as the advisor showed it."),
         ("You", "\"Followed\" means you played the advice. \"Ignored\" means you did something else."),
         ("Blind", "Ticked if blind mode was on for that move, so the advice was hidden."),
-        ("Cheat", "Ticked if cheat mode was on for that move, so you could see the shells."),
+        ("Cheat", "Ticked if you knew the shells from cheat mode: it was on for that move, or had shown them earlier in the same load."),
         ("Luck", "A shot that went a way it had a 30% chance or less of going. \"Lucky\" and \"Unlucky\" are your shots, \"Dealer lucky\" and \"Dealer unlucky\" are his. "
             + "It doesn't count when the shooter could know the shell, like you in cheat mode."),
         ("+/-", "How far your win chance moved by your next move, or by the end of the round. Green is up, red is down."),

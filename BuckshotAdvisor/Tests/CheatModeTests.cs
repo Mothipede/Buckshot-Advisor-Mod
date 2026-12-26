@@ -131,7 +131,9 @@ public class CheatModeTests
         public List<string> Status { get; } = [];
         public List<bool> Cheat { get; } = [];
         public List<SoundCue> Cues { get; } = [];
+        public List<MatchStats> Stats { get; } = [];
         public void PlayCue(SoundCue cue) => Cues.Add(cue);
+        public void ShowMatchStats(MatchStats stats) => Stats.Add(stats);
         public void ShowAdvice(Advice advice) => Advice.Add(advice);
         public void ShowStatus(string message) => Status.Add(message);
         public void ShowCheat(bool on) => Cheat.Add(on);
@@ -368,6 +370,64 @@ public class CheatModeTests
         recap.OnCheat(false);
         Shoot(recap);
         Assert.DoesNotContain("Cheat", recap.Take());
+    }
+
+    // A look at the shells with cheat mode, then off again: the rest of that load still counts as cheat
+    // mode, without luck for the player. The next load is clean.
+    [Fact]
+    public void ShellsSeenInCheatModeCountUntilTheNextLoad()
+    {
+        var (live, sink, _) = NewLive();
+        live.OnMessage(new HelloMessage(LiveMode.CheatBridgeVersion, "singleplayer"));
+        live.OnMessage(Load(1, 4));
+        live.OnMessage(new TurnMessage(Side.Player));
+        live.SetCheat(true);
+        live.OnMessage(Order(L, B, B, B, B));
+        live.SetCheat(false);
+        live.OnMessage(new ShotMessage(Side.Player, Side.Dealer, L, 1)); // 20% live: lucky, if it weren't seen
+        Assert.DoesNotContain(AdviceText.LuckyFlash, sink.Status);
+
+        live.OnMessage(Load(1, 4));
+        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(new ShotMessage(Side.Player, Side.Dealer, L, 1)); // not seen: a lucky one
+        Assert.Contains(AdviceText.LuckyFlash, sink.Status);
+
+        live.OnMessage(new PhaseMessage("Lost"));
+        live.OnMessage(new PhaseMessage("Heaven"));
+        Assert.Equal([true, false], sink.Stats[^1].Moves.Select(m => m.Cheat));
+    }
+
+    // On and off again before the real order reached the panel: nothing was seen.
+    [Fact]
+    public void CheatModeOffBeforeTheShellsShowedDoesNotCount()
+    {
+        var (live, sink, _) = NewLive();
+        live.OnMessage(new HelloMessage(LiveMode.CheatBridgeVersion, "singleplayer"));
+        live.OnMessage(Load(1, 4));
+        live.OnMessage(new TurnMessage(Side.Player));
+        live.SetCheat(true);
+        live.SetCheat(false);
+        live.OnMessage(new ShotMessage(Side.Player, Side.Dealer, L, 1));
+        Assert.Contains(AdviceText.LuckyFlash, sink.Status);
+    }
+
+    // The bridge re-sends the load after a reconnect: its shells are still the ones seen.
+    [Fact]
+    public void AReconnectDoesNotForgetThatTheShellsWereSeen()
+    {
+        var (live, sink, _) = NewLive();
+        live.OnMessage(new HelloMessage(LiveMode.CheatBridgeVersion, "singleplayer"));
+        live.OnMessage(Load(1, 4));
+        live.OnMessage(new TurnMessage(Side.Player));
+        live.SetCheat(true);
+        live.OnMessage(Order(L, B, B, B, B));
+        live.SetCheat(false);
+        live.OnMessage(new HelloMessage(LiveMode.CheatBridgeVersion, "singleplayer"));
+        live.OnMessage(new ReplayMessage(1));
+        live.OnMessage(Load(1, 4));
+        live.OnMessage(new TurnMessage(Side.Player));
+        live.OnMessage(new ShotMessage(Side.Player, Side.Dealer, L, 1));
+        Assert.DoesNotContain(AdviceText.LuckyFlash, sink.Status);
     }
 
     // In cheat mode the player sees every shell, so their shots get no lucky or unlucky flash or

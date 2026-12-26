@@ -36,6 +36,7 @@ public sealed class LiveMode(IAdviceSink sink)
     private KnowledgeTracker _tracker = new();                  // what the player can see
     private KnowledgeTracker _cheatTracker = new(cheat: true);  // the same, plus the real shell order
     private bool _cheat;            // cheat mode is on: advise from _cheatTracker
+    private bool _shellsSeen;       // cheat mode showed this load's shells: its moves count as cheat mode even once it's off
     private int? _bridgeVersion;    // the protocol the game's bridge said hello with (null: no hello yet)
     private readonly AchievementWatch _achievements = new(); // Steam's answers, and what the notes go by
     // The last "shells don't add up" reason shown, so it's shown once.
@@ -144,7 +145,7 @@ public sealed class LiveMode(IAdviceSink sink)
             // Tell the game's bridge first.
             bool told = SendToGame(new CheatMessage(on));
             sink.ShowCheat(on);
-            _recap.OnCheat(on);
+            _recap.OnCheat(on || _shellsSeen);
             _lastProblem = Active.OutOfSyncReason;
             _redoOnOrder = false;
             // The game's bridge is older than cheat mode.
@@ -155,6 +156,15 @@ public sealed class LiveMode(IAdviceSink sink)
             if (on && told) { _redoOnOrder = true; return; }
             RedoPosition();
         }
+    }
+
+    /// <summary>
+    /// The panel shows this position now. In cheat mode with the real order in, the player has seen the
+    /// load's shells: switching off doesn't undo that, so it lasts until the next load.
+    /// </summary>
+    private void NoteShellsSeen(GameState state)
+    {
+        if (_cheat && !state.Known.Take(state.Remaining).Contains(ShellKnowledge.Unknown)) _shellsSeen = true;
     }
 
     /// <summary>The position on the panel, worked out again: the dealer's turn card or the player's advice.</summary>
@@ -552,10 +562,10 @@ public sealed class LiveMode(IAdviceSink sink)
         // The odds the player shot at, before the shot is counted. Not InPlay(): the new health of
         // a killing shot comes before it.
         // A dealer that may have known the shell (see DealerMayKnowShell) didn't get lucky: he knew.
-        // Nor does the player in cheat mode, who sees every shell. The dealer's luck still counts.
+        // Nor does the player in cheat mode, or who saw this load's shells in it. The dealer's luck still counts.
         string? luck = !replayed && message is ShotMessage shot && !_waitForLoad && _tracker.IsReady && _tracker.State.Remaining > 0
                 && !(shot.Shooter == Side.Dealer && DealerMayKnowShell(_tracker.State.DoubleOrNothing))
-                && !(shot.Shooter == Side.Player && _cheat)
+                && !(shot.Shooter == Side.Player && (_cheat || _shellsSeen))
             ? LuckFor(shot, _tracker.State.ChanceCurrentLive())
             : null;
         WatchDealerKnowledge(message);
@@ -571,6 +581,13 @@ public sealed class LiveMode(IAdviceSink sink)
 
         // A health drop in a state line is a shot about to be reported (its line follows), not news.
         bool hpDropped = message is StateMessage hp && (hp.PlayerHp < Active.State.PlayerHp || hp.DealerHp < Active.State.DealerHp);
+
+        // New shells: nobody has seen these yet (a reconnect re-sends the load, which stays seen).
+        if (message is LoadMessage && !(replayed && _replaySeenBefore))
+        {
+            _shellsSeen = false;
+            _recap.OnCheat(_cheat);
+        }
 
         // Count the player's action for the recap, then update both trackers.
         if (!(replayed && _replaySeenBefore)) _recap.OnAction(message);
@@ -879,6 +896,7 @@ public sealed class LiveMode(IAdviceSink sink)
         double winChance = solver.Estimate(state, DealerTurnBudgetMs);
         var advice = Advice.ForDealerTurn(state, winChance, solver.DepthReached, solver.Exact);
         Show(() => sink.ShowAdvice(advice));
+        NoteShellsSeen(state);
         _lastAdvised = key;
         solver.Release();
     }
@@ -899,6 +917,7 @@ public sealed class LiveMode(IAdviceSink sink)
         if (_bridgeVersion >= TurnAchievementBridgeVersion)
             advice = advice with { Note = _achievements.TurnNote(state) };
         Show(() => sink.ShowAdvice(advice));
+        NoteShellsSeen(state);
         _lastAdvised = key; // only once it's really on screen, so a failure is retried
         // Note the advised move for the recap, then work out the reasons.
         var ranked = advice.Ranked;
