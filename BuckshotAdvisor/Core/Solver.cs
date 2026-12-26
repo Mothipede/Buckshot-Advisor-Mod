@@ -518,6 +518,14 @@ public sealed class Solver
     /// </summary>
     public static double Heuristic(GameState s)
     {
+        double score = HeuristicWithRoom(s);
+        // The gun is empty, so the box comes next: a tray too full for it loses items.
+        return s.DoubleOrNothing && s.Remaining == 0 && s.PlayerHp > 0 && s.DealerHp > 0 ? ReloadDon.WithoutLostItems(s, score) : score;
+    }
+
+    // The same as if the next box always fits, for double or nothing. (Round 3's score knows what a full tray costs.)
+    private static double HeuristicWithRoom(GameState s)
+    {
         double score = Score(s);
         if (s.DoubleOrNothing && s.Remaining > 0 && s.Turn == Side.Dealer)
             return score / (score + (1 - score) * DealerToMove);
@@ -723,6 +731,7 @@ public sealed class Solver
 
     internal static void AddLegalMoves(GameState s, List<Move> moves, bool forceObvious)
     {
+        int first = moves.Count;
         // The mover's tray and the other side's tray.
         var mine = s.ItemsOf(s.Turn);
         var theirs = s.ItemsOf(Rules.Other(s.Turn));
@@ -786,39 +795,52 @@ public sealed class Solver
                     moves.Add(new Move(MoveKind.UseItem, Item.Adrenaline, item));
             }
         }
-        AddRoomMakers(s, moves);
+        AddRoomMakers(s, moves, first);
     }
+
+    /// <summary>
+    /// Whether the player's tray is too full for the next box. In double or nothing its size is mostly unknown, so
+    /// there it takes one item lost on average: 6 on the tray.
+    /// </summary>
+    private static bool NeedsRoom(GameState s) =>
+        s.DoubleOrNothing ? ReloadDon.ItemsInTheWay(s) >= 1 : ReloadNormal.ItemsInTheWay(s) > 0;
 
     /// <summary>
     /// On the last shell with a tray too full for the next box: the moves that use up an item for nothing but its
     /// place. The new item is often worth more, up to 10 points of win chance on the last health point. Earlier in the
     /// load the item can still do something, so there these moves wait.
     /// </summary>
-    private static void AddRoomMakers(GameState s, List<Move> moves)
+    private static void AddRoomMakers(GameState s, List<Move> moves, int first)
     {
-        if (s.Remaining != 1 || s.Turn != Side.Player || ReloadNormal.ItemsInTheWay(s) == 0) return;
+        if (s.Remaining != 1 || s.Turn != Side.Player || !NeedsRoom(s)) return;
         bool live = s.ChanceCurrentLive() == 1;
-        if (live && s.DealerHp == 1) return; // there is no next box
         bool saw = s.PlayerItems[(int)Item.Handsaw] > 0 && Rules.CanUse(s, Item.Handsaw);
+        if (live && s.DealerHp <= (saw || s.SawActive ? 2 : 1)) return; // this shot wins: there is no next box
         // With the shot, which stays the one a player takes on this shell. A sawn-off blank goes at the dealer, though:
         // nobody points that at himself. On a live the saw is no waste, so it is only listed next to the cuffs.
         if (s.PlayerItems[(int)Item.Handcuffs] > 0 && Rules.CanUse(s, Item.Handcuffs))
         {
-            moves.Add(new Move(live ? MoveKind.ShootOpponent : MoveKind.ShootSelf, WithCuffs: true));
-            if (saw) moves.Add(new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: true));
+            Add(new Move(live ? MoveKind.ShootOpponent : MoveKind.ShootSelf, WithCuffs: true));
+            if (saw) Add(new Move(MoveKind.ShootOpponent, WithSaw: true, WithCuffs: true));
         }
-        if (saw && !live) moves.Add(new Move(MoveKind.ShootOpponent, WithSaw: true));
+        if (saw && !live) Add(new Move(MoveKind.ShootOpponent, WithSaw: true));
         // By themselves. Beer racks the shell, so only a blank, and under a sawn-off barrel it is on the list already.
-        foreach (var item in (ReadOnlySpan<Item>)[Item.MagnifyingGlass, Item.Cigarettes, Item.Beer])
+        foreach (var item in (ReadOnlySpan<Item>)[Item.MagnifyingGlass, Item.Cigarettes, Item.Beer, Item.BurnerPhone])
             if (s.PlayerItems[(int)item] > 0 && (item == Item.Beer ? !live && !s.SawActive : !Rules.IsUseful(s, item)))
-                moves.Add(new Move(MoveKind.UseItem, item));
+                Add(new Move(MoveKind.UseItem, item));
+
+        // Against a dealer with adrenaline some of these are on the list already, so he can't steal the item.
+        void Add(Move m)
+        {
+            if (moves.IndexOf(m, first) < 0) moves.Add(m);
+        }
     }
 
     /// <summary>Whether a move only makes room for the next box (see <see cref="AddRoomMakers"/>).</summary>
     public static bool OnlyMakesRoom(GameState s, Move m)
     {
         var makers = new List<Move>();
-        AddRoomMakers(s, makers);
+        AddRoomMakers(s, makers, 0);
         return makers.Contains(m);
     }
 }

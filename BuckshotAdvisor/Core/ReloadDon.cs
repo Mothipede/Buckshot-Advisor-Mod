@@ -141,6 +141,38 @@ public static partial class ReloadDon
 
     private static int Cell(int maxHp, int playerHp, int dealerHp) => (maxHp - 2) * 16 + (playerHp - 1) * 4 + dealerHp - 1;
 
+    /// <summary>The next box: 2 to 5 items, all as likely (the game's RoundManager.GenerateRandomBatches).</summary>
+    private const int SmallestBox = 2, LargestBox = 5;
+    /// <summary>The last load the game lays out, from 0. A round that outlasts it repeats it, box included.</summary>
+    private const int LastLoad = 4;
+
+    /// <summary>
+    /// How many items of the next box won't fit on the player's tray as it is now, on average. The size of the box
+    /// depends on nothing the player sees, so every size counts the same, until the last load: from there on the
+    /// next box is as large as this one.
+    /// </summary>
+    public static double ItemsInTheWay(GameState s)
+    {
+        int over = s.PlayerItems.Sum() - GameState.Slots;
+        if (s.LoadIndex >= LastLoad && s.ItemsPerBox > 0) return Math.Max(0, over + s.ItemsPerBox);
+        int lost = 0;
+        for (int box = SmallestBox; box <= LargestBox; box++) lost += Math.Max(0, over + box);
+        return (double)lost / (LargestBox - SmallestBox + 1);
+    }
+
+    /// <summary>
+    /// What an item that doesn't fit costs, in log-odds. The score below never counts one item more as a loss, so it
+    /// leaves this out. Learned from trays searched in the next load, each with the same tray an item short.
+    /// </summary>
+    private const double LostItem = 0.35;
+
+    /// <summary>The chance <paramref name="score"/> at the end of a load, without the items the next box can't give.</summary>
+    public static double WithoutLostItems(GameState s, double score)
+    {
+        double lost = ItemsInTheWay(s);
+        return lost == 0 ? score : score / (score + (1 - score) * Math.Exp(LostItem * lost));
+    }
+
     /// <summary>Chance the player wins the round.</summary>
     public static double Evaluate(GameState s)
     {

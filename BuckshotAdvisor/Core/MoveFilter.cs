@@ -3,8 +3,8 @@ namespace BuckshotAdvisor.Core;
 /// <summary>
 /// Drops moves that can never do better than another move the solver still offers, so the search visits
 /// fewer positions. It only removes a move when some kept move is at least as good for the mover in every
-/// line of play, so the answers stay the same. The one exception is round 3 (<see cref="ReloadNormal"/>) with
-/// more than 4 items on the player's tray: a tray with an item less can then be better, because the next box fits.
+/// line of play, so the answers stay the same. The one exception is a player's tray too full
+/// for the next box, in round 3 and in double or nothing: a tray with an item less can then be better, because more of the box fits.
 /// The solver adds the moves that make room for it back on the last shell.
 ///
 /// Two facts the rules lean on:

@@ -106,10 +106,10 @@ public sealed class GameState
     public bool SuddenDeath { get; set; }
 
     /// <summary>
-    /// How many items each side takes from the box at the next load (the game's
-    /// RoundClass.numberOfItemsToGrab for this load, which the next load of the round repeats), or 0
-    /// when unknown or there is no box. New items only fit in empty slots: see
-    /// <see cref="ReloadNormal.ItemsInTheWay"/>.
+    /// How many items each side took from the box for this load (the game's RoundClass.numberOfItemsToGrab), or 0
+    /// when unknown or there was no box. A normal round's next box has as many, one of double or nothing only from
+    /// the fifth load on. New items only fit in empty slots: see <see cref="ReloadNormal.ItemsInTheWay"/> and
+    /// <see cref="ReloadDon.ItemsInTheWay"/>.
     /// </summary>
     public int ItemsPerBox { get; set; }
 
