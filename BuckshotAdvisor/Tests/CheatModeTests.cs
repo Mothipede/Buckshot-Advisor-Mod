@@ -397,6 +397,33 @@ public class CheatModeTests
         Assert.Equal([true, false], sink.Stats[^1].Moves.Select(m => m.Cheat));
     }
 
+    // A move is blind only if its advice was hidden all along: seeing it first, or peeking, spoils that
+    // move and no other.
+    [Fact]
+    public void AMoveIsBlindOnlyIfItsAdviceWasNeverSeen()
+    {
+        var recap = new MatchRecap();
+        var shoot = new Move(MoveKind.ShootOpponent);
+        var shot = new ShotMessage(Side.Player, Side.Dealer, Shell.Live, 1);
+        recap.OnAdvice(shoot);
+        recap.OnBlind(true);  // seen first
+        recap.OnAction(shot);
+        Shoot(recap);         // hidden all along
+        recap.OnAdvice(shoot);
+        recap.OnBlind(false); // a peek
+        recap.OnBlind(true);
+        recap.OnAdvice(shoot); // the same move's advice worked out again: still seen
+        recap.OnAction(shot);
+        Shoot(recap);         // hidden again
+        recap.OnBlind(false); // between moves, back on before the next advice: nothing seen
+        recap.OnBlind(true);
+        Shoot(recap);
+        recap.OnBlind(false);
+        Shoot(recap);         // not blind
+        recap.Take(out var stats);
+        Assert.Equal([false, true, false, true, true, false], stats!.Moves.Select(m => m.Blind));
+    }
+
     // On and off again before the real order reached the panel: nothing was seen.
     [Fact]
     public void CheatModeOffBeforeTheShellsShowedDoesNotCount()

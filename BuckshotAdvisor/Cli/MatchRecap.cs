@@ -18,6 +18,7 @@ public sealed class MatchRecap
     private int _cheated;  // advised moves played with cheat mode on
     private bool _cheatOn; // cheat mode is on now, or showed this load's shells, for each move's line in the stats; it carries over to the next match
     private bool _blind;   // blind mode is on now, for each move's line in the stats
+    private bool _adviceSeen; // the advice for the move to come was on screen at some point: that move isn't blind
     private string _expectedLabel = ""; // the advice as the panel worded it
     private double _expectedChance;     // and its win chance
     // Moves of this match, for the stats window, and where each game after the first starts (double or nothing).
@@ -52,6 +53,8 @@ public sealed class MatchRecap
     /// </summary>
     public void OnAdvice(Move move, bool eitherShot = false, bool eitherEject = false, string label = "", double winChance = 0)
     {
+        // Hidden by blind mode? The same move's advice worked out again (no action since) stays seen if it was.
+        _adviceSeen = !_blind || (_expected != null && _adviceSeen);
         // Remember the advice as shown, for the stats.
         _expectedLabel = label;
         _expectedChance = winChance;
@@ -96,13 +99,21 @@ public sealed class MatchRecap
         if (_cheatOn) _cheated++;
         Open?.After = _expectedChance; // no new advice in between
         // Record the move for the stats.
-        _moves.Add(new Row(_expectedLabel, followed, _expectedChance, _blind, _cheatOn));
+        _moves.Add(new Row(_expectedLabel, followed, _expectedChance, _blind && !_adviceSeen, _cheatOn));
         // Only the first action after advice counts.
         _expected = null;
     }
 
-    /// <summary>Blind mode was turned on or off: the moves played from now on say so in the stats. It carries over to the next match.</summary>
-    public void OnBlind(bool on) => _blind = on;
+    /// <summary>
+    /// Blind mode was turned on or off. A move only counts as blind if its advice stayed hidden all along:
+    /// one whose advice was seen before switching on, or by switching off for a moment, doesn't; the next
+    /// one can again. It carries over to the next match.
+    /// </summary>
+    public void OnBlind(bool on)
+    {
+        _blind = on;
+        if (!on) _adviceSeen = true; // the advice for this move, if there is any yet, shows now
+    }
 
     /// <summary>
     /// Cheat mode was switched on or off (off only counts once the load whose shells it showed is over): the moves played from now on count as played with it, in
