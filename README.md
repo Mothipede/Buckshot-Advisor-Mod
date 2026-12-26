@@ -165,6 +165,9 @@ While the game is minimized or behind another window, the overlay hides itself a
   on the table if you double again. In that round the advice therefore goes by the chance to win it and
   the next one, which counts half as much, with learned worths for the items left (`Core/KeptItems.cs`).
   The win chance on the panel stays this round's.
+- **Room for the next box.** With too many items for the next box to fit, a spare one can be worth using up
+  on the last shell. In double or nothing the box has 2 to 5 items, all as likely, and nothing on the table
+  hints at which. Only from the fifth load on is it known: the game repeats that load, box included.
 - **Near ties** (`Core/Recommender.cs`). Within 0.1 points it prefers looking first. Within a point it
   prefers smoking when hurt, shooting a dealer on 1 HP, and putting spare cuffs on the shot. Using up an
   item only to make room for the next box has to gain at least 0.3 points. On a sure win it takes the

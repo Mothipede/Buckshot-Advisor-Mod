@@ -236,8 +236,9 @@ public class BrainTests
             int item = r.Next(kinds);
             if (r.Next(3) == 0 && s.PlayerHp < maxHp) better.PlayerHp++;
             else if (r.Next(2) == 0 && s.DealerHp > 1) better.DealerHp--;
-            // In round 3 one more item can cost a better one once the next box of 4 no longer fits.
-            else if (s.PlayerItems[item] < most[item] && (don || maxHp != 6 || s.PlayerItems.Sum() < 4)) better.PlayerItems[item]++;
+            // With a tray too full for the next box, one more item can cost a better one: past 4 of them in round 3,
+            // and in double or nothing, where the box has 2 to 5, past 3.
+            else if (s.PlayerItems[item] < most[item] && (don ? s.PlayerItems.Sum() < 3 : maxHp != 6 || s.PlayerItems.Sum() < 4)) better.PlayerItems[item]++;
             Assert.True(Solver.Heuristic(better) >= score - 1e-9, $"{score} dropped to {Solver.Heuristic(better)}");
         }
     }
