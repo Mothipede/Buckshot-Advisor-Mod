@@ -170,9 +170,9 @@ public static class AdviceText
 
     /// <summary>
     /// How much it helps, from the bench's simulated matches: without it, the success rates in the README's
-    /// "How well it plays"; with it, 3,000 matches per mode with "--cheat yes". Update when they are run again.
+    /// "How well it plays"; with it, 20,000 matches per mode with "--cheat yes". Update when they are run again.
     /// </summary>
-    public const string CheatSwitchNote = "Note: in testing it won 99.9% of normal matches instead of 97.0%, and 99.5% of double or nothing runs instead of 84.7%";
+    public const string CheatSwitchNote = "Note: in testing it won 99.9% of normal matches instead of 97.0%, and 99.3% of double or nothing runs instead of 84.7%";
 
     /// <summary>How many letters the game's waiver takes (SignatureManager has six slots).</summary>
     public const int WaiverNameSlots = 6;
