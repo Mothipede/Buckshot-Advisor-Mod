@@ -2246,7 +2246,7 @@ internal static partial class OverlayPainter
                 hits[first + games] = barArea;
             }
             // The buttons, cut off at the sides while scrolled.
-            float top = r.Y + barRoom + drop;
+            float top = MathF.Round(r.Y + barRoom + drop);
             var sight = RectangleF.FromLTRB(r.X + side, top - reach, r.Right - side, top + height + reach); // room for the frame
             var clip = g.Clip;
             g.SetClip(sight);
