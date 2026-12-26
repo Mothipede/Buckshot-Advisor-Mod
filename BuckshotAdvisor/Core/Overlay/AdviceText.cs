@@ -393,6 +393,13 @@ public static class AdviceText
     public const string BugDiscardText = "What you typed under \"What went wrong?\" will be lost.";
     public const string CloseAnywayLabel = "Close anyway", KeepEditingLabel = "Keep editing";
 
+    // ---- before the advisor closes (Ctrl+Alt+Q) ----
+
+    /// <summary>The pop-up that asks before the whole advisor closes.</summary>
+    public const string CloseAdvisorTitle = "Close Buckshot Advisor?";
+    public const string CloseAdvisorNote = "If you close Buckshot Advisor, you'll have to restart the game (Buckshot Roulette) to get it back.";
+    public const string CloseAdvisorLabel = "Close", NeverMindLabel = "Never mind";
+
     // ---- after a crash (see CrashLog) ----
 
     /// <summary>The pop-up at the launch after a crash: asks whether to report it.</summary>

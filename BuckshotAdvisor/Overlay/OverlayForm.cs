@@ -188,6 +188,8 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     private const int CaretBlinkMs = 530;
     private readonly System.Windows.Forms.Timer _caretBlink = new() { Interval = CaretBlinkMs };
 
+    private NoticeWindow? _closeConfirm; // asks before the advisor closes, until a button or Ctrl+Alt+Q again
+
     // ---- the detailed stats window, offered with the end-of-match recap ----
     private MatchStats? _stats;         // the match just ended, until the next one (see StatusText.KeepsStats)
     private NoticeWindow? _statsWindow; // open until the button hides it, or the stats go
@@ -812,6 +814,21 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     }
 
     /// <summary>
+    /// Ctrl+Alt+Q: asks in a pop-up before the whole advisor closes, since only the game's next start
+    /// brings it back. Pressed again, it takes the question away, like Ctrl+Alt+I its pop-up.
+    /// </summary>
+    private void ToggleCloseConfirm()
+    {
+        if (_closeConfirm is { IsDisposed: false } open) { open.Close(); return; }
+        var confirm = _closeConfirm = Popup(AdviceText.CloseAdvisorTitle,
+            (int hover, float scale, out RectangleF[] buttons) => OverlayPainter.PaintCloseAdvisor(hover, scale, out buttons, NoticeZoom),
+            clicked: button => { if (button == 0) { QuitByUser = true; BeginInvoke(Close); } });
+        confirm.Shown += (_, _) => _sound.Play(SoundCue.Popup);
+        confirm.FormClosed += (_, _) => { if (_closeConfirm == confirm) _closeConfirm = null; };
+        if (Visible) { confirm.Show(); confirm.KeepOnTop(); }
+    }
+
+    /// <summary>
     /// The pop-up at the launch after a crash (<paramref name="log"/>: the crashed session's log, or
     /// null for no crash). It is for the crash alone, apart from the bug report (Ctrl+Alt+I): Yes,
     /// report it opens GitHub's bug form straight away with the crash log filled in, and doesn't count
@@ -1382,7 +1399,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
     }
 
     /// <summary>The other windows, open or not: the stats window first, so a pop-up comes out on top of it.</summary>
-    private NoticeWindow?[] Popups => [_statsWindow, _notice, _bugWindow, _bugConfirm];
+    private NoticeWindow?[] Popups => [_statsWindow, _notice, _bugWindow, _bugConfirm, _closeConfirm];
 
     /// <summary>
     /// The pop-ups and the stats window copy the panel: on screen exactly when the panel is, until closed.
@@ -2003,7 +2020,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         _hoverGlow.Clear();
         _glowTarget = null;
         _statsHover = false;
-        foreach (var window in new[] { _notice, _statsWindow, _bugWindow, _bugConfirm })
+        foreach (var window in new[] { _notice, _statsWindow, _bugWindow, _bugConfirm, _closeConfirm })
             if (window is { IsDisposed: false }) window.ModeChanged();
         _bugCaretMode?.Invoke();
         if (_hatch.BoardShown || !IsHandleCreated || !Visible) { Tick(); return; } // the board has its own frames; hidden, it shows in the new mode
@@ -2056,7 +2073,7 @@ internal sealed class OverlayForm : LayeredForm, IAdviceSink
         {
             case HotkeyToggle: _userHidden = !_userHidden; ApplyVisibility(); break;
             case HotkeyCorner: NextCorner(); break;
-            case HotkeyQuit: QuitByUser = true; Close(); break;
+            case HotkeyQuit: ToggleCloseConfirm(); break;
             case HotkeyPerformance: TogglePerformance(); break;
             case HotkeyBugReport: ToggleBugReport(); break;
         }
