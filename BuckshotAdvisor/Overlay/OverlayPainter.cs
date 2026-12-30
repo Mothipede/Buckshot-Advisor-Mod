@@ -731,9 +731,10 @@ internal static partial class OverlayPainter
     /// <summary>
     /// Greedy word wrap: as many words per line as fit in <paramref name="width"/>. A line that
     /// starts with the "> " prompt hangs: what wraps from it starts under its first letter (VT323 is
-    /// monospaced, so two spaces stand in for the prompt), and is drawn <see cref="HangNudge"/> further in.
+    /// monospaced, so two spaces stand in for the prompt), and is drawn <see cref="HangNudge"/> further in;
+    /// with <paramref name="nudge"/>, room is left for that.
     /// </summary>
-    private static List<string> WrapLines(string text, Font font, float width)
+    private static List<string> WrapLines(string text, Font font, float width, bool nudge = false)
     {
         var lines = new List<string>();
         foreach (string paragraph in text.Split('\n')) // a status may set its own line breaks
@@ -745,7 +746,7 @@ internal static partial class OverlayPainter
             {
                 if (word.Length == 1 && word[0] == AdviceText.WrapHere) { lines.Add(line); line = hang; continue; }
                 string tryLine = line.Length == 0 || line == hang ? line + word : line + " " + word;
-                if (line.Length > 0 && line != ">" && MeasureWidth(tryLine, font) > width) { lines.Add(line); line = hang + word; }
+                if (line.Length > 0 && line != ">" && MeasureWidth(tryLine, font) + (nudge ? HangNudge(tryLine, font) : 0) > width) { lines.Add(line); line = hang + word; }
                 else line = tryLine;
             }
             lines.Add(line);
@@ -1448,7 +1449,7 @@ internal static partial class OverlayPainter
     /// </summary>
     private static Row PromptParagraph(string text, Font font, Color color, float width, bool nudge = true)
     {
-        var lines = WrapLines(text, font, width);
+        var lines = WrapLines(text, font, width, nudge);
         float line = font.GetHeight(96f);
         // Draw each wrapped line one under the other.
         return new(line * lines.Count, (g, r) =>
